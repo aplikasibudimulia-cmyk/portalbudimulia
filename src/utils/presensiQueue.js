@@ -214,27 +214,19 @@ async function triggerNotifications(item, selfieUrl) {
       data: { tag: `presensi-${item.siswa_nisn}-${item.tipe}`, tipe: item.tipe }
     }).catch(err => console.warn('[PresensiQueue FCM] Error:', err))
 
-    // 3. Webhook LINE Notify (jika ada)
-    if (supabaseUrl && supabaseAnonKey) {
-      fetch(`${supabaseUrl}/functions/v1/line-notify`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${supabaseAnonKey}`,
-          'apikey': supabaseAnonKey,
-        },
-        body: JSON.stringify({
-          nisn: item.siswa_nisn,
-          nama: item.nama_lengkap,
-          kelas: item.kelas,
-          status: item.status,
-          waktu: item.waktu,
-          tipe: item.tipe,
-          fotoUrl: selfieUrl,
-          keterangan: item.keterangan || '-'
-        }),
-      }).catch(err => console.warn('[PresensiQueue LINE] Error:', err))
-    }
+    // 3. Webhook LINE Notify (pakai supabase.functions.invoke agar header x-client-info / ebm_token ikut terkirim)
+    supabase.functions.invoke('line-notify', {
+      body: {
+        nisn: item.siswa_nisn,
+        nama: item.nama_lengkap,
+        kelas: item.kelas,
+        status: item.status,
+        waktu: item.waktu,
+        tipe: item.tipe,
+        fotoUrl: selfieUrl,
+        keterangan: item.keterangan || '-'
+      }
+    }).catch(err => console.warn('[PresensiQueue LINE] Error:', err))
   } catch (err) {
     console.warn('[PresensiQueue] Gagal kirim notifikasi background:', err)
   }
@@ -335,8 +327,12 @@ export async function submitPresensiDirectOrQueue(item, timeoutMs = 3500) {
         }, 100)
 
         return { success: true, isServerSynced: true, queueItem }
+      } else {
+        queueItem.lastError = friendlyError(upsertErr)
+        console.warn('[PresensiQueue] Upsert langsung ditolak server:', upsertErr.message)
       }
     } catch (err) {
+      queueItem.lastError = friendlyError(err)
       console.warn('[PresensiQueue] Pengiriman langsung ke server gagal/timeout, beralih ke antrean lokal:', err.message)
     }
   }
