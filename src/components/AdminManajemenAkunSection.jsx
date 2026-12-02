@@ -13,6 +13,7 @@ import ModalKelengkapanDataSiswa from './ModalKelengkapanDataSiswa'
 import SmartPhotoUploadModal from './SmartPhotoUploadModal'
 import { getPortalBaseUrl } from '../utils/urlHelper'
 import { sendWhatsAppMessage } from '../utils/whatsappHelper'
+import { useThemeMode } from './ThemeModeToggle'
 
 // Icons (Simplified as SVGs to reduce dependencies)
 const IconUsers = ({ className = 'w-5 h-5' }) => <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>
@@ -40,7 +41,19 @@ export default function AdminManajemenAkunSection({
   initialSearchQuery = '', 
   onRefresh 
 }) {
+  const { isDark } = useThemeMode()
   const [activeTab, setActiveTab] = useState('murid')
+  const [tabAnimClass, setTabAnimClass] = useState('')
+  const TAB_ORDER = ['murid', 'orang_tua', 'guru', 'kelas']
+  const handleSwitchAccountTab = (nextTabId) => {
+    const prevIdx = TAB_ORDER.indexOf(activeTab)
+    const nextIdx = TAB_ORDER.indexOf(nextTabId)
+    if (nextIdx > prevIdx) setTabAnimClass('cirrus-anim-right')
+    else if (nextIdx < prevIdx) setTabAnimClass('cirrus-anim-left')
+    setActiveTab(nextTabId)
+    setSearch('')
+    setSelectedClassFilter('all')
+  }
   const [akunList, setAkunList] = useState([])
   const [guruList, setGuruList] = useState([])
   const [roles, setRoles] = useState([])
@@ -412,6 +425,7 @@ export default function AdminManajemenAkunSection({
   const [isProcessingPrint, setIsProcessingPrint] = useState(false)
   const [siswaPermanentCredentials, setSiswaPermanentCredentials] = useState({})
   const [isActionsExpanded, setIsActionsExpanded] = useState(false)
+  const [showMoreActionsMenu, setShowMoreActionsMenu] = useState(false)
   const [isFilterCollapsed, setIsFilterCollapsed] = useState(false)
 
   // Helper to map class to a beautiful unique color set
@@ -3027,128 +3041,142 @@ export default function AdminManajemenAkunSection({
   }
 
   return (
-    <div className="animate-slide-up flex flex-col min-h-[calc(100vh-2rem-57px)] md:h-[calc(100vh-3rem)] lg:h-[calc(100vh-4rem)] pb-2 md:pb-0">
+    <div className="animate-slide-up flex flex-col min-h-[calc(100vh-2rem-57px)] md:h-[calc(100vh-3rem)] lg:h-[calc(100vh-4rem)] pb-2 md:pb-0 max-w-full min-w-0">
       <input type="file" accept="image/*" ref={individualPhotoInputRef} className="hidden" onChange={handleIndividualPhotoUpload} />
       <input type="file" accept="image/*" multiple ref={massPhotoInputRef} className="hidden" onChange={handleMassPhotoUpload} />
       <input type="file" accept=".csv, application/vnd.openxmlformats-officedocument.spreadsheetml.sheet, application/vnd.ms-excel" ref={csvInputRef} className="hidden" onChange={handleCsvImportGuru} />
       <input type="file" accept=".csv, application/vnd.openxmlformats-officedocument.spreadsheetml.sheet, application/vnd.ms-excel" ref={csvSiswaInputRef} className="hidden" onChange={handleCsvImportSiswa} />
       <input type="file" accept=".csv, application/vnd.openxmlformats-officedocument.spreadsheetml.sheet, application/vnd.ms-excel" ref={bulkUpdateNisnInputRef} className="hidden" onChange={handleBulkUpdateNisn} />
 
-      {/* Ultra-Compact High-Density Header Bar (Row 1) */}
-      <div className="bg-white px-3 py-2 rounded-xl border border-slate-200 shadow-2xs mb-2 flex flex-wrap items-center justify-between gap-2 shrink-0">
-        {/* Left: Title & Inline Tabs */}
-        <div className="flex items-center gap-3">
-          <div className="flex items-center gap-1.5 shrink-0">
-            <span className="text-sm sm:text-base font-bold text-slate-800 flex items-center gap-1.5">
-              <span>👥</span>
-              <span>Manajemen Akun</span>
+      {/* Modern Solid Pekat Header Bar: Title + Tabs + Buat Baru + 1 Dropdown Lainnya */}
+      <div className={`px-3.5 py-3 rounded-2xl border mb-2.5 flex flex-col gap-2.5 shrink-0 max-w-full min-w-0 ${isDark ? 'bg-[#202020] border-slate-700/80' : 'bg-white border-slate-200'}`}>
+        {/* Row 1: Title + Count + Primary Actions */}
+        <div className="flex items-center justify-between gap-2 min-w-0">
+          <div className="flex items-center gap-2 min-w-0">
+            <span className={`font-cirrus-display text-sm sm:text-base font-black truncate ${isDark ? 'text-[#F9F7F7]' : 'text-[#0F172A]'}`}>
+              Manajemen Akun
             </span>
-            <span className="px-2 py-0.5 rounded-full text-[11px] font-black bg-indigo-50 text-indigo-700 border border-indigo-100">
+            <span
+              style={isDark ? { backgroundColor: '#163447', color: '#7DD3FC' } : { backgroundColor: '#7CD4FD', color: '#0F172A' }}
+              className="px-2 py-0.5 rounded-full text-[11px] font-black shrink-0"
+            >
               {dataForCards.length}
             </span>
           </div>
 
-          {/* Inline Tab Switcher */}
-          <div className="flex items-center bg-slate-100 p-0.5 rounded-lg border border-slate-200/80">
-            {[
-              { id: 'murid', label: 'Murid' },
-              { id: 'orang_tua', label: 'Orang Tua' },
-              { id: 'guru', label: 'Guru & Staff' },
-              { id: 'kelas', label: 'Daftar Kelas' }
-            ].map(tab => (
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => openBiodataModal()}
+              style={isDark ? { backgroundColor: '#163447', color: '#7DD3FC' } : { backgroundColor: '#7CD4FD', color: '#0F172A' }}
+              className="px-3 py-1.5 rounded-xl text-xs font-extrabold flex items-center gap-1 shadow-xs hover:brightness-95 transition-all active:scale-95 cursor-pointer"
+            >
+              <IconPlus className="w-3.5 h-3.5" />
+              <span>Buat</span>
+            </button>
+
+            <div className="relative">
               <button
-                key={tab.id}
-                onClick={() => { setActiveTab(tab.id); setSearch(''); setSelectedClassFilter('all') }}
-                className={`px-2.5 py-1 text-xs font-bold rounded-md transition-all ${
-                  activeTab === tab.id
-                    ? 'bg-white text-indigo-700 shadow-2xs'
-                    : 'text-slate-600 hover:text-slate-900'
+                type="button"
+                onClick={() => setShowMoreActionsMenu(prev => !prev)}
+                className={`px-2.5 py-1.5 rounded-xl text-xs font-extrabold border transition-all flex items-center gap-1 cursor-pointer ${
+                  showMoreActionsMenu || isActionsExpanded
+                    ? (isDark ? 'bg-[#7DD3FC] text-[#0F172A] border-[#7DD3FC]' : 'bg-[#0F172A] text-white border-[#0F172A]')
+                    : (isDark ? 'bg-[#2a2a2a] hover:bg-[#333] border-slate-700 text-slate-200' : 'bg-slate-100 hover:bg-slate-200 border-slate-200 text-[#0F172A]')
                 }`}
+                title="Menu aksi lainnya"
               >
-                {tab.label}
+                <span>Lainnya</span>
+                <svg className={`w-3.5 h-3.5 transition-transform duration-200 ${showMoreActionsMenu ? 'rotate-180' : ''}`} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.4">
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
+                </svg>
               </button>
-            ))}
+
+              {showMoreActionsMenu && (
+                <>
+                  <div className="fixed inset-0 z-30" onClick={() => setShowMoreActionsMenu(false)} />
+                  <div className={`absolute right-0 mt-2 w-56 rounded-2xl border shadow-xl p-1.5 z-40 space-y-0.5 animate-fade-in ${isDark ? 'bg-[#252525] border-slate-700' : 'bg-white border-slate-200'}`}>
+                    {(activeTab === 'murid' || activeTab === 'orang_tua') && (
+                      <button
+                        type="button"
+                        onClick={() => { setShowMoreActionsMenu(false); setShowKelengkapanModal(true) }}
+                        className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold text-left cursor-pointer ${isDark ? 'text-slate-200 hover:bg-[#333]' : 'text-slate-700 hover:bg-slate-100'}`}
+                      >
+                        <span>📋</span>
+                        <span>Cek Kelengkapan Data</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => { setShowMoreActionsMenu(false); setShowExportKontakModal(true) }}
+                      disabled={isProcessing}
+                      className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold text-left disabled:opacity-50 cursor-pointer ${isDark ? 'text-slate-200 hover:bg-[#333]' : 'text-slate-700 hover:bg-slate-100'}`}
+                    >
+                      <span>⬇️</span>
+                      <span>Unduh Kontak (.vcf / .csv)</span>
+                    </button>
+                    {activeTab === 'murid' && (
+                      <button
+                        type="button"
+                        onClick={() => { setShowMoreActionsMenu(false); handleOpenPrintCardsModal() }}
+                        disabled={isProcessing || isProcessingPrint || mergedData.length === 0}
+                        className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold text-left disabled:opacity-50 cursor-pointer ${isDark ? 'text-slate-200 hover:bg-[#333]' : 'text-slate-700 hover:bg-slate-100'}`}
+                      >
+                        <span>🖨️</span>
+                        <span>Cetak Kartu ({mergedData.length})</span>
+                      </button>
+                    )}
+                    <div className={`my-1 border-t ${isDark ? 'border-slate-700' : 'border-slate-100'}`} />
+                    <button
+                      type="button"
+                      onClick={() => { setShowMoreActionsMenu(false); setIsActionsExpanded(prev => !prev) }}
+                      className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-xs font-bold text-left cursor-pointer ${isDark ? 'text-slate-200 hover:bg-[#333]' : 'text-slate-700 hover:bg-slate-100'}`}
+                    >
+                      <span>⚡ Aksi Massal (Import/Export)</span>
+                      {isActionsExpanded && <span className="text-[10px] font-black text-emerald-500">ON</span>}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => { setShowMoreActionsMenu(false); setIsFilterCollapsed(prev => !prev) }}
+                      className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold text-left cursor-pointer ${isDark ? 'text-slate-200 hover:bg-[#333]' : 'text-slate-700 hover:bg-slate-100'}`}
+                    >
+                      <span>{isFilterCollapsed ? '🔍 Tampilkan Filter' : '🎯 Fokus Daftar'}</span>
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
           </div>
         </div>
 
-        {/* Right: Compact Action Buttons */}
-        <div className="flex items-center gap-1.5 flex-wrap">
-          {/* Quick Action: Buat Data Baru */}
-          <button
-            onClick={() => openBiodataModal()}
-            className="px-2.5 py-1 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-bold flex items-center gap-1 shadow-2xs transition-all"
-          >
-            <IconPlus className="w-3.5 h-3.5" />
-            <span>Buat Baru</span>
-          </button>
-
-          {/* Quick Action: Cek Kelengkapan Biodata Siswa */}
-          {(activeTab === 'murid' || activeTab === 'orang_tua') && (
-            <button
-              onClick={() => setShowKelengkapanModal(true)}
-              className="px-2.5 py-1 bg-rose-50 hover:bg-rose-100 text-rose-800 border border-rose-300 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all shadow-2xs"
-              title="Buka tabel audit kelengkapan biodata siswa (data kosong ditandai warna merah)"
-            >
-              <span>📋</span>
-              <span>Cek Kelengkapan Data</span>
-            </button>
-          )}
-
-          {/* Quick Action: Unduh Kontak HP */}
-          <button
-            onClick={() => setShowExportKontakModal(true)}
-            disabled={isProcessing}
-            className="px-2.5 py-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300 rounded-lg text-xs font-bold flex items-center gap-1 transition-all disabled:opacity-50"
-            title="Unduh Kontak HP (.vcf) / Google Contacts (.csv)"
-          >
-            <span>📥</span>
-            <span>Unduh Kontak</span>
-          </button>
-
-          {/* Quick Action: Cetak Kartu Login */}
-          {activeTab === 'murid' && (
-            <button
-              onClick={handleOpenPrintCardsModal}
-              disabled={isProcessing || isProcessingPrint || mergedData.length === 0}
-              className="px-2.5 py-1 bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 rounded-lg text-xs font-bold flex items-center gap-1 transition-all disabled:opacity-50"
-              title="Cetak Kartu Login Siswa"
-            >
-              {isProcessingPrint ? (
-                <div className="w-3.5 h-3.5 border-2 border-indigo-600/30 border-t-indigo-600 rounded-full animate-spin"></div>
-              ) : (
-                <span>🖨️</span>
-              )}
-              <span>Cetak Kartu ({mergedData.length})</span>
-            </button>
-          )}
-
-          {/* Aksi Massal Toggle */}
-          <button
-            onClick={() => setIsActionsExpanded(!isActionsExpanded)}
-            className={`px-2 py-1 rounded-lg text-xs font-bold border transition-all flex items-center gap-1 ${
-              isActionsExpanded 
-                ? 'bg-slate-800 text-white border-slate-800' 
-                : 'bg-white hover:bg-slate-50 border-slate-200 text-slate-600'
-            }`}
-            title="Buka menu import, export, dan foto massal"
-          >
-            <span>⚡</span>
-            <span>Aksi Massal</span>
-            <span className="text-[9px]">{isActionsExpanded ? '▲' : '▼'}</span>
-          </button>
-
-          {/* Toggle Fokus Tabel */}
-          <button
-            onClick={() => setIsFilterCollapsed(!isFilterCollapsed)}
-            className={`px-2 py-1 rounded-lg text-xs font-bold border transition-all flex items-center gap-1 ${
-              isFilterCollapsed 
-                ? 'bg-indigo-50 border-indigo-300 text-indigo-700' 
-                : 'bg-white hover:bg-slate-50 border-slate-200 text-slate-600'
-            }`}
-            title="Sembunyikan/tampilkan filter toolbar"
-          >
-            <span>{isFilterCollapsed ? '🔽 Buka Filter' : '👁️ Fokus Tabel'}</span>
-          </button>
+        {/* Row 2: 4-Column Segmented Tab Switcher (1 Baris Penuh Rapi, Solid Pekat) */}
+        <div className={`grid grid-cols-4 sm:inline-flex sm:w-fit gap-1 p-1 rounded-xl ${isDark ? 'bg-[#181818]' : 'bg-slate-100'}`}>
+          {[
+            { id: 'murid', label: 'Murid', shortLabel: 'Murid' },
+            { id: 'orang_tua', label: 'Orang Tua', shortLabel: 'Ortu' },
+            { id: 'guru', label: 'Guru & Staff', shortLabel: 'Guru' },
+            { id: 'kelas', label: 'Daftar Kelas', shortLabel: 'Kelas' }
+          ].map(tab => {
+            const isTabActive = activeTab === tab.id
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => handleSwitchAccountTab(tab.id)}
+                style={isTabActive
+                  ? (isDark ? { backgroundColor: '#163447', color: '#7DD3FC' } : { backgroundColor: '#7CD4FD', color: '#0F172A' })
+                  : undefined}
+                className={`px-2.5 sm:px-3.5 py-1.5 text-xs font-extrabold rounded-lg transition-all duration-150 whitespace-nowrap cursor-pointer text-center ${
+                  isTabActive
+                    ? 'shadow-xs'
+                    : (isDark ? 'text-slate-400 hover:text-slate-200' : 'text-slate-600 hover:text-[#0F172A]')
+                }`}
+              >
+                <span className="sm:hidden">{tab.shortLabel}</span>
+                <span className="hidden sm:inline">{tab.label}</span>
+              </button>
+            )
+          })}
         </div>
       </div>
 
@@ -3245,123 +3273,156 @@ export default function AdminManajemenAkunSection({
         </div>
       )}
 
-      {/* Ultra-Compact Toolbar (Row 2: Kelas, Search, TA & Mini Stats Chips) */}
+      {/* Compact Filter Bar: 1 Baris Search + Dropdown Kelas & TA + Chip Status Solid Pekat */}
       {!isFilterCollapsed && activeTab !== 'kelas' && (
-        <div className="bg-white px-3 py-2 rounded-xl border border-slate-200 shadow-2xs mb-2 flex flex-wrap items-center justify-between gap-2 shrink-0">
-          {/* Class Filter (Pills) */}
-          {(activeTab === 'murid' || activeTab === 'orang_tua') && uniqueClasses.length > 0 && (
-            <div className="flex items-center gap-1 overflow-x-auto pb-0.5 scrollbar-hide max-w-full sm:max-w-md">
-              <span className="text-[11px] font-bold text-slate-500 shrink-0 mr-0.5">Kelas:</span>
-              <button
-                onClick={() => setSelectedClassFilter('all')}
-                className={`px-2 py-0.5 rounded-lg text-xs font-bold border shrink-0 transition-all ${
-                  selectedClassFilter === 'all'
-                    ? 'bg-indigo-600 border-indigo-600 text-white shadow-2xs'
-                    : 'bg-white hover:bg-slate-50 border-slate-200 text-slate-600'
-                }`}
-              >
-                Semua
-              </button>
-              {uniqueClasses.map(c => (
-                <button
-                  key={c}
-                  onClick={() => setSelectedClassFilter(c)}
-                  className={`px-2 py-0.5 rounded-lg text-xs font-bold border shrink-0 transition-all ${
-                    selectedClassFilter === c
-                      ? 'bg-indigo-600 border-indigo-600 text-white shadow-2xs'
-                      : 'bg-white hover:bg-slate-50 border-slate-200 text-slate-600'
-                  }`}
-                >
-                  {c}
-                </button>
-              ))}
-            </div>
-          )}
-
-          {/* Search, TA, and Mini Stats */}
-          <div className="flex items-center gap-2 flex-1 justify-end flex-wrap">
+        <div className={`px-3 py-2.5 rounded-2xl border mb-2.5 space-y-2 shrink-0 ${isDark ? 'bg-[#202020] border-slate-700/80' : 'bg-white border-slate-200'}`}>
+          {/* Row 1: Search + Dropdown Kelas + Dropdown TA */}
+          <div className="flex flex-wrap sm:flex-nowrap items-center gap-2">
             {/* Search Input */}
-            <div className="relative min-w-[160px] max-w-xs flex-1">
+            <div className="relative flex-1 min-w-[180px]">
+              <svg className={`w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none ${isDark ? 'text-slate-400' : 'text-slate-400'}`} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.4">
+                <circle cx="11" cy="11" r="8" /><path strokeLinecap="round" d="M21 21l-4.35-4.35" />
+              </svg>
               <input
                 type="text"
-                placeholder="Cari nama / ID..."
+                placeholder="Cari nama, NISN, atau username..."
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                className="w-full px-2.5 py-1 bg-slate-50 border border-slate-200 rounded-lg text-xs font-medium text-slate-800 placeholder-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                className={`w-full pl-8 pr-7 py-1.5 border rounded-xl text-xs font-semibold outline-none transition ${
+                  isDark
+                    ? 'bg-[#252525] border-slate-700 text-[#F9F7F7] placeholder-slate-500 focus:border-[#7DD3FC]'
+                    : 'bg-slate-50 border-slate-200 text-[#0F172A] placeholder-slate-400 focus:bg-white focus:border-[#0F172A]'
+                }`}
               />
               {search && (
-                <button onClick={() => setSearch('')} className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 text-xs font-bold">
+                <button onClick={() => setSearch('')} className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 text-xs font-bold cursor-pointer">
                   ✕
                 </button>
               )}
             </div>
 
-            {/* TA Selector */}
-            {(activeTab === 'murid' || activeTab === 'orang_tua') && (
-              <div className="flex items-center px-2 py-1 rounded-lg bg-indigo-50 border border-indigo-100 text-indigo-700 text-xs font-bold shrink-0">
-                <span className="mr-1 text-[10px] text-indigo-500">TA:</span>
+            {/* Compact Kelas Dropdown (menggantikan deretan 15 pill kelas!) */}
+            {(activeTab === 'murid' || activeTab === 'orang_tua') && uniqueClasses.length > 0 && (
+              <div
+                style={selectedClassFilter !== 'all'
+                  ? (isDark ? { backgroundColor: '#2F224B', color: '#C4B5FD' } : { backgroundColor: '#C4A5FF', color: '#0F172A' })
+                  : undefined}
+                className={`flex items-center px-2.5 py-1.5 rounded-xl text-xs font-extrabold shrink-0 ${
+                  selectedClassFilter !== 'all'
+                    ? 'shadow-xs'
+                    : (isDark ? 'bg-[#252525] border border-slate-700 text-slate-200' : 'bg-slate-100 border border-slate-200 text-[#0F172A]')
+                }`}
+              >
+                <span className="mr-1 text-[10px] opacity-75">Kelas:</span>
                 <select
-                  value={selectedTaFilter}
-                  onChange={(e) => { setSelectedTaFilter(e.target.value); setSelectedClassFilter('all') }}
-                  className="bg-transparent outline-none cursor-pointer text-xs font-bold"
+                  value={selectedClassFilter}
+                  onChange={(e) => setSelectedClassFilter(e.target.value)}
+                  className="bg-transparent outline-none cursor-pointer text-xs font-extrabold"
                 >
-                  <option value="all">Semua TA</option>
-                  {tahunAjarans?.map(ta => <option key={ta.id} value={ta.nama}>{ta.nama}</option>)}
+                  <option value="all" className="text-slate-900">Semua</option>
+                  {uniqueClasses.map(c => <option key={c} value={c} className="text-slate-900">{c}</option>)}
                 </select>
               </div>
             )}
 
-            {/* Mini Summary Chips (Clickable Filters) */}
-            <div className="flex items-center gap-1 shrink-0 text-[11px] font-bold">
-              {(() => {
-                const dupCount = (activeTab === 'murid' || activeTab === 'orang_tua')
-                  ? dataForCards.filter(a => {
-                      const sPhone = cleanPhone(a.rawStudent?.no_whatsapp || a.rawStudent?.no_hp)
-                      if (!sPhone) return false
-                      const currentContacts = a.rawStudent?.kontak_ortu || []
-                      const hasMatchingContact = Array.isArray(currentContacts) && currentContacts.some(k => cleanPhone(k.nomor) === sPhone)
-                      const oPhone = cleanPhone(a.rawStudent?.no_hp_ortu)
-                      return hasMatchingContact || (oPhone && sPhone === oPhone)
-                    }).length
-                  : 0
+            {/* TA Selector (Solid Pekat) */}
+            {(activeTab === 'murid' || activeTab === 'orang_tua') && (
+              <div
+                style={isDark ? { backgroundColor: '#163447', color: '#7DD3FC' } : { backgroundColor: '#7CD4FD', color: '#0F172A' }}
+                className="flex items-center px-2.5 py-1.5 rounded-xl text-xs font-extrabold shrink-0 shadow-xs"
+              >
+                <span className="mr-1 text-[10px] opacity-75">TA:</span>
+                <select
+                  value={selectedTaFilter}
+                  onChange={(e) => { setSelectedTaFilter(e.target.value); setSelectedClassFilter('all') }}
+                  className="bg-transparent outline-none cursor-pointer text-xs font-extrabold"
+                >
+                  <option value="all" className="text-slate-900">Semua</option>
+                  {tahunAjarans?.map(ta => <option key={ta.id} value={ta.nama} className="text-slate-900">{ta.nama}</option>)}
+                </select>
+              </div>
+            )}
+          </div>
 
-                const statChips = (activeTab === 'murid' || activeTab === 'orang_tua' ? [
-                  { l: 'Punya Akun', v: dataForCards.filter(m => m.hasAkun).length, type: 'with_akun', color: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
-                  { l: 'Tanpa Akun', v: dataForCards.filter(m => !m.hasAkun).length, type: 'without_akun', color: 'bg-amber-50 text-amber-700 border-amber-200' },
-                  { l: 'Aktif', v: dataForCards.filter(m => m.hasAkun && m.status === 'aktif').length, type: 'active_akun', color: 'bg-blue-50 text-blue-700 border-blue-200' },
-                  ...(dupCount > 0 ? [{ l: '⚠️ HP Kembar', v: dupCount, type: 'duplicate_phone', color: 'bg-rose-50 text-rose-700 border-rose-300' }] : [])
-                ] : [
-                  { l: 'Punya Akun', v: dataForCards.filter(g => g.hasAkun).length, type: 'with_akun', color: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
-                  { l: 'Tanpa Akun', v: dataForCards.filter(g => !g.hasAkun).length, type: 'without_akun', color: 'bg-amber-50 text-amber-700 border-amber-200' },
-                  { l: 'Admin', v: dataForCards.filter(g => {
-                      const akun = akunList.find(a => a.id === g.akun_id);
-                      return akun && (akun.role === 'admin' || akun.role === 'superadmin');
-                    }).length, type: 'active_akun', color: 'bg-indigo-50 text-indigo-700 border-indigo-200'
-                  }
-                ])
+          {/* Row 2: Filter Status Cepat Solid Pekat (Wrap rapi, tidak terpotong di mobile!) */}
+          <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-extrabold">
+            {(() => {
+              const dupCount = (activeTab === 'murid' || activeTab === 'orang_tua')
+                ? dataForCards.filter(a => {
+                    const sPhone = cleanPhone(a.rawStudent?.no_whatsapp || a.rawStudent?.no_hp)
+                    if (!sPhone) return false
+                    const currentContacts = a.rawStudent?.kontak_ortu || []
+                    const hasMatchingContact = Array.isArray(currentContacts) && currentContacts.some(k => cleanPhone(k.nomor) === sPhone)
+                    const oPhone = cleanPhone(a.rawStudent?.no_hp_ortu)
+                    return hasMatchingContact || (oPhone && sPhone === oPhone)
+                  }).length
+                : 0
 
-                return statChips.map(stat => (
-                  <button
-                    key={stat.l}
-                    onClick={() => setSummaryFilter(summaryFilter === stat.type ? 'all' : stat.type)}
-                    className={`px-2 py-0.5 rounded-lg border transition-all ${
-                      summaryFilter === stat.type
-                        ? 'ring-2 ring-indigo-500 font-black'
-                        : 'opacity-90 hover:opacity-100'
-                    } ${stat.color}`}
-                    title={`Filter ${stat.l}`}
-                  >
-                    <span>{stat.l}: {stat.v}</span>
-                  </button>
-                ))
-              })()}
-            </div>
+              const withoutCount = dataForCards.filter(m => !m.hasAkun).length
+              const activeCount = activeTab === 'guru'
+                ? dataForCards.filter(g => {
+                    const akun = akunList.find(a => a.id === g.akun_id)
+                    return akun && (akun.role === 'admin' || akun.role === 'superadmin')
+                  }).length
+                : dataForCards.filter(m => m.hasAkun && m.status === 'aktif').length
+
+              const statChips = [
+                {
+                  l: activeTab === 'guru' ? 'Admin' : 'Aktif',
+                  v: activeCount,
+                  type: 'active_akun',
+                  style: isDark ? { backgroundColor: '#163D3B', color: '#5EEAD4' } : { backgroundColor: '#7AE582', color: '#0F172A' }
+                },
+                ...(withoutCount > 0 || summaryFilter === 'without_akun' ? [{
+                  l: 'Tanpa Akun',
+                  v: withoutCount,
+                  type: 'without_akun',
+                  style: isDark ? { backgroundColor: '#453314', color: '#FCD34D' } : { backgroundColor: '#FFD166', color: '#0F172A' }
+                }] : []),
+                ...(dupCount > 0 ? [{
+                  l: '⚠️ HP Kembar',
+                  v: dupCount,
+                  type: 'duplicate_phone',
+                  style: { backgroundColor: '#E94560', color: '#F9F7F7' }
+                }] : [])
+              ]
+
+              return (
+                <>
+                  {statChips.map(stat => (
+                    <button
+                      key={stat.l}
+                      type="button"
+                      onClick={() => setSummaryFilter(summaryFilter === stat.type ? 'all' : stat.type)}
+                      style={stat.style}
+                      className={`px-2.5 py-1 rounded-lg transition-all cursor-pointer shadow-2xs ${
+                        summaryFilter === stat.type
+                          ? (isDark ? 'ring-2 ring-white scale-[1.02]' : 'ring-2 ring-[#0F172A] scale-[1.02]')
+                          : 'hover:brightness-95'
+                      }`}
+                      title={`Filter ${stat.l}`}
+                    >
+                      <span>{stat.l}: {stat.v}</span>
+                    </button>
+                  ))}
+                  {(summaryFilter !== 'all' || selectedClassFilter !== 'all' || search) && (
+                    <button
+                      type="button"
+                      onClick={() => { setSummaryFilter('all'); setSelectedClassFilter('all'); setSearch('') }}
+                      className={`px-2 py-1 rounded-lg text-[11px] font-bold cursor-pointer ${isDark ? 'bg-[#2a2a2a] text-slate-300 hover:bg-[#333]' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}
+                    >
+                      ✕ Reset
+                    </button>
+                  )}
+                </>
+              )
+            })()}
           </div>
         </div>
       )}
 
       {/* Table */}
-      <div className="bg-white border-none rounded-xl shadow-sm flex flex-col overflow-hidden flex-1 min-h-[500px] lg:min-h-0">
+      <div key={activeTab} className={`cirrus-card flex flex-col overflow-hidden flex-1 min-h-[500px] lg:min-h-0 ${tabAnimClass}`}>
         {loading || isProcessing ? (
           <div className="flex-1 flex flex-col items-center justify-center text-slate-500 py-20">
             <div className="w-8 h-8 border-4 border-indigo-200 border-t-indigo-600 rounded-full animate-spin mb-3"></div>
@@ -3432,42 +3493,164 @@ export default function AdminManajemenAkunSection({
             </div>
           </div>
         ) : (
-          <div className="overflow-auto flex-1">
+          <>
+          {/* MOBILE VIEW: Kartu List Ringkas Solid Pekat (Nol Overflow, Nol Terpotong) */}
+          <div className="block md:hidden overflow-y-auto flex-1 p-2.5 space-y-2">
+            {mergedData.length === 0 ? (
+              <div className={`p-8 text-center text-xs font-bold ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>Tidak ada data ditemukan.</div>
+            ) : mergedData.map(row => {
+              const kontakList = Array.isArray(row.rawStudent?.kontak_ortu) ? row.rawStudent.kontak_ortu : []
+              const phone = activeTab === 'murid'
+                ? (row.rawStudent?.no_whatsapp || row.rawStudent?.no_hp)
+                : activeTab === 'orang_tua'
+                  ? (kontakList[0]?.nomor || row.rawStudent?.no_hp_ortu)
+                  : row.rawGuru?.no_hp
+              const hasHp = String(phone || '').replace(/[^0-9]/g, '').length >= 7
+
+              return (
+                <div
+                  key={row.id}
+                  onClick={() => openBiodataModal(row)}
+                  className={`p-2.5 rounded-2xl border flex items-center justify-between gap-2.5 transition-all cursor-pointer active:scale-[0.99] ${
+                    isDark ? 'bg-[#252525] border-slate-700/80 hover:bg-[#2c2c2c]' : 'bg-white border-slate-200 hover:bg-slate-50'
+                  }`}
+                >
+                  {/* Kiri: Avatar + Info Ringkas */}
+                  <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                    <div
+                      className="relative shrink-0"
+                      onClick={(e) => { e.stopPropagation(); setUploadingPhotoFor(row); individualPhotoInputRef.current?.click() }}
+                    >
+                      {row.foto_url ? (
+                        <img src={row.foto_url} className="w-10 h-10 rounded-full object-cover border border-slate-200" />
+                      ) : (
+                        <FallbackAvatar name={row.nama} />
+                      )}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <p className={`font-extrabold text-xs sm:text-sm truncate ${isDark ? 'text-[#F9F7F7]' : 'text-[#0F172A]'}`}>
+                        {row.nama}
+                      </p>
+                      <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
+                        <span className={`text-[10px] font-mono font-semibold ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                          {(activeTab === 'murid' || activeTab === 'orang_tua') ? row.foreign_id : row.kode}
+                        </span>
+                        {(activeTab === 'murid' || activeTab === 'orang_tua') && row.kelas && (
+                          <span
+                            style={isDark ? { backgroundColor: '#2F224B', color: '#C4B5FD' } : { backgroundColor: '#C4A5FF', color: '#0F172A' }}
+                            className="px-1.5 py-0.2 rounded text-[10px] font-black"
+                          >
+                            {row.kelas}
+                          </span>
+                        )}
+                        {row.hasAkun ? (
+                          <span
+                            style={row.status === 'aktif'
+                              ? (isDark ? { backgroundColor: '#163D3B', color: '#5EEAD4' } : { backgroundColor: '#7AE582', color: '#0F172A' })
+                              : { backgroundColor: '#E94560', color: '#F9F7F7' }}
+                            className="px-1.5 py-0.2 rounded text-[9px] font-black uppercase"
+                          >
+                            {row.status === 'aktif' ? 'Aktif' : 'Off'}
+                          </span>
+                        ) : (
+                          <span
+                            style={isDark ? { backgroundColor: '#453314', color: '#FCD34D' } : { backgroundColor: '#FFD166', color: '#0F172A' }}
+                            className="px-1.5 py-0.2 rounded text-[9px] font-black uppercase"
+                          >
+                            No Akun
+                          </span>
+                        )}
+                        {hasHp && (
+                          <span
+                            style={isDark ? { backgroundColor: '#163447', color: '#7DD3FC' } : { backgroundColor: '#7CD4FD', color: '#0F172A' }}
+                            className="px-1.5 py-0.2 rounded text-[9px] font-black"
+                          >
+                            HP ✓
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Kanan: Aksi Ringkas */}
+                  <div className="flex items-center gap-1 shrink-0">
+                    {activeTab === 'murid' && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          setQuickCardStudent({ ...row, ...(row.rawStudent || {}), kelas: row.kelas, tahun_ajaran: row.tahun_ajaran })
+                        }}
+                        style={isDark ? { backgroundColor: '#163447', color: '#7DD3FC' } : { backgroundColor: '#7CD4FD', color: '#0F172A' }}
+                        className="w-8 h-8 rounded-xl flex items-center justify-center text-xs cursor-pointer"
+                        title="Kartu Pelajar"
+                      >
+                        🪪
+                      </button>
+                    )}
+                    {row.hasAkun && (
+                      <button
+                        type="button"
+                        onClick={(e) => { e.stopPropagation(); handleResetPassword(row) }}
+                        style={isDark ? { backgroundColor: '#453314', color: '#FCD34D' } : { backgroundColor: '#FFD166', color: '#0F172A' }}
+                        className="w-8 h-8 rounded-xl flex items-center justify-center cursor-pointer"
+                        title="Reset & Kirim WA"
+                      >
+                        <IconKey className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={(e) => { e.stopPropagation(); handleDeletePermanen(row) }}
+                      style={{ backgroundColor: '#E94560', color: '#F9F7F7' }}
+                      className="w-8 h-8 rounded-xl flex items-center justify-center cursor-pointer"
+                      title="Hapus Permanen"
+                    >
+                      <IconTrash className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+
+          {/* DESKTOP VIEW: Tabel Bersih dengan Badge Solid Pekat */}
+          <div className="hidden md:block overflow-auto flex-1">
             <table className="w-full text-sm text-left whitespace-nowrap min-w-[800px]">
-              <thead className="sticky top-0 z-10 bg-slate-50 text-slate-600 shadow-sm">
+              <thead className={`sticky top-0 z-10 shadow-xs ${isDark ? 'bg-[#1a1a1a] text-slate-300' : 'bg-slate-100 text-[#0F172A]'}`}>
                 <tr>
-                  <th className="px-4 py-3">Foto</th>
-                  <th className="px-4 py-3">Identitas</th>
-                  <th className="px-4 py-3">Akun Login</th>
+                  <th className="px-4 py-3 text-xs font-extrabold uppercase tracking-wider">Foto</th>
+                  <th className="px-4 py-3 text-xs font-extrabold uppercase tracking-wider">Identitas</th>
+                  <th className="px-4 py-3 text-xs font-extrabold uppercase tracking-wider">Akun Login</th>
                   {(activeTab === 'murid' || activeTab === 'orang_tua') ? (
-                    <th className="px-4 py-3">Kelas (TA)</th>
+                    <th className="px-4 py-3 text-xs font-extrabold uppercase tracking-wider">Kelas (TA)</th>
                   ) : (
-                    <th className="px-4 py-3">Role & Penugasan</th>
+                    <th className="px-4 py-3 text-xs font-extrabold uppercase tracking-wider">Role &amp; Penugasan</th>
                   )}
-                  <th className="px-4 py-3 text-center bg-slate-50 shadow-[-4px_0_10px_rgba(0,0,0,0.05)] sticky right-0">Aksi</th>
+                  <th className={`px-4 py-3 text-xs font-extrabold uppercase tracking-wider text-center sticky right-0 shadow-[-4px_0_10px_rgba(0,0,0,0.05)] ${isDark ? 'bg-[#1a1a1a]' : 'bg-slate-100'}`}>Aksi</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className={`divide-y ${isDark ? 'divide-slate-800' : 'divide-slate-100'}`}>
                 {mergedData.length === 0 ? (
                   <tr><td colSpan={5} className="p-8 text-center text-slate-500">Tidak ada data ditemukan.</td></tr>
                 ) : mergedData.map(row => (
-                  <tr key={row.id} className="hover:bg-slate-50/50">
-                    <td className="px-4 py-3">
+                  <tr key={row.id} className={isDark ? 'hover:bg-[#262626]' : 'hover:bg-slate-50'}>
+                    <td className="px-4 py-2.5">
                       <div className="relative group inline-flex">
-                        {row.foto_url ? <img src={row.foto_url} className="w-10 h-10 rounded-full object-cover border" /> : <FallbackAvatar name={row.nama} />}
+                        {row.foto_url ? <img src={row.foto_url} className="w-10 h-10 rounded-full object-cover border border-slate-200" /> : <FallbackAvatar name={row.nama} />}
                         <button onClick={() => { setUploadingPhotoFor(row); individualPhotoInputRef.current?.click() }}
-                          className="absolute inset-0 bg-black/50 rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity text-indigo-600 cursor-pointer z-10">
+                          className="absolute inset-0 bg-black/50 rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity text-white cursor-pointer z-10">
                           <IconCamera className="w-4 h-4" />
                         </button>
                       </div>
                     </td>
-                    <td className="px-4 py-3 cursor-pointer hover:bg-slate-100/80 transition-colors rounded-2xl" onClick={() => openBiodataModal(row)}>
+                    <td className="px-4 py-2.5 cursor-pointer transition-colors" onClick={() => openBiodataModal(row)}>
                       <div className="flex items-center gap-1.5 flex-wrap">
-                        <p className="font-semibold text-indigo-600 hover:text-indigo-800 hover:underline">{row.nama}</p>
+                        <p className={`font-extrabold hover:underline ${isDark ? 'text-[#7DD3FC]' : 'text-[#0F172A]'}`}>{row.nama}</p>
                         <svg className="w-3.5 h-3.5 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>
                       </div>
                       <div className="flex items-center gap-2 mt-1 flex-wrap">
-                        <span className="text-xs text-slate-500 font-mono">{(activeTab === 'murid' || activeTab === 'orang_tua') ? row.foreign_id : `Kode: ${row.kode}`}</span>
+                        <span className={`text-xs font-mono ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>{(activeTab === 'murid' || activeTab === 'orang_tua') ? row.foreign_id : `Kode: ${row.kode}`}</span>
                         {(() => {
                           const kontakList = Array.isArray(row.rawStudent?.kontak_ortu) ? row.rawStudent.kontak_ortu : []
                           const phone = activeTab === 'murid'
@@ -3481,32 +3664,32 @@ export default function AdminManajemenAkunSection({
                           return (
                             <div className="flex items-center gap-1.5 flex-wrap">
                               {hasHp ? (
-                                <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 inline-flex items-center gap-0.5" title={`Nomor HP: ${phone}`}>
-                                  <span>📱</span>
-                                  <span>No. HP</span>
-                                  <span className="text-emerald-600 font-black">✓</span>
+                                <span
+                                  style={isDark ? { backgroundColor: '#163447', color: '#7DD3FC' } : { backgroundColor: '#7CD4FD', color: '#0F172A' }}
+                                  className="px-2 py-0.5 rounded-md text-[10px] font-black inline-flex items-center gap-0.5"
+                                  title={`Nomor HP: ${phone}`}
+                                >
+                                  <span>📱 No. HP ✓</span>
                                 </span>
                               ) : (
-                                <span className="px-1.5 py-0.5 rounded text-[10px] font-medium bg-slate-100 text-slate-400 border border-slate-200 inline-flex items-center gap-0.5" title="Nomor HP belum terdaftar">
-                                  <span>📱</span>
-                                  <span>No. HP</span>
-                                  <span className="text-slate-400 font-black">✕</span>
+                                <span className={`px-2 py-0.5 rounded-md text-[10px] font-bold inline-flex items-center gap-0.5 ${isDark ? 'bg-[#2a2a2a] text-slate-400' : 'bg-slate-200 text-slate-600'}`} title="Nomor HP belum terdaftar">
+                                  <span>📱 No. HP ✕</span>
                                 </span>
                               )}
                               {activeTab === 'orang_tua' && kontakList.length > 0 && (
                                 <div className="flex items-center gap-1 flex-wrap">
                                   {kontakList.map((k, ki) => (
-                                    <span 
-                                      key={ki} 
-                                      className={`px-1.5 py-0.5 rounded text-[10px] font-bold border ${
-                                        k.tag === 'Ayah' ? 'bg-blue-50 text-blue-800 border-blue-200' :
-                                        k.tag === 'Ibu' ? 'bg-pink-50 text-pink-800 border-pink-200' :
-                                        k.tag === 'Wali' ? 'bg-amber-50 text-amber-800 border-amber-200' :
-                                        'bg-purple-50 text-purple-800 border-purple-200'
-                                      }`}
+                                    <span
+                                      key={ki}
+                                      style={
+                                        k.tag === 'Ayah' ? (isDark ? { backgroundColor: '#163447', color: '#7DD3FC' } : { backgroundColor: '#7CD4FD', color: '#0F172A' }) :
+                                        k.tag === 'Ibu' ? (isDark ? { backgroundColor: '#2F224B', color: '#C4B5FD' } : { backgroundColor: '#C4A5FF', color: '#0F172A' }) :
+                                        (isDark ? { backgroundColor: '#453314', color: '#FCD34D' } : { backgroundColor: '#FFD166', color: '#0F172A' })
+                                      }
+                                      className="px-1.5 py-0.5 rounded-md text-[10px] font-extrabold"
                                       title={`${k.tag}: ${k.nama || '-'} (${k.nomor || '-'})`}
                                     >
-                                      {k.tag === 'Ayah' ? '👨' : k.tag === 'Ibu' ? '👩' : k.tag === 'Wali' ? '🤝' : '👥'} {k.tag}{k.nama ? `: ${k.nama.split(' ')[0]}` : ''}
+                                      {k.tag}{k.nama ? `: ${k.nama.split(' ')[0]}` : ''}
                                     </span>
                                   ))}
                                 </div>
@@ -3516,108 +3699,125 @@ export default function AdminManajemenAkunSection({
                         })()}
                       </div>
                     </td>
-                    <td className="px-4 py-3">
+                    <td className="px-4 py-2.5">
                       {row.hasAkun ? (
                         <div className="flex flex-col gap-1">
-                          <p className="text-slate-800 font-medium">{row.username}</p>
+                          <p className={`font-bold text-xs ${isDark ? 'text-slate-200' : 'text-[#0F172A]'}`}>{row.username}</p>
                           <div className="flex items-center gap-1 flex-wrap">
-                            <span className={`w-fit px-2 py-0.5 rounded text-[10px] font-bold uppercase ${row.status === 'aktif' ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'}`}>{row.status === 'aktif' ? 'Aktif' : 'Nonaktif'}</span>
+                            <span
+                              style={row.status === 'aktif'
+                                ? (isDark ? { backgroundColor: '#163D3B', color: '#5EEAD4' } : { backgroundColor: '#7AE582', color: '#0F172A' })
+                                : { backgroundColor: '#E94560', color: '#F9F7F7' }}
+                              className="w-fit px-2 py-0.5 rounded-md text-[10px] font-black uppercase"
+                            >
+                              {row.status === 'aktif' ? 'Aktif' : 'Nonaktif'}
+                            </span>
                             {activeTab === 'orang_tua' && (() => {
                               const lineTaut = Boolean(row.rawStudent?.line_user_id)
                               const namaOrtu = row.rawStudent?.nama_ortu?.trim()
                               const hpOrtu = row.rawStudent?.no_hp_ortu?.trim()
                               const emailOrtu = row.rawStudent?.email_ortu?.trim()
-
                               const isFull = Boolean(namaOrtu && hpOrtu && emailOrtu)
                               const hasHp = Boolean(hpOrtu)
 
                               return (
                                 <>
-                                  {lineTaut ? (
-                                    <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">🟢 LINE Taut</span>
-                                  ) : (
-                                    <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-rose-100 text-rose-800 border border-rose-200">🔴 LINE Belum</span>
-                                  )}
-                                  {isFull ? (
-                                    <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-purple-100 text-purple-800 border border-purple-200" title={`Nama: ${namaOrtu} | HP: ${hpOrtu} | Email: ${emailOrtu}`}>📝 Biodata Lengkap</span>
-                                  ) : hasHp ? (
-                                    <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200" title={`Nama: ${namaOrtu || '-'} | HP: ${hpOrtu}`}>📱 No. HP Terisi</span>
-                                  ) : (
-                                    <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-200">⚠️ Biodata Belum</span>
-                                  )}
+                                  <span
+                                    style={lineTaut
+                                      ? (isDark ? { backgroundColor: '#163D3B', color: '#5EEAD4' } : { backgroundColor: '#7AE582', color: '#0F172A' })
+                                      : { backgroundColor: '#E94560', color: '#F9F7F7' }}
+                                    className="px-1.5 py-0.5 rounded-md text-[10px] font-extrabold"
+                                  >
+                                    {lineTaut ? 'LINE Taut' : 'LINE Belum'}
+                                  </span>
+                                  <span
+                                    style={isFull
+                                      ? (isDark ? { backgroundColor: '#2F224B', color: '#C4B5FD' } : { backgroundColor: '#C4A5FF', color: '#0F172A' })
+                                      : hasHp
+                                        ? (isDark ? { backgroundColor: '#163447', color: '#7DD3FC' } : { backgroundColor: '#7CD4FD', color: '#0F172A' })
+                                        : (isDark ? { backgroundColor: '#453314', color: '#FCD34D' } : { backgroundColor: '#FFD166', color: '#0F172A' })}
+                                    className="px-1.5 py-0.5 rounded-md text-[10px] font-extrabold"
+                                  >
+                                    {isFull ? 'Biodata Lengkap' : hasHp ? 'HP Terisi' : 'Biodata Belum'}
+                                  </span>
                                 </>
                               )
                             })()}
                           </div>
                         </div>
                       ) : (
-                        <div className="flex flex-col gap-1">
-                          <p className="text-xs italic text-slate-400 font-medium">(Belum Punya Akun)</p>
-                          {activeTab === 'orang_tua' && (() => {
-                            const lineTaut = Boolean(row.rawStudent?.line_user_id)
-                            const namaOrtu = row.rawStudent?.nama_ortu?.trim()
-                            const hpOrtu = row.rawStudent?.no_hp_ortu?.trim()
-                            const emailOrtu = row.rawStudent?.email_ortu?.trim()
-
-                            const isFull = Boolean(namaOrtu && hpOrtu && emailOrtu)
-                            const hasHp = Boolean(hpOrtu)
-
-                            return (
-                              <div className="flex items-center gap-1 flex-wrap">
-                                {lineTaut ? (
-                                  <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">🟢 LINE Taut</span>
-                                ) : (
-                                  <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-rose-100 text-rose-800 border border-rose-200">🔴 LINE Belum</span>
-                                )}
-                                {isFull ? (
-                                  <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-purple-100 text-purple-800 border border-purple-200" title={`Nama: ${namaOrtu} | HP: ${hpOrtu} | Email: ${emailOrtu}`}>📝 Biodata Lengkap</span>
-                                ) : hasHp ? (
-                                  <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200" title={`Nama: ${namaOrtu || '-'} | HP: ${hpOrtu}`}>📱 No. HP Terisi</span>
-                                ) : (
-                                  <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-200">⚠️ Biodata Belum</span>
-                                )}
-                              </div>
-                            )
-                          })()}
-                        </div>
+                        <span
+                          style={isDark ? { backgroundColor: '#453314', color: '#FCD34D' } : { backgroundColor: '#FFD166', color: '#0F172A' }}
+                          className="px-2 py-0.5 rounded-md text-[10px] font-black"
+                        >
+                          Belum Punya Akun
+                        </span>
                       )}
                     </td>
-                    <td className="px-4 py-3">
+                    <td className="px-4 py-2.5">
                       {(activeTab === 'murid' || activeTab === 'orang_tua') ? (
-                        <span className="px-2.5 py-1 rounded-md text-xs font-medium bg-indigo-50 text-indigo-700 border border-indigo-100">{row.kelas} ({row.tahun_ajaran})</span>
+                        <span
+                          style={isDark ? { backgroundColor: '#2F224B', color: '#C4B5FD' } : { backgroundColor: '#C4A5FF', color: '#0F172A' }}
+                          className="px-2.5 py-1 rounded-lg text-xs font-extrabold"
+                        >
+                          {row.kelas} ({row.tahun_ajaran})
+                        </span>
                       ) : (
-                        <div className="flex flex-col gap-1.5 max-w-[200px] whitespace-normal">
-                          <div className="flex flex-wrap gap-1">{getGuruRoles(row.rawGuru).map(r => <span key={r} className="px-1.5 py-0.5 text-[10px] font-medium bg-indigo-50 text-indigo-700 border border-indigo-100 rounded">{r}</span>)}</div>
-                          {getGuruWali(row.rawGuru).length > 0 && <p className="text-[10px] text-slate-600"><span className="font-bold">Wali:</span> {getGuruWali(row.rawGuru).join(', ')}</p>}
-                          {Object.keys(getGuruMapel(row.rawGuru)).length > 0 && <p className="text-[10px] text-slate-600"><span className="font-bold">Mapel:</span> {Object.keys(getGuruMapel(row.rawGuru)).join(', ')}</p>}
+                        <div className="flex flex-col gap-1 max-w-[200px] whitespace-normal">
+                          <div className="flex flex-wrap gap-1">
+                            {getGuruRoles(row.rawGuru).map(r => (
+                              <span
+                                key={r}
+                                style={isDark ? { backgroundColor: '#2F224B', color: '#C4B5FD' } : { backgroundColor: '#C4A5FF', color: '#0F172A' }}
+                                className="px-1.5 py-0.5 text-[10px] font-extrabold rounded-md"
+                              >
+                                {r}
+                              </span>
+                            ))}
+                          </div>
+                          {getGuruWali(row.rawGuru).length > 0 && <p className={`text-[10px] ${isDark ? 'text-slate-400' : 'text-slate-600'}`}><span className="font-bold">Wali:</span> {getGuruWali(row.rawGuru).join(', ')}</p>}
+                          {Object.keys(getGuruMapel(row.rawGuru)).length > 0 && <p className={`text-[10px] ${isDark ? 'text-slate-400' : 'text-slate-600'}`}><span className="font-bold">Mapel:</span> {Object.keys(getGuruMapel(row.rawGuru)).join(', ')}</p>}
                         </div>
                       )}
                     </td>
-                    <td className="px-4 py-3 text-center sticky right-0 bg-white shadow-[-4px_0_10px_rgba(0,0,0,0.05)]">
+                    <td className={`px-4 py-2.5 text-center sticky right-0 shadow-[-4px_0_10px_rgba(0,0,0,0.05)] ${isDark ? 'bg-[#202020]' : 'bg-white'}`}>
                       <div className="flex items-center justify-center gap-1.5">
                         {activeTab === 'murid' && (
-                          <button 
-                            onClick={(e) => { 
-                              e.stopPropagation(); 
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation()
                               setQuickCardStudent({
                                 ...row,
                                 ...(row.rawStudent || {}),
                                 kelas: row.kelas,
                                 tahun_ajaran: row.tahun_ajaran
-                              }); 
-                            }} 
-                            className="p-1.5 text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 rounded-xl transition-colors" 
+                              })
+                            }}
+                            style={isDark ? { backgroundColor: '#163447', color: '#7DD3FC' } : { backgroundColor: '#7CD4FD', color: '#0F172A' }}
+                            className="w-8 h-8 rounded-xl flex items-center justify-center hover:brightness-95 transition cursor-pointer"
                             title="Lihat Kartu Pelajar Digital"
                           >
-                            <span className="text-sm">🪪</span>
+                            <span className="text-xs">🪪</span>
                           </button>
                         )}
                         {row.hasAkun && (
-                          <button onClick={(e) => { e.stopPropagation(); handleResetPassword(row); }} className="p-1.5 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-2xl" title="Reset & Kirim WA">
-                            <IconKey className="w-4 h-4" />
+                          <button
+                            onClick={(e) => { e.stopPropagation(); handleResetPassword(row) }}
+                            style={isDark ? { backgroundColor: '#453314', color: '#FCD34D' } : { backgroundColor: '#FFD166', color: '#0F172A' }}
+                            className="w-8 h-8 rounded-xl flex items-center justify-center hover:brightness-95 transition cursor-pointer"
+                            title="Reset & Kirim WA"
+                          >
+                            <IconKey className="w-3.5 h-3.5" />
                           </button>
                         )}
-                        <button onClick={(e) => { e.stopPropagation(); handleDeletePermanen(row); }} className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-2xl" title="Hapus Permanen"><svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg></button>
+                        <button
+                          onClick={(e) => { e.stopPropagation(); handleDeletePermanen(row) }}
+                          style={{ backgroundColor: '#E94560', color: '#F9F7F7' }}
+                          className="w-8 h-8 rounded-xl flex items-center justify-center hover:brightness-95 transition cursor-pointer"
+                          title="Hapus Permanen"
+                        >
+                          <IconTrash className="w-3.5 h-3.5" />
+                        </button>
                       </div>
                     </td>
                   </tr>
@@ -3625,19 +3825,30 @@ export default function AdminManajemenAkunSection({
               </tbody>
             </table>
           </div>
+          </>
         )}
       </div>
 
       {/* BIODATA MODAL */}
       {showBiodataModal && biodataForm && createPortal(
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[100] flex items-center justify-center p-4 animate-fade-in">
-          <div className="bg-white rounded-xl w-full max-w-2xl max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
-            <div className="p-5 border-b border-slate-100 flex justify-between items-center bg-slate-50 shrink-0">
-              <h3 className="font-bold text-lg text-slate-800">{biodataForm.isNew ? 'Buat Data Baru' : 'Edit Data Lengkap'} ({activeTab === 'murid' ? 'Siswa' : activeTab === 'orang_tua' ? 'Orang Tua' : 'Guru'})</h3>
-              <button onClick={handleCloseBiodataModal} className="text-slate-400 hover:text-slate-600"><svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+        <div className="fixed inset-0 bg-black/60 z-[100] flex items-center justify-center p-3 sm:p-4 animate-fade-in">
+          <div className={`rounded-2xl w-full max-w-2xl max-h-[90vh] flex flex-col shadow-2xl overflow-hidden border ${isDark ? 'bg-[#202020] border-slate-700 text-[#F9F7F7]' : 'bg-white border-slate-200 text-[#0F172A]'}`}>
+            <div
+              style={isDark ? { backgroundColor: '#163447', color: '#7DD3FC' } : { backgroundColor: '#7CD4FD', color: '#0F172A' }}
+              className="px-4 py-3.5 flex justify-between items-center shrink-0"
+            >
+              <h3 className="font-black text-base sm:text-lg tracking-tight">{biodataForm.isNew ? 'Buat Data Baru' : 'Edit Data Lengkap'} ({activeTab === 'murid' ? 'Siswa' : activeTab === 'orang_tua' ? 'Orang Tua' : 'Guru'})</h3>
+              <button
+                type="button"
+                onClick={handleCloseBiodataModal}
+                className="w-8 h-8 rounded-xl bg-black/10 hover:bg-black/20 flex items-center justify-center transition cursor-pointer"
+                aria-label="Tutup"
+              >
+                <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+              </button>
             </div>
             
-            <form id="biodata-form" onSubmit={handleSaveBiodata} className="p-5 overflow-y-auto space-y-6 flex-1 min-h-0">
+            <form id="biodata-form" onSubmit={handleSaveBiodata} className="p-4 sm:p-5 overflow-y-auto space-y-5 flex-1 min-h-0">
               
               {/* SECTION: BIODATA & FOTO */}
               <div className="flex flex-col md:flex-row gap-6">
@@ -4021,25 +4232,28 @@ export default function AdminManajemenAkunSection({
                       </>
                     ) : activeTab === 'orang_tua' ? (
                       <>
-                        <div className="md:col-span-2 bg-violet-50 border border-violet-200 rounded-2xl p-4">
-                          <p className="text-xs font-bold text-violet-800 uppercase tracking-wide mb-1">Orangtua dari:</p>
-                          <p className="text-lg font-bold text-violet-900">{biodataForm.nama}</p>
-                          <div className="flex items-center gap-3 mt-1 text-xs text-violet-600 font-mono">
-                            <span>NISN: {biodataForm.foreign_id}</span>
-                            {biodataForm.kelas && <span>• Kelas: {biodataForm.kelas}</span>}
+                        <div
+                          style={isDark ? { backgroundColor: '#2F224B', color: '#C4B5FD' } : { backgroundColor: '#C4A5FF', color: '#0F172A' }}
+                          className="md:col-span-2 rounded-2xl p-4 shadow-xs"
+                        >
+                          <p className="text-[10px] font-black uppercase tracking-wider opacity-80 mb-0.5">Orangtua dari</p>
+                          <p className="text-base sm:text-lg font-black leading-tight">{biodataForm.nama}</p>
+                          <div className="flex items-center gap-2.5 mt-1.5 text-xs font-mono font-bold opacity-90">
+                            <span className="px-2 py-0.5 rounded-lg bg-black/10">NISN: {biodataForm.foreign_id}</span>
+                            {biodataForm.kelas && <span className="px-2 py-0.5 rounded-lg bg-black/10">Kelas {biodataForm.kelas}</span>}
                           </div>
                         </div>
 
-                        {/* Multi-Kontak Orang Tua / Wali (Tag: Ayah, Ibu, Wali, Orang Tua) */}
-                        <div className="md:col-span-2 bg-slate-50 border border-slate-200/80 rounded-2xl p-4 space-y-3">
+                        {/* Multi-Kontak Orang Tua / Wali (Solid Pekat) */}
+                        <div className={`md:col-span-2 rounded-2xl p-3.5 sm:p-4 space-y-3 border ${isDark ? 'bg-[#181818] border-slate-700/80' : 'bg-slate-100 border-slate-200'}`}>
                           <div className="flex items-center justify-between flex-wrap gap-2">
                             <div>
-                              <h4 className="text-xs font-bold text-slate-800 uppercase tracking-wider flex items-center gap-1.5">
+                              <h4 className={`text-xs font-black uppercase tracking-wider flex items-center gap-1.5 ${isDark ? 'text-[#F9F7F7]' : 'text-[#0F172A]'}`}>
                                 <span>👨‍👩‍👧‍👦</span>
                                 <span>Daftar Kontak Orang Tua / Wali</span>
                               </h4>
-                              <p className="text-[11px] text-slate-500 mt-0.5">
-                                Kelola kontak Ayah, Ibu, atau Wali untuk keperluan informasi dan notifikasi sekolah
+                              <p className={`text-[11px] mt-0.5 ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
+                                Kelola kontak Ayah, Ibu, atau Wali untuk informasi &amp; notifikasi
                               </p>
                             </div>
                             <button
@@ -4052,7 +4266,8 @@ export default function AdminManajemenAkunSection({
                                 list.push({ tag: defaultTag, nama: '', nomor: '' })
                                 setBiodataForm({ ...biodataForm, kontak_ortu: list })
                               }}
-                              className="px-3 py-1.5 bg-violet-600 hover:bg-violet-700 active:scale-95 text-white rounded-xl text-xs font-bold transition-all shadow-2xs flex items-center gap-1 shrink-0"
+                              style={isDark ? { backgroundColor: '#163447', color: '#7DD3FC' } : { backgroundColor: '#7CD4FD', color: '#0F172A' }}
+                              className="px-3 py-1.5 hover:brightness-95 active:scale-95 rounded-xl text-xs font-extrabold transition-all shadow-xs flex items-center gap-1 shrink-0 cursor-pointer"
                             >
                               <IconPlus className="w-3.5 h-3.5" />
                               <span>Tambah Kontak</span>
@@ -4060,8 +4275,8 @@ export default function AdminManajemenAkunSection({
                           </div>
 
                           {(!biodataForm.kontak_ortu || biodataForm.kontak_ortu.length === 0) ? (
-                            <div className="p-4 bg-white border border-dashed border-slate-300 rounded-xl text-center">
-                              <p className="text-xs text-slate-500 mb-2">Belum ada kontak orang tua terdaftar.</p>
+                            <div className={`p-4 border border-dashed rounded-xl text-center ${isDark ? 'bg-[#202020] border-slate-700' : 'bg-white border-slate-300'}`}>
+                              <p className={`text-xs mb-2 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>Belum ada kontak orang tua terdaftar.</p>
                               <button
                                 type="button"
                                 onClick={() => {
@@ -4072,7 +4287,8 @@ export default function AdminManajemenAkunSection({
                                     ]
                                   })
                                 }}
-                                className="px-3 py-1.5 bg-violet-100 text-violet-700 hover:bg-violet-200 rounded-lg text-xs font-bold transition-colors"
+                                style={isDark ? { backgroundColor: '#163447', color: '#7DD3FC' } : { backgroundColor: '#7CD4FD', color: '#0F172A' }}
+                                className="px-3 py-1.5 rounded-xl text-xs font-extrabold transition cursor-pointer"
                               >
                                 + Tambah Kontak Pertama (Ayah)
                               </button>
@@ -4080,10 +4296,10 @@ export default function AdminManajemenAkunSection({
                           ) : (
                             <div className="space-y-2.5">
                               {biodataForm.kontak_ortu.map((item, idx) => (
-                                <div key={idx} className="p-3 bg-white border border-slate-200 rounded-xl shadow-xs grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end">
+                                <div key={idx} className={`p-3 border rounded-xl grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end ${isDark ? 'bg-[#252525] border-slate-700' : 'bg-white border-slate-200'}`}>
                                   {/* Pilihan Tag */}
                                   <div className="sm:col-span-3">
-                                    <label className="block text-[10px] font-bold text-slate-500 mb-1">Peran / Tag</label>
+                                    <label className={`block text-[10px] font-bold mb-1 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>Peran / Tag</label>
                                     <select
                                       value={item.tag || 'Orang Tua'}
                                       onChange={e => {
@@ -4091,23 +4307,24 @@ export default function AdminManajemenAkunSection({
                                         next[idx] = { ...next[idx], tag: e.target.value }
                                         setBiodataForm({ ...biodataForm, kontak_ortu: next })
                                       }}
-                                      className={`w-full text-xs font-bold px-2.5 py-1.5 rounded-lg border outline-none focus:ring-2 focus:ring-violet-400 ${
-                                        item.tag === 'Ayah' ? 'bg-blue-50 text-blue-800 border-blue-200' :
-                                        item.tag === 'Ibu' ? 'bg-pink-50 text-pink-800 border-pink-200' :
-                                        item.tag === 'Wali' ? 'bg-amber-50 text-amber-800 border-amber-200' :
-                                        'bg-slate-50 text-slate-800 border-slate-200'
-                                      }`}
+                                      style={
+                                        item.tag === 'Ayah' ? (isDark ? { backgroundColor: '#163447', color: '#7DD3FC' } : { backgroundColor: '#7CD4FD', color: '#0F172A' }) :
+                                        item.tag === 'Ibu' ? (isDark ? { backgroundColor: '#2F224B', color: '#C4B5FD' } : { backgroundColor: '#C4A5FF', color: '#0F172A' }) :
+                                        item.tag === 'Wali' ? (isDark ? { backgroundColor: '#453314', color: '#FCD34D' } : { backgroundColor: '#FFD166', color: '#0F172A' }) :
+                                        (isDark ? { backgroundColor: '#333333', color: '#F9F7F7' } : { backgroundColor: '#E2E8F0', color: '#0F172A' })
+                                      }
+                                      className="w-full text-xs font-extrabold px-2.5 py-1.5 rounded-lg outline-none cursor-pointer"
                                     >
-                                      <option value="Ayah">👨 Ayah</option>
-                                      <option value="Ibu">👩 Ibu</option>
-                                      <option value="Wali">🤝 Wali</option>
-                                      <option value="Orang Tua">👥 Orang Tua</option>
+                                      <option value="Ayah" className="text-slate-900">👨 Ayah</option>
+                                      <option value="Ibu" className="text-slate-900">👩 Ibu</option>
+                                      <option value="Wali" className="text-slate-900">🤝 Wali</option>
+                                      <option value="Orang Tua" className="text-slate-900">👥 Orang Tua</option>
                                     </select>
                                   </div>
 
                                   {/* Nama */}
                                   <div className="sm:col-span-4">
-                                    <label className="block text-[10px] font-medium text-slate-500 mb-1">Nama Lengkap</label>
+                                    <label className={`block text-[10px] font-bold mb-1 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>Nama Lengkap</label>
                                     <input
                                       type="text"
                                       value={item.nama || ''}
@@ -4117,13 +4334,13 @@ export default function AdminManajemenAkunSection({
                                         setBiodataForm({ ...biodataForm, kontak_ortu: next })
                                       }}
                                       placeholder={`Nama ${item.tag || 'Orang Tua'}`}
-                                      className="w-full px-3 py-1.5 border border-slate-200 rounded-lg text-xs outline-none focus:ring-2 focus:ring-violet-400 focus:border-violet-400"
+                                      className={`w-full px-3 py-1.5 border rounded-lg text-xs font-semibold outline-none ${isDark ? 'bg-[#1a1a1a] border-slate-700 text-[#F9F7F7]' : 'bg-slate-50 border-slate-200 text-[#0F172A]'}`}
                                     />
                                   </div>
 
                                   {/* No HP */}
                                   <div className="sm:col-span-4">
-                                    <label className="block text-[10px] font-medium text-slate-500 mb-1">No. HP / WhatsApp</label>
+                                    <label className={`block text-[10px] font-bold mb-1 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>No. HP / WhatsApp</label>
                                     <input
                                       type="text"
                                       value={item.nomor || ''}
@@ -4133,7 +4350,7 @@ export default function AdminManajemenAkunSection({
                                         setBiodataForm({ ...biodataForm, kontak_ortu: next })
                                       }}
                                       placeholder="0812xxxx"
-                                      className="w-full px-3 py-1.5 border border-slate-200 rounded-lg text-xs font-mono outline-none focus:ring-2 focus:ring-violet-400 focus:border-violet-400"
+                                      className={`w-full px-3 py-1.5 border rounded-lg text-xs font-mono font-semibold outline-none ${isDark ? 'bg-[#1a1a1a] border-slate-700 text-[#F9F7F7]' : 'bg-slate-50 border-slate-200 text-[#0F172A]'}`}
                                     />
                                   </div>
 
@@ -4146,9 +4363,10 @@ export default function AdminManajemenAkunSection({
                                         const next = biodataForm.kontak_ortu.filter((_, i) => i !== idx)
                                         setBiodataForm({ ...biodataForm, kontak_ortu: next })
                                       }}
-                                      className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors"
+                                      style={{ backgroundColor: '#E94560', color: '#F9F7F7' }}
+                                      className="p-1.5 hover:brightness-95 rounded-lg transition cursor-pointer"
                                     >
-                                      <IconTrash className="w-4 h-4" />
+                                      <IconTrash className="w-3.5 h-3.5" />
                                     </button>
                                   </div>
                                 </div>
@@ -4189,9 +4407,9 @@ export default function AdminManajemenAkunSection({
                 </div>
 
                 {!biodataForm.isNew && (
-                  <div className="w-full md:w-48 flex flex-col items-center shrink-0">
-                    <h4 className="text-sm font-bold text-slate-800 border-b w-full text-center pb-2 mb-3">Foto Profil</h4>
-                    <div className="w-24 h-24 rounded-full border-4 border-slate-100 overflow-hidden mb-3 shadow-sm bg-slate-50 flex items-center justify-center">
+                  <div className={`w-full md:w-48 flex flex-col items-center shrink-0 p-3.5 rounded-2xl border ${isDark ? 'bg-[#181818] border-slate-700/80' : 'bg-slate-100 border-slate-200'}`}>
+                    <h4 className={`text-xs font-black uppercase tracking-wider w-full text-center pb-2 mb-3 border-b ${isDark ? 'text-slate-300 border-slate-700' : 'text-[#0F172A] border-slate-200'}`}>Foto Profil</h4>
+                    <div className={`w-24 h-24 rounded-full border-4 overflow-hidden mb-3 shadow-xs flex items-center justify-center ${isDark ? 'border-[#252525] bg-[#252525]' : 'border-white bg-white'}`}>
                       {biodataForm.foto_url ? (
                         <img src={biodataForm.foto_url} alt="Foto" className="w-full h-full object-cover" />
                       ) : (
@@ -4199,13 +4417,32 @@ export default function AdminManajemenAkunSection({
                       )}
                     </div>
                     <div className="flex flex-col gap-2 w-full">
-                      <button type="button" onClick={() => { setUploadingPhotoFor(biodataForm.row); individualPhotoInputRef.current?.click() }} className="text-xs font-medium bg-white border border-indigo-200 text-indigo-700 hover:bg-indigo-50 px-3 py-1.5 rounded-2xl transition-colors flex justify-center items-center gap-1.5 w-full"><IconUpload className="w-3.5 h-3.5" /> Ganti Foto</button>
+                      <button
+                        type="button"
+                        onClick={() => { setUploadingPhotoFor(biodataForm.row); individualPhotoInputRef.current?.click() }}
+                        style={isDark ? { backgroundColor: '#163447', color: '#7DD3FC' } : { backgroundColor: '#7CD4FD', color: '#0F172A' }}
+                        className="text-xs font-extrabold hover:brightness-95 px-3 py-2 rounded-xl transition flex justify-center items-center gap-1.5 w-full cursor-pointer shadow-xs"
+                      >
+                        <IconUpload className="w-3.5 h-3.5" /> Ganti Foto
+                      </button>
                       {biodataForm.foto_url && (
-                        <button type="button" onClick={handleDeletePhotoModal} className="text-xs font-medium bg-white border border-red-200 text-red-600 hover:bg-red-50 px-3 py-1.5 rounded-2xl transition-colors flex justify-center items-center w-full">Hapus Foto</button>
+                        <button
+                          type="button"
+                          onClick={handleDeletePhotoModal}
+                          style={{ backgroundColor: '#E94560', color: '#F9F7F7' }}
+                          className="text-xs font-extrabold hover:brightness-95 px-3 py-2 rounded-xl transition flex justify-center items-center w-full cursor-pointer shadow-xs"
+                        >
+                          Hapus Foto
+                        </button>
                       )}
-                      <div className="w-full h-px bg-slate-200 my-1"></div>
-                      <button type="button" onClick={() => handleLoginAsUser(biodataForm.row)} className="text-xs font-medium bg-gradient-to-r from-violet-600 to-indigo-600 text-white hover:from-violet-700 hover:to-indigo-700 px-3 py-2 rounded-2xl transition-all flex justify-center items-center gap-1.5 w-full shadow-sm">
-                        <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><polyline points="10 17 15 12 10 7"/><line x1="15" y1="12" x2="3" y2="12"/></svg>
+                      <div className={`w-full h-px my-0.5 ${isDark ? 'bg-slate-700' : 'bg-slate-200'}`}></div>
+                      <button
+                        type="button"
+                        onClick={() => handleLoginAsUser(biodataForm.row)}
+                        style={isDark ? { backgroundColor: '#2F224B', color: '#C4B5FD' } : { backgroundColor: '#C4A5FF', color: '#0F172A' }}
+                        className="text-xs font-extrabold hover:brightness-95 px-3 py-2 rounded-xl transition flex justify-center items-center gap-1.5 w-full shadow-xs cursor-pointer"
+                      >
+                        <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><polyline points="10 17 15 12 10 7"/><line x1="15" y1="12" x2="3" y2="12"/></svg>
                         Login sebagai User
                       </button>
                     </div>
@@ -4739,17 +4976,22 @@ export default function AdminManajemenAkunSection({
               )}
 
               {/* SECTION: AKUN */}
-              <div className="bg-indigo-50/50 p-4 rounded-xl border border-indigo-100">
-                <h4 className="text-sm font-bold text-indigo-900 border-b border-indigo-100 pb-2 mb-3">Akun Login Portal</h4>
+              <div className={`p-4 rounded-2xl border ${isDark ? 'bg-[#181818] border-slate-700/80' : 'bg-slate-100 border-slate-200'}`}>
+                <h4 className={`text-xs font-black uppercase tracking-wider pb-2 mb-3 border-b ${isDark ? 'text-[#7DD3FC] border-slate-700' : 'text-[#0F172A] border-slate-200'}`}>Akun Login Portal</h4>
                 {biodataForm.hasAkun ? (
-                  <p className="text-xs text-indigo-600 mb-3 font-medium">Pengguna ini sudah memiliki akun login. Mengubah data di bawah akan memperbarui akunnya.</p>
+                  <p className={`text-xs mb-3 font-semibold ${isDark ? 'text-slate-300' : 'text-slate-600'}`}>Pengguna ini sudah memiliki akun login. Mengubah data di bawah akan memperbarui akunnya.</p>
                 ) : (
-                  <p className="text-xs text-amber-600 mb-3 font-medium">Pengguna ini belum memiliki akun login. Isi form di bawah untuk membuatkannya.</p>
+                  <p
+                    style={isDark ? { backgroundColor: '#453314', color: '#FCD34D' } : { backgroundColor: '#FFD166', color: '#0F172A' }}
+                    className="text-xs mb-3 font-extrabold px-3 py-2 rounded-xl"
+                  >
+                    Pengguna ini belum memiliki akun login. Isi form di bawah untuk membuatkannya.
+                  </p>
                 )}
-                <div className={`grid grid-cols-1 ${activeTab === 'murid' ? 'md:grid-cols-4' : 'md:grid-cols-3'} gap-4`}>
+                <div className={`grid grid-cols-1 ${activeTab === 'murid' ? 'md:grid-cols-4' : 'md:grid-cols-3'} gap-3`}>
                   <div className="md:col-span-1">
-                    <label className="block text-xs font-medium text-slate-700 mb-1">Status Akun</label>
-                    <select value={biodataForm.akun_status} onChange={e => setBiodataForm({...biodataForm, akun_status: e.target.value})} className="w-full px-3 py-2 border rounded-2xl text-sm outline-none focus:ring-2 focus:ring-indigo-500 bg-white">
+                    <label className={`block text-[11px] font-bold mb-1 ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>Status Akun</label>
+                    <select value={biodataForm.akun_status} onChange={e => setBiodataForm({...biodataForm, akun_status: e.target.value})} className={`w-full px-3 py-2 border rounded-xl text-xs font-bold outline-none ${isDark ? 'bg-[#252525] border-slate-700 text-[#F9F7F7]' : 'bg-white border-slate-200 text-[#0F172A]'}`}>
                       <option value="aktif">🟢 Aktif</option>
                       <option value="nonaktif">🔴 Nonaktif / Pindah</option>
                     </select>
@@ -4757,32 +4999,38 @@ export default function AdminManajemenAkunSection({
                   {activeTab === 'murid' ? (
                     <>
                       <div className="md:col-span-1">
-                        <label className="block text-xs font-medium text-slate-700 mb-1">Email Siswa (Gmail)</label>
-                        <input type="email" value={biodataForm.email_aktif} onChange={e => setBiodataForm({...biodataForm, email_aktif: e.target.value})} placeholder="Contoh: siswa@gmail.com" className="w-full px-3 py-2 border rounded-2xl text-sm outline-none focus:ring-2 focus:ring-indigo-500" />
+                        <label className={`block text-[11px] font-bold mb-1 ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>Email Siswa (Gmail)</label>
+                        <input type="email" value={biodataForm.email_aktif} onChange={e => setBiodataForm({...biodataForm, email_aktif: e.target.value})} placeholder="siswa@gmail.com" className={`w-full px-3 py-2 border rounded-xl text-xs font-semibold outline-none ${isDark ? 'bg-[#252525] border-slate-700 text-[#F9F7F7]' : 'bg-white border-slate-200 text-[#0F172A]'}`} />
                       </div>
                       <div className="md:col-span-1">
-                        <label className="block text-xs font-medium text-slate-700 mb-1">Username Siswa *</label>
-                        <input required value={biodataForm.username_siswa} onChange={e => setBiodataForm({...biodataForm, username_siswa: e.target.value})} placeholder="Contoh: ebmsiswa.siswa123" className="w-full px-3 py-2 border rounded-2xl text-sm outline-none focus:ring-2 focus:ring-indigo-500" />
+                        <label className={`block text-[11px] font-bold mb-1 ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>Username Siswa *</label>
+                        <input required value={biodataForm.username_siswa} onChange={e => setBiodataForm({...biodataForm, username_siswa: e.target.value})} placeholder="ebmsiswa.siswa123" className={`w-full px-3 py-2 border rounded-xl text-xs font-mono font-bold outline-none ${isDark ? 'bg-[#252525] border-slate-700 text-[#F9F7F7]' : 'bg-white border-slate-200 text-[#0F172A]'}`} />
                       </div>
                     </>
                   ) : (
                     <div className="md:col-span-1">
-                      <label className="block text-xs font-medium text-slate-700 mb-1">{activeTab === 'orang_tua' ? 'Username Orang Tua *' : 'Email / Username *'}</label>
-                      <input required value={biodataForm.username} onChange={e => setBiodataForm({...biodataForm, username: e.target.value})} className="w-full px-3 py-2 border rounded-2xl text-sm outline-none focus:ring-2 focus:ring-indigo-500" />
+                      <label className={`block text-[11px] font-bold mb-1 ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>{activeTab === 'orang_tua' ? 'Username Orang Tua *' : 'Email / Username *'}</label>
+                      <input required value={biodataForm.username} onChange={e => setBiodataForm({...biodataForm, username: e.target.value})} className={`w-full px-3 py-2 border rounded-xl text-xs font-mono font-bold outline-none ${isDark ? 'bg-[#252525] border-slate-700 text-[#F9F7F7]' : 'bg-white border-slate-200 text-[#0F172A]'}`} />
                     </div>
                   )}
                   <div className="md:col-span-1">
-                    <label className="block text-xs font-medium text-slate-700 mb-1">{biodataForm.hasAkun ? 'Ganti Password' : 'Password Awal'}</label>
-                    <input type="text" value={biodataForm.password} onChange={e => setBiodataForm({...biodataForm, password: e.target.value})} placeholder={biodataForm.hasAkun ? 'Kosongkan jika sama' : 'Default: 123456'} className="w-full px-3 py-2 border rounded-2xl text-sm outline-none focus:ring-2 focus:ring-indigo-500" />
+                    <label className={`block text-[11px] font-bold mb-1 ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>{biodataForm.hasAkun ? 'Ganti Password' : 'Password Awal'}</label>
+                    <input type="text" value={biodataForm.password} onChange={e => setBiodataForm({...biodataForm, password: e.target.value})} placeholder={biodataForm.hasAkun ? 'Kosongkan jika sama' : 'Default: 123456'} className={`w-full px-3 py-2 border rounded-xl text-xs font-mono font-bold outline-none ${isDark ? 'bg-[#252525] border-slate-700 text-[#F9F7F7]' : 'bg-white border-slate-200 text-[#0F172A]'}`} />
                   </div>
                 </div>
               </div>
 
             </form>
-            <div className="p-5 border-t bg-slate-50 flex justify-end gap-3 shrink-0">
-              <button type="button" onClick={handleCloseBiodataModal} className="px-4 py-2 text-sm font-medium text-slate-600 bg-white border border-slate-300 rounded-xl hover:bg-slate-50">Batal</button>
-              <button type="submit" form="biodata-form" disabled={isProcessing} className="px-6 py-2 text-sm font-medium text-white bg-indigo-600 rounded-xl hover:bg-indigo-700 flex items-center gap-2">
-                {isProcessing ? <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin"></div> : 'Simpan Data'}
+            <div className={`px-4 py-3 border-t flex justify-end gap-2.5 shrink-0 ${isDark ? 'bg-[#181818] border-slate-700/80' : 'bg-slate-50 border-slate-200'}`}>
+              <button type="button" onClick={handleCloseBiodataModal} className={`px-4 py-2 text-xs font-extrabold rounded-xl border transition cursor-pointer ${isDark ? 'bg-[#252525] border-slate-700 text-slate-300 hover:bg-[#303030]' : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-100'}`}>Batal</button>
+              <button
+                type="submit"
+                form="biodata-form"
+                disabled={isProcessing}
+                style={isDark ? { backgroundColor: '#163D3B', color: '#5EEAD4' } : { backgroundColor: '#7AE582', color: '#0F172A' }}
+                className="px-5 py-2 text-xs font-black rounded-xl hover:brightness-95 transition flex items-center gap-2 shadow-xs cursor-pointer"
+              >
+                {isProcessing ? <div className="w-4 h-4 border-2 border-current border-t-transparent rounded-full animate-spin"></div> : 'Simpan Data'}
               </button>
             </div>
           </div>
@@ -5243,101 +5491,106 @@ export default function AdminManajemenAkunSection({
         document.body
       )}
 
-      {/* MODAL RESET PASSWORD & WHATSAPP */}
+      {/* MODAL RESET PASSWORD & WHATSAPP (SOLID PEKAT LIGHT/DARK) */}
       {showResetModal && resetData && createPortal(
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[200] overflow-y-auto p-3 sm:p-4 flex justify-center items-center min-h-screen">
-          <div className="bg-white rounded-2xl w-full max-w-md my-auto flex flex-col max-h-[85vh] shadow-2xl overflow-hidden animate-scale-in">
-            {/* Header (Sticky / Shrink-0) */}
-            <div className="px-4 py-2.5 border-b border-slate-100 bg-slate-50 flex items-center justify-between shrink-0">
-              <div className="flex items-center gap-2">
-                <div className="w-8 h-8 rounded-lg bg-amber-100 text-amber-600 flex items-center justify-center shrink-0">
+        <div className="fixed inset-0 bg-black/60 z-[200] overflow-y-auto p-3 sm:p-4 flex justify-center items-center min-h-screen animate-fade-in">
+          <div className={`rounded-2xl w-full max-w-md my-auto flex flex-col max-h-[88vh] shadow-2xl overflow-hidden border ${isDark ? 'bg-[#202020] border-slate-700 text-[#F9F7F7]' : 'bg-white border-slate-200 text-[#0F172A]'}`}>
+            {/* Header Solid Pekat */}
+            <div
+              style={isDark ? { backgroundColor: '#453314', color: '#FCD34D' } : { backgroundColor: '#FFD166', color: '#0F172A' }}
+              className="px-4 py-3 flex items-center justify-between shrink-0"
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-8 h-8 rounded-xl bg-black/10 flex items-center justify-center shrink-0">
                   <IconKey className="w-4 h-4" />
                 </div>
                 <div className="min-w-0">
-                  <h3 className="text-xs font-bold text-slate-800 leading-tight">
-                    Reset {activeTab === 'murid' ? 'Kode Akses Siswa' : 'Password Orang Tua'}
+                  <h3 className="text-xs sm:text-sm font-black leading-tight">
+                    Reset {activeTab === 'murid' ? 'Kode Akses Siswa' : activeTab === 'guru' ? 'Password Guru' : 'Password Orang Tua'}
                   </h3>
-                  <p className="text-[11px] text-slate-500 truncate font-semibold">
-                    Akun: <span className="text-slate-700">{resetData.row.nama}</span>
+                  <p className="text-[11px] opacity-85 truncate font-bold">
+                    {resetData.row.nama}
                   </p>
                 </div>
               </div>
-              <button 
-                type="button" 
-                onClick={() => setShowResetModal(false)} 
-                className="p-1.5 text-slate-400 hover:text-slate-600 hover:bg-slate-200/60 rounded-xl transition-colors"
+              <button
+                type="button"
+                onClick={() => setShowResetModal(false)}
+                className="w-8 h-8 rounded-xl bg-black/10 hover:bg-black/20 flex items-center justify-center transition cursor-pointer shrink-0"
                 title="Tutup Modal"
               >
                 <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
               </button>
             </div>
             
-            {/* Body (Scrollable & min-h-0 for flex constraint) */}
-            <div className="p-3.5 text-left space-y-2.5 overflow-y-auto flex-1 min-h-0 scrollbar-thin">
+            {/* Body */}
+            <div className="p-3.5 text-left space-y-3 overflow-y-auto flex-1 min-h-0 scrollbar-thin">
               {/* Opsi Metode Sandi Ringkas */}
-              <div className="flex items-center justify-between bg-slate-100 p-1 rounded-lg">
-                <span className="text-[10px] font-bold text-slate-500 px-1.5">Metode Sandi:</span>
+              <div className={`flex items-center justify-between p-1 rounded-xl ${isDark ? 'bg-[#181818]' : 'bg-slate-100'}`}>
+                <span className={`text-[11px] font-extrabold px-2 ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>Metode Sandi:</span>
                 <div className="flex gap-1">
                   <button
                     type="button"
                     onClick={() => handleResetMethodChange('random')}
-                    className={`px-2.5 py-0.5 text-[11px] font-bold rounded-md transition-all ${resetMethod === 'random' ? 'bg-white text-indigo-700 shadow-xs' : 'text-slate-500 hover:text-slate-700'}`}
+                    style={resetMethod === 'random' ? (isDark ? { backgroundColor: '#163447', color: '#7DD3FC' } : { backgroundColor: '#7CD4FD', color: '#0F172A' }) : undefined}
+                    className={`px-3 py-1 text-[11px] font-extrabold rounded-lg transition-all cursor-pointer ${resetMethod === 'random' ? 'shadow-xs' : (isDark ? 'text-slate-400' : 'text-slate-500')}`}
                   >
                     🎲 Acak
                   </button>
                   <button
                     type="button"
                     onClick={() => handleResetMethodChange('manual')}
-                    className={`px-2.5 py-0.5 text-[11px] font-bold rounded-md transition-all ${resetMethod === 'manual' ? 'bg-white text-indigo-700 shadow-xs' : 'text-slate-500 hover:text-slate-700'}`}
+                    style={resetMethod === 'manual' ? (isDark ? { backgroundColor: '#163447', color: '#7DD3FC' } : { backgroundColor: '#7CD4FD', color: '#0F172A' }) : undefined}
+                    className={`px-3 py-1 text-[11px] font-extrabold rounded-lg transition-all cursor-pointer ${resetMethod === 'manual' ? 'shadow-xs' : (isDark ? 'text-slate-400' : 'text-slate-500')}`}
                   >
                     ✍️ Manual
                   </button>
                 </div>
               </div>
               
-              {/* Username & Password Grid (Samping-sampingan & Kompak) */}
-              <div className="grid grid-cols-2 gap-2 bg-slate-50 border border-slate-200/80 rounded-xl p-2.5">
+              {/* Username & Password Grid */}
+              <div className={`grid grid-cols-2 gap-2.5 border rounded-xl p-3 ${isDark ? 'bg-[#181818] border-slate-700/80' : 'bg-slate-100 border-slate-200'}`}>
                 {/* Username */}
                 <div>
-                  <div className="flex items-center justify-between mb-0.5">
-                    <span className="text-[9px] font-bold text-slate-400 uppercase">Username</span>
-                    <button 
+                  <div className="flex items-center justify-between mb-1">
+                    <span className={`text-[9px] font-black uppercase tracking-wider ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>Username</span>
+                    <button
                       type="button"
                       onClick={() => {
                         navigator.clipboard.writeText(resetData.row.username)
                         alert("Username berhasil disalin!")
                       }}
-                      className="text-[10px] text-indigo-600 hover:underline font-bold"
+                      className={`text-[10px] hover:underline font-extrabold cursor-pointer ${isDark ? 'text-[#7DD3FC]' : 'text-[#0F172A]'}`}
                     >
                       Salin
                     </button>
                   </div>
-                  <div className="text-xs font-bold text-slate-800 font-mono truncate" title={resetData.row.username}>
+                  <div className={`text-xs font-extrabold font-mono truncate ${isDark ? 'text-[#F9F7F7]' : 'text-[#0F172A]'}`} title={resetData.row.username}>
                     {resetData.row.username}
                   </div>
                 </div>
 
                 {/* Password / Kode Akses */}
-                <div className="border-l border-slate-200/80 pl-2.5">
-                  <div className="flex items-center justify-between mb-0.5">
-                    <span className="text-[9px] font-bold text-slate-400 uppercase">
+                <div className={`border-l pl-2.5 ${isDark ? 'border-slate-700' : 'border-slate-200'}`}>
+                  <div className="flex items-center justify-between mb-1">
+                    <span className={`text-[9px] font-black uppercase tracking-wider ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
                       {activeTab === 'murid' ? 'Kode Akses' : 'Password'}
                     </span>
                     {resetMethod === 'random' && (
-                      <button 
+                      <button
                         type="button"
                         onClick={() => {
                           navigator.clipboard.writeText(resetData.generatedPass)
                           alert(`${activeTab === 'murid' ? 'Kode Akses' : 'Password'} berhasil disalin!`)
                         }}
-                        className="text-[10px] text-indigo-600 hover:underline font-bold"
+                        className={`text-[10px] hover:underline font-extrabold cursor-pointer ${isDark ? 'text-[#7DD3FC]' : 'text-[#0F172A]'}`}
                       >
                         Salin
                       </button>
                     )}
                   </div>
                   {resetMethod === 'random' ? (
-                    <div className="text-xs font-black text-indigo-700 font-mono tracking-wider truncate">
+                    <div className={`text-xs font-black font-mono tracking-wider truncate ${isDark ? 'text-[#5EEAD4]' : 'text-[#0F172A]'}`}>
                       {resetData.generatedPass}
                     </div>
                   ) : (
@@ -5346,21 +5599,22 @@ export default function AdminManajemenAkunSection({
                       value={resetData.generatedPass || ''}
                       onChange={(e) => setResetData({ ...resetData, generatedPass: e.target.value })}
                       placeholder="Min 4 char"
-                      className="w-full text-xs font-bold text-indigo-700 font-mono bg-white border border-slate-300 rounded px-1.5 py-0.5 outline-none"
+                      className={`w-full text-xs font-bold font-mono border rounded-lg px-2 py-0.5 outline-none ${isDark ? 'bg-[#252525] border-slate-600 text-[#F9F7F7]' : 'bg-white border-slate-300 text-[#0F172A]'}`}
                     />
                   )}
                 </div>
               </div>
 
-              {/* Copy Action Buttons */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {/* Copy Action Buttons (2 Kolom Solid Pekat) */}
+              <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
                   onClick={() => {
                     navigator.clipboard.writeText(`${resetData.row.username}|${resetData.generatedPass}`)
                     alert("Format Auto-Login berhasil disalin! Tempelkan (paste) langsung ke kolom Username di halaman login untuk langsung mengisi kedua kolom.")
                   }}
-                  className="w-full py-1.5 px-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-bold border border-indigo-200 rounded-lg transition-all flex items-center justify-center gap-1.5 text-[11px]"
+                  style={isDark ? { backgroundColor: '#163447', color: '#7DD3FC' } : { backgroundColor: '#7CD4FD', color: '#0F172A' }}
+                  className="w-full py-2 px-2.5 font-extrabold rounded-xl hover:brightness-95 transition flex items-center justify-center gap-1.5 text-[11px] shadow-xs cursor-pointer"
                   title="Format username|password untuk autofill login"
                 >
                   <span>📋</span>
@@ -5373,7 +5627,8 @@ export default function AdminManajemenAkunSection({
                     navigator.clipboard.writeText(msg)
                     alert("Teks pesan WhatsApp lengkap berhasil disalin ke clipboard!")
                   }}
-                  className="w-full py-1.5 px-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-bold border border-emerald-200 rounded-lg transition-all flex items-center justify-center gap-1.5 text-[11px]"
+                  style={isDark ? { backgroundColor: '#163D3B', color: '#5EEAD4' } : { backgroundColor: '#7AE582', color: '#0F172A' }}
+                  className="w-full py-2 px-2.5 font-extrabold rounded-xl hover:brightness-95 transition flex items-center justify-center gap-1.5 text-[11px] shadow-xs cursor-pointer"
                   title="Salin seluruh isi pesan WhatsApp"
                 >
                   <span>💬</span>
@@ -5382,42 +5637,50 @@ export default function AdminManajemenAkunSection({
               </div>
               
               {/* WhatsApp Box */}
-              <div className="bg-slate-50 border border-slate-200/80 p-2.5 rounded-xl space-y-2">
-                <div className="flex items-center justify-between">
-                  <label className="block text-xs font-bold text-slate-700">Nomor WhatsApp Tujuan</label>
+              <div className={`border p-3 rounded-xl space-y-2 ${isDark ? 'bg-[#181818] border-slate-700/80' : 'bg-slate-100 border-slate-200'}`}>
+                <div className="flex items-center justify-between gap-2">
+                  <label className={`block text-xs font-extrabold ${isDark ? 'text-slate-200' : 'text-[#0F172A]'}`}>Nomor WhatsApp Tujuan</label>
                   {resetData.waNumber && (
-                    <span className="text-[10px] font-mono text-emerald-700 font-bold bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200">
-                      Aktif: {resetData.waNumber}
+                    <span
+                      style={isDark ? { backgroundColor: '#163D3B', color: '#5EEAD4' } : { backgroundColor: '#7AE582', color: '#0F172A' }}
+                      className="text-[10px] font-mono font-black px-2 py-0.5 rounded-md"
+                    >
+                      {resetData.waNumber}
                     </span>
                   )}
                 </div>
 
                 {/* Quick Selection Chips Kontak Ortu */}
                 {activeTab === 'orang_tua' && resetData.availableContacts?.length > 0 && (
-                  <div className="space-y-1">
-                    <p className="text-[10px] text-slate-500 font-medium">Pilih kontak penerima:</p>
-                    <div className="flex flex-wrap gap-1.5">
+                  <div className="space-y-1.5">
+                    <p className={`text-[10px] font-bold ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>Pilih kontak penerima:</p>
+                    <div className="flex flex-col gap-1.5">
                       {resetData.availableContacts.map((c, idx) => {
                         const isSelected = resetData.waNumber === c.nomor
                         return (
                           <button
                             type="button"
                             key={idx}
-                            onClick={() => setResetData({ 
-                              ...resetData, 
-                              waNumber: c.nomor, 
-                              selectedTag: c.tag, 
-                              selectedName: c.nama 
+                            onClick={() => setResetData({
+                              ...resetData,
+                              waNumber: c.nomor,
+                              selectedTag: c.tag,
+                              selectedName: c.nama
                             })}
-                            className={`px-2.5 py-1 rounded-lg text-xs font-bold border transition-all flex items-center gap-1.5 ${
-                              isSelected 
-                                ? 'bg-violet-600 text-white border-violet-600 shadow-xs' 
-                                : 'bg-white text-slate-700 border-slate-200 hover:border-violet-300 hover:bg-violet-50/50'
+                            style={isSelected
+                              ? (isDark ? { backgroundColor: '#2F224B', color: '#C4B5FD' } : { backgroundColor: '#C4A5FF', color: '#0F172A' })
+                              : undefined}
+                            className={`w-full px-3 py-2 rounded-xl text-xs font-extrabold transition flex items-center justify-between gap-2 text-left cursor-pointer ${
+                              isSelected
+                                ? 'shadow-xs'
+                                : (isDark ? 'bg-[#252525] text-slate-200 border border-slate-700 hover:bg-[#2c2c2c]' : 'bg-white text-[#0F172A] border border-slate-200 hover:bg-slate-50')
                             }`}
                           >
-                            <span>{c.icon}</span>
-                            <span>{c.tag}{c.nama ? ` (${c.nama})` : ''}</span>
-                            <span className={`text-[10px] font-mono ${isSelected ? 'text-violet-100' : 'text-slate-400'}`}>• {c.nomor}</span>
+                            <span className="truncate flex items-center gap-1.5 min-w-0">
+                              <span className="shrink-0">{c.icon}</span>
+                              <span className="truncate">{c.tag}{c.nama ? ` (${c.nama})` : ''}</span>
+                            </span>
+                            <span className="text-[10px] font-mono font-bold opacity-80 shrink-0">{c.nomor}</span>
                           </button>
                         )
                       })}
@@ -5429,27 +5692,30 @@ export default function AdminManajemenAkunSection({
                   <div className="absolute inset-y-0 left-0 pl-2.5 flex items-center pointer-events-none text-slate-400">
                     <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z"></path></svg>
                   </div>
-                  <input 
-                    type="text" 
-                    value={resetData.waNumber || ''} 
-                    onChange={(e) => setResetData({...resetData, waNumber: e.target.value})} 
-                    className="w-full pl-8 pr-3 py-1.5 text-xs font-mono border border-slate-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none bg-white transition-all" 
-                    placeholder="Nomor WA (contoh: 62812xxxx)" 
+                  <input
+                    type="text"
+                    value={resetData.waNumber || ''}
+                    onChange={(e) => setResetData({...resetData, waNumber: e.target.value})}
+                    className={`w-full pl-8 pr-3 py-2 text-xs font-mono font-bold border rounded-xl outline-none transition ${isDark ? 'bg-[#252525] border-slate-700 text-[#F9F7F7]' : 'bg-white border-slate-200 text-[#0F172A]'}`}
+                    placeholder="Nomor WA (contoh: 62812xxxx)"
                   />
                 </div>
                 
                 {activeTab === 'orang_tua' && !resetData.waNumber && (
-                  <div className="p-2 bg-amber-50 border border-amber-200 rounded-lg space-y-1">
-                    <p className="text-[10px] text-amber-900 font-bold leading-tight">
+                  <div
+                    style={isDark ? { backgroundColor: '#453314', color: '#FCD34D' } : { backgroundColor: '#FFD166', color: '#0F172A' }}
+                    className="p-2.5 rounded-xl space-y-1"
+                  >
+                    <p className="text-[11px] font-extrabold leading-tight">
                       ⚠️ Nomor HP Orang Tua belum diisi!
                     </p>
                     {resetData.noHpSiswa && (
                       <button
                         type="button"
                         onClick={() => setResetData({ ...resetData, waNumber: resetData.noHpSiswa })}
-                        className="text-[10px] text-indigo-600 hover:text-indigo-800 font-bold hover:underline block text-left"
+                        className="text-[11px] font-black underline block text-left cursor-pointer"
                       >
-                        👉 Pakai nomor HP Siswa ({resetData.noHpSiswa})
+                        Pakai nomor HP Siswa ({resetData.noHpSiswa})
                       </button>
                     )}
                   </div>
@@ -5457,38 +5723,40 @@ export default function AdminManajemenAkunSection({
               </div>
             </div>
             
-            {/* Footer Buttons (Sticky / Shrink-0 / Single Row Ringkas) */}
-            <div className="px-3.5 py-2.5 bg-slate-50 border-t border-slate-100 flex items-center justify-end gap-2 shrink-0">
-              <button 
+            {/* Footer Buttons */}
+            <div className={`px-3.5 py-3 border-t flex items-center justify-end gap-2 shrink-0 ${isDark ? 'bg-[#181818] border-slate-700/80' : 'bg-slate-50 border-slate-200'}`}>
+              <button
                 type="button"
-                onClick={() => setShowResetModal(false)} 
+                onClick={() => setShowResetModal(false)}
                 disabled={isProcessing}
-                className="px-3 py-2 text-xs font-bold text-slate-500 hover:text-slate-700 hover:bg-slate-200/60 rounded-xl transition-colors"
+                className={`px-3 py-2 text-xs font-extrabold rounded-xl transition cursor-pointer ${isDark ? 'text-slate-400 hover:bg-[#252525]' : 'text-slate-600 hover:bg-slate-200'}`}
               >
                 Batal
               </button>
-              <button 
+              <button
                 type="button"
-                onClick={() => executeReset(false)} 
+                onClick={() => executeReset(false)}
                 disabled={isProcessing}
-                className="px-3 py-2 text-xs font-bold text-indigo-600 bg-indigo-50 border border-indigo-200 hover:bg-indigo-100 rounded-xl transition-colors"
+                style={isDark ? { backgroundColor: '#163447', color: '#7DD3FC' } : { backgroundColor: '#7CD4FD', color: '#0F172A' }}
+                className="px-3.5 py-2 text-xs font-black hover:brightness-95 rounded-xl transition shadow-xs cursor-pointer"
               >
                 Hanya Simpan
               </button>
-              <button 
+              <button
                 type="button"
-                onClick={() => executeReset(true)} 
+                onClick={() => executeReset(true)}
                 disabled={isProcessing}
-                className="flex-1 sm:flex-initial px-4 py-2 bg-[#25D366] hover:bg-[#1EBE5C] text-white rounded-xl font-bold text-xs shadow-xs transition-colors flex items-center justify-center gap-1.5 disabled:opacity-50"
+                style={isDark ? { backgroundColor: '#163D3B', color: '#5EEAD4' } : { backgroundColor: '#7AE582', color: '#0F172A' }}
+                className="flex-1 sm:flex-initial px-4 py-2 hover:brightness-95 rounded-xl font-black text-xs shadow-xs transition flex items-center justify-center gap-1.5 disabled:opacity-50 cursor-pointer"
               >
                 {isProcessing ? (
-                  <div className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin"></div>
+                  <div className="w-3.5 h-3.5 border-2 border-current border-t-transparent rounded-full animate-spin"></div>
                 ) : (
                   <>
                     <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor">
                       <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51a12.8 12.8 0 0 0-.57-.01c-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 0 1-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 0 1-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 0 1 2.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0 0 12.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 0 0 5.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 0 0-3.48-8.413Z"/>
                     </svg>
-                    Simpan & Kirim WA
+                    Simpan &amp; Kirim WA
                   </>
                 )}
               </button>

@@ -20,7 +20,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.3";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-session-token",
 };
 
 const jsonResponse = (obj: unknown, status = 200) =>
@@ -282,6 +282,79 @@ serve(async (req) => {
       Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "",
     );
 
+    // ───── 🛡️ Autentikasi Pengirim (Security Gate) ─────
+    const sessionTokenHeader = req.headers.get("x-session-token");
+    const clientInfoHeader = req.headers.get("x-client-info") || "";
+    let sessionToken = sessionTokenHeader || body?.session_token || body?.sessionToken || "";
+
+    if (!sessionToken && clientInfoHeader.includes("ebm_token:")) {
+      const match = clientInfoHeader.match(/ebm_token:([^|]+)/);
+      if (match && match[1]) sessionToken = match[1].trim();
+    }
+
+    let caller: {
+      role: "staff" | "murid" | "orang_tua" | "admin";
+      foreign_id: string;
+      akun_id?: string;
+    } | null = null;
+
+    if (sessionToken) {
+      const { data: sess, error: sessErr } = await supabase
+        .from("app_sessions")
+        .select("session_token, akun_id, role, foreign_id, expires_at")
+        .eq("session_token", sessionToken)
+        .gt("expires_at", new Date().toISOString())
+        .maybeSingle();
+
+      if (sess && !sessErr) {
+        caller = {
+          role: sess.role as any,
+          foreign_id: sess.foreign_id ? String(sess.foreign_id).trim() : "",
+          akun_id: sess.akun_id,
+        };
+      }
+    }
+
+    // Fallback: Autentikasi via Supabase Auth JWT / Service Role Key
+    if (!caller) {
+      const authHeader = req.headers.get("authorization") || "";
+      const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+      const anonKey = Deno.env.get("SUPABASE_ANON_KEY");
+
+      if (authHeader.startsWith("Bearer ")) {
+        const token = authHeader.replace("Bearer ", "").trim();
+        if (serviceRoleKey && token === serviceRoleKey) {
+          caller = { role: "admin", foreign_id: "service_role" };
+        } else if (token && token !== anonKey) {
+          try {
+            const { data: { user }, error: userErr } = await supabase.auth.getUser(token);
+            if (user && !userErr) {
+              const { data: akun } = await supabase
+                .from("akun_pengguna")
+                .select("role, foreign_id")
+                .eq("auth_user_id", user.id)
+                .maybeSingle();
+
+              caller = {
+                role: (akun?.role as any) || "staff",
+                foreign_id: akun?.foreign_id ? String(akun.foreign_id).trim() : user.id,
+              };
+            }
+          } catch (_) {}
+        }
+      }
+    }
+
+    if (!caller) {
+      return jsonResponse(
+        {
+          success: false,
+          message: "Akses ditolak: Anda harus login dengan sesi resmi untuk mengirim notifikasi (401 Unauthorized).",
+        },
+        401,
+      );
+    }
+
     const title = clip(body.title, MAX_TITLE);
     const notifText = clip(body.body ?? body.message, MAX_BODY);
     const data = cleanData(body.data);
@@ -290,6 +363,36 @@ serve(async (req) => {
     if (body.kind === "wali") {
       const kelas = clip(body.kelas, 20);
       if (!kelas) return jsonResponse({ success: false, message: "Kelas is required" });
+
+      // Verifikasi hak akses pengirim ke wali kelas
+      if (caller.role === "murid") {
+        // Siswa HANYA boleh mengirim jika ia bendahara resmi kelas tersebut
+        const { data: bendahara } = await supabase
+          .from("bendahara_kelas")
+          .select("id")
+          .eq("siswa_nisn", caller.foreign_id)
+          .ilike("kelas", kelas.trim())
+          .maybeSingle();
+
+        if (!bendahara) {
+          return jsonResponse(
+            {
+              success: false,
+              message: "Akses ditolak: Hanya bendahara resmi kelas yang dapat mengirim notifikasi ke Wali Kelas.",
+            },
+            403,
+          );
+        }
+      } else if (caller.role === "orang_tua") {
+        return jsonResponse(
+          {
+            success: false,
+            message: "Akses ditolak: Orang tua tidak memiliki izin mengirim notifikasi ke Wali Kelas lewat fungsi ini.",
+          },
+          403,
+        );
+      }
+      // Staff / Admin diizinkan lanjut
       if (!allow(`wali:${kelas}`)) {
         return jsonResponse({ success: false, message: "Terlalu banyak notifikasi, coba lagi sebentar" }, 429);
       }
@@ -360,6 +463,33 @@ serve(async (req) => {
     if (!nisn) return jsonResponse({ success: false, message: "NISN is required" });
     if (!NISN_PATTERN.test(String(nisn))) {
       return jsonResponse({ success: false, message: "Format NISN tidak valid" }, 400);
+    }
+
+    // 🛡️ Verifikasi kepemilikan bagi Siswa / Orang Tua
+    if (caller.role === "murid" || caller.role === "orang_tua") {
+      const callerNisn = caller.foreign_id.toLowerCase();
+      const targetNisn = String(nisn).toLowerCase();
+
+      if (callerNisn !== targetNisn) {
+        return jsonResponse(
+          {
+            success: false,
+            message: "Akses ditolak: Anda hanya diizinkan mengirim notifikasi untuk akun/NISN Anda sendiri.",
+          },
+          403,
+        );
+      }
+
+      // Siswa tidak diizinkan mengirim notifikasi ke akun Guru di jalur ini
+      if (body.role === "Guru") {
+        return jsonResponse(
+          {
+            success: false,
+            message: "Akses ditolak: Siswa tidak diizinkan mengirim notifikasi ke akun Guru.",
+          },
+          403,
+        );
+      }
     }
     const role = body.role;
     if (role && !VALID_ROLES.includes(role)) {

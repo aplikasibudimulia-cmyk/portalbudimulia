@@ -1296,51 +1296,51 @@ export default function TabunganSiswaSection({ session, activeTa, mode = 'guru',
         </div>
       )}
 
-      {/* STATS CARDS - eBudimulia Native Theme */}
+      {/* STATS CARDS - Solid Pekat Midnight Elegance */}
       {mode === 'siswa' && !isBendaharaActive ? (
-        <div className={`grid grid-cols-1 ${studentStats?.pendingCount > 0 ? 'sm:grid-cols-2' : 'sm:grid-cols-1 max-w-md'} gap-4`}>
-          <div className="bg-white border-2 border-indigo-600 rounded-xl p-5 shadow-xs">
-            <p className="text-xs text-indigo-600 font-bold tracking-wide">Saldo Tabungan Saya</p>
-            <p className="text-2xl md:text-3xl font-extrabold mt-1 text-indigo-700">{formatRupiah(studentStats?.saldo)}</p>
+        <div className={`grid grid-cols-1 ${studentStats?.pendingCount > 0 ? 'sm:grid-cols-2' : 'sm:grid-cols-1 max-w-md'} gap-3`}>
+          <div style={{ backgroundColor: '#0F3460', color: '#F9F7F7' }} className="rounded-2xl p-4 sm:p-5">
+            <p className="text-[11px] text-[#F9F7F7]/80 font-bold uppercase tracking-wider">Saldo Tabungan Saya</p>
+            <p className="text-xl sm:text-2xl font-extrabold mt-1 text-[#F9F7F7]">{formatRupiah(studentStats?.saldo)}</p>
           </div>
           {studentStats?.pendingCount > 0 && (
-            <div className="bg-white border border-amber-300 rounded-xl p-5 shadow-xs">
-              <p className="text-xs text-amber-800 font-semibold tracking-wide flex items-center justify-between">
+            <div style={{ backgroundColor: '#FF9248', color: '#0F172A' }} className="rounded-2xl p-4 sm:p-5">
+              <p className="text-[11px] font-bold uppercase tracking-wider flex items-center justify-between">
                 <span>Menunggu Verifikasi</span>
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-100 text-amber-800 border border-amber-200">
+                <span style={{ backgroundColor: '#1A1A2E', color: '#F9F7F7' }} className="px-2 py-0.5 rounded-full text-[10px] font-extrabold">
                   {studentStats.pendingCount} Transaksi
                 </span>
               </p>
-              <p className="text-2xl md:text-3xl font-extrabold mt-1 text-amber-600">+{formatRupiah(studentStats.pendingNominal)}</p>
-              <p className="text-[11px] text-slate-500 mt-0.5">Saldo bertambah setelah diverifikasi wali kelas</p>
+              <p className="text-xl sm:text-2xl font-extrabold mt-1">+{formatRupiah(studentStats.pendingNominal)}</p>
+              <p className="text-[11px] opacity-80 mt-0.5 font-medium">Saldo bertambah setelah diverifikasi wali kelas</p>
             </div>
           )}
         </div>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <div className="bg-white border-2 border-indigo-600 rounded-xl p-5 shadow-xs">
-            <p className="text-xs text-indigo-600 font-bold tracking-wide">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div style={{ backgroundColor: '#0F3460', color: '#F9F7F7' }} className="rounded-2xl p-4 sm:p-5">
+            <p className="text-[11px] text-[#F9F7F7]/80 font-bold uppercase tracking-wider">
               {isSpecificClassSelected ? `Total Saldo Kelas ${selectedKelas}` : 'Total Saldo Semua Siswa'}
             </p>
-            <p className="text-2xl md:text-3xl font-extrabold mt-1 text-indigo-700">{formatRupiah(classStats.totalSaldo)}</p>
+            <p className="text-xl sm:text-2xl font-extrabold mt-1 text-[#F9F7F7]">{formatRupiah(classStats.totalSaldo)}</p>
           </div>
-          <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-xs">
-            <p className="text-xs text-slate-500 font-semibold tracking-wide">
+          <div style={{ backgroundColor: '#7AE582', color: '#0F172A' }} className="rounded-2xl p-4 sm:p-5">
+            <p className="text-[11px] opacity-80 font-bold uppercase tracking-wider">
               Setor Bulan Ini {isSpecificClassSelected ? `(${selectedKelas})` : '(Semua)'}
             </p>
-            <p className="text-2xl md:text-3xl font-extrabold mt-1 text-emerald-600">+{formatRupiah(classStats.totalSetorBulanIni)}</p>
+            <p className="text-xl sm:text-2xl font-extrabold mt-1">+{formatRupiah(classStats.totalSetorBulanIni)}</p>
           </div>
-          <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-xs">
-            <p className="text-xs text-slate-500 font-semibold tracking-wide flex items-center justify-between">
-              <span>Menunggu Verifikasi {isSpecificClassSelected ? `(${selectedKelas})` : '(Semua)'}</span>
+          <div style={{ backgroundColor: '#FFD166', color: '#0F172A' }} className="rounded-2xl p-4 sm:p-5">
+            <p className="text-[11px] opacity-80 font-bold uppercase tracking-wider flex items-center justify-between gap-2">
+              <span className="truncate">Menunggu Verifikasi {isSpecificClassSelected ? `(${selectedKelas})` : '(Semua)'}</span>
               {classStats.pendingCount > 0 && (
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-100 text-amber-800 border border-amber-200">
-                  {classStats.pendingCount} Transaksi
+                <span style={{ backgroundColor: '#1A1A2E', color: '#F9F7F7' }} className="px-2 py-0.5 rounded-full text-[10px] font-extrabold shrink-0">
+                  {classStats.pendingCount}
                 </span>
               )}
             </p>
-            <p className="text-2xl md:text-3xl font-extrabold mt-1 text-amber-600">{formatRupiah(classStats.pendingNominal)}</p>
-            <p className="text-[11px] text-slate-500 font-medium mt-0.5">
+            <p className="text-xl sm:text-2xl font-extrabold mt-1">{formatRupiah(classStats.pendingNominal)}</p>
+            <p className="text-[11px] opacity-80 font-medium mt-0.5">
               {classStats.pendingCount > 0 
                 ? `${classStats.pendingCount} transaksi setoran belum disetujui`
                 : 'Semua setoran telah terverifikasi'}

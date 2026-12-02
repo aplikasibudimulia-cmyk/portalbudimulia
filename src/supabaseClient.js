@@ -11,8 +11,17 @@ const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY
 export function getActiveSessionContext() {
   if (typeof window === 'undefined' || typeof localStorage === 'undefined') return null
   try {
-    const guruRaw = localStorage.getItem('guru_session')
-    if (guruRaw) {
+    const pathname = window.location?.pathname || ''
+
+    // Route-aware isolation: /admin uses Supabase Auth JWT (authenticated),
+    // so never poison Admin requests with stale siswa_session / orangtua_session in localStorage.
+    if (pathname.startsWith('/admin')) {
+      return null
+    }
+
+    const readGuru = () => {
+      const guruRaw = localStorage.getItem('guru_session')
+      if (!guruRaw) return null
       const g = JSON.parse(guruRaw)
       if (g && g.id) {
         return {
@@ -26,10 +35,12 @@ export function getActiveSessionContext() {
           parsed: g
         }
       }
+      return null
     }
 
-    const siswaRaw = localStorage.getItem('siswa_session')
-    if (siswaRaw) {
+    const readSiswa = () => {
+      const siswaRaw = localStorage.getItem('siswa_session')
+      if (!siswaRaw) return null
       const s = JSON.parse(siswaRaw)
       const nisn = s?.nisn || s?.id
       if (nisn) {
@@ -44,10 +55,12 @@ export function getActiveSessionContext() {
           parsed: s
         }
       }
+      return null
     }
 
-    const ortuRaw = localStorage.getItem('orangtua_session')
-    if (ortuRaw) {
+    const readOrtu = () => {
+      const ortuRaw = localStorage.getItem('orangtua_session')
+      if (!ortuRaw) return null
       const o = JSON.parse(ortuRaw)
       const nisn = o?.nisn || o?.id
       if (nisn) {
@@ -62,7 +75,14 @@ export function getActiveSessionContext() {
           parsed: o
         }
       }
+      return null
     }
+
+    if (pathname.startsWith('/guru')) return readGuru()
+    if (pathname.startsWith('/orangtua')) return readOrtu()
+    if (pathname.startsWith('/dashboard') || pathname.startsWith('/cbt')) return readSiswa() || readGuru()
+
+    return readGuru() || readSiswa() || readOrtu()
   } catch (_) {}
   return null
 }

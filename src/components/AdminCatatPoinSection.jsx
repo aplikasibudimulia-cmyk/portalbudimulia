@@ -4,6 +4,7 @@ import { useConfirm } from '../utils/useConfirm'
 import { downloadFile } from '../utils/fileDownloader'
 import { sendFCMPushNotification } from '../utils/fcmSender'
 import MonthlyDisciplineRewardModal from './MonthlyDisciplineRewardModal'
+import { useThemeMode } from './ThemeModeToggle'
 
 // Helper paginasi penuh untuk mengambil seluruh baris point_records (> 1000 baris)
 const fetchAllRows = async (queryBuilder, pageSize = 1000) => {
@@ -51,6 +52,7 @@ const formatRecordDateTime = (rec) => {
 }
 
 export default function AdminCatatPoinSection({ session, activeTa, readOnly = false }) {
+  const { isDark } = useThemeMode()
   // Tahun Ajaran & Semester state
   const [semester, setSemester] = useState(1)
   const [semesters, setSemesters] = useState([])
@@ -293,9 +295,13 @@ export default function AdminCatatPoinSection({ session, activeTa, readOnly = fa
   }, [])
 
   useEffect(() => {
+    if (selectedStudent && studentSearch === selectedStudent.nama_lengkap) {
+      setStudentResults([])
+      return
+    }
     const timer = setTimeout(() => searchStudents(studentSearch), 300)
     return () => clearTimeout(timer)
-  }, [studentSearch])
+  }, [studentSearch, selectedStudent])
 
   const selectStudent = async (s) => {
     setSelectedStudent(s)
@@ -890,11 +896,22 @@ export default function AdminCatatPoinSection({ session, activeTa, readOnly = fa
             </span>
           </div>
 
-          <div className="flex items-center gap-1 bg-slate-100 p-0.5 rounded-lg border border-slate-200/80">
+          <div className="flex items-center gap-1 bg-slate-100 p-0.5 rounded-xl shrink-0">
             {[1, 2].map(s => (
-              <button key={s} onClick={() => setSemester(s)}
-                className={`px-2.5 py-1 rounded-md text-xs font-bold transition-all ${semester === s ? 'bg-white text-indigo-700 shadow-2xs' : 'text-slate-600 hover:text-slate-900'}`}>
-                Semester {s}
+              <button
+                key={s}
+                type="button"
+                onClick={() => setSemester(s)}
+                style={
+                  semester === s
+                    ? isDark ? { backgroundColor: '#163447', color: '#7DD3FC' } : { backgroundColor: '#7CD4FD', color: '#0F172A' }
+                    : undefined
+                }
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-extrabold whitespace-nowrap transition-all cursor-pointer ${
+                  semester === s ? '' : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                Sem {s}
               </button>
             ))}
           </div>
@@ -907,10 +924,10 @@ export default function AdminCatatPoinSection({ session, activeTa, readOnly = fa
                 type="button"
                 onClick={() => setMonthlyRewardOpen(true)}
                 title="Proses reward poin +4 serentak untuk siswa yang tidak pernah terlambat / alfa dalam 1 bulan"
-                className="flex items-center gap-1.5 px-3 py-1.5 bg-amber-500 hover:bg-amber-600 active:scale-95 text-white rounded-lg text-xs font-bold transition-all shadow-xs cursor-pointer"
+                style={isDark ? { backgroundColor: '#472614', color: '#FB923C' } : { backgroundColor: '#FF9248', color: '#0F172A' }}
+                className="flex items-center gap-1.5 px-3 py-1.5 hover:opacity-90 active:scale-95 rounded-xl text-xs font-extrabold transition-all cursor-pointer"
               >
-                <span>🏆</span>
-                <span>Reward Disiplin Bulanan (+4)</span>
+                <span>Reward Disiplin (+4)</span>
               </button>
 
               <button
@@ -918,9 +935,10 @@ export default function AdminCatatPoinSection({ session, activeTa, readOnly = fa
                 onClick={handleRekalkulasiPoin}
                 disabled={rekalkulasiLoading}
                 title="Hitung ulang total poin semua siswa berdasarkan catatan yang masih ada"
-                className="flex items-center gap-1 px-2.5 py-1.5 bg-amber-50 border border-amber-200 text-amber-800 rounded-lg text-xs font-bold hover:bg-amber-100 transition-colors disabled:opacity-50"
+                style={isDark ? { backgroundColor: '#453314', color: '#FCD34D' } : { backgroundColor: '#FFD166', color: '#0F172A' }}
+                className="flex items-center gap-1 px-2.5 py-1.5 hover:opacity-90 rounded-xl text-xs font-extrabold transition-all disabled:opacity-50 cursor-pointer"
               >
-                <svg className={`w-3.5 h-3.5 ${rekalkulasiLoading ? 'animate-spin' : ''}`} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+                <svg className={`w-3.5 h-3.5 ${rekalkulasiLoading ? 'animate-spin' : ''}`} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.2">
                   <path strokeLinecap="round" strokeLinejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
                 </svg>
                 <span>{rekalkulasiLoading ? 'Menghitung...' : 'Rekalkulasi'}</span>
@@ -929,11 +947,12 @@ export default function AdminCatatPoinSection({ session, activeTa, readOnly = fa
               <button
                 type="button"
                 onClick={() => setIsFormOpen(!isFormOpen)}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all shadow-2xs ${
-                  isFormOpen 
-                    ? 'bg-slate-800 text-white hover:bg-slate-900' 
-                    : 'bg-indigo-600 hover:bg-indigo-700 text-white'
-                }`}
+                style={
+                  isFormOpen
+                    ? isDark ? { backgroundColor: '#2f2f2f', color: '#F9F7F7' } : { backgroundColor: '#7CD4FD', color: '#0F172A' }
+                    : isDark ? { backgroundColor: '#163D3B', color: '#5EEAD4' } : { backgroundColor: '#7AE582', color: '#0F172A' }
+                }
+                className="flex items-center gap-1.5 px-3 py-1.5 hover:opacity-90 rounded-xl text-xs font-extrabold transition-all cursor-pointer"
               >
                 <span>{isFormOpen ? '✕ Tutup Form' : '+ Catat Poin Baru'}</span>
               </button>
@@ -993,25 +1012,46 @@ export default function AdminCatatPoinSection({ session, activeTa, readOnly = fa
                 <label className="block text-xs font-bold text-slate-700 mb-1">Siswa <span className="text-red-500">*</span></label>
                 <div className="relative">
                   <input ref={studentSearchRef} type="text" value={studentSearch}
-                    onChange={e => { setStudentSearch(e.target.value); if (!e.target.value) { setSelectedStudent(null); setStudentPoin(null) } }}
+                    onChange={e => {
+                      const val = e.target.value
+                      setStudentSearch(val)
+                      if (selectedStudent && val !== selectedStudent.nama_lengkap) {
+                        setSelectedStudent(null)
+                        setStudentPoin(null)
+                      }
+                    }}
                     placeholder="Cari nama atau NISN siswa..." className="w-full px-3 py-1.5 border border-slate-200 rounded-xl text-xs font-medium focus:ring-2 focus:ring-indigo-500 outline-none bg-slate-50 focus:bg-white" />
                   {studentResults.length > 0 && (
                     <div className="absolute z-20 top-full mt-1 left-0 right-0 bg-white border border-slate-200 rounded-xl shadow-xl overflow-hidden max-h-48 overflow-y-auto">
                       {studentResults.map(s => (
                         <button key={s.nisn} type="button" onClick={() => selectStudent(s)}
-                          className="w-full text-left px-3 py-2 hover:bg-indigo-50 transition-colors flex items-center justify-between gap-2 border-b border-slate-50 last:border-0">
+                          className="w-full text-left px-3 py-2 hover:bg-slate-50 transition-colors flex items-center justify-between gap-2 border-b border-slate-100 last:border-0 cursor-pointer">
                           <div>
-                            <p className="text-xs font-bold text-slate-800">{s.nama_lengkap}</p>
+                            <p className="text-xs font-bold text-slate-900">{s.nama_lengkap}</p>
                             <p className="text-[10px] text-slate-400 font-mono">{s.nisn}</p>
                           </div>
-                          <span className="text-[10px] font-bold px-2 py-0.5 bg-indigo-50 text-indigo-700 rounded-full border border-indigo-100">{s.kelas}</span>
+                          <span
+                            style={isDark ? { backgroundColor: '#163447', color: '#7DD3FC' } : { backgroundColor: '#7CD4FD', color: '#0F172A' }}
+                            className="text-[10px] font-extrabold px-2 py-0.5 rounded-full"
+                          >
+                            {s.kelas}
+                          </span>
                         </button>
                       ))}
                     </div>
                   )}
                 </div>
                 {selectedStudent && studentPoin !== null && (
-                  <div className={`mt-1.5 inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg border text-[11px] font-bold ${getPoinColor(studentPoin.total_poin)}`}>
+                  <div
+                    style={
+                      studentPoin.total_poin > 75
+                        ? isDark ? { backgroundColor: '#163D3B', color: '#5EEAD4' } : { backgroundColor: '#7AE582', color: '#0F172A' }
+                        : studentPoin.total_poin > 50
+                        ? isDark ? { backgroundColor: '#453314', color: '#FCD34D' } : { backgroundColor: '#FFD166', color: '#0F172A' }
+                        : { backgroundColor: '#E94560', color: '#F9F7F7' }
+                    }
+                    className="mt-1.5 inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg text-[11px] font-extrabold"
+                  >
                     <span>Total Poin Saat Ini: {studentPoin.total_poin}</span>
                   </div>
                 )}
@@ -1351,14 +1391,30 @@ export default function AdminCatatPoinSection({ session, activeTa, readOnly = fa
                           </div>
                         )}
                       </td>
-                      <td className="px-4 py-2.5 font-semibold text-slate-800 whitespace-nowrap">{rec.nama_siswa}</td>
-                      <td className="px-4 py-2.5"><span className="px-2 py-0.5 text-[10px] font-bold bg-indigo-50 text-indigo-700 rounded-full border border-indigo-100">{rec.kelas}</span></td>
-                      <td className="px-4 py-2.5 text-slate-700">
+                      <td className="px-3 py-2 text-xs font-bold text-slate-900 whitespace-nowrap">{rec.nama_siswa}</td>
+                      <td className="px-3 py-2">
+                        <span
+                          style={isDark ? { backgroundColor: '#163447', color: '#7DD3FC' } : { backgroundColor: '#7CD4FD', color: '#0F172A' }}
+                          className="px-2 py-0.5 text-[10px] font-extrabold rounded-full"
+                        >
+                          {rec.kelas}
+                        </span>
+                      </td>
+                      <td className="px-3 py-2 text-xs text-slate-700">
                         {rec.jenis}
                       </td>
-                      <td className="px-4 py-2.5 text-center">
-                        <span className={`text-xs font-bold px-2 py-0.5 rounded-full ${rec.poin_diberikan < 0 ? 'bg-red-100 text-red-700' : 'bg-emerald-100 text-emerald-700'}`}>
-                          {rec.poin_diberikan > 0 ? '+' : ''}{rec.poin_diberikan}
+                      <td className="px-3 py-2 text-center">
+                        <span
+                          style={
+                            rec.poin_diberikan < 0
+                              ? { backgroundColor: '#E94560', color: '#F9F7F7' }
+                              : isDark
+                              ? { backgroundColor: '#163D3B', color: '#5EEAD4' }
+                              : { backgroundColor: '#7AE582', color: '#0F172A' }
+                          }
+                          className="text-[11px] font-extrabold px-2 py-0.5 rounded-full"
+                        >
+                          {rec.poin_diberikan > 0 ? `+${Math.abs(rec.poin_diberikan)}` : `-${Math.abs(rec.poin_diberikan)}`}
                         </span>
                       </td>
                       <td className="px-4 py-2.5 text-xs text-slate-500 hidden md:table-cell">{rec.keterangan || '—'}</td>

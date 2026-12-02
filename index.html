@@ -33,16 +33,26 @@
     <link rel="apple-touch-icon" href="/logo.png" />
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,200..800&family=Plus+Jakarta+Sans:ital,wght@0,300;0,400;0,500;0,600;0,700;0,800;0,900;1,400;1,500;1,600;1,700&family=Ubuntu:ital,wght@0,300;0,400;0,500;0,700;1,300;1,400;1,500;1,700&display=swap">
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,200..800&family=Plus+Jakarta+Sans:ital,wght@0,300;0,400;0,500;0,600;0,700;0,800;0,900;1,400;1,500;1,600;1,700&family=Ubuntu:ital,wght@0,300;0,400;0,500;0,700;1,300;1,400;1,500;1,700&display=swap" media="print" onload="this.media='all'">
+    <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,200..800&family=Instrument+Serif:ital@0;1&family=Inter+Tight:wght@500;600;700;800&family=Plus+Jakarta+Sans:ital,wght@0,300;0,400;0,500;0,600;0,700;0,800;0,900;1,400;1,500;1,600;1,700&family=Ubuntu:ital,wght@0,300;0,400;0,500;0,700;1,300;1,400;1,500;1,700&display=swap">
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,200..800&family=Instrument+Serif:ital@0;1&family=Inter+Tight:wght@500;600;700;800&family=Plus+Jakarta+Sans:ital,wght@0,300;0,400;0,500;0,600;0,700;0,800;0,900;1,400;1,500;1,600;1,700&family=Ubuntu:ital,wght@0,300;0,400;0,500;0,700;1,300;1,400;1,500;1,700&display=swap" media="print" onload="this.media='all'">
     <noscript>
-      <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,200..800&family=Plus+Jakarta+Sans:ital,wght@0,300;0,400;0,500;0,600;0,700;0,800;0,900;1,400;1,500;1,600;1,700&family=Ubuntu:ital,wght@0,300;0,400;0,500;0,700;1,300;1,400;1,500;1,700&display=swap">
+      <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,200..800&family=Instrument+Serif:ital@0;1&family=Inter+Tight:wght@500;600;700;800&family=Plus+Jakarta+Sans:ital,wght@0,300;0,400;0,500;0,600;0,700;0,800;0,900;1,400;1,500;1,600;1,700&family=Ubuntu:ital,wght@0,300;0,400;0,500;0,700;1,300;1,400;1,500;1,700&display=swap">
     </noscript>
     <script>
-      // 1. Inisialisasi Font
+      // 1. Inisialisasi Font & Tema Dark/Light sebelum render (Zero Flash)
       const savedFont = localStorage.getItem('app_font');
       if (savedFont === 'ubuntu') document.documentElement.classList.add('font-ubuntu');
       if (savedFont === 'bricolage') document.documentElement.classList.add('font-bricolage');
+
+      const savedMode = localStorage.getItem('app_color_mode');
+      const themeMeta = document.querySelector('meta[name="theme-color"]');
+      if (savedMode === 'dark') {
+        document.documentElement.classList.add('dark');
+        if (themeMeta) themeMeta.setAttribute('content', '#1e1e1e');
+      } else {
+        document.documentElement.classList.remove('dark');
+        if (themeMeta) themeMeta.setAttribute('content', '#f3f7fc');
+      }
 
       // 2. Proteksi Kebal Google Translate / Ekstensi Peramban (Mencegah NotFoundError: removeChild)
       if (typeof Node === 'function' && Node.prototype) {
@@ -67,14 +77,179 @@
   </head>
   <body class="notranslate" translate="no">
     <div id="root" class="notranslate" translate="no">
-      <div style="min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#f8fafc;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;">
-        <img src="/logo.png" alt="eBudiMulia" style="width:72px;height:72px;object-fit:contain;animation:ebmPulse 1.4s ease-in-out infinite;" />
-        <div style="margin-top:16px;width:110px;height:3px;background:#e2e8f0;border-radius:999px;overflow:hidden;position:relative;">
-          <div style="width:40%;height:100%;background:#4f46e5;border-radius:999px;position:absolute;animation:ebmBar 1.2s ease-in-out infinite;"></div>
+      <div id="ebm-boot-splash">
+        <div class="ebm-sp-shape ebm-sp-tl"></div>
+        <div class="ebm-sp-shape ebm-sp-tr"></div>
+        <div class="ebm-sp-shape ebm-sp-bl"></div>
+        <div class="ebm-sp-shape ebm-sp-br"></div>
+        <div class="ebm-sp-center">
+          <div class="ebm-sp-logo-box">
+            <img src="/logo.png" alt="eBudiMulia" />
+          </div>
+          <div class="ebm-sp-title">eBudiMulia</div>
+          <div class="ebm-sp-tri">
+            <span style="background:#E94560"></span>
+            <span style="background:#F9F7F7"></span>
+            <span style="background:#16213E"></span>
+          </div>
+          <div class="ebm-sp-bar-track">
+            <div class="ebm-sp-bar-fill"></div>
+          </div>
         </div>
+        <div class="ebm-sp-footer">SMP Budi Mulia Jakarta &bull; Cerdas Berkualitas!</div>
         <style>
-          @keyframes ebmPulse { 0%,100%{opacity:1;transform:scale(1);} 50%{opacity:0.88;transform:scale(0.97);} }
-          @keyframes ebmBar { 0%{left:-40%;} 50%{left:40%;} 100%{left:100%;} }
+          #ebm-boot-splash {
+            position: fixed;
+            inset: 0;
+            min-height: 100vh;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            background: #0F3460;
+            color: #F9F7F7;
+            font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+          }
+          html.dark #ebm-boot-splash {
+            background: #1A1A2E !important;
+          }
+          .ebm-sp-shape {
+            position: absolute;
+            border-radius: 9999px;
+            pointer-events: none;
+            will-change: transform;
+          }
+          .ebm-sp-tl {
+            width: 34vw;
+            height: 34vw;
+            max-width: 240px;
+            max-height: 240px;
+            top: -12vw;
+            left: -10vw;
+            background: #16213E;
+            animation: ebmSpFloat 6s ease-in-out infinite;
+          }
+          .ebm-sp-tr {
+            width: 58vw;
+            height: 58vw;
+            max-width: 380px;
+            max-height: 380px;
+            top: -22vw;
+            right: -18vw;
+            background: #1A1A2E;
+            animation: ebmSpFloat 7s ease-in-out infinite reverse;
+          }
+          .ebm-sp-bl {
+            width: 84vw;
+            height: 84vw;
+            max-width: 520px;
+            max-height: 520px;
+            bottom: -36vw;
+            left: -24vw;
+            background: #16213E;
+            animation: ebmSpFloat 8s ease-in-out infinite;
+          }
+          .ebm-sp-br {
+            width: 54vw;
+            height: 54vw;
+            max-width: 340px;
+            max-height: 340px;
+            bottom: -20vw;
+            right: -16vw;
+            background: #E94560;
+            animation: ebmSpFloat 6.5s ease-in-out infinite reverse;
+          }
+          html.dark .ebm-sp-tl { background: #16213E; }
+          html.dark .ebm-sp-tr { background: #0F3460; }
+          html.dark .ebm-sp-bl { background: #16213E; }
+          html.dark .ebm-sp-br { background: #E94560; }
+          .ebm-sp-center {
+            position: relative;
+            z-index: 2;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+          }
+          .ebm-sp-logo-box {
+            width: 82px;
+            height: 82px;
+            border-radius: 9999px;
+            background: #F9F7F7;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            animation: ebmSpPop 0.5s cubic-bezier(0.34, 1.4, 0.64, 1) both;
+          }
+          html.dark .ebm-sp-logo-box {
+            background: #F9F7F7;
+          }
+          .ebm-sp-logo-box img {
+            width: 60px;
+            height: 60px;
+            object-fit: contain;
+          }
+          .ebm-sp-title {
+            margin-top: 14px;
+            font-size: 27px;
+            font-weight: 800;
+            letter-spacing: -0.03em;
+            color: #F9F7F7;
+          }
+          .ebm-sp-tri {
+            margin-top: 6px;
+            display: flex;
+            gap: 5px;
+          }
+          .ebm-sp-tri span {
+            height: 4px;
+            border-radius: 999px;
+          }
+          .ebm-sp-tri span:nth-child(1) { width: 22px; }
+          .ebm-sp-tri span:nth-child(2) { width: 14px; }
+          .ebm-sp-tri span:nth-child(3) { width: 10px; }
+          .ebm-sp-bar-track {
+            margin-top: 20px;
+            width: 112px;
+            height: 3.5px;
+            background: rgba(249, 247, 247, 0.2);
+            border-radius: 999px;
+            overflow: hidden;
+            position: relative;
+          }
+          .ebm-sp-bar-fill {
+            width: 40%;
+            height: 100%;
+            background: #E94560;
+            border-radius: 999px;
+            position: absolute;
+            animation: ebmBar 1.15s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+          }
+          .ebm-sp-footer {
+            position: absolute;
+            bottom: calc(env(safe-area-inset-bottom, 0px) + 22px);
+            z-index: 2;
+            font-size: 11px;
+            font-weight: 700;
+            letter-spacing: 0.01em;
+            color: #F9F7F7;
+          }
+          html.dark .ebm-sp-footer {
+            color: #F9F7F7;
+          }
+          @keyframes ebmSpFloat {
+            0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+            50% { transform: translate3d(0, 10px, 0) scale(1.03); }
+          }
+          @keyframes ebmSpPop {
+            0% { opacity: 0; transform: scale(0.84) translateY(8px); }
+            100% { opacity: 1; transform: scale(1) translateY(0); }
+          }
+          @keyframes ebmBar {
+            0% { left: -45%; }
+            50% { left: 38%; }
+            100% { left: 105%; }
+          }
         </style>
       </div>
     </div>

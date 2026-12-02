@@ -8,6 +8,9 @@ import SiswaDashboardWidgets from '../components/SiswaDashboardWidgets'
 import SiswaPresensiSection from '../components/SiswaPresensiSection'
 import SiswaNotificationPanel from '../components/SiswaNotificationPanel'
 import MultiAccountSwitcherModal from '../components/MultiAccountSwitcherModal'
+import ThemeModeToggle from '../components/ThemeModeToggle'
+import MobileBottomNav from '../components/MobileBottomNav'
+import BrandLoadingScreen from '../components/BrandLoadingScreen'
 import { requestNotifPermission, showLocalNotif, isNotifGranted, subscribeToPushNotification, requestAllInitialPermissions, initNativePushNotifications } from '../utils/pushNotif'
 import { getTodayWIB, getDayIndexWIB, getCurrentTimeWIB } from '../utils/dateUtils'
 
@@ -180,12 +183,8 @@ function Dashboard() {
         if (!sudahMasuk && !pulang) {
           setPresensiHariIniStatus('belum_masuk')
 
-          // Hanya arahkan ke menu Presensi sekali saja pada saat pertama kali load dan siswa sedang berada di beranda
-          const params = new URLSearchParams(window.location.search)
-          if (!hasAutoRedirectedPresensiRef.current && !params.get('menu')) {
-            hasAutoRedirectedPresensiRef.current = true
-            setSelectedType(current => (current === null ? 'PRESENSI' : current))
-          }
+          // Tetap di Beranda saat login (tidak otomatis pindah ke menu Presensi)
+          hasAutoRedirectedPresensiRef.current = true
 
           // Evaluasi jam pengingat dalam WIB
           const currentTimeStr = getCurrentTimeWIB()
@@ -1608,47 +1607,48 @@ function Dashboard() {
     selectedType?.nama || 'Dokumen Siswa'
 
   const studentInfoCard = studentData && (
-    <div className="bg-gradient-to-br from-indigo-600 via-indigo-700 to-purple-700 rounded-2xl p-6 md:p-8 shadow-lg text-white relative overflow-hidden animate-slide-up mb-6">
+    <div className="cirrus-sky-hero rounded-[24px] p-6 md:p-8 border border-slate-200/70 shadow-sm relative overflow-hidden animate-slide-up mb-6">
       <div className="relative z-10 space-y-3.5">
-        <div className="flex items-center justify-between gap-4 flex-wrap">
-          <h2 className="text-2xl md:text-3xl font-black text-white tracking-tight leading-snug">
-            Selamat Datang, {studentData.nama_lengkap}!
+        <div className="flex items-center justify-between gap-3 flex-wrap">
+          <h2 className="font-cirrus-display text-xl sm:text-2xl md:text-3xl font-bold text-[#F9F7F7] tracking-tight leading-snug">
+            Selamat Datang, {studentData.nama_lengkap}
           </h2>
           <button
             onClick={() => setShowAccountSwitcher(true)}
-            className="inline-flex items-center gap-1.5 bg-white/20 hover:bg-white/30 text-white font-extrabold text-xs px-3 py-1.5 rounded-xl border border-white/30 shadow-xs transition-all active:scale-95 cursor-pointer backdrop-blur-sm"
+            style={{ backgroundColor: '#F9F7F7', color: '#1A1A2E' }}
+            className="inline-flex items-center gap-1.5 font-bold text-xs px-3.5 py-2 rounded-xl transition-all active:scale-95 cursor-pointer"
             title="Beralih Akun / Tambah Akun"
           >
-            <span className="w-2 h-2 rounded-full bg-emerald-400"></span>
+            <span className="w-2 h-2 rounded-full" style={{ backgroundColor: '#7AE582' }}></span>
             <span>Beralih Akun</span>
-            <svg className="w-3.5 h-3.5 text-white/80" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M19 9l-7 7-7-7"/></svg>
+            <svg className="w-3.5 h-3.5 opacity-70" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M19 9l-7 7-7-7"/></svg>
           </button>
         </div>
 
-        <p className="text-indigo-100 text-xs sm:text-sm font-medium max-w-xl leading-relaxed">
-          Anda sedang mengakses Sistem Informasi Akademik Digital SMP Budi Mulia sebagai Siswa.
+        <p className="text-xs sm:text-sm font-medium max-w-xl leading-relaxed">
+          Portal Siswa Sistem Informasi Akademik Digital SMP Budi Mulia Jakarta.
         </p>
 
-        {/* Badges Info Grid (Kelas, NISN, NIPD, Tahun Ajaran) */}
-        <div className="flex items-center gap-2 flex-wrap pt-1.5">
+        {/* Badges Info Grid (Kelas, NISN, NIPD, Tahun Ajaran) — Solid Pekat */}
+        <div className="flex items-center gap-2 flex-wrap pt-1">
           {showProfileConfig.kelas && (
-            <span className="px-3 py-1.5 bg-white/15 backdrop-blur-md rounded-xl text-xs font-bold border border-white/20">
-              Kelas: <strong className="text-white font-black">{studentData.kelas}</strong>
+            <span style={{ backgroundColor: '#1A1A2E', color: '#F9F7F7' }} className="px-3 py-1.5 rounded-xl text-[11px] font-semibold">
+              Kelas: <strong className="font-extrabold">{studentData.kelas}</strong>
             </span>
           )}
           {isNisnVisible && (
-            <span className="px-3 py-1.5 bg-white/15 backdrop-blur-md rounded-xl text-xs font-bold border border-white/20 font-mono">
-              NISN: <strong className="text-white font-bold">{studentData.nisn ?? '—'}</strong>
+            <span style={{ backgroundColor: '#1A1A2E', color: '#F9F7F7' }} className="px-3 py-1.5 rounded-xl text-[11px] font-semibold font-mono">
+              NISN: <strong className="font-extrabold">{studentData.nisn ?? '—'}</strong>
             </span>
           )}
           {isNipdVisible && studentData.nipd && (
-            <span className="px-3 py-1.5 bg-white/15 backdrop-blur-md rounded-xl text-xs font-bold border border-white/20 font-mono">
-              NIPD: <strong className="text-white font-bold">{studentData.nipd}</strong>
+            <span style={{ backgroundColor: '#1A1A2E', color: '#F9F7F7' }} className="px-3 py-1.5 rounded-xl text-[11px] font-semibold font-mono">
+              NIPD: <strong className="font-extrabold">{studentData.nipd}</strong>
             </span>
           )}
           {showProfileConfig.tahun_ajaran && (
-            <span className="px-3 py-1.5 bg-white/15 backdrop-blur-md rounded-xl text-xs font-bold border border-white/20">
-              T.A: <strong className="text-white font-bold">{studentData.tahun_ajaran ?? '—'}</strong>
+            <span style={{ backgroundColor: '#1A1A2E', color: '#F9F7F7' }} className="px-3 py-1.5 rounded-xl text-[11px] font-semibold">
+              T.A: <strong className="font-extrabold">{studentData.tahun_ajaran ?? '—'}</strong>
             </span>
           )}
         </div>
@@ -1662,39 +1662,37 @@ function Dashboard() {
   )
 
   if (loading) {
-    return (
-      <div className="min-h-screen bg-white flex flex-col items-center justify-center p-4">
-        <div className="w-12 h-12 border-4 border-indigo-100 border-t-indigo-600 rounded-full animate-spin" />
-        <p className="text-slate-500 font-medium mt-4">Memuat portal...</p>
-      </div>
-    )
+    return <BrandLoadingScreen message="Memuat Portal Siswa..." />
   }
 
   return (
-    <div className="flex h-screen bg-slate-50 overflow-hidden text-slate-800 w-full max-w-full">
+    <div className="flex h-screen cirrus-canvas overflow-hidden text-slate-800 w-full max-w-full">
       
       {/* Mobile Backdrop */}
       {sidebarOpen && (
         <div 
-          className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-30 md:hidden animate-fade-in print:hidden"
+          className="fixed inset-0 bg-slate-900/35 backdrop-blur-sm z-30 md:hidden animate-fade-in print:hidden"
           onClick={closeSidebar}
         />
       )}
-      {/* Sidebar */}
+      {/* Sidebar (Desktop only; Mobile uses MobileBottomNav) */}
       <aside 
-        className={`fixed inset-y-0 left-0 z-40 bg-white border-r border-slate-200 transform transition-all duration-300 ease-in-out md:translate-x-0 md:relative flex flex-col shadow-sm ${
-          sidebarCollapsed ? 'w-72 md:w-24' : 'w-72 md:w-72'
+        className={`cirrus-sidebar hidden md:flex fixed inset-y-0 left-0 z-40 bg-white transform transition-all duration-300 ease-in-out md:translate-x-0 md:relative flex-col overflow-hidden ${
+          sidebarCollapsed ? 'w-72 md:w-[88px]' : 'w-72 md:w-[272px]'
         } ${
-          sidebarOpen ? 'translate-x-0' : '-translate-x-[150%] md:translate-x-0'
+          sidebarOpen ? 'translate-x-0 shadow-2xl' : '-translate-x-[150%] md:translate-x-0'
         }`}
       >
         {/* Sidebar Header */}
-        <div className={`p-4 sm:p-5 pt-[calc(env(safe-area-inset-top,0px)+1rem)] border-b border-slate-200 flex items-center shrink-0 bg-white transition-all justify-between ${sidebarCollapsed ? 'md:justify-center' : 'md:justify-between'}`}>
-          <div onClick={() => setSidebarCollapsed(!sidebarCollapsed)} className={`flex items-center cursor-pointer hover:opacity-80 transition-opacity gap-3 ${sidebarCollapsed ? 'md:justify-center md:w-full' : 'gap-3'}`} title="Tampilkan/Sembunyikan Sidebar">
-            <img src="/logo.png?v=1784818000" alt="Logo" className={`${sidebarCollapsed ? 'md:w-14 md:h-14' : 'md:w-20 md:h-20'} w-12 h-12 object-contain shrink-0 drop-shadow-sm transition-all duration-300`} />
+        <div className={`p-4 sm:p-5 pt-[calc(env(safe-area-inset-top,0px)+1rem)] border-b border-slate-100 flex items-center shrink-0 bg-transparent transition-all justify-between ${sidebarCollapsed ? 'md:justify-center' : 'md:justify-between'}`}>
+          <div onClick={() => setSidebarCollapsed(!sidebarCollapsed)} className={`flex items-center cursor-pointer hover:opacity-85 transition-opacity gap-3 ${sidebarCollapsed ? 'md:justify-center md:w-full' : 'gap-3'}`} title="Tampilkan/Sembunyikan Sidebar">
+            <img src="/logo.png?v=1784818000" alt="Logo" className={`${sidebarCollapsed ? 'md:w-11 md:h-11' : 'md:w-12 md:h-12'} w-11 h-11 object-contain shrink-0 drop-shadow-sm transition-all duration-300`} />
             <div className={`animate-fade-in truncate ${sidebarCollapsed ? 'md:hidden' : 'block'}`}>
-              <h2 className="font-bold text-base text-slate-800 leading-tight truncate">eBudiMulia</h2>
-              <p className="text-[10px] font-medium text-slate-500 truncate">SMP Budi Mulia Jakarta</p>
+              <div className="flex items-center gap-1.5">
+                <h2 className="font-cirrus-display font-bold text-base text-slate-900 leading-tight truncate">eBudiMulia</h2>
+                <span className="px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider rounded-full bg-sky-100 text-sky-700">Siswa</span>
+              </div>
+              <p className="text-[11px] font-medium text-slate-400 truncate mt-0.5">SMP Budi Mulia Jakarta</p>
             </div>
           </div>
           <button 
@@ -1859,32 +1857,6 @@ function Dashboard() {
                 {!sidebarCollapsed && <span className="animate-fade-in truncate">Konsultasi BK</span>}
               </button>
 
-              {/* Pengajuan Poin Positif */}
-              <button 
-                onClick={() => { setSelectedType('AJUKAN_POIN'); setSidebarOpen(false) }}
-                title="Pengajuan Poin Positif"
-                className={`w-full flex items-center px-4 py-3.5 rounded-xl text-sm font-bold transition-all duration-300 relative ${selectedType === 'AJUKAN_POIN' ? 'bg-emerald-50 text-emerald-700 shadow-sm scale-100' : 'text-slate-500 hover:bg-slate-50 hover:text-slate-700 hover:scale-[1.02]'} ${sidebarCollapsed ? 'justify-center aspect-square px-0' : 'gap-4'}`}
-              >
-                <div className="relative shrink-0">
-                  <svg className={`w-6 h-6 shrink-0 ${selectedType === 'AJUKAN_POIN' ? 'text-emerald-600' : 'text-slate-500'}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                    <circle cx="12" cy="12" r="10"/>
-                    <line x1="12" y1="8" x2="12" y2="16"/>
-                    <line x1="8" y1="12" x2="16" y2="12"/>
-                  </svg>
-                  {unreadPoinNotifCount > 0 && sidebarCollapsed && (
-                    <span className="absolute -top-1 -right-1 bg-emerald-600 text-white text-[8px] font-black px-1 py-0.5 rounded-full ring-1 ring-white animate-pulse">
-                      {unreadPoinNotifCount > 99 ? '99+' : unreadPoinNotifCount}
-                    </span>
-                  )}
-                </div>
-                {!sidebarCollapsed && <span className="animate-fade-in truncate">Pengajuan Poin Positif</span>}
-                {unreadPoinNotifCount > 0 && !sidebarCollapsed && (
-                  <span className="absolute bg-emerald-600 text-white text-[10px] font-black px-1.5 py-0.5 rounded-full right-4 animate-pulse">
-                    {unreadPoinNotifCount > 99 ? '99+' : unreadPoinNotifCount}
-                  </span>
-                )}
-              </button>
-
               {/* Kartu Pelajar Digital */}
               {showFeatureConfig.kartuPelajar !== false && (
               <button 
@@ -1977,57 +1949,37 @@ function Dashboard() {
         </div>
       )}
 
-      {/* Floating Fullscreen FAB – hanya muncul di browser web biasa, disembunyikan di aplikasi iOS/Android native & standalone PWA */}
-      {!isNativeApp && (
-        <button
-          onClick={toggleAppFullScreen}
-          title={isNativeFullScreen ? 'Keluar Layar Penuh' : 'Layar Penuh'}
-          className={`fixed bottom-5 right-5 z-[100] md:hidden w-12 h-12 rounded-2xl shadow-lg flex items-center justify-center transition-all duration-300 border ${
-            isNativeFullScreen
-              ? 'bg-indigo-600 border-indigo-700 text-white'
-              : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
-          }`}
-        >
-          {isNativeFullScreen ? (
-            <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5"><path strokeLinecap="round" strokeLinejoin="round" d="M9 9L4 4m0 0v4m0-4h4m12 0l-5 5m5-5v4m0-4h-4M4 20l5-5m-5 5v-4m0 4h4m12 0l-5-5m5 5v-4m0 4h-4"/></svg>
-          ) : (
-            <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5"><path strokeLinecap="round" strokeLinejoin="round" d="M4 8V4m0 0h4M4 4l5 5m11-5h-4m4 0v4m0-4l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5h-4m4 0v-4m0 4l-5-5"/></svg>
-          )}
-        </button>
-      )}
-      <div className="flex-1 flex flex-col min-h-0 min-w-0 max-w-full overflow-x-hidden bg-slate-50/50 dashboard-content-area">
+      <div className="cirrus-main flex-1 flex flex-col min-h-0 min-w-0 max-w-full overflow-x-hidden bg-transparent dashboard-content-area">
         
-        {/* Top Header Navbar (Mirip Desain Guru) */}
-        <header className="bg-white border-b border-slate-200 sticky top-0 z-40 px-3 sm:px-4 md:px-8 pb-3.5 pt-[calc(env(safe-area-inset-top,0px)+0.875rem)] flex items-center justify-between gap-2 shadow-2xs shrink-0 app-header-safe">
-          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
-            <button
-              type="button"
-              onClick={openSidebar}
-              className="w-11 h-11 flex items-center justify-center rounded-xl text-slate-800 bg-slate-100 hover:bg-slate-200 active:bg-slate-300 active:scale-95 border border-slate-300 md:hidden transition-all shadow-xs touch-manipulation cursor-pointer shrink-0"
-              title="Buka Menu"
-              aria-label="Buka Menu"
-            >
-              <svg className="w-6 h-6 text-slate-800 pointer-events-none" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M4 12h16M4 18h16" />
-              </svg>
-            </button>
+        {/* Top Header Navbar */}
+        <header className="cirrus-header sticky top-0 z-40 px-3 sm:px-4 md:px-8 pb-3.5 pt-[calc(env(safe-area-inset-top,0px)+0.875rem)] flex items-center justify-between gap-2 shrink-0 app-header-safe">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <img
+              src="/logo.png?v=1784818000"
+              alt="Logo"
+              className="w-8 h-8 object-contain shrink-0 md:hidden"
+            />
             <div className="flex items-center gap-2 min-w-0">
-              <span className="text-sm sm:text-base font-black text-slate-800 tracking-tight truncate">eBudiMulia Siswa</span>
+              <span className="font-cirrus-display text-sm sm:text-base font-bold text-slate-800 tracking-tight truncate">eBudiMulia Siswa</span>
             </div>
           </div>
 
           <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
-            {/* Sync Data Siswa Button */}
-            <button
-              onClick={handleSyncData}
-              disabled={isSyncing}
-              className="p-2 text-indigo-600 hover:text-indigo-700 bg-indigo-50/80 hover:bg-indigo-100 rounded-xl transition-all duration-200 border border-indigo-200/60 disabled:opacity-50"
-              title="Sinkronkan / Perbarui Data Siswa"
-            >
-              <svg className={`w-5 h-5 ${isSyncing ? 'animate-spin' : ''}`} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.2">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-              </svg>
-            </button>
+            <ThemeModeToggle />
+            {/* Fullscreen Toggle Button di Header (khusus browser web, menggantikan tombol resync) */}
+            {!isNativeApp && (
+              <button
+                onClick={toggleAppFullScreen}
+                className="p-2 text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 rounded-xl transition-all duration-200 cursor-pointer"
+                title={isNativeFullScreen ? 'Keluar Layar Penuh' : 'Layar Penuh'}
+              >
+                {isNativeFullScreen ? (
+                  <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.2"><path strokeLinecap="round" strokeLinejoin="round" d="M9 9L4 4m0 0v4m0-4h4m12 0l-5 5m5-5v4m0-4h-4M4 20l5-5m-5 5v-4m0 4h4m12 0l-5-5m5 5v-4m0 4h-4"/></svg>
+                ) : (
+                  <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.2"><path strokeLinecap="round" strokeLinejoin="round" d="M4 8V4m0 0h4M4 4l5 5m11-5h-4m4 0v4m0-4l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5h-4m4 0v-4m0 4l-5-5"/></svg>
+                )}
+              </button>
+            )}
 
             {/* Notification Bell Button */}
             <button
@@ -2142,30 +2094,54 @@ function Dashboard() {
         </header>
 
         {/* Scrollable Content */}
-        <div className="flex-1 overflow-y-auto overflow-x-hidden min-w-0 max-w-full p-3.5 sm:p-4 md:p-6 lg:p-8">
-          <div className="w-full min-w-0 max-w-full space-y-6">
+        <div className="flex-1 overflow-y-auto overflow-x-hidden min-w-0 max-w-full p-3.5 pb-[calc(env(safe-area-inset-bottom,0px)+5.5rem)] sm:p-4 sm:pb-[calc(env(safe-area-inset-bottom,0px)+5.5rem)] md:p-6 lg:p-8">
+          <div key={typeof selectedType === 'object' && selectedType ? `doc_${selectedType.id}` : selectedType || 'BERANDA'} className="mobile-page-enter w-full min-w-0 max-w-full space-y-6">
             
             {/* Banner Peringatan Biodata Orang Tua belum lengkap */}
             {biodataWarningBanner}
             
             {/* Header Minimalis khusus Menu Spesifik */}
             {selectedType && (
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 animate-fade-in">
+              <div className="pb-1 animate-fade-in flex items-center justify-between gap-3 flex-wrap">
                 <div className="min-w-0">
-                  <h1 className="text-2xl md:text-3xl font-extrabold text-slate-800 tracking-tight truncate">
+                  <h1 className="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight truncate">
                     {currentMenuLabel}
                   </h1>
-                  <p className="text-sm text-slate-500 font-medium mt-1 truncate">
-                    Dashboard Siswa • <span className="font-bold text-slate-700">{studentData?.nama_lengkap}</span> ({studentData?.kelas})
+                  <p className="text-xs sm:text-sm text-slate-500 font-medium mt-0.5 truncate">
+                    Dashboard Siswa &bull; <span className="font-bold text-slate-700">{studentData?.nama_lengkap}</span> ({studentData?.kelas})
                   </p>
                 </div>
 
-                <button
-                  onClick={() => setSelectedType(null)}
-                  className="px-4 py-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 shadow-2xs shrink-0 self-start sm:self-auto"
-                >
-                  <span>←</span> <span>Kembali ke Beranda</span>
-                </button>
+                {selectedType === 'POIN' && (
+                  <button
+                    type="button"
+                    onClick={() => setSelectedType('AJUKAN_POIN')}
+                    style={{ backgroundColor: '#7AE582', color: '#0F172A' }}
+                    className="relative px-3.5 py-2 rounded-xl font-extrabold text-xs hover:opacity-90 active:scale-95 transition-all flex items-center gap-1.5 shrink-0 cursor-pointer"
+                  >
+                    <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.8"><path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" /></svg>
+                    <span>Pengajuan Poin</span>
+                    {unreadPoinNotifCount > 0 && (
+                      <span
+                        style={{ backgroundColor: '#E94560', color: '#F9F7F7' }}
+                        className="ml-0.5 min-w-[18px] h-[18px] px-1 rounded-full text-[10px] font-extrabold flex items-center justify-center leading-none"
+                      >
+                        {unreadPoinNotifCount > 99 ? '99+' : unreadPoinNotifCount}
+                      </span>
+                    )}
+                  </button>
+                )}
+
+                {selectedType === 'AJUKAN_POIN' && (
+                  <button
+                    type="button"
+                    onClick={() => setSelectedType('POIN')}
+                    style={{ backgroundColor: '#1A1A2E', color: '#F9F7F7' }}
+                    className="px-3.5 py-2 rounded-xl font-bold text-xs hover:opacity-90 active:scale-95 transition-all flex items-center gap-1.5 shrink-0 cursor-pointer"
+                  >
+                    <span>&larr; Poin Saya</span>
+                  </button>
+                )}
               </div>
             )}
 
@@ -2186,50 +2162,57 @@ function Dashboard() {
                 {showFeatureConfig.poin && (
                   <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden animate-fade-in">
                     {/* Card Header Simpel */}
-                    <div className="px-6 py-4 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white">
-                      <div className="flex items-center gap-2.5">
-                        <span className="w-8 h-8 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center font-bold text-base">
-                          ⭐
+                    <div className="px-5 sm:px-6 py-4 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white">
+                      <div className="flex items-center gap-3">
+                        <span
+                          className="w-9 h-9 rounded-[12px] flex items-center justify-center shrink-0"
+                          style={{ backgroundColor: '#0F3460', color: '#F9F7F7' }}
+                        >
+                          <svg className="w-4.5 h-4.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.2"><circle cx="12" cy="8" r="6"/><polyline points="8.21 13.89 7 23 12 20 17 23 15.79 13.88"/></svg>
                         </span>
                         <div>
-                          <h3 className="font-extrabold text-slate-800 text-base">Catatan Poin Siswa</h3>
-                          <p className="text-xs text-slate-400">Daftar riwayat penghargaan &amp; kedisiplinan semester ini</p>
+                          <h3 className="font-bold text-slate-900 text-base leading-tight">Catatan Poin Siswa</h3>
+                          <p className="text-xs text-slate-500 mt-0.5">Daftar riwayat penghargaan &amp; kedisiplinan semester ini</p>
                         </div>
                       </div>
 
-                      {/* Filter Tabs Simpel */}
+                      {/* Filter Tabs Solid Pekat */}
                       <div className="flex items-center gap-2 flex-wrap">
                         <div className="flex gap-1 bg-slate-100 p-1 rounded-xl">
                           <button
                             onClick={() => setBerandaPointTab('semua')}
-                            className={`px-3 py-1 rounded-lg text-xs font-bold transition-all ${berandaPointTab === 'semua' ? 'bg-white text-slate-800 shadow-xs' : 'text-slate-500 hover:text-slate-700'}`}
+                            style={berandaPointTab === 'semua' ? { backgroundColor: '#1A1A2E', color: '#F9F7F7' } : undefined}
+                            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${berandaPointTab === 'semua' ? '' : 'text-slate-600 hover:text-slate-900'}`}
                           >
                             Semua ({berandaPointRecords.length})
                           </button>
                           <button
                             onClick={() => setBerandaPointTab('positif')}
-                            className={`px-3 py-1 rounded-lg text-xs font-bold transition-all ${berandaPointTab === 'positif' ? 'bg-emerald-600 text-white shadow-xs' : 'text-emerald-700 hover:bg-emerald-50'}`}
+                            style={berandaPointTab === 'positif' ? { backgroundColor: '#7AE582', color: '#0F172A' } : undefined}
+                            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${berandaPointTab === 'positif' ? '' : 'text-slate-600 hover:text-slate-900'}`}
                           >
-                            🟢 Positif ({berandaPointRecords.filter(r => (r.poin_diberikan || 0) > 0).length})
+                            Positif ({berandaPointRecords.filter(r => (r.poin_diberikan || 0) > 0).length})
                           </button>
                           <button
                             onClick={() => setBerandaPointTab('negatif')}
-                            className={`px-3 py-1 rounded-lg text-xs font-bold transition-all ${berandaPointTab === 'negatif' ? 'bg-rose-600 text-white shadow-xs' : 'text-rose-700 hover:bg-rose-50'}`}
+                            style={berandaPointTab === 'negatif' ? { backgroundColor: '#E94560', color: '#F9F7F7' } : undefined}
+                            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${berandaPointTab === 'negatif' ? '' : 'text-slate-600 hover:text-slate-900'}`}
                           >
-                            🔴 Pelanggaran ({berandaPointRecords.filter(r => (r.poin_diberikan || 0) < 0).length})
+                            Pelanggaran ({berandaPointRecords.filter(r => (r.poin_diberikan || 0) < 0).length})
                           </button>
                         </div>
 
                         <button
                           onClick={() => setSelectedType('AJUKAN_POIN')}
-                          className="px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-xl font-bold text-xs transition-colors flex items-center gap-1"
+                          style={{ backgroundColor: '#1A1A2E', color: '#F9F7F7' }}
+                          className="px-3.5 py-2 hover:opacity-90 active:scale-95 rounded-xl font-bold text-xs transition-all flex items-center gap-1"
                         >
                           <span>+</span> Ajukan Poin
                         </button>
                       </div>
                     </div>
 
-                    {/* List Poin Records Simpel */}
+                    {/* List Poin Records Solid Pekat */}
                     <div className="p-4 sm:p-6">
                       {loadingBerandaPoints ? (
                         <div className="py-8 text-center text-slate-400 text-xs">Memuat catatan poin...</div>
@@ -2239,7 +2222,6 @@ function Dashboard() {
                           return true
                         }).length === 0 ? (
                         <div className="py-8 text-center flex flex-col items-center justify-center text-slate-400">
-                          <span className="text-2xl mb-1">🎉</span>
                           <p className="text-xs font-semibold text-slate-600">Belum ada catatan {berandaPointTab === 'positif' ? 'poin positif' : berandaPointTab === 'negatif' ? 'pelanggaran' : 'poin'}</p>
                           <p className="text-[11px] text-slate-400 mt-0.5">Pertahankan kedisiplinan dan raih poin prestasi!</p>
                         </div>
@@ -2255,20 +2237,27 @@ function Dashboard() {
                               const isPlus = (rec.poin_diberikan || 0) > 0
                               const formattedDate = rec.tanggal ? new Date(rec.tanggal).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' }) : '-'
                               return (
-                                <div key={rec.id} className="py-3 flex items-start justify-between gap-3 hover:bg-slate-50/60 px-2 rounded-xl transition-colors">
+                                <div key={rec.id} className="py-3.5 flex items-start justify-between gap-3 hover:bg-slate-50 px-2 rounded-xl transition-colors">
                                   <div className="flex items-start gap-3 min-w-0">
-                                    <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 mt-0.5 text-xs font-bold ${isPlus ? 'bg-emerald-50 text-emerald-600 border border-emerald-200' : 'bg-rose-50 text-rose-600 border border-rose-200'}`}>
+                                    <div
+                                      style={
+                                        isPlus
+                                          ? { backgroundColor: '#7AE582', color: '#0F172A' }
+                                          : { backgroundColor: '#E94560', color: '#F9F7F7' }
+                                      }
+                                      className="w-9 h-9 rounded-[11px] flex items-center justify-center shrink-0 mt-0.5 text-xs font-extrabold"
+                                    >
                                       {isPlus ? `+${rec.poin_diberikan}` : rec.poin_diberikan}
                                     </div>
                                     <div className="min-w-0">
-                                      <p className="font-bold text-xs sm:text-sm text-slate-800 truncate">{rec.jenis || 'Catatan Poin'}</p>
+                                      <p className="font-bold text-xs sm:text-sm text-slate-900 truncate">{rec.jenis || 'Catatan Poin'}</p>
                                       {rec.keterangan && (
                                         <p className="text-xs text-slate-500 mt-0.5 leading-relaxed line-clamp-2">{rec.keterangan}</p>
                                       )}
-                                      <p className="text-[10px] text-slate-400 font-medium mt-1 flex items-center gap-2 flex-wrap">
-                                        <span>📅 {formattedDate}</span>
+                                      <p className="text-[11px] text-slate-400 font-medium mt-1 flex items-center gap-1.5 flex-wrap">
+                                        <span>{formattedDate}</span>
                                         {rec.dicatat_oleh && (
-                                          <span>• ✍️ Oleh: <strong className="text-slate-600">{rec.dicatat_oleh}</strong></span>
+                                          <span>&bull; Oleh: <strong className="text-slate-600">{rec.dicatat_oleh}</strong></span>
                                         )}
                                       </p>
                                     </div>
@@ -2962,7 +2951,7 @@ function Dashboard() {
 
       {/* Toast Sinkronisasi Data Siswa */}
       {syncToast && (
-        <div className={`fixed bottom-6 right-6 z-50 px-4 py-3 rounded-xl shadow-xl text-xs font-bold flex items-center gap-2 border animate-in fade-in slide-in-from-bottom-2 ${
+        <div className={`fixed bottom-24 md:bottom-6 right-4 md:right-6 z-50 px-4 py-3 rounded-xl shadow-xl text-xs font-bold flex items-center gap-2 border animate-in fade-in slide-in-from-bottom-2 ${
           syncToast.type === 'success' 
             ? 'bg-emerald-600 text-white border-emerald-500 shadow-emerald-500/20' 
             : 'bg-rose-600 text-white border-rose-500 shadow-rose-500/20'
@@ -2970,6 +2959,129 @@ function Dashboard() {
           <span>{syncToast.text}</span>
         </div>
       )}
+
+      {/* Mobile Bottom Navigation Bar + Grid Menu Sheet (Android, iOS, Mobile Web) */}
+      <MobileBottomNav
+        portalKey="siswa"
+        portalTitle="Menu Siswa"
+        portalSubtitle={studentData?.nama_lengkap ? `${studentData.nama_lengkap} • ${studentData.kelas || ''}` : 'SMP Budi Mulia Jakarta'}
+        menuBadge={unreadPoinNotifCount > 0 ? (unreadPoinNotifCount > 99 ? '99+' : unreadPoinNotifCount) : null}
+        onLogout={handleLogout}
+        primaryTabs={[
+          {
+            id: 'BERANDA',
+            label: 'Beranda',
+            icon: 'home',
+            isActive: !selectedType,
+            onClick: () => setSelectedType(null),
+          },
+          showFeatureConfig.presensi && {
+            id: 'PRESENSI',
+            label: 'Presensi',
+            icon: 'qr',
+            isActive: selectedType === 'PRESENSI',
+            onClick: () => setSelectedType('PRESENSI'),
+          },
+          showFeatureConfig.nilai && {
+            id: 'NILAI',
+            label: 'Nilai',
+            icon: 'chart-bar',
+            isActive: selectedType === 'NILAI',
+            onClick: () => setSelectedType('NILAI'),
+          },
+          showFeatureConfig.jadwal
+            ? {
+                id: 'JADWAL',
+                label: 'Jadwal',
+                icon: 'calendar',
+                isActive: selectedType === 'JADWAL',
+                onClick: () => setSelectedType('JADWAL'),
+              }
+            : {
+                id: 'BERITA_PENGUMUMAN',
+                label: 'Berita',
+                icon: 'news',
+                isActive: selectedType === 'BERITA_PENGUMUMAN',
+                onClick: () => setSelectedType('BERITA_PENGUMUMAN'),
+              },
+        ].filter(Boolean)}
+        menuCategories={[
+          {
+            id: 'layanan_utama',
+            label: 'Layanan Siswa',
+            items: [
+              {
+                id: 'BERITA_PENGUMUMAN',
+                label: 'Berita & Pengumuman',
+                icon: 'news',
+                isActive: selectedType === 'BERITA_PENGUMUMAN',
+                onClick: () => setSelectedType('BERITA_PENGUMUMAN'),
+              },
+              canAccessCbt && {
+                id: 'CBT',
+                label: 'Penilaian (CBT)',
+                icon: 'exam-card',
+                isActive: selectedType === 'CBT',
+                onClick: () => setSelectedType('CBT'),
+              },
+              showFeatureConfig.poin && {
+                id: 'POIN',
+                label: 'Poin Siswa',
+                icon: 'award',
+                badge: unreadPoinNotifCount > 0 ? (unreadPoinNotifCount > 99 ? '99+' : unreadPoinNotifCount) : null,
+                isActive: selectedType === 'POIN' || selectedType === 'AJUKAN_POIN',
+                onClick: () => setSelectedType('POIN'),
+              },
+              showFeatureConfig.tabunganOrtuSiswa !== false && {
+                id: 'TABUNGAN',
+                label: 'Tabungan Siswa',
+                icon: 'wallet',
+                isActive: selectedType === 'TABUNGAN',
+                onClick: () => setSelectedType('TABUNGAN'),
+              },
+              isBendahara && showFeatureConfig.tabunganOrtuSiswa !== false && {
+                id: 'INPUT_TABUNGAN',
+                label: `Input Tabungan ${bendaharaKelas || ''}`,
+                icon: 'pen',
+                isActive: selectedType === 'INPUT_TABUNGAN',
+                onClick: () => setSelectedType('INPUT_TABUNGAN'),
+              },
+              showFeatureConfig.kalender && {
+                id: 'KALENDER',
+                label: 'Kalender Akademik',
+                icon: 'clipboard',
+                isActive: selectedType === 'KALENDER',
+                onClick: () => setSelectedType('KALENDER'),
+              },
+              {
+                id: 'KONSULTASI_BK',
+                label: 'Konsultasi BK',
+                icon: 'chat',
+                isActive: selectedType === 'KONSULTASI_BK',
+                onClick: () => setSelectedType('KONSULTASI_BK'),
+              },
+              showFeatureConfig.kartuPelajar !== false && {
+                id: 'KARTU_PELAJAR',
+                label: 'Kartu Pelajar',
+                icon: 'id-card',
+                isActive: selectedType === 'KARTU_PELAJAR',
+                onClick: () => setSelectedType('KARTU_PELAJAR'),
+              },
+            ].filter(Boolean),
+          },
+          menuTypes.length > 0 && {
+            id: 'dokumen',
+            label: 'Dokumen',
+            items: menuTypes.map((type) => ({
+              id: `doc_${type.id}`,
+              label: type.nama,
+              icon: 'folder',
+              isActive: selectedType?.id === type.id,
+              onClick: () => setSelectedType(type),
+            })),
+          },
+        ].filter(Boolean)}
+      />
     </div>
   )
 }

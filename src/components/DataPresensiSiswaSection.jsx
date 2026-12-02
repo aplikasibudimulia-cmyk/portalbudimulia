@@ -6,8 +6,11 @@ import ExportKontakModal from './ExportKontakModal'
 import { getTodayWIB, getDayIndexWIB, getCurrentTimeWIB } from '../utils/dateUtils'
 import PresensiMatriksRekapSection from './PresensiMatriksRekapSection'
 import { sortKelasList } from '../utils/kelasHelper'
+import { useThemeMode } from './ThemeModeToggle'
 
 export default function DataPresensiSiswaSection({ session, activeTa, isFullScreen, toggleFullScreen }) {
+  const { isDark } = useThemeMode()
+  const [showPiketMenu, setShowPiketMenu] = useState(false)
   const [viewMode, setViewMode] = useState('daily') // 'daily' | 'matrix'
   const [showExportKontakModal, setShowExportKontakModal] = useState(false)
   const [tanggal, setTanggal] = useState(getTodayWIB())
@@ -15,12 +18,12 @@ export default function DataPresensiSiswaSection({ session, activeTa, isFullScre
   const [semuaSiswa, setSemuaSiswa] = useState([])
   const [presensiHariIni, setPresensiHariIni] = useState([])
   const [loading, setLoading] = useState(true)
-  
+
   const [selectedKelas, setSelectedKelas] = useState('Semua Siswa')
   const [studentsInClass, setStudentsInClass] = useState([])
   const [presensiData, setPresensiData] = useState({})
   const [searchDetail, setSearchDetail] = useState('')
-  
+
   const [sesiAktif, setSesiAktif] = useState(false)
   const [linkGrupGuru, setLinkGrupGuru] = useState('')
   const [showSettingsModal, setShowSettingsModal] = useState(false)
@@ -97,20 +100,20 @@ export default function DataPresensiSiswaSection({ session, activeTa, isFullScre
     const t = tipe || activeTipe
     const pd = presensiData[nisn]?.[t]
     const isQrOrMandiri = pd?.metode === 'qr_scan' || pd?.metode === 'manual_piket'
-    
+
     // Jika kunci dibuka secara manual (PIN terverifikasi) -> Semua bebas diedit
     if (isUnlocked) return false
-    
+
     // Presensi QR / Mandiri selalu terkunci jika belum dimasukkan PIN
     if (isQrOrMandiri) return true
-    
+
     // Jika sesi presensi sudah ditutup (tidak aktif)
     if (!sesiAktif) {
       // Jika sudah terisi -> Terkunci
       // Jika belum terisi -> Bisa diisi (setelah diisi otomatis terkunci)
       return !!pd?.status
     }
-    
+
     // Jika sesi aktif, entri manual bebas diubah
     return false
   }, [isUnlocked, sesiAktif, presensiData, activeTipe])
@@ -131,7 +134,7 @@ export default function DataPresensiSiswaSection({ session, activeTa, isFullScre
     if (!jamStr && rec?.created_at) {
       try {
         jamStr = new Date(rec.created_at).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jakarta' }).replace('.', ':')
-      } catch {}
+      } catch { }
     }
     if (!jamStr) {
       jamStr = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jakarta' }).replace('.', ':')
@@ -327,7 +330,7 @@ export default function DataPresensiSiswaSection({ session, activeTa, isFullScre
     if (!isRealtime) setLoading(true)
     try {
       const activeTaId = activeTa?.id
-      const filtersChanged = 
+      const filtersChanged =
         lastFiltersRef.current.activeTaId !== activeTaId ||
         lastFiltersRef.current.siswaData.length === 0
 
@@ -337,15 +340,15 @@ export default function DataPresensiSiswaSection({ session, activeTa, isFullScre
           .from('siswa_lengkap')
           .select('nisn, nama_lengkap, kelas, tahun_ajaran_id')
           .eq('is_aktif', true)
-        
+
         if (activeTaId) {
           query = query.eq('tahun_ajaran_id', activeTaId)
         }
 
         const { data } = await query.order('nama_lengkap')
-        
+
         siswaData = data || []
-        
+
         lastFiltersRef.current = {
           activeTaId,
           siswaData
@@ -360,7 +363,7 @@ export default function DataPresensiSiswaSection({ session, activeTa, isFullScre
       if (displaySiswa.length > 0) {
         setSemuaSiswa(displaySiswa)
         const uniqueClasses = sortKelasList([...new Set(displaySiswa.map(s => s.kelas).filter(Boolean))])
-          if (waliClasses && waliClasses.length > 0) {
+        if (waliClasses && waliClasses.length > 0) {
           setSemuaKelas(uniqueClasses)
           if (!selectedKelas || !uniqueClasses.includes(selectedKelas)) {
             setSelectedKelas(uniqueClasses[0])
@@ -371,7 +374,7 @@ export default function DataPresensiSiswaSection({ session, activeTa, isFullScre
             setSelectedKelas('Semua Siswa')
           }
         }
-        
+
         if (!isRealtime && (studentsInClass.length === 0 || waliClasses)) {
           const currentK = selectedKelas || (waliClasses ? uniqueClasses[0] : 'Semua Siswa')
           const targetKName = (currentK === 'Semua Siswa' || !currentK) ? null : currentK
@@ -437,10 +440,10 @@ export default function DataPresensiSiswaSection({ session, activeTa, isFullScre
       } catch (kErr) {
         console.warn('Gagal memuat laporan_kendala_presensi:', kErr)
       }
-      
+
       if (presensiDataDB) {
         setPresensiHariIni(presensiDataDB)
-        
+
         // Sync presensiData (state form) jika sedang membuka kelas
         if (selectedKelas && siswaData) {
           const targetKelas = selectedKelas === 'Semua Siswa' ? null : selectedKelas;
@@ -450,7 +453,7 @@ export default function DataPresensiSiswaSection({ session, activeTa, isFullScre
             classStudents.forEach(s => {
               const masukRec = presensiDataDB.find(r => r.siswa_nisn === s.nisn && (!r.tipe || r.tipe === 'masuk'))
               const pulangRec = presensiDataDB.find(r => r.siswa_nisn === s.nisn && r.tipe === 'pulang')
-              
+
               if (!newData[s.nisn]) {
                 newData[s.nisn] = { masuk: null, pulang: null }
               } else {
@@ -460,7 +463,7 @@ export default function DataPresensiSiswaSection({ session, activeTa, isFullScre
                   pulang: newData[s.nisn].pulang || null
                 }
               }
-              
+
               if (masukRec) {
                 if (!isRealtime || masukRec.metode === 'qr_scan' || !newData[s.nisn].masuk) {
                   newData[s.nisn].masuk = { status: masukRec.status, time: masukRec.waktu || null, metode: masukRec.metode }
@@ -493,11 +496,11 @@ export default function DataPresensiSiswaSection({ session, activeTa, isFullScre
     setSelectedKelas(kelasName)
     setSearchDetail('')
     // statusFilter sengaja tidak di-reset agar filter pilihan pengguna tetap aktif saat berpindah kelas
-    
+
     const targetKelas = kelasName === 'Semua Siswa' ? null : kelasName;
     const classStudents = targetKelas ? semuaSiswa.filter(s => s.kelas === targetKelas) : semuaSiswa;
-      
-      if (classStudents) {
+
+    if (classStudents) {
       setStudentsInClass(classStudents)
       const dataMap = {}
       classStudents.forEach(s => {
@@ -509,7 +512,7 @@ export default function DataPresensiSiswaSection({ session, activeTa, isFullScre
         }
       })
       setPresensiData(dataMap)
-      
+
       if (isAdminOrPiket) {
         checkIncompleteDays(semuaSiswa, kelasName)
       }
@@ -527,7 +530,7 @@ export default function DataPresensiSiswaSection({ session, activeTa, isFullScre
       if (getErr) throw getErr
 
       const expectedCode = codeSetting?.setting_value || '123456'
-      
+
       const pinInput = window.prompt('Masukkan KODE VERIFIKASI ADMIN untuk membuka kunci edit presensi:')
       if (pinInput === null) return false
 
@@ -559,7 +562,7 @@ export default function DataPresensiSiswaSection({ session, activeTa, isFullScre
     }
 
     const isTogglingOff = presensiData[nisn]?.[tipe]?.status === status;
-    
+
     if (isTogglingOff) {
       setPresensiData(prev => {
         const newData = { ...prev }
@@ -599,11 +602,11 @@ export default function DataPresensiSiswaSection({ session, activeTa, isFullScre
     if (!existingTime && recDb?.created_at) {
       try {
         existingTime = new Date(recDb.created_at).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jakarta' }).replace('.', ':')
-      } catch {}
+      } catch { }
     }
     // Pertahankan jam presensi asli siswa jika sudah ada, atau gunakan jam saat ini jika belum pernah ada
     const newTime = existingTime || now
-    
+
     setPresensiData(prev => {
       const newData = { ...prev }
       if (!newData[nisn]) {
@@ -617,8 +620,8 @@ export default function DataPresensiSiswaSection({ session, activeTa, isFullScre
     try {
       setIsSaving(true)
       const stdObj = semuaSiswa.find(s => s.nisn === nisn)
-      const actualKelas = (stdObj?.kelas && !stdObj.kelas.toLowerCase().includes('semua')) 
-        ? stdObj.kelas 
+      const actualKelas = (stdObj?.kelas && !stdObj.kelas.toLowerCase().includes('semua'))
+        ? stdObj.kelas
         : (selectedKelas && !selectedKelas.toLowerCase().includes('semua') ? selectedKelas : '-')
 
       const record = {
@@ -670,8 +673,8 @@ export default function DataPresensiSiswaSection({ session, activeTa, isFullScre
       const pd = presensiData[nisn]?.[tipe]
       if (!pd) return
       const stdObj = semuaSiswa.find(s => s.nisn === nisn)
-      const actualKelas = (stdObj?.kelas && !stdObj.kelas.toLowerCase().includes('semua')) 
-        ? stdObj.kelas 
+      const actualKelas = (stdObj?.kelas && !stdObj.kelas.toLowerCase().includes('semua'))
+        ? stdObj.kelas
         : (selectedKelas && !selectedKelas.toLowerCase().includes('semua') ? selectedKelas : '-')
 
       const record = {
@@ -725,8 +728,8 @@ export default function DataPresensiSiswaSection({ session, activeTa, isFullScre
         const recDb = presensiHariIni.find(r => r.siswa_nisn === s.nisn && r.tipe === tipe)
         const preservedTime = newData[s.nisn]?.[tipe]?.time || recDb?.waktu || null
         newData[s.nisn][tipe] = { status, time: preservedTime, metode: 'manual' }
-        const actualKelas = (s.kelas && !s.kelas.toLowerCase().includes('semua')) 
-          ? s.kelas 
+        const actualKelas = (s.kelas && !s.kelas.toLowerCase().includes('semua'))
+          ? s.kelas
           : (selectedKelas && !selectedKelas.toLowerCase().includes('semua') ? selectedKelas : '-')
 
         recordsToUpsert.push({
@@ -739,7 +742,7 @@ export default function DataPresensiSiswaSection({ session, activeTa, isFullScre
           metode: 'manual',
           tipe,
           diinput_oleh: session.id,
-        diedit_oleh: session.id,
+          diedit_oleh: session.id,
           updated_at: new Date().toISOString()
         })
       }
@@ -815,7 +818,7 @@ export default function DataPresensiSiswaSection({ session, activeTa, isFullScre
       confirmColor: 'red',
       icon: 'warning'
     })
-    
+
     if (!confirmed) return;
 
     setIsSaving(true)
@@ -850,7 +853,7 @@ export default function DataPresensiSiswaSection({ session, activeTa, isFullScre
       if (getErr) throw getErr
 
       const expectedCode = codeSetting?.setting_value || '123456'
-      
+
       const pinInput = window.prompt('Masukkan KODE VERIFIKASI ADMIN untuk membatalkan seluruh presensi hari ini:')
       if (pinInput === null) return // Batal
 
@@ -863,12 +866,12 @@ export default function DataPresensiSiswaSection({ session, activeTa, isFullScre
       if (!confirmed) return
 
       setIsSaving(true)
-      
+
       // Dapatkan daftar file selfie hari ini dari database sebelum menghapus
       const { data: recordsForToday } = await supabase.from('presensi_harian')
         .select('selfie_url')
         .eq('tanggal', tanggal)
-      
+
       const filesToDelete = (recordsForToday || [])
         .map(r => r.selfie_url)
         .filter(Boolean)
@@ -882,7 +885,7 @@ export default function DataPresensiSiswaSection({ session, activeTa, isFullScre
         .from('presensi_harian')
         .delete()
         .eq('tanggal', tanggal)
-      
+
       if (delPresensiErr) throw delPresensiErr
 
       // Hapus file-file selfie dari storage jika ada
@@ -979,12 +982,12 @@ export default function DataPresensiSiswaSection({ session, activeTa, isFullScre
       activeDates.forEach(dateStr => {
         const recordedNisns = dateRecordsMap[dateStr] || new Set()
         const missingCount = targetSiswaList.filter(s => !recordedNisns.has(s.nisn)).length
-        
+
         if (missingCount > 0) {
           const dateObj = new Date(dateStr + 'T00:00:00')
           const formattedShortDate = dateObj.toLocaleDateString('id-ID', { weekday: 'short', day: 'numeric', month: 'short' })
           const formattedFullDate = dateObj.toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
-          
+
           incList.push({
             date: dateStr,
             formattedShortDate,
@@ -1009,7 +1012,7 @@ export default function DataPresensiSiswaSection({ session, activeTa, isFullScre
 
       const allPresensiData = await fetchAllPresensiRecords(targetKelas)
       const masukRecords = (allPresensiData || []).filter(r => !r.tipe || r.tipe === 'masuk')
-      
+
       // Kumpulkan tanggal-tanggal unik di mana presensi pernah diaktifkan
       const activeDates = [...new Set(
         masukRecords
@@ -1171,10 +1174,10 @@ export default function DataPresensiSiswaSection({ session, activeTa, isFullScre
 
   const generateWA = async (semua = false) => {
     let text = `*Laporan Presensi ${activeTipe === 'masuk' ? 'Masuk' : 'Pulang'} Siswa*\nTanggal: ${new Date(tanggal).toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}\n\n`
-    
+
     const rawTargetClasses = semua ? semuaKelas : (selectedKelas ? [selectedKelas] : [])
     const targetClasses = rawTargetClasses.filter(c => c !== 'Semua Siswa')
-    
+
     if (targetClasses.length === 0) {
       alert('Pilih kelas terlebih dahulu atau pilih laporan seluruh kelas.')
       return
@@ -1202,7 +1205,7 @@ export default function DataPresensiSiswaSection({ session, activeTa, isFullScre
     targetClasses.forEach(kelas => {
       text += `*Kelas ${kelas}*\n`
       const classStudentsList = semuaSiswa.filter(s => s.kelas === kelas)
-      
+
       const terlambat = []
       const tidakHadir = []
       const belumPresensi = []
@@ -1210,7 +1213,7 @@ export default function DataPresensiSiswaSection({ session, activeTa, isFullScre
       classStudentsList.forEach(s => {
         // Cari dari database hari ini
         const dbRec = presensiHariIni.find(r => r.siswa_nisn === s.nisn && r.tipe === activeTipe)
-        
+
         let status = null
         if (dbRec) {
           status = dbRec.status
@@ -1405,8 +1408,8 @@ export default function DataPresensiSiswaSection({ session, activeTa, isFullScre
       setIsSaving(true)
       const currentTimeStr = getCurrentTimeWIB()
       const nowIso = new Date().toISOString()
-      const actualKelas = (student.kelas && !student.kelas.toLowerCase().includes('semua')) 
-        ? student.kelas 
+      const actualKelas = (student.kelas && !student.kelas.toLowerCase().includes('semua'))
+        ? student.kelas
         : (selectedKelas && !selectedKelas.toLowerCase().includes('semua') ? selectedKelas : '-')
 
       // 1. Update presensi_harian
@@ -1529,8 +1532,8 @@ export default function DataPresensiSiswaSection({ session, activeTa, isFullScre
       const reviewer = session?.nama_lengkap || session?.username || 'Petugas Piket'
 
       const presensiRecords = pendingList.map(({ student, kendala }) => {
-        const actualKelas = (student.kelas && !student.kelas.toLowerCase().includes('semua')) 
-          ? student.kelas 
+        const actualKelas = (student.kelas && !student.kelas.toLowerCase().includes('semua'))
+          ? student.kelas
           : (selectedKelas && !selectedKelas.toLowerCase().includes('semua') ? selectedKelas : '-')
         return {
           tanggal,
@@ -1542,7 +1545,7 @@ export default function DataPresensiSiswaSection({ session, activeTa, isFullScre
           metode: 'laporan_kendala',
           keterangan: `Hadir divalidasi laporan kendala presensi`,
           diinput_oleh: session.id,
-        diedit_oleh: session.id,
+          diedit_oleh: session.id,
           tipe: activeTipe,
           updated_at: nowIso
         }
@@ -1603,8 +1606,8 @@ export default function DataPresensiSiswaSection({ session, activeTa, isFullScre
 
       // 1. Records for presensi_harian: Semua di-set HADIR (H)
       const presensiRecords = targetStudents.map(s => {
-        const actualKelas = (s.kelas && !s.kelas.toLowerCase().includes('semua')) 
-          ? s.kelas 
+        const actualKelas = (s.kelas && !s.kelas.toLowerCase().includes('semua'))
+          ? s.kelas
           : (selectedKelas && !selectedKelas.toLowerCase().includes('semua') ? selectedKelas : '-')
         return {
           tanggal,
@@ -1616,7 +1619,7 @@ export default function DataPresensiSiswaSection({ session, activeTa, isFullScre
           metode: 'manual_piket',
           keterangan: `Hadir (Sanksi kelalaian presensi mandiri: -${poinNum} poin)`,
           diinput_oleh: session.id,
-        diedit_oleh: session.id,
+          diedit_oleh: session.id,
           tipe: activeTipe,
           updated_at: nowIso
         }
@@ -1624,8 +1627,8 @@ export default function DataPresensiSiswaSection({ session, activeTa, isFullScre
 
       // 2. Records for point_records: Catat pengurangan poin
       const pointRecords = targetStudents.map(s => {
-        const actualKelas = (s.kelas && !s.kelas.toLowerCase().includes('semua')) 
-          ? s.kelas 
+        const actualKelas = (s.kelas && !s.kelas.toLowerCase().includes('semua'))
+          ? s.kelas
           : (selectedKelas && !selectedKelas.toLowerCase().includes('semua') ? selectedKelas : '-')
         return {
           nisn: s.nisn,
@@ -1704,7 +1707,7 @@ export default function DataPresensiSiswaSection({ session, activeTa, isFullScre
   return (
     <div className="animate-fade-in font-sans text-slate-800 flex-1 flex flex-col min-h-0 h-full">
       {ConfirmModalComponent}
-      
+
       {/* Top Header Removed, controls merged into Pilih Kelas section below */}
 
       {showSettingsModal && (
@@ -1716,9 +1719,9 @@ export default function DataPresensiSiswaSection({ session, activeTa, isFullScre
             </div>
             <div className="p-6">
               <label className="block text-sm font-bold text-slate-700 mb-2">Link Invite Grup WhatsApp</label>
-              <input 
-                type="text" 
-                placeholder="https://chat.whatsapp.com/..." 
+              <input
+                type="text"
+                placeholder="https://chat.whatsapp.com/..."
                 value={tempLinkGrup}
                 onChange={e => setTempLinkGrup(e.target.value)}
                 className="w-full px-4 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none text-slate-700 font-medium"
@@ -1735,11 +1738,11 @@ export default function DataPresensiSiswaSection({ session, activeTa, isFullScre
       {/* Modal Audit Presensi Bolong (Per Hari) */}
       {showAuditModal && (() => {
         const totalMissingDaysCount = auditDaysData.filter(d => d.missingCount > 0).length
-        const displayedDays = auditFilterOnlyMissing 
-          ? auditDaysData.filter(d => d.missingCount > 0) 
+        const displayedDays = auditFilterOnlyMissing
+          ? auditDaysData.filter(d => d.missingCount > 0)
           : auditDaysData
         const currentActiveDay = auditDaysData.find(d => d.date === selectedAuditDate) || displayedDays[0] || null
-        const currentMissingStudents = currentActiveDay 
+        const currentMissingStudents = currentActiveDay
           ? currentActiveDay.missingStudents.filter(s => s.nama_lengkap.toLowerCase().includes(auditSearch.toLowerCase()) || s.nisn.includes(auditSearch))
           : []
 
@@ -1770,7 +1773,7 @@ export default function DataPresensiSiswaSection({ session, activeTa, isFullScre
                     </p>
                   </div>
                 </div>
-                <button 
+                <button
                   onClick={() => setShowAuditModal(false)}
                   className="p-2 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-xl transition-colors"
                 >
@@ -1783,11 +1786,10 @@ export default function DataPresensiSiswaSection({ session, activeTa, isFullScre
                 <div className="flex items-center gap-2">
                   <button
                     onClick={() => setAuditFilterOnlyMissing(!auditFilterOnlyMissing)}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all border flex items-center gap-1.5 ${
-                      auditFilterOnlyMissing 
-                        ? 'bg-amber-100 text-amber-900 border-amber-300 shadow-sm' 
-                        : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
-                    }`}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all border flex items-center gap-1.5 ${auditFilterOnlyMissing
+                      ? 'bg-amber-100 text-amber-900 border-amber-300 shadow-sm'
+                      : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
+                      }`}
                   >
                     <span>{auditFilterOnlyMissing ? '⚡ Hanya Hari Belum Lengkap' : '📅 Semua Hari Aktif'}</span>
                     <span className="px-1.5 py-0.2 text-[10px] rounded-full bg-amber-200/80 text-amber-900 font-bold">
@@ -1795,12 +1797,12 @@ export default function DataPresensiSiswaSection({ session, activeTa, isFullScre
                     </span>
                   </button>
                 </div>
-                <button 
-                  onClick={runAuditPresensi} 
+                <button
+                  onClick={runAuditPresensi}
                   disabled={auditLoading}
                   className="px-3 py-1.5 bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 rounded-xl text-xs font-bold transition-all shadow-sm flex items-center gap-1.5"
                 >
-                  <svg className={`w-3.5 h-3.5 ${auditLoading ? 'animate-spin' : ''}`} fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+                  <svg className={`w-3.5 h-3.5 ${auditLoading ? 'animate-spin' : ''}`} fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" /></svg>
                   {auditLoading ? 'Memindai...' : 'Pindai Ulang'}
                 </button>
               </div>
@@ -1828,11 +1830,10 @@ export default function DataPresensiSiswaSection({ session, activeTa, isFullScre
                         <button
                           key={d.date}
                           onClick={() => setSelectedAuditDate(d.date)}
-                          className={`w-full text-left p-2.5 rounded-xl border transition-all flex items-center justify-between gap-2 ${
-                            isSelected 
-                              ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm ring-2 ring-indigo-200' 
-                              : 'bg-white hover:bg-slate-100/80 border-slate-200/80 text-slate-800'
-                          }`}
+                          className={`w-full text-left p-2.5 rounded-xl border transition-all flex items-center justify-between gap-2 ${isSelected
+                            ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm ring-2 ring-indigo-200'
+                            : 'bg-white hover:bg-slate-100/80 border-slate-200/80 text-slate-800'
+                            }`}
                         >
                           <div className="min-w-0 flex-1">
                             <p className="text-xs font-bold truncate">{d.formattedDate}</p>
@@ -1840,11 +1841,10 @@ export default function DataPresensiSiswaSection({ session, activeTa, isFullScre
                               {d.presentCount} dari {d.totalStudents} siswa
                             </p>
                           </div>
-                          <span className={`px-2 py-0.5 rounded-lg text-[10px] font-extrabold shrink-0 ${
-                            isSelected 
-                              ? (isComplete ? 'bg-emerald-500 text-white' : 'bg-amber-400 text-slate-900') 
-                              : (isComplete ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-rose-50 text-rose-700 border border-rose-200')
-                          }`}>
+                          <span className={`px-2 py-0.5 rounded-lg text-[10px] font-extrabold shrink-0 ${isSelected
+                            ? (isComplete ? 'bg-emerald-500 text-white' : 'bg-amber-400 text-slate-900')
+                            : (isComplete ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-rose-50 text-rose-700 border border-rose-200')
+                            }`}>
                             {isComplete ? '✅ Lengkap' : `⚠️ ${d.missingCount} Bolong`}
                           </span>
                         </button>
@@ -1888,9 +1888,9 @@ export default function DataPresensiSiswaSection({ session, activeTa, isFullScre
                       {/* Search in Date */}
                       {currentActiveDay.missingCount > 0 && (
                         <div className="px-4 py-2 border-b border-slate-100 bg-slate-50/50">
-                          <input 
-                            type="text" 
-                            placeholder="Cari nama siswa di hari ini..." 
+                          <input
+                            type="text"
+                            placeholder="Cari nama siswa di hari ini..."
                             value={auditSearch}
                             onChange={e => setAuditSearch(e.target.value)}
                             className="w-full px-3 py-1.5 bg-white border border-slate-200 rounded-xl text-xs outline-none focus:ring-2 focus:ring-indigo-500"
@@ -1919,8 +1919,8 @@ export default function DataPresensiSiswaSection({ session, activeTa, isFullScre
                             const isCellSaving = auditSavingCell === `${s.nisn}-${currentActiveDay.date}`
 
                             return (
-                              <div 
-                                key={s.nisn || idx} 
+                              <div
+                                key={s.nisn || idx}
                                 className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-slate-50 transition-all"
                               >
                                 <div className="flex items-center gap-3">
@@ -1995,7 +1995,7 @@ export default function DataPresensiSiswaSection({ session, activeTa, isFullScre
                 <span className="text-[11px] text-slate-500">
                   Data otomatis tersimpan atas nama <strong>{session?.nama_lengkap || session?.nama_guru || 'Petugas'}</strong>.
                 </span>
-                <button 
+                <button
                   onClick={() => setShowAuditModal(false)}
                   className="px-5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs rounded-xl shadow-sm transition-colors"
                 >
@@ -2007,150 +2007,335 @@ export default function DataPresensiSiswaSection({ session, activeTa, isFullScre
         )
       })()}
 
-      <div className="flex-1 min-h-0 flex flex-col bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-        {/* Class Selection Area (Ultra-Compact Header) */}
-        <div className="shrink-0 border-b border-slate-200/80 bg-slate-50 px-3 py-2">
-          <div className="flex items-center justify-between gap-2 flex-wrap mb-1.5">
-            <div className="flex items-center gap-2 overflow-x-auto custom-scrollbar flex-1 min-w-[200px] py-0.5">
-              <div className="flex items-center gap-1 text-slate-700 font-bold text-xs shrink-0 mr-1">
-                <svg className="w-4 h-4 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 002-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"></path></svg>
-                <span className="hidden sm:inline">Kelas:</span>
-              </div>
-              {semuaKelas.map(c => {
-                const isSemua = c === 'Semua Siswa';
-                const classTotalStudents = isSemua ? semuaSiswa.length : semuaSiswa.filter(s => s.kelas === c).length;
-                const classReportedStudents = isSemua 
-                  ? presensiHariIni.filter(p => p.tipe === activeTipe || (!p.tipe && activeTipe === 'masuk')).length 
-                  : presensiHariIni.filter(p => p.kelas === c && (p.tipe === activeTipe || (!p.tipe && activeTipe === 'masuk'))).length;
-                const percentage = classTotalStudents > 0 ? Math.round((classReportedStudents / classTotalStudents) * 100) : 0;
-                const isSelected = selectedKelas === c;
-                let statusColor = percentage === 0 ? 'bg-rose-500' : (percentage < 100 ? 'bg-amber-500' : 'bg-emerald-500');
-
-                return (
+      <div className={`flex-1 min-h-0 flex flex-col rounded-2xl border overflow-hidden ${isDark ? 'bg-[#202020] border-slate-700/80' : 'bg-white border-slate-200'}`}>
+        {/* BARIS 1 (KONTROL UTAMA RINGKAS): Masuk/Pulang + Dropdown Kelas + Tanggal + 1 Menu Aksi */}
+        <div className={`shrink-0 border-b px-3 py-2.5 space-y-2 ${isDark ? 'bg-[#1a1a1a] border-slate-700/80' : 'bg-white border-slate-200'}`}>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            {/* Kiri: Toggle Masuk/Pulang + Dropdown Kelas */}
+            <div className="flex items-center gap-1.5 flex-wrap">
+              {viewMode === 'daily' && (
+                <div className={`p-0.5 rounded-xl flex gap-0.5 ${isDark ? 'bg-[#252525]' : 'bg-slate-100'}`}>
                   <button
-                    key={c}
-                    onClick={() => loadKelasDetail(c)}
-                    className={`relative shrink-0 px-2.5 py-1 rounded-lg border text-xs font-bold transition-all flex items-center gap-1.5 ${
-                      isSelected 
-                        ? 'ring-2 ring-indigo-500 bg-indigo-600 border-indigo-600 text-white shadow-xs' 
-                        : 'bg-white hover:bg-slate-100 border-slate-200 text-slate-700'
-                    }`}
+                    type="button"
+                    onClick={() => setActiveTipe('masuk')}
+                    style={activeTipe === 'masuk'
+                      ? (isDark ? { backgroundColor: '#163447', color: '#7DD3FC' } : { backgroundColor: '#7CD4FD', color: '#0F172A' })
+                      : undefined}
+                    className={`px-2.5 py-1.5 text-xs font-extrabold rounded-lg transition cursor-pointer ${activeTipe === 'masuk' ? 'shadow-xs' : (isDark ? 'text-slate-400' : 'text-slate-600')
+                      }`}
                   >
-                    <span>{c}</span>
-                    <span className={`w-1.5 h-1.5 rounded-full ${isSelected ? 'bg-white' : statusColor}`}></span>
+                    Masuk
                   </button>
-                )
-              })}
-            </div>
-            
-            <div className="flex items-center gap-1.5 shrink-0">
-              <button
-                type="button"
-                onClick={() => setViewMode(prev => prev === 'daily' ? 'matrix' : 'daily')}
-                className={`px-2.5 py-1 rounded-lg border text-xs font-bold transition-all shadow-xs flex items-center gap-1.5 ${
-                  viewMode === 'matrix'
-                    ? 'bg-indigo-600 text-white border-indigo-600 ring-2 ring-indigo-200'
-                    : 'bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border-indigo-200'
-                }`}
-                title="Beralih antara Mode Harian dan Matriks Rekap Bulanan"
-              >
-                <span>📊</span>
-                <span className="hidden sm:inline">{viewMode === 'matrix' ? 'Mode Harian' : 'Matriks Bulanan'}</span>
-                {viewMode !== 'matrix' && (
-                  <span className="px-1 py-0.2 rounded-full text-[9px] font-black bg-indigo-200 text-indigo-800">Baru</span>
-                )}
-              </button>
-
-              {isAdminOrPiket && (
-                <button
-                  onClick={() => {
-                    setShowAuditModal(true)
-                    runAuditPresensi()
-                  }}
-                  className="px-2.5 py-1 bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 rounded-lg text-xs font-bold transition-all shadow-xs flex items-center gap-1"
-                  title="Audit hari presensi yang bolong"
-                >
-                  <span>🔍</span>
-                  <span className="hidden sm:inline">Cek Bolong</span>
-                </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTipe('pulang')}
+                    style={activeTipe === 'pulang'
+                      ? (isDark ? { backgroundColor: '#472614', color: '#FB923C' } : { backgroundColor: '#FF9248', color: '#0F172A' })
+                      : undefined}
+                    className={`px-2.5 py-1.5 text-xs font-extrabold rounded-lg transition cursor-pointer ${activeTipe === 'pulang' ? 'shadow-xs' : (isDark ? 'text-slate-400' : 'text-slate-600')
+                      }`}
+                  >
+                    Pulang
+                  </button>
+                </div>
               )}
 
-              <button
-                onClick={() => setShowExportKontakModal(true)}
-                className="px-2.5 py-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300 rounded-lg text-xs font-bold transition-all shadow-xs flex items-center gap-1"
-                title="Unduh Kontak Siswa & Orang Tua ke HP / WhatsApp / Google Contacts"
+              {/* Dropdown Kelas (Menggantikan 14 pill kelas berjejer!) */}
+              <div
+                style={selectedKelas !== 'Semua Siswa'
+                  ? (isDark ? { backgroundColor: '#2F224B', color: '#C4B5FD' } : { backgroundColor: '#C4A5FF', color: '#0F172A' })
+                  : undefined}
+                className={`flex items-center px-2.5 py-1.5 rounded-xl text-xs font-extrabold ${selectedKelas !== 'Semua Siswa'
+                  ? 'shadow-xs'
+                  : (isDark ? 'bg-[#252525] border border-slate-700 text-[#F9F7F7]' : 'bg-slate-100 border border-slate-200 text-[#0F172A]')
+                  }`}
               >
-                <span>📥</span>
-                <span className="hidden sm:inline">Unduh Kontak</span>
-              </button>
+                <select
+                  value={selectedKelas}
+                  onChange={(e) => loadKelasDetail(e.target.value)}
+                  className="bg-transparent outline-none cursor-pointer text-xs font-extrabold max-w-[130px] sm:max-w-none"
+                >
+                  {semuaKelas.map(c => {
+                    const isSemua = c === 'Semua Siswa'
+                    const total = isSemua ? semuaSiswa.length : semuaSiswa.filter(s => s.kelas === c).length
+                    const reported = isSemua
+                      ? presensiHariIni.filter(p => p.tipe === activeTipe || (!p.tipe && activeTipe === 'masuk')).length
+                      : presensiHariIni.filter(p => p.kelas === c && (p.tipe === activeTipe || (!p.tipe && activeTipe === 'masuk'))).length
+                    const pct = total > 0 ? Math.round((reported / total) * 100) : 0
+                    const dot = pct === 0 ? '🔴' : pct < 100 ? '🟡' : '🟢'
+                    return (
+                      <option key={c} value={c} className="text-slate-900">
+                        {dot} {isSemua ? `Semua (${total})` : `${c} (${reported}/${total})`}
+                      </option>
+                    )
+                  })}
+                </select>
+              </div>
+            </div>
 
-              <button onClick={() => setShowSettingsModal(true)} className="p-1.5 text-slate-500 hover:text-indigo-600 bg-white hover:bg-slate-50 border border-slate-200 rounded-lg transition-colors shadow-xs" title="Pengaturan Laporan WA">
-                <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
-              </button>
-
-              <input 
-                type="date" 
+            {/* Kanan: Tanggal + Autosave dot + 1 Tombol Menu Aksi */}
+            <div className="flex items-center gap-1.5 ml-auto">
+              <input
+                type="date"
                 value={tanggal}
                 onChange={(e) => setTanggal(e.target.value)}
-                className="px-2 py-1 bg-white border border-slate-200 rounded-lg text-xs font-bold text-slate-700 focus:ring-2 focus:ring-indigo-500 outline-none shadow-xs cursor-pointer"
+                className={`px-2 py-1.5 border rounded-xl text-xs font-extrabold outline-none cursor-pointer ${isDark ? 'bg-[#252525] border-slate-700 text-[#F9F7F7]' : 'bg-slate-50 border-slate-200 text-[#0F172A]'
+                  }`}
               />
 
-              {toggleFullScreen && (
-                <button 
-                  onClick={toggleFullScreen}
-                  className="p-1.5 text-slate-500 hover:text-indigo-600 bg-white hover:bg-slate-50 border border-slate-200 rounded-lg transition-all shadow-xs flex items-center justify-center" 
-                  title={isFullScreen ? "Keluar Layar Penuh" : "Layar Penuh"}
+              <span
+                className={`w-2.5 h-2.5 rounded-full shrink-0 ${isSaving ? 'bg-[#FFD166] animate-ping' : 'bg-[#7AE582]'}`}
+                title={isSaving ? 'Menyimpan...' : 'Autosave aktif'}
+              />
+
+              {/* 1 Consolidated Menu Aksi Dropdown */}
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => setShowPiketMenu(prev => !prev)}
+                  style={isDark ? { backgroundColor: '#163447', color: '#7DD3FC' } : { backgroundColor: '#7CD4FD', color: '#0F172A' }}
+                  className="relative px-3 py-1.5 rounded-xl text-xs font-black flex items-center gap-1 shadow-xs hover:brightness-95 transition cursor-pointer"
                 >
-                  {isFullScreen ? (
-                    <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5"><path strokeLinecap="round" strokeLinejoin="round" d="M9 9L4 4m0 0v4m0-4h4m12 0l-5 5m5-5v4m0-4h-4M4 20l5-5m-5 5v-4m0 4h4m12 0l-5-5m5 5v-4m0 4h-4"/></svg>
-                  ) : (
-                    <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5"><path strokeLinecap="round" strokeLinejoin="round" d="M4 8V4m0 0h4M4 4l5 5m11-5h-4m4 0v4m0-4l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5h-4m4 0v-4m0 4l-5-5"/></svg>
+                  <span>Aksi</span>
+                  {isAdminOrPiket && incompleteDays.length > 0 && (
+                    <span className="w-2 h-2 rounded-full bg-[#E94560] shrink-0" />
                   )}
+                  <svg className={`w-3.5 h-3.5 transition-transform ${showPiketMenu ? 'rotate-180' : ''}`} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
+                  </svg>
                 </button>
-              )}
+
+                {showPiketMenu && (
+                  <>
+                    <div className="fixed inset-0 z-30" onClick={() => setShowPiketMenu(false)} />
+                    <div className={`absolute right-0 mt-2 w-64 rounded-2xl border shadow-2xl p-2 z-40 space-y-1 animate-fade-in ${isDark ? 'bg-[#252525] border-slate-700 text-[#F9F7F7]' : 'bg-white border-slate-200 text-[#0F172A]'}`}>
+                      {/* Grup 1: Tampilan & Tools */}
+                      <p className={`px-2 pt-0.5 pb-1 text-[10px] font-black uppercase tracking-wider ${isDark ? 'text-slate-400' : 'text-slate-400'}`}>Alat &amp; Laporan</p>
+                      <button
+                        type="button"
+                        onClick={() => { setShowPiketMenu(false); setViewMode(prev => prev === 'daily' ? 'matrix' : 'daily') }}
+                        className={`w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-xs font-bold cursor-pointer ${isDark ? 'hover:bg-[#333]' : 'hover:bg-slate-100'}`}
+                      >
+                        <span>📊 {viewMode === 'matrix' ? 'Kembali ke Mode Harian' : 'Matriks Bulanan'}</span>
+                      </button>
+                      {isAdminOrPiket && (
+                        <button
+                          type="button"
+                          onClick={() => { setShowPiketMenu(false); setShowAuditModal(true); runAuditPresensi() }}
+                          className={`w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-xs font-bold cursor-pointer ${isDark ? 'hover:bg-[#333]' : 'hover:bg-slate-100'}`}
+                        >
+                          <span>🔍 Cek Hari Bolong</span>
+                          {incompleteDays.length > 0 && (
+                            <span style={{ backgroundColor: '#E94560', color: '#F9F7F7' }} className="px-1.5 py-0.5 rounded-full text-[10px] font-black">
+                              {incompleteDays.length}
+                            </span>
+                          )}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => { setShowPiketMenu(false); setShowExportKontakModal(true) }}
+                        className={`w-full flex items-center gap-2 px-2.5 py-2 rounded-xl text-xs font-bold cursor-pointer ${isDark ? 'hover:bg-[#333]' : 'hover:bg-slate-100'}`}
+                      >
+                        <span>📥 Unduh Kontak Siswa/Ortu</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => { setShowPiketMenu(false); setShowSettingsModal(true) }}
+                        className={`w-full flex items-center gap-2 px-2.5 py-2 rounded-xl text-xs font-bold cursor-pointer ${isDark ? 'hover:bg-[#333]' : 'hover:bg-slate-100'}`}
+                      >
+                        <span>⚙️ Pengaturan Jam &amp; WA</span>
+                      </button>
+                      {toggleFullScreen && (
+                        <button
+                          type="button"
+                          onClick={() => { setShowPiketMenu(false); toggleFullScreen() }}
+                          className={`w-full flex items-center gap-2 px-2.5 py-2 rounded-xl text-xs font-bold cursor-pointer ${isDark ? 'hover:bg-[#333]' : 'hover:bg-slate-100'}`}
+                        >
+                          <span>⛶ {isFullScreen ? 'Keluar Layar Penuh' : 'Layar Penuh'}</span>
+                        </button>
+                      )}
+
+                      {/* Grup 2: Set Status Massal */}
+                      {viewMode === 'daily' && sesiAktif && (
+                        <>
+                          <div className={`my-1 border-t ${isDark ? 'border-slate-700' : 'border-slate-100'}`} />
+                          <p className={`px-2 pt-0.5 pb-1 text-[10px] font-black uppercase tracking-wider ${isDark ? 'text-slate-400' : 'text-slate-400'}`}>Set Massal ({selectedKelas})</p>
+                          <div className="grid grid-cols-3 gap-1 px-1">
+                            {(activeTipe === 'masuk'
+                              ? [
+                                { k: 'H', l: 'Hadir', bg: isDark ? '#163D3B' : '#7AE582', fg: isDark ? '#5EEAD4' : '#0F172A' },
+                                { k: 'T', l: 'Telat', bg: isDark ? '#453314' : '#FFD166', fg: isDark ? '#FCD34D' : '#0F172A' },
+                                { k: 'S', l: 'Sakit', bg: isDark ? '#163447' : '#7CD4FD', fg: isDark ? '#7DD3FC' : '#0F172A' },
+                                { k: 'I', l: 'Izin', bg: isDark ? '#2F224B' : '#C4A5FF', fg: isDark ? '#C4B5FD' : '#0F172A' },
+                                { k: 'A', l: 'Alpa', bg: '#E94560', fg: '#F9F7F7' },
+                                { k: 'kosong', l: 'Kosong', bg: isDark ? '#333' : '#E2E8F0', fg: isDark ? '#F9F7F7' : '#0F172A' }
+                              ]
+                              : [
+                                { k: 'P', l: 'Pulang', bg: isDark ? '#163447' : '#7CD4FD', fg: isDark ? '#7DD3FC' : '#0F172A' },
+                                { k: 'S', l: 'Sakit', bg: isDark ? '#163447' : '#7CD4FD', fg: isDark ? '#7DD3FC' : '#0F172A' },
+                                { k: 'I', l: 'Izin', bg: isDark ? '#2F224B' : '#C4A5FF', fg: isDark ? '#C4B5FD' : '#0F172A' },
+                                { k: 'A', l: 'Alpa', bg: '#E94560', fg: '#F9F7F7' },
+                                { k: 'kosong', l: 'Kosong', bg: isDark ? '#333' : '#E2E8F0', fg: isDark ? '#F9F7F7' : '#0F172A' }
+                              ]
+                            ).map(item => (
+                              <button
+                                key={item.k}
+                                type="button"
+                                onClick={() => { setShowPiketMenu(false); handleBulkPresensi(item.k) }}
+                                style={{ backgroundColor: item.bg, color: item.fg }}
+                                className="py-1.5 rounded-lg text-[11px] font-black hover:brightness-95 transition cursor-pointer"
+                              >
+                                {item.l}
+                              </button>
+                            ))}
+                          </div>
+                        </>
+                      )}
+
+                      {/* Grup 3: Lapor WA & Sesi */}
+                      {viewMode === 'daily' && (
+                        <>
+                          <div className={`my-1 border-t ${isDark ? 'border-slate-700' : 'border-slate-100'}`} />
+                          <div className="grid grid-cols-2 gap-1 px-1">
+                            <button
+                              type="button"
+                              onClick={() => { setShowPiketMenu(false); generateWA(false) }}
+                              style={isDark ? { backgroundColor: '#163D3B', color: '#5EEAD4' } : { backgroundColor: '#7AE582', color: '#0F172A' }}
+                              className="py-1.5 px-2 rounded-lg text-[11px] font-black hover:brightness-95 cursor-pointer"
+                            >
+                              💬 Lapor Kelas
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => { setShowPiketMenu(false); generateWA(true) }}
+                              style={isDark ? { backgroundColor: '#163447', color: '#7DD3FC' } : { backgroundColor: '#7CD4FD', color: '#0F172A' }}
+                              className="py-1.5 px-2 rounded-lg text-[11px] font-black hover:brightness-95 cursor-pointer"
+                            >
+                              💬 Lapor Semua
+                            </button>
+                          </div>
+                          <div className="px-1 pt-1">
+                            {sesiAktif ? (
+                              <button
+                                type="button"
+                                onClick={() => { setShowPiketMenu(false); handleAkhiriSesi() }}
+                                style={{ backgroundColor: '#E94560', color: '#F9F7F7' }}
+                                className="w-full py-1.5 rounded-lg text-[11px] font-black hover:brightness-95 cursor-pointer"
+                              >
+                                🛑 Selesaikan Sesi Hari Ini
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => { setShowPiketMenu(false); handleMulaiSesi() }}
+                                style={isDark ? { backgroundColor: '#163D3B', color: '#5EEAD4' } : { backgroundColor: '#7AE582', color: '#0F172A' }}
+                                className="w-full py-1.5 rounded-lg text-[11px] font-black hover:brightness-95 cursor-pointer"
+                              >
+                                ▶️ Lanjutkan Sesi
+                              </button>
+                            )}
+                          </div>
+                        </>
+                      )}
+                    </div>
+                  </>
+                )}
+              </div>
             </div>
           </div>
 
-          {/* Banner Peringatan Hari Presensi Belum Lengkap (Ramping & Collapsible) */}
-          {isAdminOrPiket && incompleteDays.length > 0 && !isBannerDismissed && (
-            <div className="mt-1.5 px-3 py-1.5 bg-amber-50 border border-amber-300 rounded-xl flex items-center justify-between gap-2 shadow-2xs animate-fade-in flex-wrap text-xs">
-              <div className="flex items-center gap-1.5 text-amber-900 font-bold text-[11px]">
-                <span className="text-sm">⚠️</span>
-                <span>Ada {incompleteDays.length} hari data belum lengkap:</span>
-              </div>
-              <div className="flex items-center gap-1 overflow-x-auto custom-scrollbar flex-1 py-0.5">
-                {incompleteDays.slice(0, 4).map(day => {
-                  const isCurrentDate = tanggal === day.date
-                  const countVal = (isCurrentDate && statusCounts?.belum !== undefined) ? statusCounts.belum : day.missingCount
+          {/* BARIS 2 (CARI + METODE + PILL STATUS SOLID PEKAT 1 BARIS) */}
+          {viewMode === 'daily' && (sesiAktif || presensiHariIni.length > 0) && (
+            <div className="space-y-2">
+              <div className="flex items-center gap-1.5">
+                <div className="relative flex-1">
+                  <input
+                    type="text"
+                    placeholder="Cari nama siswa / NISN..."
+                    value={searchDetail}
+                    onChange={e => setSearchDetail(e.target.value)}
+                    className={`w-full pl-3 pr-7 py-1.5 border rounded-xl text-xs font-semibold outline-none ${isDark ? 'bg-[#252525] border-slate-700 text-[#F9F7F7] placeholder-slate-500' : 'bg-slate-50 border-slate-200 text-[#0F172A] placeholder-slate-400'
+                      }`}
+                  />
+                  {searchDetail && (
+                    <button type="button" onClick={() => setSearchDetail('')} className="absolute right-2 top-1/2 -translate-y-1/2 text-xs text-slate-400 font-bold cursor-pointer">✕</button>
+                  )}
+                </div>
 
+                {/* Dropdown Metode Ringkas */}
+                <select
+                  value={metodeFilter}
+                  onChange={(e) => setMetodeFilter(e.target.value)}
+                  style={metodeFilter !== 'all'
+                    ? (isDark ? { backgroundColor: '#163447', color: '#7DD3FC' } : { backgroundColor: '#7CD4FD', color: '#0F172A' })
+                    : undefined}
+                  className={`px-2 py-1.5 rounded-xl text-xs font-extrabold outline-none cursor-pointer shrink-0 ${metodeFilter !== 'all'
+                    ? 'shadow-xs'
+                    : (isDark ? 'bg-[#252525] border border-slate-700 text-slate-200' : 'bg-slate-100 border border-slate-200 text-[#0F172A]')
+                    }`}
+                  title="Filter Metode Presensi"
+                >
+                  <option value="all" className="text-slate-900">Semua Metode</option>
+                  <option value="gps" className="text-slate-900">📍 GPS ({metodeCounts.gps})</option>
+                  <option value="qr" className="text-slate-900">📷 QR ({metodeCounts.qr})</option>
+                  <option value="piket" className="text-slate-900">👮 Piket ({metodeCounts.piket})</option>
+                </select>
+              </div>
+
+              {/* Pill Filter Status 1 Baris Horizontal Solid Pekat */}
+              <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-hide pb-0.5">
+                {[
+                  { k: 'all', l: `Semua ${statusCounts.all}`, bg: isDark ? '#163447' : '#7CD4FD', fg: isDark ? '#7DD3FC' : '#0F172A' },
+                  { k: 'H', l: `H ${statusCounts.H}`, bg: isDark ? '#163D3B' : '#7AE582', fg: isDark ? '#5EEAD4' : '#0F172A' },
+                  { k: 'T', l: `T ${statusCounts.T}`, bg: isDark ? '#453314' : '#FFD166', fg: isDark ? '#FCD34D' : '#0F172A' },
+                  { k: 'S', l: `S ${statusCounts.S}`, bg: isDark ? '#163447' : '#7CD4FD', fg: isDark ? '#7DD3FC' : '#0F172A' },
+                  { k: 'I', l: `I ${statusCounts.I}`, bg: isDark ? '#2F224B' : '#C4A5FF', fg: isDark ? '#C4B5FD' : '#0F172A' },
+                  { k: 'A', l: `A ${statusCounts.A}`, bg: '#E94560', fg: '#F9F7F7' },
+                  { k: 'belum', l: `Belum ${statusCounts.belum}`, bg: isDark ? '#333' : '#CBD5E1', fg: isDark ? '#F9F7F7' : '#0F172A' },
+                  { k: 'kendala', l: `🚨 ${statusCounts.kendala}`, bg: isDark ? '#472614' : '#FF9248', fg: isDark ? '#FB923C' : '#0F172A' }
+                ].map(pill => {
+                  const isActive = statusFilter === pill.k
                   return (
                     <button
-                      key={day.date}
-                      onClick={() => {
-                        setTanggal(day.date)
-                        setStatusFilter('belum')
-                      }}
-                      className={`px-2 py-0.5 rounded-md text-[11px] font-bold transition-all flex items-center gap-1 border shrink-0 ${
-                        isCurrentDate 
-                          ? 'bg-amber-600 text-white border-amber-700' 
-                          : 'bg-white hover:bg-amber-100 text-amber-900 border-amber-300'
-                      }`}
+                      key={pill.k}
+                      type="button"
+                      onClick={() => setStatusFilter(pill.k)}
+                      style={isActive ? { backgroundColor: pill.bg, color: pill.fg } : undefined}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-black whitespace-nowrap shrink-0 transition cursor-pointer ${isActive
+                        ? (isDark ? 'ring-1 ring-white shadow-xs' : 'ring-1 ring-[#0F172A] shadow-xs')
+                        : (isDark ? 'bg-[#252525] text-slate-300 hover:bg-[#303030]' : 'bg-slate-100 text-slate-700 hover:bg-slate-200')
+                        }`}
                     >
-                      <span>{day.formattedShortDate}</span>
-                      <span className={`px-1 rounded-full text-[9px] font-black ${isCurrentDate ? 'bg-amber-800 text-white' : 'bg-rose-600 text-white'}`}>
-                        {countVal}
-                      </span>
+                      {pill.l}
                     </button>
                   )
                 })}
               </div>
-              <button 
-                onClick={() => setIsBannerDismissed(true)} 
-                className="text-amber-700 hover:text-amber-900 p-0.5 rounded text-xs font-bold"
-                title="Tutup banner"
-              >
-                ✕
-              </button>
+
+              {/* 1 Bar Aksi Cepat Penting (hanya muncul saat diperlukan!) */}
+              {((statusFilter === 'belum' || statusFilter === 'all') && statusCounts.belumTanpaLaporan > 0) && (
+                <button
+                  type="button"
+                  onClick={() => setShowBulkPenaltyModal(true)}
+                  style={{ backgroundColor: '#E94560', color: '#F9F7F7' }}
+                  className="w-full py-1.5 px-3 rounded-xl text-xs font-black flex items-center justify-between shadow-xs hover:brightness-95 transition cursor-pointer"
+                >
+                  <span>⚠️ {statusCounts.belumTanpaLaporan} Belum Presensi</span>
+                  <span className="px-2 py-0.5 rounded-lg bg-black/20 text-[10px]">Set Hadir &amp; Kurangi Poin →</span>
+                </button>
+              )}
+
+              {statusFilter === 'kendala' && statusCounts.kendalaPending > 0 && (
+                <button
+                  type="button"
+                  onClick={handleSetHadirSemuaKendala}
+                  style={isDark ? { backgroundColor: '#163D3B', color: '#5EEAD4' } : { backgroundColor: '#7AE582', color: '#0F172A' }}
+                  className="w-full py-1.5 px-3 rounded-xl text-xs font-black flex items-center justify-center gap-1.5 shadow-xs hover:brightness-95 transition cursor-pointer"
+                >
+                  <span>✅ Set Hadir Semua Kendala ({statusCounts.kendalaPending})</span>
+                </button>
+              )}
             </div>
           )}
         </div>
@@ -2168,39 +2353,39 @@ export default function DataPresensiSiswaSection({ session, activeTa, isFullScre
         ) : selectedKelas ? (
           <div className="flex-1 flex flex-col min-h-0">
             {!sesiAktif && presensiHariIni.length === 0 ? (
-              <div className="flex-1 flex flex-col items-center justify-center text-center p-8 bg-slate-50/50">
+              <div className="flex-1 flex flex-col items-center justify-center text-center p-8">
                 {isHariAktifHariIni ? (
                   isSebelumMulai ? (
                     <>
-                      <div className="w-16 h-16 bg-indigo-50 border border-indigo-100 rounded-full flex items-center justify-center mb-4 text-indigo-500 shadow-sm">
-                        <svg className="w-8 h-8" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.2"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                      <div style={isDark ? { backgroundColor: '#163447', color: '#7DD3FC' } : { backgroundColor: '#7CD4FD', color: '#0F172A' }} className="w-14 h-14 rounded-2xl flex items-center justify-center mb-3 shadow-xs">
+                        <svg className="w-7 h-7" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.2"><path strokeLinecap="round" strokeLinejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
                       </div>
-                      <h3 className="text-lg font-bold text-slate-800 mb-1">Presensi Belum Mulai</h3>
-                      <p className="text-xs text-slate-500 mb-6 max-w-sm">Sesi presensi otomatis dijadwalkan pukul <strong>{jamMulaiPresensi}</strong>.</p>
-                      <button onClick={handleMulaiSesi} disabled={isSaving} className="px-6 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl shadow-md transition-all flex items-center gap-2">
+                      <h3 className={`text-base font-black mb-1 ${isDark ? 'text-[#F9F7F7]' : 'text-[#0F172A]'}`}>Presensi Belum Mulai</h3>
+                      <p className={`text-xs mb-5 max-w-xs ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>Dijadwalkan pukul <strong>{jamMulaiPresensi}</strong>.</p>
+                      <button onClick={handleMulaiSesi} disabled={isSaving} style={isDark ? { backgroundColor: '#163D3B', color: '#5EEAD4' } : { backgroundColor: '#7AE582', color: '#0F172A' }} className="px-5 py-2.5 text-xs font-black rounded-xl shadow-xs cursor-pointer">
                         {isSaving ? 'Memulai...' : 'Mulai Presensi Manual'}
                       </button>
                     </>
                   ) : (
                     <>
-                      <div className="w-16 h-16 bg-indigo-50 border border-indigo-100 rounded-full flex items-center justify-center mb-4 text-indigo-500 shadow-sm">
-                        <svg className="w-8 h-8" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"/></svg>
+                      <div style={isDark ? { backgroundColor: '#163447', color: '#7DD3FC' } : { backgroundColor: '#7CD4FD', color: '#0F172A' }} className="w-14 h-14 rounded-2xl flex items-center justify-center mb-3 shadow-xs">
+                        <svg className="w-7 h-7" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.4"><path strokeLinecap="round" strokeLinejoin="round" d="M12 6v6m0 0v6m0-6h6m-6 0H6" /></svg>
                       </div>
-                      <h3 className="text-lg font-bold text-slate-800 mb-1">Sesi Presensi Belum Dimulai</h3>
-                      <p className="text-xs text-slate-500 mb-6 max-w-sm">Mulai sesi hari ini agar siswa dapat presensi.</p>
-                      <button onClick={handleMulaiSesi} disabled={isSaving} className="px-6 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl shadow-md transition-all flex items-center gap-2">
+                      <h3 className={`text-base font-black mb-1 ${isDark ? 'text-[#F9F7F7]' : 'text-[#0F172A]'}`}>Sesi Presensi Belum Dimulai</h3>
+                      <p className={`text-xs mb-5 max-w-xs ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>Mulai sesi hari ini agar siswa dapat presensi.</p>
+                      <button onClick={handleMulaiSesi} disabled={isSaving} style={isDark ? { backgroundColor: '#163D3B', color: '#5EEAD4' } : { backgroundColor: '#7AE582', color: '#0F172A' }} className="px-5 py-2.5 text-xs font-black rounded-xl shadow-xs cursor-pointer">
                         {isSaving ? 'Memulai...' : 'Mulai Presensi Hari Ini'}
                       </button>
                     </>
                   )
                 ) : (
                   <>
-                    <div className="w-16 h-16 bg-amber-50 border border-amber-100 rounded-full flex items-center justify-center mb-4 text-amber-500 shadow-sm">
+                    <div style={isDark ? { backgroundColor: '#453314', color: '#FCD34D' } : { backgroundColor: '#FFD166', color: '#0F172A' }} className="w-14 h-14 rounded-2xl flex items-center justify-center mb-3 shadow-xs">
                       <span className="text-2xl select-none">🏖️</span>
                     </div>
-                    <h3 className="text-lg font-bold text-slate-800 mb-1">Hari Bebas Presensi</h3>
-                    <p className="text-xs text-slate-500 mb-6 max-w-sm">Presensi otomatis tidak dijadwalkan hari ini.</p>
-                    <button onClick={handleMulaiSesi} disabled={isSaving} className="px-6 py-2.5 bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold rounded-xl shadow-md transition-all flex items-center gap-2">
+                    <h3 className={`text-base font-black mb-1 ${isDark ? 'text-[#F9F7F7]' : 'text-[#0F172A]'}`}>Hari Bebas Presensi</h3>
+                    <p className={`text-xs mb-5 max-w-xs ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>Presensi otomatis tidak dijadwalkan hari ini.</p>
+                    <button onClick={handleMulaiSesi} disabled={isSaving} style={isDark ? { backgroundColor: '#453314', color: '#FCD34D' } : { backgroundColor: '#FFD166', color: '#0F172A' }} className="px-5 py-2.5 text-xs font-black rounded-xl shadow-xs cursor-pointer">
                       {isSaving ? 'Memulai...' : 'Mulai Presensi Manual'}
                     </button>
                   </>
@@ -2208,627 +2393,405 @@ export default function DataPresensiSiswaSection({ session, activeTa, isFullScre
               </div>
             ) : (
               <div className="flex-1 flex flex-col min-h-0 animate-fade-in">
-                {/* Unified Toolbar Row 1: Mode Toggle + Class Title + Search + Autosave */}
-                <div className="px-3 py-2 border-b border-slate-200/80 bg-white flex items-center justify-between gap-3 shrink-0 flex-wrap">
-                  {/* Left: Mode Toggle (Masuk / Pulang) + Title */}
-                  <div className="flex items-center gap-2.5">
-                    <div className="bg-slate-100 p-0.5 rounded-lg flex gap-0.5 border border-slate-200/60">
-                      <button
-                        onClick={() => setActiveTipe('masuk')}
-                        className={`px-3 py-1 text-xs font-bold rounded-md transition-all flex items-center gap-1 ${
-                          activeTipe === 'masuk' 
-                            ? 'bg-white text-indigo-700 shadow-2xs border border-slate-200/50' 
-                            : 'text-slate-500 hover:text-slate-800'
-                        }`}
-                      >
-                        <span>🌅</span>
-                        <span>Masuk</span>
-                      </button>
-                      <button
-                        onClick={() => setActiveTipe('pulang')}
-                        className={`px-3 py-1 text-xs font-bold rounded-md transition-all flex items-center gap-1 ${
-                          activeTipe === 'pulang' 
-                            ? 'bg-white text-indigo-700 shadow-2xs border border-slate-200/50' 
-                            : 'text-slate-500 hover:text-slate-800'
-                        }`}
-                      >
-                        <span>🌇</span>
-                        <span>Pulang</span>
-                      </button>
-                    </div>
-
-                    <div className="hidden md:block">
-                      <h4 className="font-bold text-xs text-slate-800 leading-tight">
-                        Kelas {selectedKelas} ({studentsInClass.length} Siswa)
-                      </h4>
-                    </div>
-                  </div>
-
-                  {/* Right: Search Box + Autosave Status + Toggle Toolbar Button */}
-                  <div className="flex items-center gap-2 flex-1 sm:flex-none justify-end">
-                    <div className="relative flex-1 sm:flex-none">
-                      <input 
-                        type="text" 
-                        placeholder="Cari siswa / NISN..." 
-                        value={searchDetail}
-                        onChange={e => setSearchDetail(e.target.value)}
-                        className="pl-3 pr-8 py-1 border border-slate-200 rounded-lg text-xs focus:ring-2 focus:ring-indigo-500 outline-none w-full sm:w-48 bg-slate-50 text-slate-700"
-                      />
-                      <svg className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
-                    </div>
-
-                    <div className={`px-2 py-1 rounded-lg text-[11px] font-bold flex items-center gap-1 shrink-0 ${isSaving ? 'bg-amber-50 text-amber-700 border border-amber-200' : 'bg-emerald-50 text-emerald-700 border border-emerald-200'}`}>
-                      <span className={`w-1.5 h-1.5 rounded-full ${isSaving ? 'bg-amber-500 animate-ping' : 'bg-emerald-500'}`}></span>
-                      <span className="hidden sm:inline">{isSaving ? 'Menyimpan...' : 'Autosave'}</span>
-                    </div>
-
-                    {/* Toggle Collapse Controls Button */}
-                    <button
-                      onClick={() => setIsControlsCollapsed(prev => !prev)}
-                      className={`p-1.5 rounded-lg border text-xs font-bold transition-colors flex items-center gap-1 ${
-                        isControlsCollapsed 
-                          ? 'bg-indigo-50 text-indigo-700 border-indigo-200' 
-                          : 'bg-white text-slate-500 border-slate-200 hover:bg-slate-50'
-                      }`}
-                      title={isControlsCollapsed ? "Buka Filter & Tombol Aksi" : "Sembunyikan Filter & Tombol Aksi agar tabel lebih tinggi"}
+                <div className="flex-1 overflow-y-auto custom-scrollbar">
+                  {!sesiAktif && (
+                    <div
+                      style={isEditLocked
+                        ? (isDark ? { backgroundColor: '#453314', color: '#FCD34D' } : { backgroundColor: '#FFD166', color: '#0F172A' })
+                        : (isDark ? { backgroundColor: '#163D3B', color: '#5EEAD4' } : { backgroundColor: '#7AE582', color: '#0F172A' })}
+                      className="px-3 py-2.5 mx-2.5 mt-2.5 md:mx-4 md:mt-3 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-2 shadow-xs"
                     >
-                      <svg className={`w-3.5 h-3.5 transition-transform duration-200 ${isControlsCollapsed ? 'rotate-180 text-indigo-600' : ''}`} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5"><path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7"/></svg>
-                      <span className="hidden lg:inline">{isControlsCollapsed ? 'Buka Aksi' : 'Fokus Tabel'}</span>
-                    </button>
-                  </div>
-                </div>
-
-                {/* Unified Toolbar Row 2: Status Filter & Bulk Actions Bar (Collapsible) */}
-                {!isControlsCollapsed && (
-                  <div className="px-3 py-1.5 bg-slate-50 border-b border-slate-200/80 flex items-center justify-between gap-2 overflow-x-auto custom-scrollbar shrink-0 animate-fade-in flex-wrap">
-                    {/* Status Filter Buttons */}
-                    <div className="flex items-center gap-1 shrink-0">
-                      <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mr-0.5">Filter:</span>
-                      <button
-                        onClick={() => setStatusFilter('all')}
-                        className={`px-2 py-0.5 rounded-md text-[11px] font-bold transition-all border ${
-                          statusFilter === 'all' 
-                            ? 'bg-indigo-600 text-white border-indigo-600 shadow-2xs' 
-                            : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
-                        }`}
-                      >
-                        Semua ({statusCounts.all})
-                      </button>
-                      <button
-                        onClick={() => setStatusFilter('H')}
-                        className={`px-2 py-0.5 rounded-md text-[11px] font-bold transition-all border flex items-center gap-1 ${
-                          statusFilter === 'H' 
-                            ? 'bg-emerald-600 text-white border-emerald-600 shadow-2xs' 
-                            : 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
-                        }`}
-                      >
-                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-                        Hadir ({statusCounts.H})
-                      </button>
-                      <button
-                        onClick={() => setStatusFilter('T')}
-                        className={`px-2 py-0.5 rounded-md text-[11px] font-bold transition-all border flex items-center gap-1 ${
-                          statusFilter === 'T' 
-                            ? 'bg-orange-600 text-white border-orange-600 shadow-2xs' 
-                            : 'bg-orange-50 text-orange-700 border-orange-200 hover:bg-orange-100'
-                        }`}
-                      >
-                        <span className="w-1.5 h-1.5 rounded-full bg-orange-500"></span>
-                        Terlambat ({statusCounts.T})
-                      </button>
-                      <button
-                        onClick={() => setStatusFilter('S')}
-                        className={`px-2 py-0.5 rounded-md text-[11px] font-bold transition-all border flex items-center gap-1 ${
-                          statusFilter === 'S' 
-                            ? 'bg-blue-600 text-white border-blue-600 shadow-2xs' 
-                            : 'bg-blue-50 text-blue-700 border-blue-200 hover:bg-blue-100'
-                        }`}
-                      >
-                        <span className="w-1.5 h-1.5 rounded-full bg-blue-500"></span>
-                        Sakit ({statusCounts.S})
-                      </button>
-                      <button
-                        onClick={() => setStatusFilter('I')}
-                        className={`px-2 py-0.5 rounded-md text-[11px] font-bold transition-all border flex items-center gap-1 ${
-                          statusFilter === 'I' 
-                            ? 'bg-purple-600 text-white border-purple-600 shadow-2xs' 
-                            : 'bg-purple-50 text-purple-700 border-purple-200 hover:bg-purple-100'
-                        }`}
-                      >
-                        <span className="w-1.5 h-1.5 rounded-full bg-purple-500"></span>
-                        Izin ({statusCounts.I})
-                      </button>
-                      <button
-                        onClick={() => setStatusFilter('A')}
-                        className={`px-2 py-0.5 rounded-md text-[11px] font-bold transition-all border flex items-center gap-1 ${
-                          statusFilter === 'A' 
-                            ? 'bg-rose-600 text-white border-rose-600 shadow-2xs' 
-                            : 'bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100'
-                        }`}
-                      >
-                        <span className="w-1.5 h-1.5 rounded-full bg-rose-500"></span>
-                        Alpa ({statusCounts.A})
-                      </button>
-                      <button
-                        onClick={() => setStatusFilter('belum')}
-                        className={`px-2 py-0.5 rounded-md text-[11px] font-bold transition-all border flex items-center gap-1 ${
-                          statusFilter === 'belum' 
-                            ? 'bg-slate-700 text-white border-slate-700 shadow-2xs' 
-                            : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
-                        }`}
-                      >
-                        <span className="w-1.5 h-1.5 rounded-full bg-slate-400"></span>
-                        Belum ({statusCounts.belum})
-                      </button>
-                      <button
-                        onClick={() => setStatusFilter('kendala')}
-                        className={`px-2 py-0.5 rounded-md text-[11px] font-bold transition-all border flex items-center gap-1 ${
-                          statusFilter === 'kendala' 
-                            ? 'bg-amber-600 text-white border-amber-600 shadow-2xs' 
-                            : 'bg-amber-50 text-amber-800 border-amber-300 hover:bg-amber-100'
-                        }`}
-                        title="Daftar siswa yang melapor kendala presensi hari ini"
-                      >
-                        <span>🚨</span>
-                        <span>Kendala ({statusCounts.kendala})</span>
-                        {statusCounts.kendalaPending > 0 && (
-                          <span className="ml-0.5 px-1 rounded-full text-[9px] bg-amber-200 text-amber-900 font-extrabold animate-pulse">
-                            {statusCounts.kendalaPending} baru
-                          </span>
-                        )}
-                      </button>
-                    </div>
-
-                    {/* Divider Pemisah Filter */}
-                    <div className="h-5 w-px bg-slate-300 hidden md:block shrink-0"></div>
-
-                    {/* Metode Presensi Filter Buttons */}
-                    <div className="flex items-center gap-1 shrink-0 bg-white/90 px-1.5 py-0.5 rounded-lg border border-slate-200 shadow-2xs">
-                      <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mr-0.5">Metode:</span>
-                      <button
-                        type="button"
-                        onClick={() => setMetodeFilter('all')}
-                        className={`px-2 py-0.5 rounded-md text-[11px] font-bold transition-all border ${
-                          metodeFilter === 'all' 
-                            ? 'bg-slate-800 text-white border-slate-800 shadow-2xs' 
-                            : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
-                        }`}
-                      >
-                        Semua
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setMetodeFilter('gps')}
-                        className={`px-2 py-0.5 rounded-md text-[11px] font-bold transition-all border flex items-center gap-1 ${
-                          metodeFilter === 'gps' 
-                            ? 'bg-teal-600 text-white border-teal-600 shadow-2xs' 
-                            : 'bg-teal-50 text-teal-800 border-teal-200 hover:bg-teal-100'
-                        }`}
-                        title="Filter siswa yang presensi dengan GPS / Lokasi"
-                      >
-                        <span>📍 GPS ({metodeCounts.gps})</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setMetodeFilter('qr')}
-                        className={`px-2 py-0.5 rounded-md text-[11px] font-bold transition-all border flex items-center gap-1 ${
-                          metodeFilter === 'qr' 
-                            ? 'bg-indigo-600 text-white border-indigo-600 shadow-2xs' 
-                            : 'bg-indigo-50 text-indigo-700 border-indigo-200 hover:bg-indigo-100'
-                        }`}
-                        title="Filter siswa yang presensi dengan Scan QR Code"
-                      >
-                        <span>📷 QR Code ({metodeCounts.qr})</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setMetodeFilter('piket')}
-                        className={`px-2 py-0.5 rounded-md text-[11px] font-bold transition-all border flex items-center gap-1 ${
-                          metodeFilter === 'piket' 
-                            ? 'bg-purple-600 text-white border-purple-600 shadow-2xs' 
-                            : 'bg-purple-50 text-purple-700 border-purple-200 hover:bg-purple-100'
-                        }`}
-                        title="Filter presensi yang dicatat melalui Akun Petugas Piket / Manual Guru"
-                      >
-                        <span>👮 Piket ({metodeCounts.piket})</span>
-                      </button>
-                    </div>
-
-                    {/* Bulk Action Buttons & WA */}
-                    <div className="flex items-center gap-1.5 shrink-0 flex-wrap">
-                      {statusFilter === 'kendala' && (
-                        <button
-                          type="button"
-                          onClick={handleSetHadirSemuaKendala}
-                          disabled={statusCounts.kendalaPending === 0}
-                          className="px-2.5 py-1 text-[11px] font-bold rounded-md bg-emerald-600 hover:bg-emerald-700 text-white border border-emerald-700 disabled:opacity-50 flex items-center gap-1 shadow-2xs cursor-pointer"
-                          title="Setujui semua kendala yang pending & ubah status kehadiran menjadi Hadir (Bebas Poin)"
-                        >
-                          <span>✅</span>
-                          <span>Set Hadir Semua ({statusCounts.kendalaPending})</span>
-                        </button>
-                      )}
-
-                      {(statusFilter === 'belum' || statusFilter === 'all') && statusCounts.belumTanpaLaporan > 0 && (
-                        <button
-                          type="button"
-                          onClick={() => setShowBulkPenaltyModal(true)}
-                          className="px-2.5 py-1 text-[11px] font-bold rounded-md bg-rose-600 hover:bg-rose-700 text-white border border-rose-700 flex items-center gap-1 shadow-2xs cursor-pointer"
-                          title="Set Hadir dan kurangkan poin untuk siswa yang belum presensi dan tidak melapor kendala"
-                        >
-                          <span>⚠️</span>
-                          <span>Set Hadir &amp; Kurangkan Poin ({statusCounts.belumTanpaLaporan})</span>
-                        </button>
-                      )}
-
-                      <div className="flex items-center gap-1 bg-white px-2 py-0.5 rounded-md border border-slate-200">
-                        <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mr-0.5">Set:</span>
-                        {activeTipe === 'masuk' ? (
-                          <>
-                            <button onClick={() => handleBulkPresensi('H')} className="px-1.5 py-0.5 text-[10px] font-bold rounded bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200">Hadir</button>
-                            <button onClick={() => handleBulkPresensi('T')} className="px-1.5 py-0.5 text-[10px] font-bold rounded bg-orange-50 text-orange-700 hover:bg-orange-100 border border-orange-200">Terlambat</button>
-                            <button onClick={() => handleBulkPresensi('S')} className="px-1.5 py-0.5 text-[10px] font-bold rounded bg-blue-50 text-blue-700 hover:bg-blue-100 border border-blue-200">Sakit</button>
-                            <button onClick={() => handleBulkPresensi('I')} className="px-1.5 py-0.5 text-[10px] font-bold rounded bg-purple-50 text-purple-700 hover:bg-purple-100 border border-purple-200">Izin</button>
-                            <button onClick={() => handleBulkPresensi('A')} className="px-1.5 py-0.5 text-[10px] font-bold rounded bg-rose-50 text-rose-700 hover:bg-rose-100 border border-rose-200">Alpa</button>
-                          </>
-                        ) : (
-                          <>
-                            <button onClick={() => handleBulkPresensi('P')} className="px-1.5 py-0.5 text-[10px] font-bold rounded bg-slate-100 text-slate-700 hover:bg-slate-200 border border-slate-300">Pulang</button>
-                            <button onClick={() => handleBulkPresensi('S')} className="px-1.5 py-0.5 text-[10px] font-bold rounded bg-blue-50 text-blue-700 hover:bg-blue-100 border border-blue-200">Sakit</button>
-                            <button onClick={() => handleBulkPresensi('I')} className="px-1.5 py-0.5 text-[10px] font-bold rounded bg-purple-50 text-purple-700 hover:bg-purple-100 border border-purple-200">Izin</button>
-                            <button onClick={() => handleBulkPresensi('A')} className="px-1.5 py-0.5 text-[10px] font-bold rounded bg-rose-50 text-rose-700 hover:bg-rose-100 border border-rose-200">Alpa</button>
-                          </>
-                        )}
-                        <button onClick={() => handleBulkPresensi('kosong')} className="text-[10px] font-bold text-rose-600 hover:text-rose-800 ml-1">
-                          Kosongkan
-                        </button>
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="text-base shrink-0">{isEditLocked ? '🔒' : '🔓'}</span>
+                        <h4 className="font-black text-xs sm:text-sm truncate">
+                          {isEditLocked ? 'Sesi Presensi Selesai (Terkunci)' : 'Akses Edit Dibuka'}
+                        </h4>
                       </div>
-
-                      <div className="flex items-center gap-1">
-                        <button onClick={() => generateWA(false)} className="px-2 py-1 text-[11px] font-bold rounded-md bg-green-50 text-green-700 border border-green-200 hover:bg-green-100 flex items-center gap-1 shadow-2xs">
-                          <svg className="w-3 h-3" fill="currentColor" viewBox="0 0 24 24"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51a12.8 12.8 0 00-.57-.01c-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/></svg>
-                          <span>Lapor Kelas</span>
-                        </button>
-                        <button onClick={() => generateWA(true)} className="px-2 py-1 text-[11px] font-bold rounded-md bg-green-600 text-white border border-green-700 hover:bg-green-700 flex items-center gap-1 shadow-2xs">
-                          <svg className="w-3 h-3" fill="currentColor" viewBox="0 0 24 24"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51a12.8 12.8 0 00-.57-.01c-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/></svg>
-                          <span>Lapor Semua</span>
-                        </button>
-                        {sesiAktif ? (
-                          <button onClick={handleAkhiriSesi} className="px-2 py-1 text-[11px] font-bold rounded-md bg-red-50 text-red-600 border border-red-200 hover:bg-red-100 flex items-center gap-1 shadow-2xs">
-                            <span>Selesaikan</span>
+                      <div className="flex items-center gap-1.5 flex-wrap shrink-0">
+                        {isEditLocked ? (
+                          <button
+                            type="button"
+                            onClick={handleRequestUnlock}
+                            style={isDark ? { backgroundColor: '#0F172A', color: '#FCD34D' } : { backgroundColor: '#0F172A', color: '#F9F7F7' }}
+                            className="px-2.5 py-1.5 font-extrabold rounded-xl text-[11px] hover:brightness-95 transition flex items-center gap-1 cursor-pointer"
+                          >
+                            <span>🔓 Buka Kunci</span>
                           </button>
                         ) : (
-                          <button onClick={handleMulaiSesi} className="px-2 py-1 text-[11px] font-bold rounded-md bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 flex items-center gap-1 shadow-2xs">
-                            <span>Lanjutkan</span>
+                          <button
+                            type="button"
+                            onClick={() => setIsUnlocked(false)}
+                            style={{ backgroundColor: '#0F172A', color: '#F9F7F7' }}
+                            className="px-2.5 py-1.5 font-extrabold rounded-xl text-[11px] hover:brightness-95 transition cursor-pointer"
+                          >
+                            🔒 Kunci
                           </button>
                         )}
+                        <button
+                          type="button"
+                          onClick={handleMulaiSesi}
+                          style={isDark ? { backgroundColor: '#163447', color: '#7DD3FC' } : { backgroundColor: '#7CD4FD', color: '#0F172A' }}
+                          className="px-2.5 py-1.5 font-extrabold rounded-xl text-[11px] hover:brightness-95 transition cursor-pointer"
+                        >
+                          Lanjutkan
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleBatalkanPresensi}
+                          style={{ backgroundColor: '#E94560', color: '#F9F7F7' }}
+                          className="px-2.5 py-1.5 font-extrabold rounded-xl text-[11px] hover:brightness-95 transition cursor-pointer"
+                        >
+                          Batalkan
+                        </button>
                       </div>
                     </div>
-                  </div>
-                )}
+                  )}
+                  {/* MOBILE VIEW: Kartu Siswa 2 Baris Ramah Jempol (5 Tombol H/T/S/I/A Sejajar Penuh, Tanpa Scroll Samping!) */}
+                  <div className="block md:hidden p-2.5 space-y-2">
+                    {filteredStudents.length === 0 ? (
+                      <div className={`py-12 text-center text-xs font-bold ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>Siswa tidak ditemukan.</div>
+                    ) : filteredStudents.map((s) => {
+                      const pd = presensiData[s.nisn]?.[activeTipe]
+                      const status = pd?.status
+                      const m = pd?.metode
+                      const k = kendalaMap[s.nisn]
+                      const isLocked = isRowLocked(s.nisn, activeTipe)
+                      const opts = activeTipe === 'masuk' ? ['H', 'T', 'S', 'I', 'A'] : ['P', 'S', 'I', 'A']
+                      const showTimePicker = (activeTipe === 'masuk' && status === 'T') || (activeTipe === 'pulang' && (status === 'P' || status === 'S' || status === 'I'))
 
-            <div className="flex-1 overflow-y-auto custom-scrollbar">
-              {!sesiAktif && (
-                <div className={`p-4 mx-6 my-4 rounded-xl border flex flex-col md:flex-row md:items-center justify-between gap-4 transition-all ${
-                  isEditLocked 
-                    ? 'bg-amber-50 border-amber-200 text-amber-800' 
-                    : 'bg-emerald-50 border-emerald-200 text-emerald-800'
-                }`}>
-                  <div className="flex items-center gap-3">
-                    <span className="text-2xl">{isEditLocked ? '🔒' : '🔓'}</span>
-                    <div>
-                      <h4 className="font-bold text-sm">
-                        {isEditLocked 
-                          ? 'Sesi Presensi Hari Ini Telah Selesai (Terkunci)' 
-                          : 'Akses Edit Dibuka (PIN Admin Terverifikasi)'}
-                      </h4>
-                      <p className="text-xs mt-0.5 opacity-90">
-                        {isEditLocked 
-                          ? 'Seluruh data presensi hari ini terkunci dari perubahan manual. Gunakan PIN Admin untuk membuka kunci.' 
-                          : 'Anda dapat mengedit data presensi secara manual sekarang. Sesi presensi tetap dalam kondisi selesai.'}
-                      </p>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2.5 flex-wrap">
-                    {isEditLocked ? (
-                      <>
-                        <button
-                          onClick={handleRequestUnlock}
-                          className="px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white font-bold rounded-xl text-xs shadow-sm transition-all flex items-center gap-1.5"
+                      const solidActiveMap = {
+                        H: isDark ? { backgroundColor: '#163D3B', color: '#5EEAD4' } : { backgroundColor: '#7AE582', color: '#0F172A' },
+                        T: isDark ? { backgroundColor: '#453314', color: '#FCD34D' } : { backgroundColor: '#FFD166', color: '#0F172A' },
+                        S: isDark ? { backgroundColor: '#163447', color: '#7DD3FC' } : { backgroundColor: '#7CD4FD', color: '#0F172A' },
+                        I: isDark ? { backgroundColor: '#2F224B', color: '#C4B5FD' } : { backgroundColor: '#C4A5FF', color: '#0F172A' },
+                        A: { backgroundColor: '#E94560', color: '#F9F7F7' },
+                        P: isDark ? { backgroundColor: '#163447', color: '#7DD3FC' } : { backgroundColor: '#7CD4FD', color: '#0F172A' }
+                      }
+
+                      return (
+                        <div
+                          key={s.nisn}
+                          className={`p-2.5 rounded-2xl border space-y-2 ${isDark ? 'bg-[#252525] border-slate-700/80' : 'bg-white border-slate-200'}`}
                         >
-                          <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5"><path strokeLinecap="round" strokeLinejoin="round" d="M13.5 10.5V6.75a4.5 4.5 0 119 0v3.75M3.75 21.75h16.5a2.25 2.25 0 002.25-2.25V12.75A2.25 2.25 0 0020.25 10.5H3.75A2.25 2.25 0 001.5 12.75v6.75a2.25 2.25 0 002.25 2.25z"/></svg>
-                          Buka Kunci Edit
-                        </button>
-                        <button
-                          onClick={handleMulaiSesi}
-                          className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl text-xs shadow-sm transition-all flex items-center gap-1.5"
-                        >
-                          Lanjutkan Sesi
-                        </button>
-                        <button
-                          onClick={handleBatalkanPresensi}
-                          className="px-4 py-2 bg-rose-50 hover:bg-rose-100 text-rose-600 font-bold rounded-xl text-xs transition-all border border-rose-200"
-                        >
-                          Batalkan Presensi
-                        </button>
-                      </>
-                    ) : (
-                      <>
-                        <button
-                          onClick={() => setIsUnlocked(false)}
-                          className="px-4 py-2 bg-slate-600 hover:bg-slate-700 text-white font-bold rounded-xl text-xs shadow-sm transition-all flex items-center gap-1.5"
-                        >
-                          🔒 Kunci Kembali
-                        </button>
-                        <button
-                          onClick={handleMulaiSesi}
-                          className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl text-xs shadow-sm transition-all flex items-center gap-1.5"
-                        >
-                          Lanjutkan Sesi
-                        </button>
-                        <button
-                          onClick={handleBatalkanPresensi}
-                          className="px-4 py-2 bg-rose-50 hover:bg-rose-100 text-rose-600 font-bold rounded-xl text-xs transition-all border border-rose-200"
-                        >
-                          Batalkan Presensi
-                        </button>
-                      </>
-                    )}
-                  </div>
-                </div>
-              )}
-              <table className="w-full text-left text-sm whitespace-nowrap">
-                <thead className="sticky top-0 z-10 bg-slate-50/95 backdrop-blur-sm border-b border-slate-200 text-slate-500 text-xs">
-                  <tr>
-                    <th className="px-6 py-4 font-semibold w-12 text-center">No</th>
-                    <th className="px-6 py-4 font-semibold">Nama Siswa</th>
-                    <th className="px-6 py-4 font-semibold">NISN</th>
-                    <th className="px-6 py-4 font-semibold text-center">Status Kehadiran (Pilih)</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-50">
-                  {filteredStudents.length === 0 ? (
-                    <tr><td colSpan="4" className="px-6 py-12 text-center text-slate-500 text-sm">Siswa tidak ditemukan.</td></tr>
-                  ) : filteredStudents.map((s, idx) => (
-                    <tr key={s.nisn} className="hover:bg-slate-50/50 bg-white transition-colors">
-                      <td className="px-6 py-4 text-center text-slate-400 font-medium">{idx + 1}</td>
-                      <td className="px-6 py-4">
-                        <div className="flex items-center gap-3">
-                          <div className="w-9 h-9 rounded-full bg-indigo-50 text-indigo-600 font-bold text-xs flex items-center justify-center shrink-0 overflow-hidden border border-indigo-100 relative shadow-sm">
-                            <div className="absolute inset-0 flex items-center justify-center">
-                              {getInitials(s.nama_lengkap)}
+                          {/* Baris Atas: Avatar + Nama + Metode + LINE */}
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                              <div
+                                style={isDark ? { backgroundColor: '#163447', color: '#7DD3FC' } : { backgroundColor: '#7CD4FD', color: '#0F172A' }}
+                                className="w-9 h-9 rounded-full font-black text-xs flex items-center justify-center shrink-0 overflow-hidden relative"
+                              >
+                                <div className="absolute inset-0 flex items-center justify-center">{getInitials(s.nama_lengkap)}</div>
+                                <img
+                                  src={`https://res.cloudinary.com/dwyhpysp5/image/upload/c_fill,w_100,h_100/SKL-BM/FOTO_${s.nisn}_${activeTa?.id}`}
+                                  alt={s.nama_lengkap}
+                                  className="w-full h-full object-cover relative z-10"
+                                  onError={(e) => { e.target.style.display = 'none' }}
+                                />
+                              </div>
+                              <div className="min-w-0 flex-1">
+                                <p className={`font-extrabold text-xs truncate ${isDark ? 'text-[#F9F7F7]' : 'text-[#0F172A]'}`}>
+                                  {s.nama_lengkap}
+                                </p>
+                                <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
+                                  {s.kelas && (
+                                    <span
+                                      style={isDark ? { backgroundColor: '#2F224B', color: '#C4B5FD' } : { backgroundColor: '#C4A5FF', color: '#0F172A' }}
+                                      className="px-1.5 py-0.2 rounded text-[9px] font-black"
+                                    >
+                                      {s.kelas}
+                                    </span>
+                                  )}
+                                  {m === 'geofence' && (
+                                    <span style={isDark ? { backgroundColor: '#163447', color: '#7DD3FC' } : { backgroundColor: '#7CD4FD', color: '#0F172A' }} className="px-1.5 py-0.2 rounded text-[9px] font-black">📍 GPS</span>
+                                  )}
+                                  {m === 'qr_scan' && (
+                                    <span style={isDark ? { backgroundColor: '#2F224B', color: '#C4B5FD' } : { backgroundColor: '#C4A5FF', color: '#0F172A' }} className="px-1.5 py-0.2 rounded text-[9px] font-black">📷 QR</span>
+                                  )}
+                                  {(m === 'manual_piket' || m === 'manual' || m === 'manual_walikelas' || m === 'susulan_piket') && (
+                                    <span style={isDark ? { backgroundColor: '#453314', color: '#FCD34D' } : { backgroundColor: '#FFD166', color: '#0F172A' }} className="px-1.5 py-0.2 rounded text-[9px] font-black">👮 Piket</span>
+                                  )}
+                                  {showTimePicker && (
+                                    <input
+                                      type="time"
+                                      value={pd?.time || ''}
+                                      onChange={(e) => handleTimeChange(s.nisn, e.target.value)}
+                                      disabled={isLocked}
+                                      className={`px-1.5 py-0.2 text-[10px] font-mono font-bold border rounded-md outline-none ${isDark ? 'bg-[#1a1a1a] border-slate-600 text-[#F9F7F7]' : 'bg-slate-50 border-slate-300 text-[#0F172A]'}`}
+                                    />
+                                  )}
+                                </div>
+                              </div>
                             </div>
-                            <img 
-                              src={`https://res.cloudinary.com/dwyhpysp5/image/upload/c_fill,w_100,h_100/SKL-BM/FOTO_${s.nisn}_${activeTa?.id}`} 
-                              alt={s.nama_lengkap}
-                              className="w-full h-full object-cover relative z-10"
-                              onError={(e) => {
-                                e.target.style.display = 'none';
-                              }}
-                            />
-                          </div>
-                          <div className="flex flex-col">
-                            <div className="flex items-center gap-1.5 flex-wrap">
-                              <span className="font-semibold text-slate-800">{s.nama_lengkap}</span>
-                              {kendalaMap[s.nisn] && (
-                                <span className={`px-2 py-0.5 rounded-full text-[9px] font-extrabold border ${
-                                  kendalaMap[s.nisn].status === 'disetujui'
-                                    ? 'bg-emerald-50 text-emerald-700 border-emerald-300'
-                                    : kendalaMap[s.nisn].status === 'ditolak'
-                                    ? 'bg-rose-50 text-rose-700 border-rose-300'
-                                    : 'bg-amber-100 text-amber-900 border-amber-300 animate-pulse'
-                                }`} title={kendalaMap[s.nisn].deskripsi}>
-                                  🚨 {kendalaMap[s.nisn].status === 'disetujui' ? 'Kendala Disetujui' : kendalaMap[s.nisn].status === 'ditolak' ? 'Kendala Ditolak' : 'Lapor Kendala'}
-                                </span>
-                              )}
-                            </div>
-                            {kendalaMap[s.nisn]?.deskripsi && (
-                              <span className="text-[11px] text-slate-400 italic truncate max-w-xs" title={kendalaMap[s.nisn].deskripsi}>
-                                &ldquo;{kendalaMap[s.nisn].deskripsi}&rdquo;
-                              </span>
+
+                            {status && (
+                              <button
+                                type="button"
+                                onClick={() => handleKirimNotifLineSiswa(s)}
+                                disabled={sendingLineNisn === s.nisn}
+                                style={isDark ? { backgroundColor: '#163D3B', color: '#5EEAD4' } : { backgroundColor: '#7AE582', color: '#0F172A' }}
+                                className="px-2.5 py-1 rounded-xl text-[10px] font-black shrink-0 shadow-xs active:scale-95 disabled:opacity-50 cursor-pointer"
+                                title="Kirim kartu notifikasi LINE"
+                              >
+                                {sendingLineNisn === s.nisn ? '...' : '📱 LINE'}
+                              </button>
                             )}
                           </div>
-                        </div>
-                      </td>
-                      <td className="px-6 py-4 text-slate-500 font-medium text-xs">{s.nisn}</td>
-                      
-                      <td className="px-6 py-3">
-                        <div className="flex justify-center relative">
-                          <div className="flex items-center gap-2 w-[360px]">
-                            {((activeTipe === 'masuk') ? ['H', 'T', 'S', 'I', 'A'] : ['P', 'S', 'I', 'A']).map(opt => {
-                              const pd = presensiData[s.nisn]?.[activeTipe]
-                              const isActive = pd?.status === opt;
-                              const isLocked = isRowLocked(s.nisn, activeTipe)
-                              const baseColors = {
-                                'H': 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100',
-                                'T': 'bg-orange-50 text-orange-700 border-orange-200 hover:bg-orange-100',
-                                'S': 'bg-blue-50 text-blue-700 border-blue-200 hover:bg-blue-100',
-                                'I': 'bg-purple-50 text-purple-700 border-purple-200 hover:bg-purple-100',
-                                'A': 'bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100',
-                                'P': 'bg-slate-100 text-slate-700 border-slate-300 hover:bg-slate-200'
-                              }
-                              const activeColors = {
-                                'H': 'bg-emerald-600 text-white border-emerald-600',
-                                'T': 'bg-orange-500 text-white border-orange-500',
-                                'S': 'bg-blue-600 text-white border-blue-600',
-                                'I': 'bg-purple-600 text-white border-purple-600',
-                                'A': 'bg-rose-600 text-white border-rose-600',
-                                'P': 'bg-slate-600 text-white border-slate-600'
-                              }
+
+                          {/* Kendala Bar jika ada */}
+                          {k && (
+                            <div
+                              style={isDark ? { backgroundColor: '#472614', color: '#FB923C' } : { backgroundColor: '#FF9248', color: '#0F172A' }}
+                              className="px-2.5 py-1.5 rounded-xl flex items-center justify-between gap-2 text-[10px] font-bold"
+                            >
+                              <span className="truncate">🚨 {k.deskripsi || 'Lapor Kendala'}</span>
+                              <div className="flex items-center gap-1 shrink-0">
+                                {k.bukti_url && (
+                                  <button type="button" onClick={() => setLightboxKendalaImg(k.bukti_url)} className="px-1.5 py-0.5 rounded bg-black/15 font-black cursor-pointer">Foto</button>
+                                )}
+                                {k.status === 'pending' && (
+                                  <>
+                                    <button type="button" onClick={() => handleSetHadirKendala(s, k)} style={{ backgroundColor: '#7AE582', color: '#0F172A' }} className="px-1.5 py-0.5 rounded font-black cursor-pointer">✓ ACC</button>
+                                    <button type="button" onClick={() => handleTolakKendala(k)} style={{ backgroundColor: '#E94560', color: '#F9F7F7' }} className="px-1.5 py-0.5 rounded font-black cursor-pointer">✕</button>
+                                  </>
+                                )}
+                              </div>
+                            </div>
+                          )}
+
+                          {/* Baris Bawah: 5 Tombol H/T/S/I/A Sejajar Penuh */}
+                          <div className={`grid gap-1.5 ${opts.length === 5 ? 'grid-cols-5' : 'grid-cols-4'}`}>
+                            {opts.map(opt => {
+                              const isActive = status === opt
                               return (
-                                <button 
+                                <button
                                   key={opt}
+                                  type="button"
                                   onClick={() => handleStatusChange(s.nisn, opt)}
                                   disabled={isLocked}
-                                  className={`w-9 h-8 rounded-2xl text-sm font-bold transition-all border shrink-0 ${isActive ? activeColors[opt] : baseColors[opt]} ${isLocked ? 'opacity-60 cursor-not-allowed' : ''}`}
+                                  style={isActive ? solidActiveMap[opt] : undefined}
+                                  className={`py-2 rounded-xl text-xs font-black transition active:scale-95 cursor-pointer ${isActive
+                                    ? 'shadow-xs'
+                                    : (isDark ? 'bg-[#1a1a1a] text-slate-400 hover:bg-[#303030]' : 'bg-slate-100 text-slate-600 hover:bg-slate-200')
+                                    } ${isLocked ? 'opacity-50 cursor-not-allowed' : ''}`}
                                 >
                                   {opt}
                                 </button>
                               )
                             })}
-                            {(() => {
-                              const status = presensiData[s.nisn]?.[activeTipe]?.status
-                              const showTimePicker = (activeTipe === 'masuk' && status === 'T') ||
-                                                     (activeTipe === 'pulang' && (status === 'P' || status === 'S' || status === 'I'))
-                              if (!showTimePicker) return null
-                              return (
-                                <input 
-                                  type="time" 
-                                  value={presensiData[s.nisn]?.[activeTipe]?.time || ''}
-                                  onChange={(e) => handleTimeChange(s.nisn, e.target.value)}
-                                  disabled={isRowLocked(s.nisn, activeTipe)}
-                                  className="ml-2 px-2 py-1.5 text-xs border border-slate-200 rounded-2xl bg-slate-50 text-slate-800 font-medium focus:ring-2 focus:ring-indigo-500 outline-none w-24 shrink-0 transition-all disabled:opacity-60 disabled:cursor-not-allowed"
-                                />
-                              )
-                            })()}
-                            {/* Badge Indikator Metode Presensi */}
-                            {(() => {
-                              const m = presensiData[s.nisn]?.[activeTipe]?.metode
-                              const rec = presensiHariIni.find(r => r.siswa_nisn === s.nisn && (r.tipe === activeTipe || (!r.tipe && activeTipe === 'masuk')))
-                              const coords = rec?.keterangan
-                              const isCoords = coords && /^(-?\d+(\.\d+)?),\s*(-?\d+(\.\d+)?)$/.test(String(coords).trim())
-
-                              if (m === 'qr_scan') {
-                                return (
-                                  <div className="ml-2 flex items-center gap-1 text-[10px] font-bold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded-md border border-indigo-200 shrink-0 shadow-2xs" title="Discan oleh Siswa (QR Code)">
-                                    <svg className="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><path d="M14 14h3v3M17 14v3M14 17h3"/></svg>
-                                    QR Scan
-                                  </div>
-                                )
-                              }
-
-                              if (m === 'geofence' || isCoords) {
-                                if (isCoords) {
-                                  return (
-                                    <a 
-                                      href={`https://www.google.com/maps?q=${String(coords).trim()}`}
-                                      target="_blank"
-                                      rel="noopener noreferrer"
-                                      className="ml-2 flex items-center gap-1 text-[10px] font-bold text-teal-700 bg-teal-50 hover:bg-teal-100 border border-teal-200 px-2 py-0.5 rounded-md transition-colors shrink-0 shadow-2xs"
-                                      title="Presensi via GPS / Lokasi (Klik untuk buka Google Maps)"
-                                    >
-                                      📍 GPS
-                                    </a>
-                                  )
-                                }
-                                return (
-                                  <div className="ml-2 flex items-center gap-1 text-[10px] font-bold text-teal-700 bg-teal-50 border border-teal-200 px-2 py-0.5 rounded-md shrink-0 shadow-2xs" title="Presensi via GPS / Geofence">
-                                    📍 GPS
-                                  </div>
-                                )
-                              }
-
-                              if (m === 'manual_piket' || m === 'manual' || m === 'manual_walikelas' || m === 'susulan_piket') {
-                                return (
-                                  <div className="ml-2 flex items-center gap-1 text-[10px] font-bold text-purple-700 bg-purple-50 px-2 py-0.5 rounded-md border border-purple-200 shrink-0 shadow-2xs" title="Presensi dicatat melalui Akun Petugas Piket / Manual">
-                                    <svg className="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-                                    Piket
-                                  </div>
-                                )
-                              }
-
-                              return null
-                            })()}
-
-                            {/* Indikator Laporan Kendala Siswa */}
-                            {(() => {
-                              const k = kendalaMap[s.nisn]
-                              if (!k) return null
-                              return (
-                                <div className="ml-2 flex items-center gap-1.5 shrink-0 bg-amber-50 border border-amber-300 px-2 py-1 rounded-xl text-[10px] shadow-2xs">
-                                  <span className="font-bold text-amber-900 flex items-center gap-1">
-                                    <span>🚨 Kendala</span>
-                                  </span>
-                                  {k.bukti_url && (
-                                    <button
-                                      type="button"
-                                      onClick={() => setLightboxKendalaImg(k.bukti_url)}
-                                      className="text-indigo-600 hover:text-indigo-800 font-bold underline cursor-pointer"
-                                      title="Lihat screenshot bukti kendala"
-                                    >
-                                      Foto
-                                    </button>
-                                  )}
-                                  {k.status === 'pending' ? (
-                                    <div className="flex items-center gap-1 ml-1">
-                                      <button
-                                        type="button"
-                                        onClick={() => handleSetHadirKendala(s, k)}
-                                        className="px-2 py-0.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-md text-[9px] cursor-pointer shadow-2xs"
-                                        title="ACC: Set Hadir Bebas Poin"
-                                      >
-                                        ✓ ACC
-                                      </button>
-                                      <button
-                                        type="button"
-                                        onClick={() => handleTolakKendala(k)}
-                                        className="px-1.5 py-0.5 bg-rose-50 text-rose-700 hover:bg-rose-100 border border-rose-200 font-bold rounded-md text-[9px] cursor-pointer"
-                                        title="Tolak Laporan Kendala"
-                                      >
-                                        ✕
-                                      </button>
-                                    </div>
-                                  ) : (
-                                    <div className="flex items-center gap-1">
-                                      <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${
-                                        k.status === 'disetujui' ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'
-                                      }`}>
-                                        {k.status === 'disetujui' ? '✓ Disetujui' : '✕ Ditolak'}
-                                      </span>
-                                      <button
-                                        type="button"
-                                        onClick={() => handleHapusKendala(k)}
-                                        className="px-1.5 py-0.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded text-[9px] font-bold transition-colors cursor-pointer"
-                                        title="Reset / Hapus Laporan Kendala Siswa Ini"
-                                      >
-                                        ✕ Reset
-                                      </button>
-                                    </div>
-                                  )}
-                                </div>
-                              )
-                            })()}
-
-                            {!presensiData[s.nisn]?.[activeTipe]?.status ? (
-                              <div className="ml-2 flex items-center gap-1 text-[10px] font-bold text-slate-500 bg-slate-100 px-2 py-1 rounded border border-slate-200 shrink-0">
-                                Belum Presensi
-                              </div>
-                            ) : (
-                              <button
-                                type="button"
-                                onClick={() => handleKirimNotifLineSiswa(s)}
-                                disabled={sendingLineNisn === s.nisn}
-                                className="ml-2 flex items-center gap-1 text-[10px] font-extrabold text-emerald-800 bg-emerald-100 hover:bg-emerald-200 border border-emerald-300 px-2.5 py-1 rounded-xl transition-all shrink-0 shadow-2xs active:scale-95 disabled:opacity-50"
-                                title="Kirim ulang kartu notifikasi LINE ke HP Orang Tua siswa ini"
-                              >
-                                {sendingLineNisn === s.nisn ? (
-                                  <span className="animate-pulse">Mengirim...</span>
-                                ) : (
-                                  <>
-                                    <span>📱 Kirim LINE</span>
-                                  </>
-                                )}
-                              </button>
-                            )}
                           </div>
                         </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                      )
+                    })}
+                  </div>
 
-            {/* Legenda Bawah */}
-            <div className="p-4 border-t border-slate-100 shrink-0 bg-slate-50/50 rounded-b-2xl flex flex-wrap items-center justify-center gap-6 text-[11px] font-bold text-slate-500">
-              <span className="flex items-center gap-1.5"><span className="w-5 h-5 rounded bg-emerald-50 text-emerald-600 flex items-center justify-center">H</span> Hadir</span>
-              <span className="flex items-center gap-1.5"><span className="w-5 h-5 rounded bg-orange-50 text-orange-600 flex items-center justify-center">T</span> Terlambat</span>
-              <span className="flex items-center gap-1.5"><span className="w-5 h-5 rounded bg-blue-50 text-blue-600 flex items-center justify-center">S</span> Sakit</span>
-              <span className="flex items-center gap-1.5"><span className="w-5 h-5 rounded bg-purple-50 text-purple-600 flex items-center justify-center">I</span> Izin</span>
-              <span className="flex items-center gap-1.5"><span className="w-5 h-5 rounded bg-rose-50 text-rose-600 flex items-center justify-center">A</span> Alpha</span>
-              <span className="flex items-center gap-1.5"><span className="w-5 h-5 rounded bg-slate-100 text-slate-600 flex items-center justify-center">P</span> Pulang</span>
-            </div>
-            </div>
+                  {/* DESKTOP VIEW: Tabel Solid Pekat */}
+                  <table className="hidden md:table w-full text-left text-sm whitespace-nowrap">
+                    <thead className={`sticky top-0 z-10 border-b text-xs ${isDark ? 'bg-[#1a1a1a] border-slate-700 text-slate-300' : 'bg-slate-100 border-slate-200 text-[#0F172A]'}`}>
+                      <tr>
+                        <th className="px-5 py-3 font-extrabold w-12 text-center">No</th>
+                        <th className="px-5 py-3 font-extrabold">Nama Siswa</th>
+                        <th className="px-5 py-3 font-extrabold">NISN</th>
+                        <th className="px-5 py-3 font-extrabold text-center">Status Kehadiran (Pilih)</th>
+                      </tr>
+                    </thead>
+                    <tbody className={`divide-y ${isDark ? 'divide-slate-800' : 'divide-slate-100'}`}>
+                      {filteredStudents.length === 0 ? (
+                        <tr><td colSpan="4" className="px-6 py-12 text-center text-slate-500 text-sm">Siswa tidak ditemukan.</td></tr>
+                      ) : filteredStudents.map((s, idx) => (
+                        <tr key={s.nisn} className={`transition-colors ${isDark ? 'hover:bg-[#262626] bg-[#202020]' : 'hover:bg-slate-50 bg-white'}`}>
+                          <td className={`px-5 py-3 text-center font-bold text-xs ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>{idx + 1}</td>
+                          <td className="px-5 py-3">
+                            <div className="flex items-center gap-3">
+                              <div
+                                style={isDark ? { backgroundColor: '#163447', color: '#7DD3FC' } : { backgroundColor: '#7CD4FD', color: '#0F172A' }}
+                                className="w-9 h-9 rounded-full font-black text-xs flex items-center justify-center shrink-0 overflow-hidden relative"
+                              >
+                                <div className="absolute inset-0 flex items-center justify-center">
+                                  {getInitials(s.nama_lengkap)}
+                                </div>
+                                <img
+                                  src={`https://res.cloudinary.com/dwyhpysp5/image/upload/c_fill,w_100,h_100/SKL-BM/FOTO_${s.nisn}_${activeTa?.id}`}
+                                  alt={s.nama_lengkap}
+                                  className="w-full h-full object-cover relative z-10"
+                                  onError={(e) => {
+                                    e.target.style.display = 'none';
+                                  }}
+                                />
+                              </div>
+                              <div className="flex flex-col">
+                                <div className="flex items-center gap-1.5 flex-wrap">
+                                  <span className={`font-extrabold ${isDark ? 'text-[#F9F7F7]' : 'text-[#0F172A]'}`}>{s.nama_lengkap}</span>
+                                  {kendalaMap[s.nisn] && (
+                                    <span
+                                      style={
+                                        kendalaMap[s.nisn].status === 'disetujui'
+                                          ? (isDark ? { backgroundColor: '#163D3B', color: '#5EEAD4' } : { backgroundColor: '#7AE582', color: '#0F172A' })
+                                          : kendalaMap[s.nisn].status === 'ditolak'
+                                            ? { backgroundColor: '#E94560', color: '#F9F7F7' }
+                                            : (isDark ? { backgroundColor: '#472614', color: '#FB923C' } : { backgroundColor: '#FF9248', color: '#0F172A' })
+                                      }
+                                      className="px-2 py-0.5 rounded-full text-[9px] font-black"
+                                      title={kendalaMap[s.nisn].deskripsi}
+                                    >
+                                      🚨 {kendalaMap[s.nisn].status === 'disetujui' ? 'Disetujui' : kendalaMap[s.nisn].status === 'ditolak' ? 'Ditolak' : 'Lapor Kendala'}
+                                    </span>
+                                  )}
+                                </div>
+                                {kendalaMap[s.nisn]?.deskripsi && (
+                                  <span className="text-[11px] text-slate-400 italic truncate max-w-xs" title={kendalaMap[s.nisn].deskripsi}>
+                                    &ldquo;{kendalaMap[s.nisn].deskripsi}&rdquo;
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          </td>
+                          <td className={`px-5 py-3 font-mono font-semibold text-xs ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>{s.nisn}</td>
+
+                          <td className="px-5 py-2.5">
+                            <div className="flex justify-center relative">
+                              <div className="flex items-center gap-1.5 w-[380px]">
+                                {((activeTipe === 'masuk') ? ['H', 'T', 'S', 'I', 'A'] : ['P', 'S', 'I', 'A']).map(opt => {
+                                  const pd = presensiData[s.nisn]?.[activeTipe]
+                                  const isActive = pd?.status === opt
+                                  const isLocked = isRowLocked(s.nisn, activeTipe)
+                                  const activeStyle = {
+                                    H: isDark ? { backgroundColor: '#163D3B', color: '#5EEAD4' } : { backgroundColor: '#7AE582', color: '#0F172A' },
+                                    T: isDark ? { backgroundColor: '#453314', color: '#FCD34D' } : { backgroundColor: '#FFD166', color: '#0F172A' },
+                                    S: isDark ? { backgroundColor: '#163447', color: '#7DD3FC' } : { backgroundColor: '#7CD4FD', color: '#0F172A' },
+                                    I: isDark ? { backgroundColor: '#2F224B', color: '#C4B5FD' } : { backgroundColor: '#C4A5FF', color: '#0F172A' },
+                                    A: { backgroundColor: '#E94560', color: '#F9F7F7' },
+                                    P: isDark ? { backgroundColor: '#163447', color: '#7DD3FC' } : { backgroundColor: '#7CD4FD', color: '#0F172A' }
+                                  }[opt]
+
+                                  return (
+                                    <button
+                                      key={opt}
+                                      onClick={() => handleStatusChange(s.nisn, opt)}
+                                      disabled={isLocked}
+                                      style={isActive ? activeStyle : undefined}
+                                      className={`w-9 h-8 rounded-xl text-xs font-black transition-all shrink-0 cursor-pointer ${isActive
+                                        ? 'shadow-xs scale-[1.03]'
+                                        : (isDark ? 'bg-[#2a2a2a] text-slate-400 hover:bg-[#353535]' : 'bg-slate-100 text-slate-600 hover:bg-slate-200')
+                                        } ${isLocked ? 'opacity-60 cursor-not-allowed' : ''}`}
+                                    >
+                                      {opt}
+                                    </button>
+                                  )
+                                })}
+                                {(() => {
+                                  const status = presensiData[s.nisn]?.[activeTipe]?.status
+                                  const showTimePicker = (activeTipe === 'masuk' && status === 'T') ||
+                                    (activeTipe === 'pulang' && (status === 'P' || status === 'S' || status === 'I'))
+                                  if (!showTimePicker) return null
+                                  return (
+                                    <input
+                                      type="time"
+                                      value={presensiData[s.nisn]?.[activeTipe]?.time || ''}
+                                      onChange={(e) => handleTimeChange(s.nisn, e.target.value)}
+                                      disabled={isRowLocked(s.nisn, activeTipe)}
+                                      className={`ml-1.5 px-2 py-1 text-xs border rounded-xl font-mono font-bold outline-none w-24 shrink-0 disabled:opacity-60 ${isDark ? 'bg-[#1a1a1a] border-slate-700 text-[#F9F7F7]' : 'bg-slate-50 border-slate-200 text-[#0F172A]'}`}
+                                    />
+                                  )
+                                })()}
+                                {/* Badge Indikator Metode Presensi (Solid Pekat) */}
+                                {(() => {
+                                  const m = presensiData[s.nisn]?.[activeTipe]?.metode
+                                  const rec = presensiHariIni.find(r => r.siswa_nisn === s.nisn && (r.tipe === activeTipe || (!r.tipe && activeTipe === 'masuk')))
+                                  const coords = rec?.keterangan
+                                  const isCoords = coords && /^(-?\d+(\.\d+)?),\s*(-?\d+(\.\d+)?)$/.test(String(coords).trim())
+
+                                  if (m === 'qr_scan') {
+                                    return (
+                                      <span style={isDark ? { backgroundColor: '#2F224B', color: '#C4B5FD' } : { backgroundColor: '#C4A5FF', color: '#0F172A' }} className="ml-1.5 px-2 py-0.5 rounded-lg text-[10px] font-black shrink-0">
+                                        📷 QR
+                                      </span>
+                                    )
+                                  }
+                                  if (m === 'geofence' || isCoords) {
+                                    return isCoords ? (
+                                      <a
+                                        href={`https://www.google.com/maps?q=${String(coords).trim()}`}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        style={isDark ? { backgroundColor: '#163447', color: '#7DD3FC' } : { backgroundColor: '#7CD4FD', color: '#0F172A' }}
+                                        className="ml-1.5 px-2 py-0.5 rounded-lg text-[10px] font-black shrink-0 hover:brightness-95"
+                                        title="Buka Google Maps"
+                                      >
+                                        📍 GPS
+                                      </a>
+                                    ) : (
+                                      <span style={isDark ? { backgroundColor: '#163447', color: '#7DD3FC' } : { backgroundColor: '#7CD4FD', color: '#0F172A' }} className="ml-1.5 px-2 py-0.5 rounded-lg text-[10px] font-black shrink-0">
+                                        📍 GPS
+                                      </span>
+                                    )
+                                  }
+                                  if (m === 'manual_piket' || m === 'manual' || m === 'manual_walikelas' || m === 'susulan_piket') {
+                                    return (
+                                      <span style={isDark ? { backgroundColor: '#453314', color: '#FCD34D' } : { backgroundColor: '#FFD166', color: '#0F172A' }} className="ml-1.5 px-2 py-0.5 rounded-lg text-[10px] font-black shrink-0">
+                                        👮 Piket
+                                      </span>
+                                    )
+                                  }
+                                  return null
+                                })()}
+
+                                {/* Indikator Laporan Kendala Siswa */}
+                                {(() => {
+                                  const k = kendalaMap[s.nisn]
+                                  if (!k) return null
+                                  return (
+                                    <div style={isDark ? { backgroundColor: '#472614', color: '#FB923C' } : { backgroundColor: '#FF9248', color: '#0F172A' }} className="ml-1.5 flex items-center gap-1 shrink-0 px-2 py-0.5 rounded-lg text-[10px] font-black">
+                                      <span>🚨</span>
+                                      {k.bukti_url && (
+                                        <button type="button" onClick={() => setLightboxKendalaImg(k.bukti_url)} className="underline cursor-pointer">Foto</button>
+                                      )}
+                                      {k.status === 'pending' ? (
+                                        <>
+                                          <button type="button" onClick={() => handleSetHadirKendala(s, k)} style={{ backgroundColor: '#7AE582', color: '#0F172A' }} className="px-1.5 py-0.2 rounded text-[9px] font-black cursor-pointer">✓</button>
+                                          <button type="button" onClick={() => handleTolakKendala(k)} style={{ backgroundColor: '#E94560', color: '#F9F7F7' }} className="px-1.5 py-0.2 rounded text-[9px] font-black cursor-pointer">✕</button>
+                                        </>
+                                      ) : (
+                                        <button type="button" onClick={() => handleHapusKendala(k)} className="opacity-75 hover:opacity-100 text-[9px] cursor-pointer" title="Reset Kendala">✕</button>
+                                      )}
+                                    </div>
+                                  )
+                                })()}
+
+                                {!presensiData[s.nisn]?.[activeTipe]?.status ? (
+                                  <span className={`ml-1.5 px-2 py-0.5 rounded-lg text-[10px] font-bold shrink-0 ${isDark ? 'bg-[#2a2a2a] text-slate-400' : 'bg-slate-100 text-slate-500'}`}>
+                                    Belum
+                                  </span>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleKirimNotifLineSiswa(s)}
+                                    disabled={sendingLineNisn === s.nisn}
+                                    style={isDark ? { backgroundColor: '#163D3B', color: '#5EEAD4' } : { backgroundColor: '#7AE582', color: '#0F172A' }}
+                                    className="ml-1.5 px-2.5 py-1 rounded-xl text-[10px] font-black transition hover:brightness-95 shrink-0 shadow-xs active:scale-95 disabled:opacity-50 cursor-pointer"
+                                    title="Kirim ulang kartu notifikasi LINE ke HP Orang Tua siswa ini"
+                                  >
+                                    {sendingLineNisn === s.nisn ? '...' : '📱 Kirim LINE'}
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+
+                {/* Legenda Bawah Solid Pekat */}
+                <div className={`px-3 py-2 border-t shrink-0 flex flex-wrap items-center justify-center gap-3 text-[10px] font-extrabold ${isDark ? 'bg-[#1a1a1a] border-slate-700/80 text-slate-300' : 'bg-slate-50 border-slate-200 text-[#0F172A]'}`}>
+                  <span className="flex items-center gap-1"><span style={isDark ? { backgroundColor: '#163D3B', color: '#5EEAD4' } : { backgroundColor: '#7AE582', color: '#0F172A' }} className="w-5 h-5 rounded-md flex items-center justify-center font-black">H</span> Hadir</span>
+                  <span className="flex items-center gap-1"><span style={isDark ? { backgroundColor: '#453314', color: '#FCD34D' } : { backgroundColor: '#FFD166', color: '#0F172A' }} className="w-5 h-5 rounded-md flex items-center justify-center font-black">T</span> Terlambat</span>
+                  <span className="flex items-center gap-1"><span style={isDark ? { backgroundColor: '#163447', color: '#7DD3FC' } : { backgroundColor: '#7CD4FD', color: '#0F172A' }} className="w-5 h-5 rounded-md flex items-center justify-center font-black">S</span> Sakit</span>
+                  <span className="flex items-center gap-1"><span style={isDark ? { backgroundColor: '#2F224B', color: '#C4B5FD' } : { backgroundColor: '#C4A5FF', color: '#0F172A' }} className="w-5 h-5 rounded-md flex items-center justify-center font-black">I</span> Izin</span>
+                  <span className="flex items-center gap-1"><span style={{ backgroundColor: '#E94560', color: '#F9F7F7' }} className="w-5 h-5 rounded-md flex items-center justify-center font-black">A</span> Alpha</span>
+                  <span className="flex items-center gap-1"><span style={isDark ? { backgroundColor: '#163447', color: '#7DD3FC' } : { backgroundColor: '#7CD4FD', color: '#0F172A' }} className="w-5 h-5 rounded-md flex items-center justify-center font-black">P</span> Pulang</span>
+                </div>
+              </div>
             )}
           </div>
         ) : (
@@ -2918,9 +2881,8 @@ export default function DataPresensiSiswaSection({ session, activeTa, isFullScre
                         key={pt}
                         type="button"
                         onClick={() => setPenaltyPoints(pt)}
-                        className={`px-2.5 py-1 rounded-lg text-xs font-bold border transition-colors cursor-pointer ${
-                          Number(penaltyPoints) === pt ? 'bg-rose-600 text-white border-rose-600' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
-                        }`}
+                        className={`px-2.5 py-1 rounded-lg text-xs font-bold border transition-colors cursor-pointer ${Number(penaltyPoints) === pt ? 'bg-rose-600 text-white border-rose-600' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
+                          }`}
                       >
                         -{pt}
                       </button>
@@ -3011,7 +2973,8 @@ export default function DataPresensiSiswaSection({ session, activeTa, isFullScre
         </div>
       )}
 
-      <style dangerouslySetInnerHTML={{__html: `
+      <style dangerouslySetInnerHTML={{
+        __html: `
         .custom-scrollbar::-webkit-scrollbar {
           width: 6px;
           height: 6px;

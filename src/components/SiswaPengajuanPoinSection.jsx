@@ -662,18 +662,24 @@ export default function SiswaPengajuanPoinSection({ studentData, activeTa, initi
     <div className="space-y-4 animate-fade-in">
 
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
         <div>
-          <h2 className="text-xl font-bold text-slate-900">Pengajuan Poin Positif</h2>
-          <p className="text-slate-500 text-sm mt-0.5">{activeTa?.nama} — Ajukan poin atas prestasimu</p>
+          <h2 className="text-base sm:text-lg font-bold text-slate-900 leading-tight">Pengajuan Poin Positif</h2>
+          <p className="text-slate-500 text-xs mt-0.5">{activeTa?.nama} — Ajukan poin atas prestasimu</p>
         </div>
-        <div className="flex gap-1 bg-slate-100 p-1 rounded-xl">
-          <button onClick={() => setActiveTab('katalog')}
-            className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-all ${activeTab === 'katalog' ? 'bg-white text-emerald-700 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}>
+        <div className="flex gap-1 bg-slate-100 p-1 rounded-xl self-start sm:self-auto">
+          <button
+            onClick={() => setActiveTab('katalog')}
+            style={activeTab === 'katalog' ? { backgroundColor: '#1A1A2E', color: '#F9F7F7' } : undefined}
+            className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all ${activeTab === 'katalog' ? '' : 'text-slate-600 hover:text-slate-900'}`}
+          >
             Katalog Poin
           </button>
-          <button onClick={() => setActiveTab('riwayat')}
-            className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-all ${activeTab === 'riwayat' ? 'bg-white text-emerald-700 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}>
+          <button
+            onClick={() => setActiveTab('riwayat')}
+            style={activeTab === 'riwayat' ? { backgroundColor: '#1A1A2E', color: '#F9F7F7' } : undefined}
+            className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all ${activeTab === 'riwayat' ? '' : 'text-slate-600 hover:text-slate-900'}`}
+          >
             Riwayat Saya
           </button>
         </div>
@@ -701,7 +707,60 @@ export default function SiswaPengajuanPoinSection({ studentData, activeTa, initi
 
       {/* ─── TAB: KATALOG ─── */}
       {activeTab === 'katalog' && (
-        <div className={`space-y-3 ${totalCartQty > 0 ? 'pb-24 sm:pb-28' : ''}`}>
+        <div className="space-y-3">
+          {/* ─── STICKY TOP CHECKOUT BAR (Ala Shopee di Atas — Solid Pekat) ─── */}
+          {totalCartQty > 0 && (
+            <div
+              style={{ backgroundColor: '#1A1A2E', color: '#F9F7F7' }}
+              className="sticky top-0 z-30 p-3 sm:p-3.5 rounded-2xl flex items-center justify-between gap-2.5 shadow-md"
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div
+                  style={{ backgroundColor: '#7AE582', color: '#0F172A' }}
+                  className="relative w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
+                >
+                  <svg className="w-4.5 h-4.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.2">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z" />
+                  </svg>
+                  <span
+                    style={{ backgroundColor: '#E94560', color: '#F9F7F7' }}
+                    className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full text-[10px] font-extrabold flex items-center justify-center leading-none"
+                  >
+                    {totalCartQty}
+                  </span>
+                </div>
+                <div className="min-w-0">
+                  <p className="font-bold text-xs sm:text-sm leading-tight truncate">
+                    {cartList.length} Jenis &bull; <span style={{ color: '#7AE582' }}>+{totalCartPoints} Poin</span>
+                  </p>
+                  <p className="text-[10px] sm:text-[11px] opacity-75 truncate mt-0.5">
+                    {totalCartQty} item siap diajukan
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setCart({})}
+                  style={{ backgroundColor: '#16213E', color: '#F9F7F7' }}
+                  className="px-2.5 py-2 text-[11px] font-bold hover:opacity-90 rounded-xl transition-all cursor-pointer"
+                  title="Bersihkan Keranjang"
+                >
+                  Batal
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCheckoutModalOpen(true)}
+                  style={{ backgroundColor: '#7AE582', color: '#0F172A' }}
+                  className="px-3.5 py-2 hover:opacity-90 active:scale-95 font-extrabold text-xs rounded-xl transition-all flex items-center gap-1 cursor-pointer"
+                >
+                  <span>Ajukan</span>
+                  <span>&rarr;</span>
+                </button>
+              </div>
+            </div>
+          )}
+
           {/* Search */}
           <div className="relative">
             <svg className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
@@ -747,47 +806,53 @@ export default function SiswaPengajuanPoinSection({ studentData, activeTa, initi
                 <div key={kat} className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
                   {/* Accordion header */}
                   <button type="button" onClick={() => setOpenKategori(prev => ({ ...prev, [kat]: !prev[kat] }))}
-                    className="w-full flex items-center justify-between px-5 py-4 hover:bg-slate-50/60 transition-colors text-left">
-                    <div className="flex items-center gap-3">
-                      <div className="w-8 h-8 rounded-xl bg-emerald-100 flex items-center justify-center shrink-0">
-                        <svg className="w-4 h-4 text-emerald-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5"><path strokeLinecap="round" strokeLinejoin="round" d="M11.48 3.499a.562.562 0 011.04 0l2.125 5.111a.563.563 0 00.475.345l5.518.442c.499.04.701.663.321.988l-4.204 3.602a.563.563 0 00-.182.557l1.285 5.385a.562.562 0 01-.84.61l-4.725-2.885a.563.563 0 00-.586 0L6.982 20.54a.562.562 0 01-.84-.61l1.285-5.386a.562.562 0 00-.182-.557l-4.204-3.602a.562.562 0 01.321-.988l5.518-.442a.563.563 0 00.475-.345L11.48 3.5z"/></svg>
+                    className="w-full flex items-center justify-between px-4 py-3.5 hover:bg-slate-50 transition-colors text-left">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div
+                        style={{ backgroundColor: '#0F3460', color: '#F9F7F7' }}
+                        className="w-8 h-8 rounded-[10px] flex items-center justify-center shrink-0"
+                      >
+                        <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.2"><path strokeLinecap="round" strokeLinejoin="round" d="M11.48 3.499a.562.562 0 011.04 0l2.125 5.111a.563.563 0 00.475.345l5.518.442c.499.04.701.663.321.988l-4.204 3.602a.563.563 0 00-.182.557l1.285 5.385a.562.562 0 01-.84.61l-4.725-2.885a.563.563 0 00-.586 0L6.982 20.54a.562.562 0 01-.84-.61l1.285-5.386a.562.562 0 00-.182-.557l-4.204-3.602a.562.562 0 01.321-.988l5.518-.442a.563.563 0 00.475-.345L11.48 3.5z"/></svg>
                       </div>
-                      <div>
-                        <p className="font-bold text-slate-800 text-sm">{kat}</p>
-                        <p className="text-xs text-slate-400">{byKategori[kat].length} jenis poin</p>
+                      <div className="min-w-0">
+                        <p className="font-bold text-slate-900 text-xs sm:text-sm leading-snug">{kat}</p>
+                        <p className="text-[11px] text-slate-400 mt-0.5">{byKategori[kat].length} jenis poin</p>
                       </div>
                     </div>
-                    <svg className={`w-4 h-4 text-slate-400 transition-transform duration-200 ${openKategori[kat] ? 'rotate-180' : ''}`} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5"><path strokeLinecap="round" strokeLinejoin="round" d="M19.5 8.25l-7.5 7.5-7.5-7.5"/></svg>
+                    <svg className={`w-4 h-4 text-slate-400 shrink-0 transition-transform duration-200 ${openKategori[kat] ? 'rotate-180' : ''}`} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5"><path strokeLinecap="round" strokeLinejoin="round" d="M19.5 8.25l-7.5 7.5-7.5-7.5"/></svg>
                   </button>
 
                   {/* Accordion body */}
                   {openKategori[kat] && (
-                    <div className="border-t border-slate-100 divide-y divide-slate-100/70 animate-fade-in">
+                    <div className="border-t border-slate-100 divide-y divide-slate-100 animate-fade-in">
                       {buildArticleGroups(byKategori[kat] || []).map((group, gIdx) => {
                         if (group.isGroup) {
                           const subKatKey = `${kat}__${group.fullSubKat}`
                           const isSubOpen = !!openSubKategori[subKatKey]
                           return (
-                            <div key={group.fullSubKat || gIdx} className="bg-slate-50/30">
+                            <div key={group.fullSubKat || gIdx} className="bg-white">
                               {/* Sub-kategori Dropdown Header */}
                               <button
                                 type="button"
                                 onClick={() => setOpenSubKategori(prev => ({ ...prev, [subKatKey]: !prev[subKatKey] }))}
-                                className="w-full bg-emerald-50/70 hover:bg-emerald-100/70 border-y border-emerald-100/80 px-4 sm:px-5 py-2.5 flex items-center justify-between transition-colors text-left select-none group"
+                                className="w-full bg-slate-50 hover:bg-slate-100 border-y border-slate-100 px-4 py-2.5 flex items-center justify-between transition-colors text-left select-none group"
                               >
                                 <div className="flex items-center gap-2 flex-wrap">
-                                  <span className="font-mono text-xs font-black text-emerald-700 bg-white border border-emerald-200/80 px-2 py-0.5 rounded-lg shadow-2xs">
+                                  <span className="font-mono text-[11px] font-black text-slate-800 bg-white border border-slate-200 px-1.5 py-0.5 rounded-md">
                                     {group.articleNo || '•'}
                                   </span>
-                                  <span className="text-xs font-black text-slate-800 tracking-tight group-hover:text-emerald-900 transition-colors">
+                                  <span className="text-xs font-bold text-slate-900 tracking-tight">
                                     {group.title}
                                   </span>
-                                  <span className="text-[10px] font-bold text-emerald-700 bg-emerald-100/70 px-2 py-0.5 rounded-full">
+                                  <span
+                                    style={{ backgroundColor: '#7AE582', color: '#0F172A' }}
+                                    className="text-[10px] font-extrabold px-2 py-0.5 rounded-full"
+                                  >
                                     {group.items.length} butir
                                   </span>
                                 </div>
-                                <div className="flex items-center gap-1 shrink-0 text-emerald-600">
-                                  <span className="text-[11px] font-bold text-emerald-600 hidden sm:inline">
+                                <div className="flex items-center gap-1 shrink-0 text-slate-500">
+                                  <span className="text-[11px] font-bold hidden sm:inline">
                                     {isSubOpen ? 'Tutup' : 'Buka'}
                                   </span>
                                   <svg
@@ -841,49 +906,6 @@ export default function SiswaPengajuanPoinSection({ studentData, activeTa, initi
               ))}
             </div>
           )}
-        </div>
-      )}
-
-      {/* ─── STICKY CHECKOUT BAR (Ala Shopee / Tokopedia) ─── */}
-      {totalCartQty > 0 && activeTab === 'katalog' && (
-        <div className="fixed bottom-4 left-1/2 -translate-x-1/2 w-[92%] sm:w-[95%] max-w-2xl z-40 bg-slate-900/95 backdrop-blur-md text-white p-3 sm:p-4 rounded-2xl shadow-2xl border border-slate-700/60 flex items-center justify-between gap-3 animate-in fade-in slide-in-from-bottom-4 duration-200">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center text-xl shrink-0 font-bold border border-emerald-500/30">
-              🛒
-            </div>
-            <div className="min-w-0">
-              <div className="flex items-center gap-2 flex-wrap">
-                <span className="font-black text-xs sm:text-sm text-white">
-                  {cartList.length} Jenis Poin
-                </span>
-                <span className="text-[10px] sm:text-xs text-emerald-400 font-bold bg-emerald-500/15 px-2 py-0.5 rounded-md border border-emerald-500/30">
-                  {totalCartQty} Item
-                </span>
-              </div>
-              <p className="text-[10px] sm:text-xs text-slate-300 truncate">
-                Estimasi Poin: <strong className="text-emerald-400 font-black">+{totalCartPoints} Poin</strong>
-              </p>
-            </div>
-          </div>
-          <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={() => setCart({})}
-              className="px-2.5 sm:px-3 py-2 text-xs font-bold text-slate-400 hover:text-white hover:bg-slate-800 rounded-xl transition-all cursor-pointer"
-              title="Bersihkan Keranjang"
-            >
-              Batal
-            </button>
-            <button
-              type="button"
-              onClick={() => setCheckoutModalOpen(true)}
-              className="px-3.5 sm:px-5 py-2.5 bg-emerald-500 hover:bg-emerald-600 active:scale-95 text-white font-black text-xs sm:text-sm rounded-xl shadow-lg shadow-emerald-500/30 transition-all flex items-center gap-1.5 cursor-pointer"
-            >
-              <span>Ajukan Sekarang</span>
-              <span className="hidden sm:inline">({totalCartQty})</span>
-              <span>➔</span>
-            </button>
-          </div>
         </div>
       )}
 
@@ -1349,44 +1371,45 @@ export default function SiswaPengajuanPoinSection({ studentData, activeTa, initi
         document.body
       )}
 
-      {/* ─── MODAL CHECKOUT MULTI-PENGAJUAN (Rinci Per Butir Poin ala Shopee/Tokopedia) ─── */}
+      {/* ─── MODAL CHECKOUT MULTI-PENGAJUAN (Solid Pekat & Compact Typography) ─── */}
       {checkoutModalOpen && createPortal(
-        <div className="fixed inset-0 z-[9999] flex items-center justify-center p-3 sm:p-5 bg-black/60 backdrop-blur-sm" style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0 }}>
-          <div className="bg-white w-full max-w-2xl sm:max-w-3xl max-h-[92vh] rounded-2xl shadow-2xl flex flex-col overflow-hidden border border-slate-200 animate-in fade-in zoom-in-95 duration-150">
-            {/* Header */}
-            <div className="p-4 sm:p-5 bg-gradient-to-r from-emerald-600 via-teal-600 to-emerald-700 text-white flex items-center justify-between shrink-0 shadow-xs">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-white/20 backdrop-blur-xs flex items-center justify-center text-xl shadow-inner">
-                  🛒
-                </div>
-                <div>
-                  <h3 className="font-black text-sm sm:text-base leading-tight">Checkout Pengajuan Poin</h3>
-                  <p className="text-[11px] text-emerald-100 font-medium">
-                    Lengkapi tanggal, rincian penjelasan, dan bukti untuk setiap butir ({cartList.length} jenis • Total <strong>+{totalCartPoints} Poin</strong>)
-                  </p>
-                </div>
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center p-3 sm:p-5 bg-black/60" style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0 }}>
+          <div className="bg-white w-full max-w-2xl max-h-[90vh] rounded-2xl shadow-2xl flex flex-col overflow-hidden border border-slate-200 animate-in fade-in zoom-in-95 duration-150">
+            {/* Solid Midnight Header */}
+            <div
+              style={{ backgroundColor: '#0F3460', color: '#F9F7F7' }}
+              className="px-4 py-3.5 flex items-center justify-between gap-3 shrink-0"
+            >
+              <div className="min-w-0">
+                <h3 className="font-bold text-sm leading-tight">Checkout Pengajuan Poin</h3>
+                <p className="text-[11px] opacity-85 mt-0.5 truncate">
+                  {cartList.length} jenis &bull; Total <strong style={{ color: '#7AE582' }}>+{totalCartPoints} Poin</strong>
+                </p>
               </div>
               <button
                 type="button"
                 onClick={() => setCheckoutModalOpen(false)}
                 disabled={checkoutSaving}
-                className="w-8 h-8 rounded-full bg-white/20 hover:bg-white/30 text-white flex items-center justify-center text-sm font-bold transition-all disabled:opacity-50 cursor-pointer"
+                style={{ backgroundColor: '#1A1A2E', color: '#F9F7F7' }}
+                className="w-7 h-7 rounded-full hover:opacity-90 flex items-center justify-center text-xs font-bold transition-all disabled:opacity-50 cursor-pointer shrink-0"
               >
                 ✕
               </button>
             </div>
 
             {/* Modal Body */}
-            <form onSubmit={handleCheckoutSubmit} className="p-4 sm:p-6 space-y-5 overflow-y-auto flex-1 bg-slate-50/60">
+            <form onSubmit={handleCheckoutSubmit} className="p-3.5 sm:p-5 space-y-4 overflow-y-auto flex-1 bg-slate-50">
               {checkoutError && (
-                <div className="bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold p-3.5 rounded-xl flex items-center gap-2 shadow-2xs">
-                  <span className="text-base shrink-0">❌</span>
+                <div
+                  style={{ backgroundColor: '#E94560', color: '#F9F7F7' }}
+                  className="text-xs font-bold p-3 rounded-xl flex items-center gap-2"
+                >
                   <span className="leading-relaxed">{checkoutError}</span>
                 </div>
               )}
 
               {/* Rincian Setiap Pengajuan (Card Per Butir) */}
-              <div className="space-y-4">
+              <div className="space-y-3.5">
                 {cartList.map((c, idx) => {
                   const itemFiles = c.files || []
                   const itemQty = c.qty || 1
@@ -1396,74 +1419,83 @@ export default function SiswaPengajuanPoinSection({ studentData, activeTa, initi
                   return (
                     <div
                       key={c.item.id}
-                      className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden transition-all hover:border-emerald-300"
+                      className="bg-white rounded-2xl border border-slate-200 overflow-hidden"
                     >
                       {/* Card Header */}
-                      <div className="p-3.5 sm:p-4 bg-slate-50/80 border-b border-slate-100 flex items-center justify-between gap-3">
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          <span className="w-6 h-6 rounded-lg bg-emerald-600 text-white font-black text-xs flex items-center justify-center shrink-0 shadow-2xs">
+                      <div className="p-3 bg-slate-50 border-b border-slate-100 flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span
+                            style={{ backgroundColor: '#0F3460', color: '#F9F7F7' }}
+                            className="w-6 h-6 rounded-lg font-extrabold text-[11px] flex items-center justify-center shrink-0"
+                          >
                             {idx + 1}
                           </span>
                           <div className="min-w-0">
                             <div className="flex items-center gap-1.5 flex-wrap">
-                              <span className="font-mono text-[10px] font-bold text-emerald-800 bg-emerald-50 border border-emerald-200/80 px-1.5 py-0.5 rounded-md shrink-0">
+                              <span
+                                style={{ backgroundColor: '#1A1A2E', color: '#F9F7F7' }}
+                                className="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded shrink-0"
+                              >
                                 {c.item.display_no || c.item.kode}
                               </span>
-                              <span className="font-black text-slate-800 text-xs sm:text-sm truncate">
+                              <span className="font-bold text-slate-900 text-xs truncate">
                                 {c.item.jenis}
                               </span>
                             </div>
-                            <p className="text-[10px] sm:text-[11px] text-slate-500 mt-0.5">
+                            <p className="text-[10px] text-slate-500 mt-0.5 truncate">
                               {c.item.kategori}
                             </p>
                           </div>
                         </div>
 
-                        <div className="flex items-center gap-2 shrink-0">
+                        <div className="flex items-center gap-1.5 shrink-0">
                           {/* Stepper Kuantitas */}
-                          <div className="flex items-center bg-white border border-slate-200 rounded-lg p-0.5 shadow-2xs">
+                          <div className="flex items-center bg-white border border-slate-200 rounded-lg p-0.5">
                             <button
                               type="button"
                               onClick={() => handleUpdateCartQty(c.item.id, -1)}
-                              className="w-5 h-5 flex items-center justify-center rounded bg-slate-50 text-slate-700 hover:bg-emerald-50 font-black text-xs transition-colors cursor-pointer"
+                              className="w-5 h-5 flex items-center justify-center rounded bg-slate-100 text-slate-700 font-bold text-xs cursor-pointer"
                               title="Kurangi kuantitas"
                             >
                               -
                             </button>
-                            <span className="px-2 text-xs font-black text-slate-800 min-w-5 text-center">
+                            <span className="px-1.5 text-xs font-extrabold text-slate-800 min-w-5 text-center">
                               {itemQty}
                             </span>
                             <button
                               type="button"
                               onClick={() => handleUpdateCartQty(c.item.id, 1)}
-                              className="w-5 h-5 flex items-center justify-center rounded bg-slate-50 text-slate-700 hover:bg-emerald-50 font-black text-xs transition-colors cursor-pointer"
+                              className="w-5 h-5 flex items-center justify-center rounded bg-slate-100 text-slate-700 font-bold text-xs cursor-pointer"
                               title="Tambah kuantitas"
                             >
                               +
                             </button>
                           </div>
 
-                          <span className="text-xs font-black text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-1 rounded-xl shadow-2xs">
-                            +{subtotalPoin} Poin
+                          <span
+                            style={{ backgroundColor: '#7AE582', color: '#0F172A' }}
+                            className="text-[11px] font-extrabold px-2 py-0.5 rounded-lg"
+                          >
+                            +{subtotalPoin}
                           </span>
 
                           <button
                             type="button"
                             onClick={() => handleToggleCart(c.item)}
-                            className="w-7 h-7 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center justify-center"
-                            title="Hapus butir ini dari pengajuan"
+                            className="w-6 h-6 text-slate-400 hover:text-rose-600 rounded-lg text-xs font-bold cursor-pointer flex items-center justify-center"
+                            title="Hapus butir ini"
                           >
                             ✕
                           </button>
                         </div>
                       </div>
 
-                      {/* Card Body (Form Rinci Khusus untuk butir ini) */}
-                      <div className="p-4 sm:p-5 space-y-4">
+                      {/* Card Body (Compact Form) */}
+                      <div className="p-3.5 space-y-3">
                         {/* 1. Tanggal Pelaksanaan */}
                         <div>
-                          <label className="block text-xs font-bold text-slate-700 mb-1">
-                            Tanggal Pelaksanaan / Kegiatan <span className="text-red-500">*</span>
+                          <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                            Tanggal Kegiatan <span className="text-rose-500">*</span>
                           </label>
                           <input
                             type="date"
@@ -1471,60 +1503,59 @@ export default function SiswaPengajuanPoinSection({ studentData, activeTa, initi
                             onChange={e => handleUpdateCartItemField(c.item.id, 'tanggal_kegiatan', e.target.value)}
                             max={new Date().toISOString().slice(0, 10)}
                             required
-                            className="w-full sm:w-64 px-3 py-2 border border-slate-200 rounded-xl text-xs font-bold text-slate-800 bg-white focus:ring-2 focus:ring-emerald-500 outline-none shadow-2xs"
+                            className="w-full sm:w-56 px-3 py-2 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 bg-white focus:ring-2 focus:ring-[#0F3460] outline-none"
                           />
                         </div>
 
                         {/* 2. Rincian / Alasan Penjelasan */}
                         <div>
-                          <label className="block text-xs font-bold text-slate-700 mb-1">
-                            Rincian / Keterangan Penjelasan <span className="text-red-500">*</span>
+                          <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                            Rincian / Keterangan <span className="text-rose-500">*</span>
                           </label>
                           <textarea
                             value={c.alasan || ''}
                             onChange={e => handleUpdateCartItemField(c.item.id, 'alasan', e.target.value)}
                             required
-                            rows={3}
-                            placeholder={`Tuliskan rincian lengkap untuk "${c.item.jenis}" (misal: nama mapel, nomor SK, kronologi, dll)...`}
-                            className="w-full px-3 py-2.5 border border-slate-200 rounded-xl text-xs sm:text-sm focus:ring-2 focus:ring-emerald-500 outline-none resize-none bg-slate-50/50"
+                            rows={2}
+                            placeholder={`Tuliskan rincian untuk "${c.item.jenis}" (mapel, nomor SK, kronologi, dll)...`}
+                            className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs focus:ring-2 focus:ring-[#0F3460] outline-none resize-none bg-white"
                           />
                           <div className="flex justify-between items-center mt-1">
-                            <p className={`text-[10px] ${(c.alasan || '').trim().length < 20 ? 'text-amber-500 font-bold' : 'text-emerald-600 font-medium'}`}>
+                            <p className={`text-[10px] ${(c.alasan || '').trim().length < 20 ? 'text-amber-600 font-bold' : 'text-emerald-600 font-semibold'}`}>
                               {(c.alasan || '').trim().length < 20
                                 ? `${(c.alasan || '').trim().length}/20 karakter minimum`
-                                : `✓ ${(c.alasan || '').trim().length} karakter`}
+                                : `${(c.alasan || '').trim().length} karakter`}
                             </p>
-                            <span className="text-[10px] text-slate-400">Jelaskan kegiatan secara detail</span>
                           </div>
                         </div>
 
                         {/* 3. Foto / Dokumen Bukti Khusus Butir Ini */}
                         <div>
-                          <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                            Lampiran Foto / Dokumen Bukti <span className="text-slate-400 font-normal">(opsional, maks {MAX_FILES} file × 1 MB)</span>
+                          <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                            Bukti Foto / Dokumen <span className="text-slate-400 font-normal">(opsional, maks {MAX_FILES} file)</span>
                           </label>
 
                           {itemFiles.length > 0 && (
-                            <div className="grid grid-cols-4 sm:grid-cols-5 gap-2 mb-2.5">
+                            <div className="grid grid-cols-4 sm:grid-cols-5 gap-2 mb-2">
                               {itemFiles.map((f, fileIdx) => (
                                 <div key={fileIdx} className="relative group">
                                   {f.preview ? (
                                     <img
                                       src={f.preview}
                                       alt={f.name}
-                                      className="w-full aspect-square object-cover rounded-xl border border-slate-200 cursor-pointer shadow-2xs"
+                                      className="w-full aspect-square object-cover rounded-xl border border-slate-200 cursor-pointer"
                                       onClick={() => setPreviewModal({ url: f.preview, type: f.type || 'image/jpeg', name: f.name })}
                                     />
                                   ) : (
-                                    <div className="w-full aspect-square rounded-xl border border-slate-200 bg-slate-50 flex flex-col items-center justify-center gap-1 p-1 shadow-2xs">
-                                      <span className="text-xl">📄</span>
+                                    <div className="w-full aspect-square rounded-xl border border-slate-200 bg-slate-50 flex flex-col items-center justify-center gap-1 p-1">
                                       <span className="text-[9px] text-slate-500 truncate w-full text-center px-1 font-mono">{f.name}</span>
                                     </div>
                                   )}
                                   <button
                                     type="button"
                                     onClick={() => handleItemRemoveFile(c.item.id, fileIdx)}
-                                    className="absolute -top-1.5 -right-1.5 w-5 h-5 bg-red-500 text-white rounded-full text-[10px] font-bold flex items-center justify-center shadow-md hover:bg-red-600 cursor-pointer"
+                                    style={{ backgroundColor: '#E94560', color: '#F9F7F7' }}
+                                    className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full text-[10px] font-bold flex items-center justify-center cursor-pointer"
                                     title="Hapus file"
                                   >
                                     ✕
@@ -1546,32 +1577,34 @@ export default function SiswaPengajuanPoinSection({ studentData, activeTa, initi
                               />
                               <label
                                 htmlFor={inputId}
-                                className="w-full py-2 px-3 border-2 border-dashed border-slate-200 hover:border-emerald-400 rounded-xl text-slate-500 hover:text-emerald-700 flex items-center justify-center gap-2 transition-colors cursor-pointer bg-slate-50/50"
+                                className="w-full py-2 px-3 border border-dashed border-slate-300 hover:border-[#0F3460] rounded-xl text-slate-600 flex items-center justify-center gap-1.5 transition-colors cursor-pointer bg-slate-50"
                               >
-                                <span className="text-base">📸</span>
-                                <span className="text-xs font-bold">
-                                  Tambah bukti untuk butir ini ({itemFiles.length}/{MAX_FILES})
+                                <svg className="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.2">
+                                  <path strokeLinecap="round" strokeLinejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+                                </svg>
+                                <span className="text-[11px] font-bold">
+                                  Tambah Bukti ({itemFiles.length}/{MAX_FILES})
                                 </span>
                               </label>
                             </div>
                           )}
 
                           {c.fileError && (
-                            <p className="text-[10px] text-red-500 mt-1">{c.fileError}</p>
+                            <p className="text-[10px] text-rose-500 mt-1">{c.fileError}</p>
                           )}
                         </div>
 
                         {/* 4. Link Pendukung Khusus Butir Ini */}
                         <div>
-                          <label className="block text-xs font-bold text-slate-700 mb-1">
-                            Link / URL Pendukung <span className="text-slate-400 font-normal">(opsional)</span>
+                          <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                            Link Pendukung <span className="text-slate-400 font-normal">(opsional)</span>
                           </label>
                           <input
                             type="url"
                             value={c.link || ''}
                             onChange={e => handleUpdateCartItemField(c.item.id, 'link', e.target.value)}
-                            placeholder="https://drive.google.com/... atau https://youtube.com/..."
-                            className="w-full px-3 py-1.5 border border-slate-200 rounded-xl text-xs focus:ring-2 focus:ring-emerald-500 outline-none bg-slate-50/30"
+                            placeholder="https://drive.google.com/..."
+                            className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs focus:ring-2 focus:ring-[#0F3460] outline-none bg-white"
                           />
                         </div>
                       </div>
@@ -1581,41 +1614,32 @@ export default function SiswaPengajuanPoinSection({ studentData, activeTa, initi
               </div>
 
               {/* Footer Modal Actions */}
-              <div className="pt-3 sticky bottom-0 bg-slate-50/95 backdrop-blur-xs border-t border-slate-200 flex flex-col sm:flex-row items-center justify-between gap-3 shrink-0">
-                <div className="text-xs font-bold text-slate-600 text-center sm:text-left">
-                  <span>Total Pengajuan: </span>
-                  <span className="text-emerald-700 font-black text-sm">+{totalCartPoints} Poin</span>
-                  <span className="text-slate-400 text-[11px] font-normal ml-1">({cartList.length} jenis • {totalCartQty} item)</span>
-                </div>
+              <div className="pt-3 sticky bottom-0 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-2.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setCheckoutModalOpen(false)}
+                  disabled={checkoutSaving}
+                  style={{ backgroundColor: '#1A1A2E', color: '#F9F7F7' }}
+                  className="px-4 py-2.5 hover:opacity-90 font-bold text-xs rounded-xl transition-all cursor-pointer disabled:opacity-50 shrink-0"
+                >
+                  Kembali
+                </button>
 
-                <div className="flex items-center gap-2.5 w-full sm:w-auto">
-                  <button
-                    type="button"
-                    onClick={() => setCheckoutModalOpen(false)}
-                    disabled={checkoutSaving}
-                    className="flex-1 sm:flex-none px-4 py-2.5 border border-slate-300 hover:bg-slate-100 text-slate-700 font-bold text-xs rounded-xl transition-all cursor-pointer disabled:opacity-50"
-                  >
-                    Kembali
-                  </button>
-
-                  <button
-                    type="submit"
-                    disabled={checkoutSaving || totalCartQty === 0}
-                    className="flex-2 sm:flex-none px-6 py-2.5 bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white font-black text-xs sm:text-sm rounded-xl shadow-md shadow-emerald-200 transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
-                  >
-                    {checkoutSaving ? (
-                      <>
-                        <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                        <span>Mengirim {cartList.length} Pengajuan...</span>
-                      </>
-                    ) : (
-                      <>
-                        <span>Kirim Semua Pengajuan (+{totalCartPoints} Poin)</span>
-                        <span>🚀</span>
-                      </>
-                    )}
-                  </button>
-                </div>
+                <button
+                  type="submit"
+                  disabled={checkoutSaving || totalCartQty === 0}
+                  style={{ backgroundColor: '#7AE582', color: '#0F172A' }}
+                  className="flex-1 px-4 py-2.5 hover:opacity-90 active:scale-95 font-extrabold text-xs rounded-xl transition-all flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+                >
+                  {checkoutSaving ? (
+                    <>
+                      <div className="w-3.5 h-3.5 border-2 border-slate-900/30 border-t-slate-900 rounded-full animate-spin" />
+                      <span>Mengirim...</span>
+                    </>
+                  ) : (
+                    <span>Kirim Pengajuan (+{totalCartPoints} Poin)</span>
+                  )}
+                </button>
               </div>
             </form>
           </div>

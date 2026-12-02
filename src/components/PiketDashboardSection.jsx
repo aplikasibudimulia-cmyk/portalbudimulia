@@ -5,8 +5,10 @@ import { getTodayWIB, getServerNow } from '../utils/dateUtils'
 import { evaluatePresensiSession } from '../utils/presensiSessionUtils'
 import PresensiMatriksRekapSection from './PresensiMatriksRekapSection'
 import { sortKelasList } from '../utils/kelasHelper'
+import { useThemeMode } from './ThemeModeToggle'
 
 export default function PiketDashboardSection({ session, activeTa, filterKelas }) {
+  const { isDark } = useThemeMode()
   const [viewMode, setViewMode] = useState('daily') // 'daily' | 'matrix'
   const [tanggal, setTanggal] = useState(getTodayWIB())
   const [semuaKelas, setSemuaKelas] = useState([])
@@ -861,33 +863,38 @@ export default function PiketDashboardSection({ session, activeTa, filterKelas }
   }
 
   return (
-    <div className="animate-fade-in font-sans text-slate-800 flex flex-col gap-6">
-      {/* View Switcher: Tampilan Harian vs Matriks Rekapitulasi Presensi */}
-      <div className="flex items-center gap-2 bg-slate-100 p-1.5 rounded-2xl w-fit border border-slate-200">
+    <div className={`animate-fade-in font-sans flex flex-col gap-4 sm:gap-5 ${isDark ? 'text-[#F9F7F7]' : 'text-[#0F172A]'}`}>
+      {/* View Switcher: Harian vs Matriks Bulanan (Solid Pekat) */}
+      <div className={`grid grid-cols-2 sm:inline-flex sm:w-fit gap-1.5 p-1 rounded-2xl border ${isDark ? 'bg-[#1a1a1a] border-slate-700/80' : 'bg-slate-100 border-slate-200'}`}>
         <button
           type="button"
           onClick={() => setViewMode('daily')}
-          className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 ${
+          style={viewMode === 'daily'
+            ? (isDark ? { backgroundColor: '#163447', color: '#7DD3FC' } : { backgroundColor: '#7CD4FD', color: '#0F172A' })
+            : undefined}
+          className={`px-3.5 py-2 rounded-xl text-xs font-extrabold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
             viewMode === 'daily'
-              ? 'bg-white text-indigo-700 shadow-sm ring-1 ring-slate-200'
-              : 'text-slate-600 hover:text-slate-900'
+              ? 'shadow-xs'
+              : (isDark ? 'text-slate-400 hover:text-slate-200' : 'text-slate-600 hover:text-[#0F172A]')
           }`}
         >
           <span>📅</span>
-          <span>Tampilan Harian (Per Hari)</span>
+          <span>Harian</span>
         </button>
         <button
           type="button"
           onClick={() => setViewMode('matrix')}
-          className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 ${
+          style={viewMode === 'matrix'
+            ? (isDark ? { backgroundColor: '#163447', color: '#7DD3FC' } : { backgroundColor: '#7CD4FD', color: '#0F172A' })
+            : undefined}
+          className={`px-3.5 py-2 rounded-xl text-xs font-extrabold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
             viewMode === 'matrix'
-              ? 'bg-white text-indigo-700 shadow-sm ring-1 ring-slate-200'
-              : 'text-slate-600 hover:text-slate-900'
+              ? 'shadow-xs'
+              : (isDark ? 'text-slate-400 hover:text-slate-200' : 'text-slate-600 hover:text-[#0F172A]')
           }`}
         >
           <span>📊</span>
-          <span>Matriks Rekap Presensi (Bulanan &amp; Koreksi Hardfile)</span>
-          <span className="px-1.5 py-0.5 rounded-md text-[10px] font-black bg-indigo-100 text-indigo-700">Baru</span>
+          <span>Matriks Bulanan</span>
         </button>
       </div>
 
@@ -900,135 +907,142 @@ export default function PiketDashboardSection({ session, activeTa, filterKelas }
         />
       ) : (
         <>
-          {/* Top Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="hidden">
-          <h2 className="text-2xl font-black text-slate-900 tracking-tight">Dashboard Presensi</h2>
-          <p className="text-sm text-slate-500 font-medium mt-1">Ringkasan harian dan statistik kehadiran siswa.</p>
-        </div>
-        <div className="flex flex-wrap items-center gap-3">
-          {/* Status Jadwal Info */}
-          {sessionEval?.autAct && (
-            <div className="hidden md:flex items-center gap-1.5 px-3 py-1.5 bg-violet-50 border border-violet-200 text-violet-700 text-xs font-semibold rounded-xl shrink-0" title="Jadwal Otomatis Harian Aktif">
-              <span>⏱️</span>
-              <span>Jadwal: {sessionEval.jamMulaiMasuk} - {sessionEval.jamBatasPulang} (Pulang: {sessionEval.jamMulaiPulang})</span>
-            </div>
-          )}
+          {/* Top Controls (Grid 2 Kolom Rapi di HP, 1 Baris di Desktop — Solid Pekat) */}
+      <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2">
+        {/* Status Jadwal Info (Desktop) */}
+        {sessionEval?.autAct && (
+          <div
+            style={isDark ? { backgroundColor: '#2F224B', color: '#C4B5FD' } : { backgroundColor: '#C4A5FF', color: '#0F172A' }}
+            className="hidden md:flex items-center gap-1.5 px-3 py-2 text-xs font-extrabold rounded-xl shrink-0 shadow-xs"
+            title="Jadwal Otomatis Harian Aktif"
+          >
+            <span>⏱️</span>
+            <span>{sessionEval.jamMulaiMasuk}–{sessionEval.jamBatasPulang} (Pulang: {sessionEval.jamMulaiPulang})</span>
+          </div>
+        )}
 
-          {/* Tombol Quick-Toggle Sesi Presensi Masuk (Hadir) */}
-          <button
-            onClick={togglePresensiMasuk}
-            disabled={updatingMasuk}
-            className={`px-3.5 py-2 text-xs font-bold rounded-xl transition-all shadow-sm flex items-center gap-2 shrink-0 ${
-              presensiMasukAktif
-                ? 'bg-emerald-600 hover:bg-emerald-700 text-white ring-2 ring-emerald-300'
-                : 'bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300'
-            }`}
-            title="Klik untuk membuka/menutup sesi presensi masuk (hadir) hari ini"
-          >
-            <span className={`w-2 h-2 rounded-full ${presensiMasukAktif ? 'bg-white animate-pulse' : 'bg-rose-500'}`}></span>
-            <span>{updatingMasuk ? 'Memproses...' : presensiMasukAktif ? 'Sesi Masuk: AKTIF' : 'Buka Sesi Masuk'}</span>
-          </button>
+        {/* Quick-Toggle Sesi Presensi Masuk */}
+        <button
+          onClick={togglePresensiMasuk}
+          disabled={updatingMasuk}
+          style={presensiMasukAktif
+            ? (isDark ? { backgroundColor: '#163D3B', color: '#5EEAD4' } : { backgroundColor: '#7AE582', color: '#0F172A' })
+            : (isDark ? { backgroundColor: '#252525', color: '#F9F7F7', border: '1px solid #334155' } : { backgroundColor: '#FFFFFF', color: '#0F172A', border: '1px solid #CBD5E1' })}
+          className="px-3 py-2 text-xs font-extrabold rounded-xl transition hover:brightness-95 shadow-xs flex items-center justify-center gap-1.5 shrink-0 cursor-pointer"
+          title="Buka/tutup sesi presensi masuk hari ini"
+        >
+          <span className={`w-2 h-2 rounded-full shrink-0 ${presensiMasukAktif ? 'bg-current animate-pulse' : 'bg-[#E94560]'}`}></span>
+          <span className="truncate">{updatingMasuk ? '...' : presensiMasukAktif ? 'Masuk: AKTIF' : 'Buka Masuk'}</span>
+        </button>
 
-          {/* Tombol Quick-Toggle Sesi Presensi Pulang */}
-          <button
-            onClick={togglePresensiPulang}
-            disabled={updatingPulang}
-            className={`px-3.5 py-2 text-xs font-bold rounded-xl transition-all shadow-sm flex items-center gap-2 shrink-0 ${
-              presensiPulangAktif
-                ? 'bg-blue-600 hover:bg-blue-700 text-white ring-2 ring-blue-300'
-                : 'bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300'
-            }`}
-            title="Klik untuk membuka/menutup sesi presensi pulang siswa hari ini"
-          >
-            <span className="text-sm">{presensiPulangAktif ? '🏠' : '🔒'}</span>
-            <span>{updatingPulang ? 'Memproses...' : presensiPulangAktif ? 'Sesi Pulang: AKTIF' : 'Buka Sesi Pulang'}</span>
-          </button>
+        {/* Quick-Toggle Sesi Presensi Pulang */}
+        <button
+          onClick={togglePresensiPulang}
+          disabled={updatingPulang}
+          style={presensiPulangAktif
+            ? (isDark ? { backgroundColor: '#163447', color: '#7DD3FC' } : { backgroundColor: '#7CD4FD', color: '#0F172A' })
+            : (isDark ? { backgroundColor: '#252525', color: '#F9F7F7', border: '1px solid #334155' } : { backgroundColor: '#FFFFFF', color: '#0F172A', border: '1px solid #CBD5E1' })}
+          className="px-3 py-2 text-xs font-extrabold rounded-xl transition hover:brightness-95 shadow-xs flex items-center justify-center gap-1.5 shrink-0 cursor-pointer"
+          title="Buka/tutup sesi presensi pulang hari ini"
+        >
+          <span className="text-xs shrink-0">{presensiPulangAktif ? '🏠' : '🔒'}</span>
+          <span className="truncate">{updatingPulang ? '...' : presensiPulangAktif ? 'Pulang: AKTIF' : 'Buka Pulang'}</span>
+        </button>
 
-          <button
-            onClick={handlePrintLaporan}
-            disabled={laporanLoading}
-            className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-sm font-bold rounded-xl transition-colors shadow-sm flex items-center gap-2 shrink-0"
-          >
-            {laporanLoading ? (
-              <svg className="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"/><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/></svg>
-            ) : (
-              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
-              </svg>
-            )}
-            {laporanLoading ? 'Memuat...' : 'Laporan Harian'}
-          </button>
-          <a
-            href="/presensi-manual-siswa"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold rounded-xl transition-colors shadow-sm flex items-center gap-2 shrink-0"
-          >
-            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5">
-              <path strokeLinecap="round" strokeLinejoin="round" d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4" />
-            </svg>
-            Presensi Manual Siswa
-          </a>
-          <a
-            href="/presensi-susulan-siswa"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="px-4 py-2 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-white text-sm font-bold rounded-xl transition-all shadow-sm flex items-center gap-2 shrink-0"
-            title="Buka tab Presensi Susulan untuk siswa yang lupa presensi pagi (selalu dicatat Hadir)"
-          >
-            <span>📝</span>
-            <span>Presensi Susulan Siswa</span>
-          </a>
-          <input 
-            type="date" 
-            value={tanggal}
-            onChange={(e) => setTanggal(e.target.value)}
-            className="px-4 py-2 bg-white border-none rounded-xl text-sm font-bold text-slate-700 focus:ring-2 focus:ring-indigo-500 outline-none shadow-sm cursor-pointer"
-          />
-        </div>
+        <button
+          onClick={handlePrintLaporan}
+          disabled={laporanLoading}
+          style={isDark ? { backgroundColor: '#163D3B', color: '#5EEAD4' } : { backgroundColor: '#7AE582', color: '#0F172A' }}
+          className="px-3.5 py-2 disabled:opacity-60 text-xs font-black rounded-xl transition hover:brightness-95 shadow-xs flex items-center justify-center gap-1.5 shrink-0 cursor-pointer"
+        >
+          <span>🖨️</span>
+          <span>{laporanLoading ? 'Memuat...' : 'Laporan Harian'}</span>
+        </button>
+
+        <a
+          href="/presensi-manual-siswa"
+          target="_blank"
+          rel="noopener noreferrer"
+          style={isDark ? { backgroundColor: '#163447', color: '#7DD3FC' } : { backgroundColor: '#7CD4FD', color: '#0F172A' }}
+          className="px-3.5 py-2 text-xs font-black rounded-xl transition hover:brightness-95 shadow-xs flex items-center justify-center gap-1.5 shrink-0"
+        >
+          <span>💻</span>
+          <span>Presensi Manual</span>
+        </a>
+
+        <a
+          href="/presensi-susulan-siswa"
+          target="_blank"
+          rel="noopener noreferrer"
+          style={isDark ? { backgroundColor: '#472614', color: '#FB923C' } : { backgroundColor: '#FF9248', color: '#0F172A' }}
+          className="px-3.5 py-2 text-xs font-black rounded-xl transition hover:brightness-95 shadow-xs flex items-center justify-center gap-1.5 shrink-0"
+          title="Buka tab Presensi Susulan untuk siswa yang lupa presensi pagi"
+        >
+          <span>📝</span>
+          <span>Presensi Susulan</span>
+        </a>
+
+        <input
+          type="date"
+          value={tanggal}
+          onChange={(e) => setTanggal(e.target.value)}
+          className={`px-3 py-2 border rounded-xl text-xs font-extrabold outline-none shadow-xs cursor-pointer ${
+            isDark ? 'bg-[#252525] border-slate-700 text-[#F9F7F7]' : 'bg-white border-slate-200 text-[#0F172A]'
+          }`}
+        />
       </div>
 
-      {/* Row 1: Summary Cards */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm flex items-center gap-4 transition-all hover:-translate-y-1 hover:shadow-md">
-          <div className="w-12 h-12 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
-            <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z"></path></svg>
+      {/* Row 1: 4 Summary KPI Cards (FULL SOLID PEKAT) */}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+        <div
+          style={isDark ? { backgroundColor: '#163447', color: '#7DD3FC' } : { backgroundColor: '#7CD4FD', color: '#0F172A' }}
+          className="p-4 rounded-2xl shadow-xs flex items-center gap-3.5 transition-transform hover:-translate-y-0.5"
+        >
+          <div className="w-11 h-11 rounded-xl bg-black/10 flex items-center justify-center shrink-0">
+            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.4" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z"></path></svg>
           </div>
           <div>
-            <p className="text-xs font-semibold text-slate-500 mb-0.5">Total Siswa</p>
-            <p className="text-2xl font-black text-slate-800 leading-none">{totalSiswaCount}</p>
+            <p className="text-[11px] font-extrabold opacity-80 mb-0.5">Total Siswa</p>
+            <p className="text-2xl font-black leading-none">{totalSiswaCount}</p>
           </div>
         </div>
 
-        <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm flex items-center gap-4 transition-all hover:-translate-y-1 hover:shadow-md relative overflow-hidden">
-          <div className="w-12 h-12 rounded-xl bg-emerald-50 text-emerald-500 flex items-center justify-center shrink-0 relative z-10">
-            <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
-          </div>
-          <div className="relative z-10">
-            <p className="text-xs font-semibold text-slate-500 mb-0.5">Hadir Hari Ini</p>
-            <p className="text-2xl font-black text-emerald-600 leading-none">{hadirCount}</p>
-          </div>
-          <div className="absolute right-0 top-0 h-full w-2 bg-emerald-500"></div>
-        </div>
-
-        <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm flex items-center gap-4 transition-all hover:-translate-y-1 hover:shadow-md">
-          <div className="w-12 h-12 rounded-xl bg-orange-50 text-orange-500 flex items-center justify-center shrink-0">
-            <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>
+        <div
+          style={isDark ? { backgroundColor: '#163D3B', color: '#5EEAD4' } : { backgroundColor: '#7AE582', color: '#0F172A' }}
+          className="p-4 rounded-2xl shadow-xs flex items-center gap-3.5 transition-transform hover:-translate-y-0.5"
+        >
+          <div className="w-11 h-11 rounded-xl bg-black/10 flex items-center justify-center shrink-0">
+            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.4" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
           </div>
           <div>
-            <p className="text-xs font-semibold text-slate-500 mb-0.5">Sakit / Izin</p>
-            <p className="text-2xl font-black text-slate-800 leading-none">{sakitIzinCount}</p>
+            <p className="text-[11px] font-extrabold opacity-80 mb-0.5">Hadir Hari Ini</p>
+            <p className="text-2xl font-black leading-none">{hadirCount}</p>
           </div>
         </div>
 
-        <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm flex items-center gap-4 transition-all hover:-translate-y-1 hover:shadow-md">
-          <div className="w-12 h-12 rounded-xl bg-rose-50 text-rose-500 flex items-center justify-center shrink-0">
-            <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M13 7a4 4 0 11-8 0 4 4 0 018 0zM9 14a6 6 0 00-6 6v1h12v-1a6 6 0 00-6-6zM21 12h-6"></path></svg>
+        <div
+          style={isDark ? { backgroundColor: '#453314', color: '#FCD34D' } : { backgroundColor: '#FFD166', color: '#0F172A' }}
+          className="p-4 rounded-2xl shadow-xs flex items-center gap-3.5 transition-transform hover:-translate-y-0.5"
+        >
+          <div className="w-11 h-11 rounded-xl bg-black/10 flex items-center justify-center shrink-0">
+            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.4" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>
           </div>
           <div>
-            <p className="text-xs font-semibold text-slate-500 mb-0.5">Alpha</p>
-            <p className="text-2xl font-black text-slate-800 leading-none">{alpaCount}</p>
+            <p className="text-[11px] font-extrabold opacity-80 mb-0.5">Sakit / Izin</p>
+            <p className="text-2xl font-black leading-none">{sakitIzinCount}</p>
+          </div>
+        </div>
+
+        <div
+          style={{ backgroundColor: '#E94560', color: '#F9F7F7' }}
+          className="p-4 rounded-2xl shadow-xs flex items-center gap-3.5 transition-transform hover:-translate-y-0.5"
+        >
+          <div className="w-11 h-11 rounded-xl bg-black/15 flex items-center justify-center shrink-0">
+            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.4" d="M13 7a4 4 0 11-8 0 4 4 0 018 0zM9 14a6 6 0 00-6 6v1h12v-1a6 6 0 00-6-6zM21 12h-6"></path></svg>
+          </div>
+          <div>
+            <p className="text-[11px] font-extrabold opacity-85 mb-0.5">Alpha</p>
+            <p className="text-2xl font-black leading-none">{alpaCount}</p>
           </div>
         </div>
       </div>
@@ -1158,20 +1172,26 @@ export default function PiketDashboardSection({ session, activeTa, filterKelas }
         </div>
 
         {/* Top 6 Attendant (Siswa Terajin) */}
-        <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm flex flex-col">
-          <div className="flex justify-between items-center mb-4">
-            <h3 className="font-bold text-slate-800">Siswa Terajin (Minggu Ini)</h3>
-            <button className="text-slate-400 hover:text-slate-600">
-              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 12h.01M12 12h.01M19 12h.01M6 12a1 1 0 11-2 0 1 1 0 012 0zm7 0a1 1 0 11-2 0 1 1 0 012 0zm7 0a1 1 0 11-2 0 1 1 0 012 0z"></path></svg>
-            </button>
+        <div className={`p-5 rounded-2xl border flex flex-col ${isDark ? 'bg-[#202020] border-slate-700/80' : 'bg-white border-slate-200'}`}>
+          <div className="flex justify-between items-center mb-3.5">
+            <h3 className={`font-black text-sm ${isDark ? 'text-[#F9F7F7]' : 'text-[#0F172A]'}`}>Siswa Terajin (Minggu Ini)</h3>
+            <span
+              style={isDark ? { backgroundColor: '#163D3B', color: '#5EEAD4' } : { backgroundColor: '#7AE582', color: '#0F172A' }}
+              className="text-[10px] font-black px-2 py-0.5 rounded-lg"
+            >
+              Top {topAttendant.length}
+            </span>
           </div>
           
-          <div className="flex-1 overflow-y-auto pr-2 custom-scrollbar space-y-3 max-h-[220px]">
+          <div className="flex-1 overflow-y-auto pr-1 custom-scrollbar space-y-2.5 max-h-[220px]">
             {topAttendant.length === 0 ? (
-              <div className="text-center text-slate-500 py-6 text-sm">Belum ada data absensi yang mencukupi.</div>
-            ) : topAttendant.map((s, idx) => (
-              <div key={s.nisn} className="flex items-center gap-3">
-                <div className="w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center text-xs font-bold text-slate-500 shrink-0 overflow-hidden relative border border-slate-200">
+              <div className="text-center text-slate-400 py-6 text-xs font-bold">Belum ada data absensi yang mencukupi.</div>
+            ) : topAttendant.map((s) => (
+              <div key={s.nisn} className="flex items-center gap-2.5">
+                <div
+                  style={isDark ? { backgroundColor: '#163447', color: '#7DD3FC' } : { backgroundColor: '#7CD4FD', color: '#0F172A' }}
+                  className="w-8 h-8 rounded-full flex items-center justify-center text-[11px] font-black shrink-0 overflow-hidden relative"
+                >
                   <span className="absolute z-0">{getInitials(s.nama)}</span>
                   <img 
                     src={`https://res.cloudinary.com/dwyhpysp5/image/upload/c_fill,w_100,h_100/SKL-BM/FOTO_${s.nisn}_${activeTa?.id}`} 
@@ -1181,12 +1201,16 @@ export default function PiketDashboardSection({ session, activeTa, filterKelas }
                   />
                 </div>
                 <div className="flex-1 min-w-0">
-                  <p className="text-sm font-bold text-slate-800 truncate">{s.nama}</p>
-                  <p className="text-[11px] text-slate-500">Kelas {s.kelas}</p>
+                  <p className={`text-xs font-extrabold truncate ${isDark ? 'text-[#F9F7F7]' : 'text-[#0F172A]'}`}>{s.nama}</p>
+                  <p className="text-[10px] font-semibold text-slate-400">Kelas {s.kelas}</p>
                 </div>
-                <div className="text-right shrink-0 flex items-center gap-2">
-                  <span className="text-[11px] font-bold text-slate-400 bg-slate-50 px-1.5 py-0.5 rounded">{s.percentage}%</span>
-                  <span className="text-xs font-bold text-emerald-600">{s.count} hr</span>
+                <div className="text-right shrink-0 flex items-center gap-1.5">
+                  <span
+                    style={isDark ? { backgroundColor: '#163D3B', color: '#5EEAD4' } : { backgroundColor: '#7AE582', color: '#0F172A' }}
+                    className="text-[10px] font-black px-2 py-0.5 rounded-lg"
+                  >
+                    {s.count} hr
+                  </span>
                 </div>
               </div>
             ))}
@@ -1194,21 +1218,29 @@ export default function PiketDashboardSection({ session, activeTa, filterKelas }
         </div>
 
         {/* Siswa Belum Presensi (List) */}
-        <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm flex flex-col">
-          <div className="flex justify-between items-center mb-4">
-            <h3 className="font-bold text-slate-800">Siswa Belum Presensi</h3>
-            <div className="bg-slate-100 text-slate-600 text-xs font-bold px-2 py-1 rounded-2xl">
+        <div className={`p-5 rounded-2xl border flex flex-col ${isDark ? 'bg-[#202020] border-slate-700/80' : 'bg-white border-slate-200'}`}>
+          <div className="flex justify-between items-center mb-3.5">
+            <h3 className={`font-black text-sm ${isDark ? 'text-[#F9F7F7]' : 'text-[#0F172A]'}`}>Siswa Belum Presensi</h3>
+            <span
+              style={unrecordedStudents.length > 0
+                ? { backgroundColor: '#E94560', color: '#F9F7F7' }
+                : (isDark ? { backgroundColor: '#163D3B', color: '#5EEAD4' } : { backgroundColor: '#7AE582', color: '#0F172A' })}
+              className="text-[10px] font-black px-2.5 py-0.5 rounded-lg"
+            >
               {unrecordedStudents.length} Siswa
-            </div>
+            </span>
           </div>
           
-          <div className="flex-1 overflow-y-auto pr-2 custom-scrollbar space-y-3 max-h-[220px]">
+          <div className="flex-1 overflow-y-auto pr-1 custom-scrollbar space-y-2.5 max-h-[220px]">
             {unrecordedStudents.length === 0 ? (
-              <div className="text-center text-slate-500 py-6 text-sm">Semua siswa sudah dipresensi.</div>
+              <div className="text-center text-slate-400 py-6 text-xs font-bold">Semua siswa sudah dipresensi.</div>
             ) : unrecordedStudents.sort((a,b) => a.kelas.localeCompare(b.kelas) || a.nama_lengkap.localeCompare(b.nama_lengkap)).map((s, idx) => {
               return (
-                <div key={`${s.nisn}-${idx}`} className="flex items-center gap-3">
-                  <div className="w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center text-xs font-bold text-slate-500 shrink-0 overflow-hidden relative border border-slate-200">
+                <div key={`${s.nisn}-${idx}`} className="flex items-center gap-2.5">
+                  <div
+                    style={isDark ? { backgroundColor: '#2F224B', color: '#C4B5FD' } : { backgroundColor: '#C4A5FF', color: '#0F172A' }}
+                    className="w-8 h-8 rounded-full flex items-center justify-center text-[11px] font-black shrink-0 overflow-hidden relative"
+                  >
                     <span className="absolute z-0">{getInitials(s.nama_lengkap)}</span>
                     <img 
                       src={`https://res.cloudinary.com/dwyhpysp5/image/upload/c_fill,w_100,h_100/SKL-BM/FOTO_${s.nisn}_${activeTa?.id}`} 
@@ -1218,12 +1250,15 @@ export default function PiketDashboardSection({ session, activeTa, filterKelas }
                     />
                   </div>
                   <div className="flex-1 min-w-0">
-                    <p className="text-sm font-bold text-slate-800 truncate">{s.nama_lengkap}</p>
-                    <p className="text-[11px] text-slate-500">Kls {s.kelas}</p>
+                    <p className={`text-xs font-extrabold truncate ${isDark ? 'text-[#F9F7F7]' : 'text-[#0F172A]'}`}>{s.nama_lengkap}</p>
+                    <p className="text-[10px] font-semibold text-slate-400">Kelas {s.kelas}</p>
                   </div>
-                  <div className="shrink-0">
-                    <span className="text-[10px] font-bold text-slate-400 bg-slate-50 border border-slate-200 px-2 py-1 rounded-md">Belum Ada Data</span>
-                  </div>
+                  <span
+                    style={isDark ? { backgroundColor: '#453314', color: '#FCD34D' } : { backgroundColor: '#FFD166', color: '#0F172A' }}
+                    className="text-[10px] font-black px-2 py-0.5 rounded-lg shrink-0"
+                  >
+                    Belum
+                  </span>
                 </div>
               )
             })}

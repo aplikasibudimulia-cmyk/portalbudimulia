@@ -231,38 +231,36 @@ export default function SiswaBKKonsultasiSection({ studentData }) {
   }
 
   return (
-    <div className="space-y-8">
-      {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-center md:justify-between border-b border-slate-200 pb-4">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-800 tracking-tight">Konsultasi BK (Bimbingan Konseling)</h1>
-          <p className="text-sm text-slate-500 mt-1">
-            Pilih guru BK Anda, tentukan tanggal pertemuan, lalu booking slot waktu yang tersedia (berwarna hijau).
-          </p>
-        </div>
+    <div className="space-y-5">
+      {/* Header Solid Pekat */}
+      <div style={{ backgroundColor: '#0F3460', color: '#F9F7F7' }} className="rounded-2xl p-4 sm:p-5">
+        <h1 className="text-base sm:text-lg font-bold text-[#F9F7F7] tracking-tight">Konsultasi BK (Bimbingan Konseling)</h1>
+        <p className="text-xs text-[#F9F7F7]/80 mt-1 leading-relaxed">
+          Pilih guru BK, tentukan tanggal pertemuan, lalu booking slot waktu yang tersedia.
+        </p>
       </div>
 
       {/* Database Error Alert */}
       {dbError && (
-        <div className="p-4 bg-amber-50 border border-amber-200 rounded-xl text-amber-800 text-sm shadow-sm">
-          <span className="font-bold">Perhatian: </span>
+        <div style={{ backgroundColor: '#E94560', color: '#F9F7F7' }} className="p-3.5 rounded-2xl text-xs font-semibold">
+          <span className="font-extrabold">Perhatian: </span>
           {dbError}
         </div>
       )}
 
       {!dbError && (
-        <div className="space-y-6">
+        <div className="space-y-4">
           {/* Filter Bar */}
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 grid grid-cols-1 sm:grid-cols-2 gap-4 animate-fade-in">
-            <div className="space-y-1.5">
-              <label className="block text-xs font-bold text-slate-500 uppercase">1. Pilih Guru BK</label>
+          <div className="bg-white rounded-2xl border border-slate-200 p-4 grid grid-cols-1 sm:grid-cols-2 gap-3 animate-fade-in">
+            <div className="space-y-1">
+              <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider">1. Pilih Guru BK</label>
               {loadingGurus ? (
                 <div className="text-xs text-slate-400 font-medium">Memuat data guru BK...</div>
               ) : (
                 <select
                   value={selectedGuruId}
                   onChange={(e) => setSelectedGuruId(e.target.value)}
-                  className="w-full text-sm border border-slate-300 rounded-xl px-3 py-2.5 bg-slate-50 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 font-medium text-slate-700"
+                  className="w-full text-xs sm:text-sm border border-slate-200 rounded-xl px-3 py-2 bg-slate-50 focus:outline-none focus:ring-2 focus:ring-[#0F3460]/30 font-semibold text-slate-800"
                 >
                   <option value="">-- Pilih Guru BK --</option>
                   {gurusBK.map(g => (
@@ -274,34 +272,35 @@ export default function SiswaBKKonsultasiSection({ studentData }) {
               )}
             </div>
 
-            <div className="space-y-1.5">
-              <label className="block text-xs font-bold text-slate-500 uppercase">2. Pilih Tanggal Konsultasi</label>
+            <div className="space-y-1">
+              <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider">2. Pilih Tanggal Konsultasi</label>
               <input
                 type="date"
                 value={selectedDate}
                 onChange={(e) => setSelectedDate(e.target.value)}
-                className="w-full text-sm border border-slate-300 rounded-xl px-3 py-2.5 bg-slate-50 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 font-medium text-slate-700"
+                className="w-full text-xs sm:text-sm border border-slate-200 rounded-xl px-3 py-2 bg-slate-50 focus:outline-none focus:ring-2 focus:ring-[#0F3460]/30 font-semibold text-slate-800"
               />
             </div>
           </div>
 
           {/* Grid Ketersediaan Jadwal */}
           {selectedGuruId && selectedDate ? (
-            <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-4 animate-fade-in">
-              <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-                <h2 className="text-md font-bold text-slate-700 uppercase tracking-wider flex items-center gap-2">
-                  <span className="p-1.5 bg-indigo-50 text-indigo-600 rounded-lg">
-                    <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5">
+            <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 space-y-4 animate-fade-in">
+              <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-3">
+                <h2 className="text-xs sm:text-sm font-bold text-slate-800 flex items-center gap-2">
+                  <span style={{ backgroundColor: '#0F3460', color: '#F9F7F7' }} className="p-1.5 rounded-lg shrink-0">
+                    <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5">
                       <path strokeLinecap="round" strokeLinejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
                     </svg>
                   </span>
-                  Slot Waktu Hari {getDayNameIndo(selectedDate)} ({formatDateIndo(selectedDate)})
+                  <span>Slot {getDayNameIndo(selectedDate)}, {formatDateIndo(selectedDate)}</span>
                 </h2>
                 <button
                   onClick={() => fetchJadwalDanBooking(selectedGuruId, selectedDate)}
-                  className="text-xs text-indigo-600 hover:underline flex items-center gap-1 font-semibold"
+                  style={{ backgroundColor: '#1A1A2E', color: '#F9F7F7' }}
+                  className="px-2.5 py-1 rounded-lg text-[11px] font-bold shrink-0"
                 >
-                  Refresh Slot
+                  Refresh
                 </button>
               </div>
 

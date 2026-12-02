@@ -8,6 +8,7 @@ import { useConfirm } from '../utils/useConfirm'
 import { downloadFile } from '../utils/fileDownloader'
 import CbtBuatPenilaianModal from './cbt/CbtBuatPenilaianModal'
 import ModalKelolaNilaiKarakter from './ModalKelolaNilaiKarakter'
+import { useThemeMode } from './ThemeModeToggle'
 import { 
   getPredikatKarakter, 
   parseKarakterDeskripsi, 
@@ -95,6 +96,7 @@ const isSumatif = (name) => {
 
 // ─── NilaiGuruSection ─────────────────────────────────────────────────────────
 export default function NilaiGuruSection({ session, activeTa }) {
+  const { isDark } = useThemeMode()
   // Step state: 1=Pilih Konteks, 2=Kelola BAB/TP, 3=Target Kelas, 4=Input Nilai
 
   // Context
@@ -132,6 +134,8 @@ export default function NilaiGuruSection({ session, activeTa }) {
   }
   // Floating Mobile Keypad & D-Pad States
   const [showFloatingKeypad, setShowFloatingKeypad] = useState(false)
+  const [keypadTabY, setKeypadTabY] = useState(52) // posisi % dari atas layar (bisa digeser atas-bawah)
+  const keypadTabDragRef = useRef({ active: false, moved: false, startY: 0, startPct: 52 })
   const [isKeypadMinimized, setIsKeypadMinimized] = useState(false)
   const [keypadSize, setKeypadSize] = useState("normal") // "compact" | "normal"
   const [disableNativeKeyboard, setDisableNativeKeyboard] = useState(false)
@@ -4355,14 +4359,33 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
               const rataRata = hitungRataRata(s.nisn)
               const rataColor = rataRata === null ? 'text-slate-300' : Number(rataRata) >= kkm ? 'text-emerald-700' : 'text-rose-600'
               const orderedKomponen = uniqueBabsClass.flatMap(bab => classKomponen.filter(k => (k.bab_nama || 'Lainnya') === bab).sort(sortBabKomponen))
+              const isRowActive = activeCellInfo?.student?.nisn === s.nisn
+
+              const rowBgClass = isRowActive
+                ? (isDark ? 'bg-[#163447]/80' : 'bg-[#E0F4FF]')
+                : isDark
+                  ? `${idx % 2 === 1 ? 'bg-[#1f1f1f]' : 'bg-[#181818]'} hover:bg-[#163447]/55`
+                  : `${idx % 2 === 1 ? 'bg-slate-50/90' : 'bg-white'} hover:bg-[#E0F4FF]`
+
+              const stickyNoNamaBgClass = isRowActive
+                ? (isDark ? 'bg-[#163447] text-[#7DD3FC]' : 'bg-[#7CD4FD] text-[#0F172A]')
+                : isDark
+                  ? `${idx % 2 === 1 ? 'bg-[#1f1f1f]' : 'bg-[#181818]'} text-slate-200 group-hover:bg-[#163447] group-hover:text-[#7DD3FC]`
+                  : `${idx % 2 === 1 ? 'bg-slate-50' : 'bg-white'} text-slate-800 group-hover:bg-[#7CD4FD] group-hover:text-[#0F172A]`
+
+              const stickyNisnBgClass = isRowActive
+                ? (isDark ? 'bg-[#163447] text-[#7DD3FC]' : 'bg-[#BAE6FD] text-[#0F172A]')
+                : isDark
+                  ? `${idx % 2 === 1 ? 'bg-[#1f1f1f]' : 'bg-[#181818]'} text-slate-400 group-hover:bg-[#163447] group-hover:text-[#7DD3FC]`
+                  : `${idx % 2 === 1 ? 'bg-slate-50' : 'bg-white'} text-slate-500 group-hover:bg-[#BAE6FD] group-hover:text-[#0F172A]`
               
               return (
-                <tr key={s.nisn} className={`hover:bg-slate-200 transition-colors group ${idx % 2 === 1 ? "bg-sky-50" : "bg-white"}`}>
-                  <td className={`text-center px-1.5 ${isCompactMode ? 'py-1 text-[11px]' : 'py-1.5 text-xs'} text-slate-400 border-r border-slate-100 font-medium ${idx % 2 === 1 ? "bg-sky-50" : "bg-white"} group-hover:bg-slate-200 transition-colors`} style={{ position: "sticky", left: 0, zIndex: 10, minWidth: 36, maxWidth: 36, width: 36 }}>{idx + 1}</td>
-                  <td className={`px-2.5 sm:px-3 ${isCompactMode ? 'py-1 text-xs' : 'py-1.5 text-xs sm:text-[13px]'} font-bold text-slate-800 leading-tight border-r border-slate-100 mobile-nama-col shadow-[2px_0_5px_-1px_rgba(0,0,0,0.12)] ${showNisnMobile ? 'sm:shadow-none' : ''} ${idx % 2 === 1 ? "bg-sky-50" : "bg-white"} group-hover:bg-slate-200 transition-colors`} style={{ position: "sticky", left: 36, zIndex: 10, minWidth: maxNamaWidth, maxWidth: maxNamaWidth, width: maxNamaWidth }}>
+                <tr key={s.nisn} className={`transition-colors duration-150 group ${rowBgClass}`}>
+                  <td className={`text-center px-1.5 ${isCompactMode ? 'py-1 text-[11px]' : 'py-1.5 text-xs'} border-r ${isDark ? 'border-slate-800' : 'border-slate-100'} ${isRowActive ? 'font-black' : 'font-semibold'} ${stickyNoNamaBgClass} transition-colors duration-150`} style={{ position: "sticky", left: 0, zIndex: 10, minWidth: 36, maxWidth: 36, width: 36 }}>{idx + 1}</td>
+                  <td className={`px-2.5 sm:px-3 ${isCompactMode ? 'py-1 text-xs' : 'py-1.5 text-xs sm:text-[13px]'} ${isRowActive ? 'font-black' : 'font-bold'} leading-tight border-r ${isDark ? 'border-slate-800' : 'border-slate-100'} mobile-nama-col shadow-[2px_0_5px_-1px_rgba(0,0,0,0.12)] ${showNisnMobile ? 'sm:shadow-none' : ''} ${stickyNoNamaBgClass} transition-colors duration-150`} style={{ position: "sticky", left: 36, zIndex: 10, minWidth: maxNamaWidth, maxWidth: maxNamaWidth, width: maxNamaWidth }}>
                     <div className="truncate w-full h-full" title={s.nama_lengkap}>{s.nama_lengkap}</div>
                   </td>
-                  <td className={`px-2 ${isCompactMode ? 'py-1 text-[11px]' : 'py-1.5 text-xs'} text-slate-500 font-mono leading-none border-r border-slate-100 mobile-unsticky sm:shadow-[2px_0_5px_-1px_rgba(0,0,0,0.12)] ${showNisnMobile ? 'table-cell' : 'hidden'} ${idx % 2 === 1 ? "bg-sky-50" : "bg-white"} group-hover:bg-slate-200 transition-colors`} style={{ position: "sticky", left: 36 + maxNamaWidth, zIndex: 10, minWidth: 85, maxWidth: 85, width: 85 }}>{s.nisn}</td>
+                  <td className={`px-2 ${isCompactMode ? 'py-1 text-[11px]' : 'py-1.5 text-xs'} font-mono leading-none border-r ${isDark ? 'border-slate-800' : 'border-slate-100'} mobile-unsticky sm:shadow-[2px_0_5px_-1px_rgba(0,0,0,0.12)] ${showNisnMobile ? 'table-cell' : 'hidden'} ${stickyNisnBgClass} transition-colors duration-150`} style={{ position: "sticky", left: 36 + maxNamaWidth, zIndex: 10, minWidth: 85, maxWidth: 85, width: 85 }}>{s.nisn}</td>
                   {orderedKomponen.map((k, kIdx) => {
                     const cellKey = `${k.id}-${s.nisn}`
                     const val = nilaiData[k.id]?.[s.nisn]
@@ -4373,17 +4396,34 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
                     const karPred = isKarakter && hasVal ? getPredikatKarakter(val) : null
                     const isDescribed = Boolean(k.deskripsi && k.deskripsi.trim() !== '')
                     const isMissingWithDesc = !hasVal && isDescribed && !isSumatif(k.bab_nama || k.nama) && !isKarakter
-                    
-                    const valColor = !hasVal 
-                      ? 'text-slate-800' 
-                      : isKarakter
-                        ? karPred?.predikat === 'A' ? 'text-emerald-700' : karPred?.predikat === 'B' ? 'text-sky-700' : karPred?.predikat === 'C' ? 'text-amber-700' : 'text-rose-600'
-                        : Number(val) >= kkm 
-                          ? 'text-emerald-600' 
-                          : 'text-rose-600';
+                    const isCellActive = isRowActive && activeCellInfo?.komponen?.id === k.id
+
+                    const cellFillClass = cellError
+                      ? 'border-[#D62845] bg-[#E94560] text-[#F9F7F7] ring-2 ring-[#E94560]/40'
+                      : isSaving
+                        ? 'border-[#F59E0B] bg-[#FFD166] text-[#0F172A]'
+                        : hasVal
+                          ? isKarakter
+                            ? karPred?.predikat === 'A'
+                              ? (isDark ? 'bg-[#163D3B] border-[#2DD4BF]/50 text-[#5EEAD4]' : 'bg-[#7AE582] border-[#52C45A] text-[#0F172A]')
+                              : karPred?.predikat === 'B'
+                                ? (isDark ? 'bg-[#163447] border-[#38BDF8]/50 text-[#7DD3FC]' : 'bg-[#7CD4FD] border-[#38BDF8] text-[#0F172A]')
+                                : karPred?.predikat === 'C'
+                                  ? (isDark ? 'bg-[#453314] border-[#FBBF24]/50 text-[#FCD34D]' : 'bg-[#FFD166] border-[#F59E0B] text-[#0F172A]')
+                                  : 'bg-[#E94560] border-[#D62845] text-[#F9F7F7]'
+                            : Number(val) >= kkm
+                              ? (isDark ? 'bg-[#163D3B] border-[#2DD4BF]/50 text-[#5EEAD4]' : 'bg-[#7AE582] border-[#52C45A] text-[#0F172A]')
+                              : 'bg-[#E94560] border-[#D62845] text-[#F9F7F7]'
+                          : isMissingWithDesc
+                            ? (isDark ? 'border-dashed border-[#E94560] bg-[#252525] text-[#F9F7F7]' : 'border-dashed border-[#E94560] bg-white text-[#0F172A]')
+                            : (isDark ? 'border-slate-700 bg-[#252525] text-[#F9F7F7] hover:border-slate-500' : 'border-slate-200 bg-white text-[#0F172A] hover:border-slate-400')
+
+                    const activeCellRing = isCellActive
+                      ? (isDark ? 'ring-2 ring-[#7DD3FC] ring-offset-1 ring-offset-[#163447] scale-[1.04] shadow-md z-10' : 'ring-2 ring-[#0F172A] ring-offset-1 scale-[1.04] shadow-md z-10')
+                      : 'focus:ring-2 focus:ring-[#0F172A] focus:ring-offset-1'
                     
                     return (
-                      <td key={k.id} className={`text-center px-1.5 ${isCompactMode ? 'py-0.5' : 'py-1'} border-r border-slate-100 ${cellError ? 'bg-rose-50/60' : isMissingWithDesc ? 'bg-rose-50/30' : isKarakter ? 'bg-amber-50/20' : ''}`}>
+                      <td key={k.id} className={`text-center px-1.5 ${isCompactMode ? 'py-0.5' : 'py-1'} border-r ${isDark ? 'border-slate-800' : 'border-slate-100'}`}>
                         <div className="relative flex flex-col items-center justify-center">
                           <div className="relative flex justify-center w-full">
                             <input
@@ -4526,15 +4566,7 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
                                   }
                                 }
                               }}
-                              className={`${isCompactMode ? 'w-14 sm:w-16 py-0.5 text-xs' : 'w-16 sm:w-20 py-1 text-xs sm:text-sm'} mx-auto text-center font-bold px-1.5 border rounded-lg outline-none transition-all ${
-                                cellError 
-                                  ? 'border-rose-500 bg-rose-50 text-rose-700 ring-2 ring-rose-200' 
-                                  : isMissingWithDesc
-                                    ? 'border-dashed border-rose-400 bg-rose-50/40 focus:bg-white focus:border-solid focus:border-indigo-500'
-                                    : isSaving 
-                                      ? 'border-amber-400 bg-amber-50 text-amber-700' 
-                                      : 'border-slate-200 bg-white hover:border-slate-300 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500'
-                              } ${valColor}`}
+                              className={`${isCompactMode ? 'w-14 sm:w-16 py-0.5 text-xs' : 'w-16 sm:w-20 py-1 text-xs sm:text-sm'} mx-auto text-center font-black px-1.5 border rounded-lg outline-none transition-all duration-150 ${cellFillClass} ${activeCellRing}`}
                               placeholder={isMissingWithDesc ? '-' : ''}
                             />
                             {isSaving && (
@@ -5016,7 +5048,12 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
               {uniqueMapels.map(m => <option key={m.id} value={m.id}>{m.nama}</option>)}
             </select>
           ) : (
-            <span className="px-2.5 py-1 bg-indigo-50 text-indigo-700 font-bold rounded-lg text-xs border border-indigo-100">{selectedMapelNama}</span>
+            <span
+              style={isDark ? { backgroundColor: '#163447', color: '#7DD3FC' } : { backgroundColor: '#7CD4FD', color: '#0F172A' }}
+              className="px-2.5 py-1 font-extrabold rounded-lg text-xs"
+            >
+              {selectedMapelNama}
+            </span>
           )}
           
           <div className="w-px h-5 bg-slate-200"></div>
@@ -5049,10 +5086,11 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
                       key={c}
                       type="button"
                       onClick={() => setActiveTabKelas(c)} 
-                      className={`px-3.5 py-1.5 rounded-lg font-black text-xs transition-all whitespace-nowrap border shrink-0 cursor-pointer ${
+                      style={isActive ? (isDark ? { backgroundColor: '#163447', color: '#7DD3FC' } : { backgroundColor: '#7CD4FD', color: '#0F172A' }) : undefined}
+                      className={`px-3.5 py-1.5 rounded-lg font-extrabold text-xs transition-all whitespace-nowrap shrink-0 cursor-pointer ${
                         isActive 
-                          ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs ring-2 ring-indigo-200' 
-                          : 'bg-slate-50 text-slate-700 border-slate-200 hover:border-indigo-300 hover:bg-white hover:text-indigo-600'
+                          ? '' 
+                          : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
                       }`}
                     >
                       Kelas {c}
@@ -5068,7 +5106,8 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
             <button
               type="button"
               onClick={() => setIsTableFullscreen(true)}
-              className="flex items-center gap-1.5 px-2.5 py-1.5 bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-700 hover:to-blue-700 text-white border border-indigo-600 text-xs font-extrabold rounded-lg transition-all shadow-2xs cursor-pointer active:scale-95"
+              style={isDark ? { backgroundColor: '#163447', color: '#7DD3FC' } : { backgroundColor: '#7CD4FD', color: '#0F172A' }}
+              className="flex items-center gap-1.5 px-2.5 py-1.5 hover:opacity-90 text-xs font-extrabold rounded-lg transition-all cursor-pointer active:scale-95"
               title="Buka Tabel Nilai dalam Mode Layar Penuh"
             >
               <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5">
@@ -5079,13 +5118,11 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
             <button 
               type="button"
               onClick={() => setShowConfigAkhirModal(true)}
-              className="flex items-center gap-1.5 px-2.5 py-1.5 bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 text-xs font-semibold rounded-lg transition-all shadow-2xs cursor-pointer"
+              style={isDark ? { backgroundColor: '#453314', color: '#FCD34D' } : { backgroundColor: '#FFD166', color: '#0F172A' }}
+              className="flex items-center gap-1.5 px-2.5 py-1.5 hover:opacity-90 text-xs font-bold rounded-lg transition-all cursor-pointer"
               title="Metode Nilai Akhir ditetapkan oleh Kurikulum / Admin. Klik untuk melihat status."
             >
-              <svg className="w-3.5 h-3.5 text-amber-600 shrink-0" fill="currentColor" viewBox="0 0 20 20">
-                <path fillRule="evenodd" d="M5 9V7a5 5 0 0110 0v2a2 2 0 012 2v5a2 2 0 01-2 2H5a2 2 0 01-2-2v-5a2 2 0 012-2zm8-2v2H7V7a3 3 0 016 0z" clipRule="evenodd" />
-              </svg>
-              <span>Nilai Akhir: <strong className="text-slate-900">{configAkhir.metode_hitung === 'rata_rata_langsung' ? 'Rata-rata Langsung' : configAkhir.metode_hitung === 'bobot_manual' ? 'Bobot Manual' : 'Rata-rata BAB'}</strong></span>
+              <span>Nilai Akhir: <strong className="font-extrabold">{configAkhir.metode_hitung === 'rata_rata_langsung' ? 'Rata-rata Langsung' : configAkhir.metode_hitung === 'bobot_manual' ? 'Bobot Manual' : 'Rata-rata BAB'}</strong></span>
             </button>
             <button
               type="button"
@@ -5093,7 +5130,8 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
                 setNewBabTargetKelas(activeTabKelas ? [activeTabKelas] : [])
                 setShowAddBab(true)
               }}
-              className="flex items-center gap-1.5 px-2.5 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-xs font-bold rounded-lg transition-colors shadow-2xs cursor-pointer"
+              style={isDark ? { backgroundColor: '#163D3B', color: '#5EEAD4' } : { backgroundColor: '#7AE582', color: '#0F172A' }}
+              className="flex items-center gap-1.5 px-2.5 py-1.5 hover:opacity-90 text-xs font-extrabold rounded-lg transition-all cursor-pointer"
             >
               <IconPlus /> Kelola Bab
             </button>
@@ -5173,17 +5211,18 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
             </div>
           </div>
 
-          {/* Kanan: Tombol Aksi */}
+          {/* Kanan: Tombol Aksi (Solid Pekat) */}
           <div className="flex items-center gap-2 flex-wrap">
             <button
               type="button"
               onClick={handleOpenTarikCbtModal}
               disabled={activeTargetKelas.length === 0}
-              className="flex items-center gap-1.5 px-2.5 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-xs font-bold rounded-lg transition-colors shadow-2xs disabled:opacity-50 cursor-pointer"
+              style={isDark ? { backgroundColor: '#2F224B', color: '#C4B5FD' } : { backgroundColor: '#C4A5FF', color: '#0F172A' }}
+              className="flex items-center gap-1.5 px-2.5 py-1.5 hover:opacity-90 text-xs font-extrabold rounded-lg transition-all disabled:opacity-50 cursor-pointer"
               title="Tarik nilai langsung dari pengerjaan CBT peserta didik"
             >
-              <svg className="w-3.5 h-3.5 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+              <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
               </svg>
               <span>Tarik CBT</span>
             </button>
@@ -5191,10 +5230,11 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
               type="button"
               onClick={() => { setSelectedExportClasses(activeTargetKelas); setShowExportModal(true); }} 
               disabled={isExporting || activeTargetKelas.length === 0}
-              className="flex items-center gap-1.5 px-2.5 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-bold rounded-lg transition-colors shadow-2xs disabled:opacity-50 cursor-pointer"
+              style={isDark ? { backgroundColor: '#163D3B', color: '#5EEAD4' } : { backgroundColor: '#7AE582', color: '#0F172A' }}
+              className="flex items-center gap-1.5 px-2.5 py-1.5 hover:opacity-90 text-xs font-extrabold rounded-lg transition-all disabled:opacity-50 cursor-pointer"
               title="Export Nilai ke Excel"
             >
-              {isExporting ? <><div className="w-3.5 h-3.5 border-2 border-emerald-300 border-t-emerald-600 rounded-full animate-spin"/> <span className="max-w-[100px] truncate">{exportProgressText || 'Mengekspor...'}</span></> : <><IconDownload /> Export</>}
+              {isExporting ? <><div className="w-3.5 h-3.5 border-2 border-current border-t-transparent rounded-full animate-spin"/> <span className="max-w-[100px] truncate">{exportProgressText || 'Mengekspor...'}</span></> : <><IconDownload /> Export</>}
             </button>
             <button 
               type="button"
@@ -5277,7 +5317,8 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
               <button
                 type="button"
                 onClick={() => setIsTableFullscreen(true)}
-                className="px-2.5 py-1.5 bg-gradient-to-r from-indigo-600 to-blue-600 active:scale-95 text-white font-extrabold text-xs rounded-xl shadow-xs flex items-center gap-1.5 cursor-pointer border border-indigo-700"
+                style={isDark ? { backgroundColor: '#163447', color: '#7DD3FC' } : { backgroundColor: '#7CD4FD', color: '#0F172A' }}
+                className="px-2.5 py-1.5 hover:opacity-90 active:scale-95 font-extrabold text-xs rounded-xl flex items-center gap-1.5 cursor-pointer"
                 title="Buka Tabel Nilai Layar Penuh"
               >
                 <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5">
@@ -5453,24 +5494,24 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
           </div>
         )}
 
-        {/* ─── BANNER PERINGATAN RAPOR PTS (COMPACT) ───────────────────────── */}
+        {/* ─── BANNER PERINGATAN RAPOR PTS (SOLID PEKAT) ───────────────────── */}
         {raporSettings.status_rapor_pts === 'buka' && activeTabKelas && (
-          <div className={`flex items-center justify-between gap-2.5 px-3 py-1.5 sm:py-2 rounded-xl border transition-all shrink-0 ${
-            configAkhir?.bobot_detail?.pts_confirmed
-              ? 'bg-emerald-50/90 border-emerald-200 text-emerald-900 shadow-2xs'
-              : 'bg-amber-50 border-amber-300 text-amber-900 shadow-2xs'
-          }`}>
+          <div
+            style={
+              configAkhir?.bobot_detail?.pts_confirmed
+                ? isDark ? { backgroundColor: '#163D3B', color: '#5EEAD4' } : { backgroundColor: '#7AE582', color: '#0F172A' }
+                : isDark ? { backgroundColor: '#453314', color: '#FCD34D' } : { backgroundColor: '#FFD166', color: '#0F172A' }
+            }
+            className="flex items-center justify-between gap-2.5 px-3 py-2 rounded-xl transition-all shrink-0"
+          >
             <div className="flex items-center gap-2 min-w-0">
-              <span className="text-sm shrink-0">
-                {configAkhir?.bobot_detail?.pts_confirmed ? '✅' : '⚠️'}
-              </span>
               <div className="text-xs truncate">
-                <strong className="uppercase">
+                <strong className="uppercase font-extrabold">
                   {configAkhir?.bobot_detail?.pts_confirmed
                     ? `Rapor PTS: Rombel ${currentRombel || activeTabKelas} Terkonfirmasi`
                     : 'Perhatian: Rapor PTS Sedang Dibuka Kurikulum'}
                 </strong>
-                <span className="hidden md:inline ml-1.5 opacity-80 text-[11px]">
+                <span className="hidden md:inline ml-1.5 opacity-80 text-[11px] font-semibold">
                   {configAkhir?.bobot_detail?.pts_confirmed
                     ? `(${(configAkhir.bobot_detail.pts_selected_babs || []).length} BAB dipilih)`
                     : `(Pilih maks. ${raporSettings.rapor_max_lingkup} BAB)`}
@@ -5487,27 +5528,26 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
                 }
                 setShowPtsSelectionModal(true)
               }}
-              className={`px-2.5 py-1 rounded-lg font-bold text-xs shrink-0 transition-all shadow-2xs cursor-pointer ${
-                configAkhir?.bobot_detail?.pts_confirmed
-                  ? 'bg-white text-emerald-800 border border-emerald-300 hover:bg-emerald-100/60'
-                  : 'bg-amber-600 hover:bg-amber-700 text-white animate-pulse'
-              }`}
+              style={isDark ? { backgroundColor: '#1A1A2E', color: '#F9F7F7' } : { backgroundColor: '#FFFFFF', color: '#0F172A' }}
+              className="px-2.5 py-1 rounded-lg font-extrabold text-xs shrink-0 transition-all hover:opacity-90 cursor-pointer"
             >
               {configAkhir?.bobot_detail?.pts_confirmed ? 'Ubah Pilihan BAB' : 'Pilih Lingkup PTS'}
             </button>
           </div>
         )}
 
-        {/* ─── BANNER AUDIT NILAI KOSONG PADA TP BERDESKRIPSI (COMPACT) ───── */}
+        {/* ─── BANNER AUDIT NILAI KOSONG PADA TP BERDESKRIPSI (SOLID PEKAT) ── */}
         {missingDescribedAudit.count > 0 && (
-          <div className="flex items-center justify-between gap-2.5 px-3 py-1.5 sm:py-2 rounded-xl border border-rose-300 bg-rose-50/90 text-rose-950 shadow-2xs shrink-0">
+          <div
+            style={{ backgroundColor: '#E94560', color: '#F9F7F7' }}
+            className="flex items-center justify-between gap-2.5 px-3 py-2 rounded-xl shrink-0"
+          >
             <div className="flex items-center gap-2 min-w-0">
-              <span className="text-base shrink-0">🚨</span>
               <div className="text-xs truncate">
-                <span className="font-extrabold text-rose-800">
-                  Audit Nilai: Ditemukan {missingDescribedAudit.count} nilai kosong (-) pada TP berdeskripsi
+                <span className="font-extrabold">
+                  Audit Nilai: {missingDescribedAudit.count} nilai kosong (-) pada TP berdeskripsi
                 </span>
-                <span className="hidden lg:inline ml-1.5 text-rose-600 text-[11px]">
+                <span className="hidden lg:inline ml-1.5 opacity-85 text-[11px]">
                   (Sel kosong bergaris merah putus-putus)
                 </span>
               </div>
@@ -5516,15 +5556,19 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
               <button
                 type="button"
                 onClick={() => setFilterOnlyMissing(prev => !prev)}
-                className={`px-2.5 py-1 rounded-lg font-bold text-xs shrink-0 transition-all shadow-2xs cursor-pointer flex items-center gap-1.5 border ${
+                style={
                   filterOnlyMissing
-                    ? 'bg-rose-600 text-white border-rose-700 ring-1 ring-rose-300'
-                    : 'bg-white hover:bg-rose-50 text-rose-800 border-rose-300'
-                }`}
+                    ? { backgroundColor: '#FFD166', color: '#0F172A' }
+                    : { backgroundColor: '#FFFFFF', color: '#0F172A' }
+                }
+                className="px-2.5 py-1 rounded-lg font-extrabold text-xs shrink-0 transition-all hover:opacity-90 cursor-pointer flex items-center gap-1.5"
                 title="Filter tabel agar hanya menampilkan siswa yang ada nilai kosong"
               >
-                <span>{filterOnlyMissing ? '✓ Filter Aktif' : '🔍 Filter Belum Lengkap'}</span>
-                <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-extrabold ${filterOnlyMissing ? 'bg-white text-rose-700' : 'bg-rose-100 text-rose-900'}`}>
+                <span>{filterOnlyMissing ? 'Filter Aktif' : 'Belum Lengkap'}</span>
+                <span
+                  style={{ backgroundColor: '#E94560', color: '#F9F7F7' }}
+                  className="px-1.5 py-0.2 rounded-full text-[10px] font-extrabold"
+                >
                   {missingDescribedAudit.studentCount}
                 </span>
               </button>
@@ -6570,69 +6614,86 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
         document.body
       )}
       
-      {/* ─── MODAL / OVERLAY TABLE FULLSCREEN ─────────────────────── */}
+      {/* ─── MODAL / OVERLAY TABLE FULLSCREEN (Rapi 2 Baris Mobile, Solid Pekat) ─── */}
       {isTableFullscreen && typeof document !== 'undefined' && createPortal(
-        <div className="fixed inset-0 z-[9990] flex flex-col bg-slate-900 animate-fade-in select-none sm:select-auto pb-[env(safe-area-inset-bottom,0px)]">
+        <div
+          style={{ backgroundColor: isDark ? '#191919' : '#FFFFFF' }}
+          className="fixed inset-0 z-[9990] flex flex-col animate-fade-in select-none sm:select-auto pb-[env(safe-area-inset-bottom,0px)]"
+        >
           {/* Header Bar Layar Penuh */}
-          <div className="px-3 sm:px-4 pb-2.5 pt-[calc(env(safe-area-inset-top,0px)+0.625rem)] bg-slate-900 border-b border-slate-800 text-white flex items-center justify-between shrink-0 gap-2 ios-fullscreen-header">
-            {/* Kiri: Title & Context info */}
-            <div className="flex items-center gap-2 sm:gap-3 min-w-0">
-              <span className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-indigo-600 flex items-center justify-center text-white font-black text-xs shrink-0 shadow-xs">
-                ⛶
-              </span>
-              <div className="min-w-0">
-                <div className="flex items-center gap-1.5 flex-wrap">
-                  <span className="font-extrabold text-xs sm:text-sm text-white truncate">
-                    {selectedMapelNama || 'Nilai Guru'}
-                  </span>
-                  <span className="text-[10px] sm:text-xs text-indigo-300 font-semibold px-1.5 py-0.2 bg-indigo-950/80 border border-indigo-800 rounded">
-                    Sem. {selectedSemesterObj?.nomor || '1'}
-                  </span>
-                </div>
-                <div className="text-[10px] text-slate-400 truncate hidden xs:block">
-                  Mode Layar Penuh Tabel &bull; Tekan ESC untuk keluar
-                </div>
+          <div
+            style={{
+              backgroundColor: isDark ? '#202020' : '#FFFFFF',
+              borderColor: isDark ? 'rgba(255,255,255,0.08)' : '#e2e8f0',
+            }}
+            className="px-3 sm:px-4 pb-2.5 pt-[calc(env(safe-area-inset-top,0px)+0.625rem)] border-b flex flex-col md:flex-row md:items-center md:justify-between shrink-0 gap-2 ios-fullscreen-header"
+          >
+            {/* Baris 1 (Mobile) / Kiri (Desktop): Nama Mapel Penuh + Sem + Tutup (Mobile) */}
+            <div className="flex items-center justify-between gap-2 min-w-0">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className={`font-extrabold text-sm truncate ${isDark ? 'text-white' : 'text-slate-900'}`}>
+                  {selectedMapelNama || 'Nilai Guru'}
+                </span>
+                <span
+                  style={isDark ? { backgroundColor: '#163447', color: '#7DD3FC' } : { backgroundColor: '#7CD4FD', color: '#0F172A' }}
+                  className="text-[10px] font-extrabold px-2 py-0.5 rounded-lg whitespace-nowrap shrink-0"
+                >
+                  Sem {selectedSemesterObj?.nomor || '1'}
+                </span>
               </div>
+
+              {/* Tombol Tutup khusus Mobile di kanan Baris 1 */}
+              <button
+                type="button"
+                onClick={() => setIsTableFullscreen(false)}
+                style={{ backgroundColor: '#E94560', color: '#F9F7F7' }}
+                className="md:hidden px-2.5 py-1.5 hover:opacity-90 active:scale-95 rounded-lg text-xs font-extrabold transition-all flex items-center gap-1 cursor-pointer shrink-0"
+                title="Keluar dari mode layar penuh"
+              >
+                <span>✕</span>
+                <span>Tutup</span>
+              </button>
             </div>
 
-            {/* Tengah/Kanan: Cepat ganti kelas + Zoom + Filter dropdown + Tombol Keluar */}
-            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-              {/* Dropdown Pemilihan Kelas Cepat */}
-              {activeTargetKelas.length > 0 && (
-                <div className="flex items-center bg-slate-800 border border-slate-700 rounded-lg p-0.5">
-                  <span className="text-[10px] font-bold text-slate-400 pl-2 pr-1 hidden sm:inline">Kelas:</span>
+            {/* Baris 2 (Mobile) / Kanan (Desktop): Kelas + Refresh + Zoom + Opsi + Keluar (Desktop) */}
+            <div className="flex items-center justify-between md:justify-end gap-1.5 sm:gap-2 shrink-0">
+              <div className="flex items-center gap-1.5">
+                {/* Dropdown Pemilihan Kelas Cepat */}
+                {activeTargetKelas.length > 0 && (
                   <select
                     value={activeTabKelas}
                     onChange={(e) => setActiveTabKelas(e.target.value)}
-                    className="bg-transparent text-white font-bold text-xs py-1 px-2 rounded outline-none cursor-pointer"
+                    style={isDark ? { backgroundColor: '#163447', color: '#7DD3FC' } : { backgroundColor: '#7CD4FD', color: '#0F172A' }}
+                    className="font-extrabold text-xs py-1.5 px-2.5 rounded-lg outline-none cursor-pointer"
                   >
                     {activeTargetKelas.map(c => (
-                      <option key={c} value={c} className="bg-slate-900 text-white">
+                      <option key={c} value={c} className="bg-white text-slate-900 font-bold">
                         Kelas {c}
                       </option>
                     ))}
                   </select>
-                </div>
-              )}
+                )}
 
-              {/* Refresh Nilai */}
-              <button
-                type="button"
-                onClick={() => fetchNilai(true)}
-                disabled={refreshingNilai}
-                className="p-1.5 sm:px-2.5 sm:py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white rounded-lg text-xs font-semibold border border-slate-700 transition-colors cursor-pointer flex items-center gap-1"
-                title="Muat ulang data nilai"
-              >
-                <div className={refreshingNilai ? 'animate-spin text-indigo-400' : ''}>
-                  <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5">
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-                  </svg>
-                </div>
-                <span className="hidden md:inline">Refresh</span>
-              </button>
+                {/* Refresh Nilai */}
+                <button
+                  type="button"
+                  onClick={() => fetchNilai(true)}
+                  disabled={refreshingNilai}
+                  style={isDark ? { backgroundColor: '#163D3B', color: '#5EEAD4' } : { backgroundColor: '#7AE582', color: '#0F172A' }}
+                  className="p-1.5 sm:px-2.5 sm:py-1.5 hover:opacity-90 rounded-lg text-xs font-extrabold transition-all cursor-pointer flex items-center gap-1"
+                  title="Muat ulang data nilai"
+                >
+                  <div className={refreshingNilai ? 'animate-spin' : ''}>
+                    <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5">
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                    </svg>
+                  </div>
+                  <span className="hidden md:inline">Refresh</span>
+                </button>
+              </div>
 
               {/* Zoom Controls */}
-              <div className="hidden sm:flex items-center bg-slate-800 border border-slate-700 rounded-lg text-xs text-slate-300 font-mono">
+              <div className={`hidden sm:flex items-center rounded-lg text-xs font-mono ${isDark ? 'bg-[#2a2a2a] text-slate-200' : 'bg-slate-100 text-slate-700'}`}>
                 <button
                   type="button"
                   onClick={() => {
@@ -6640,12 +6701,12 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
                     setTableZoom(next)
                     localStorage.setItem('nilai_table_zoom', next)
                   }}
-                  className="px-2 py-1 hover:bg-slate-700 rounded-l-lg cursor-pointer"
+                  className="px-2 py-1 hover:opacity-75 rounded-l-lg cursor-pointer font-bold"
                   title="Perkecil Tabel"
                 >
                   -
                 </button>
-                <span className="px-1 text-[11px] font-bold text-slate-200">{tableZoom}%</span>
+                <span className="px-1 text-[11px] font-extrabold">{tableZoom}%</span>
                 <button
                   type="button"
                   onClick={() => {
@@ -6653,7 +6714,7 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
                     setTableZoom(next)
                     localStorage.setItem('nilai_table_zoom', next)
                   }}
-                  className="px-2 py-1 hover:bg-slate-700 rounded-r-lg cursor-pointer"
+                  className="px-2 py-1 hover:opacity-75 rounded-r-lg cursor-pointer font-bold"
                   title="Perbesar Tabel"
                 >
                   +
@@ -6665,19 +6726,16 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
                 <button
                   type="button"
                   onClick={() => setShowFsFilterDropdown(prev => !prev)}
-                  className={`px-2.5 py-1.5 rounded-lg text-xs font-bold border transition-colors cursor-pointer flex items-center gap-1.5 ${
-                    showFsFilterDropdown
-                      ? 'bg-indigo-600 text-white border-indigo-500 shadow-sm'
-                      : 'bg-slate-800 hover:bg-slate-700 text-slate-200 border-slate-700'
-                  }`}
+                  style={isDark ? { backgroundColor: '#453314', color: '#FCD34D' } : { backgroundColor: '#FFD166', color: '#0F172A' }}
+                  className="px-2.5 py-1.5 rounded-lg text-xs font-extrabold hover:opacity-90 transition-all cursor-pointer flex items-center gap-1.5"
                   title="Buka menu filter dan kontrol tabel"
                 >
-                  <span>⚙️ Filter & Opsi</span>
+                  <span>Filter &amp; Opsi</span>
                   {missingDescribedAudit.count > 0 && (
-                    <span className="w-2 h-2 rounded-full bg-rose-500 animate-pulse" />
+                    <span className="w-2 h-2 rounded-full" style={{ backgroundColor: '#E94560' }} />
                   )}
                   <svg className={`w-3.5 h-3.5 transition-transform ${showFsFilterDropdown ? 'rotate-180' : ''}`} fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7" />
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.4" d="M19 9l-7 7-7-7" />
                   </svg>
                 </button>
 
@@ -6888,15 +6946,16 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
                 )}
               </div>
 
-              {/* Tombol Keluar Layar Penuh */}
+              {/* Tombol Keluar Layar Penuh (Desktop) */}
               <button
                 type="button"
                 onClick={() => setIsTableFullscreen(false)}
-                className="px-3 py-1.5 bg-rose-600 hover:bg-rose-700 active:scale-95 text-white rounded-lg text-xs font-bold transition-all shadow-sm flex items-center gap-1.5 cursor-pointer"
+                style={{ backgroundColor: '#E94560', color: '#F9F7F7' }}
+                className="hidden md:inline-flex px-3 py-1.5 hover:opacity-90 active:scale-95 rounded-lg text-xs font-extrabold transition-all items-center gap-1.5 cursor-pointer"
                 title="Keluar dari mode layar penuh (ESC)"
               >
                 <span>✕</span>
-                <span className="hidden xs:inline">Keluar</span>
+                <span>Keluar</span>
               </button>
             </div>
           </div>
@@ -6933,30 +6992,82 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
         document.body
       )}
 
-      {/* ─── FLOATING LAUNCHER BUTTON (SAAT KEYPAD DITUTUP) ───────── */}
-      {!showFloatingKeypad && activeTargetKelas.length > 0 && typeof document !== 'undefined' && createPortal(
+      {/* ─── RIGHT-EDGE DRAGGABLE PULL-TAB ARROW (TERSEMBUNYI DI TEPI KANAN + ANIMASI HALUS) ─── */}
+      {activeTargetKelas.length > 0 && typeof document !== 'undefined' && createPortal(
         <button
           type="button"
-          onClick={() => {
-            setShowFloatingKeypad(true)
-            setIsKeypadMinimized(false)
+          onPointerDown={(e) => {
+            e.currentTarget.setPointerCapture(e.pointerId)
+            keypadTabDragRef.current = {
+              active: true,
+              moved: false,
+              startY: e.clientY,
+              startPct: keypadTabY,
+            }
           }}
-          className="fixed right-4 bottom-[calc(env(safe-area-inset-bottom,0px)+1.25rem)] z-[9992] px-3.5 py-2.5 bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-700 hover:to-blue-700 active:scale-95 text-white rounded-2xl shadow-xl border border-indigo-400 font-extrabold text-xs flex items-center gap-2 cursor-pointer transition-all select-none"
-          title="Buka Keypad Layar & Navigasi Panah"
+          onPointerMove={(e) => {
+            const drag = keypadTabDragRef.current
+            if (!drag.active) return
+            const deltaY = e.clientY - drag.startY
+            if (Math.abs(deltaY) > 6) {
+              drag.moved = true
+              const pctDelta = (deltaY / window.innerHeight) * 100
+              const nextPct = Math.max(16, Math.min(80, drag.startPct + pctDelta))
+              setKeypadTabY(nextPct)
+            }
+          }}
+          onPointerUp={(e) => {
+            const drag = keypadTabDragRef.current
+            if (!drag.active) return
+            drag.active = false
+            try { e.currentTarget.releasePointerCapture(e.pointerId) } catch {}
+            if (!drag.moved) {
+              setShowFloatingKeypad(true)
+              setIsKeypadMinimized(false)
+            }
+          }}
+          style={{
+            top: `${keypadTabY}%`,
+            transform: showFloatingKeypad
+              ? 'translateY(-50%) translateX(120%) scale(0.85)'
+              : 'translateY(-50%) translateX(0) scale(1)',
+            opacity: showFloatingKeypad ? 0 : 1,
+            pointerEvents: showFloatingKeypad ? 'none' : 'auto',
+            ...(isDark
+              ? { backgroundColor: '#163447', color: '#7DD3FC' }
+              : { backgroundColor: '#7CD4FD', color: '#0F172A' }),
+          }}
+          className="fixed right-0 z-[9992] w-7 h-14 rounded-l-2xl shadow-lg flex flex-col items-center justify-center gap-0.5 cursor-grab active:cursor-grabbing touch-none select-none hover:w-8 transition-[transform,opacity,width] duration-300 ease-[cubic-bezier(0.34,1.35,0.64,1)]"
+          title="Ketuk untuk buka Keypad Nilai (geser atas-bawah untuk atur posisi)"
+          aria-label="Buka Keypad Nilai"
+          aria-hidden={showFloatingKeypad}
         >
-          <span className="text-base">🔢</span>
-          <span>Keypad Nilai</span>
+          <svg className="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.8">
+            <path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" />
+          </svg>
         </button>,
         document.body
       )}
 
-      {/* ─── FLOATING KEYPAD & D-PAD WIDGET (PORTAL) ───────────────── */}
-      {showFloatingKeypad && typeof document !== 'undefined' && createPortal(
-        isKeypadMinimized ? (
+      {/* ─── FLOATING KEYPAD & D-PAD WIDGET (PORTAL + ANIMASI MUNCUL/HIDE HALUS) ───────────────── */}
+      {activeTargetKelas.length > 0 && typeof document !== 'undefined' && createPortal(
+        <div
+          style={{
+            right: `${keypadPos.x}px`,
+            bottom: `${keypadPos.y}px`,
+            transform: showFloatingKeypad
+              ? 'translate3d(0, 0, 0) scale(1)'
+              : 'translate3d(44px, 0, 0) scale(0.84)',
+            opacity: showFloatingKeypad ? 1 : 0,
+            pointerEvents: showFloatingKeypad ? 'auto' : 'none',
+          }}
+          className="fixed z-[9995] origin-right transition-[transform,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
+          aria-hidden={!showFloatingKeypad}
+        >
+        {isKeypadMinimized ? (
           /* Tampilan Minimized (Pill Mini) */
           <div
-            style={{ right: `${keypadPos.x}px`, bottom: `${keypadPos.y}px` }}
-            className="fixed z-[9995] bg-slate-900/95 text-white backdrop-blur-xl border border-slate-700/80 rounded-2xl px-2.5 py-1.5 shadow-2xl flex items-center gap-2 cursor-grab active:cursor-grabbing select-none active:scale-95 transition-transform"
+            className="bg-[#16213E] text-[#F9F7F7] border border-slate-700 rounded-2xl px-2.5 py-1.5 shadow-2xl flex items-center gap-2 cursor-grab active:cursor-grabbing select-none active:scale-95 transition-transform"
             onMouseDown={handleKeypadDragStart}
             onTouchStart={handleKeypadDragStart}
             onDoubleClick={() => setKeypadPos({ x: 16, y: 80 })}
@@ -6980,8 +7091,7 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
         ) : (
           /* Tampilan Kompak Ramping: Langsung Nama & Nilai di Header, Numpad 4 Kolom, D (Delete) samping 9, Panah di bawah */
           <div
-            style={{ right: `${keypadPos.x}px`, bottom: `${keypadPos.y}px` }}
-            className="fixed z-[9995] w-[215px] sm:w-[225px] bg-slate-900/95 text-white backdrop-blur-2xl border border-slate-700/80 rounded-2xl p-2 shadow-2xl flex flex-col select-none transition-shadow"
+            className="w-[215px] sm:w-[225px] bg-[#16213E] text-[#F9F7F7] border border-slate-700 rounded-2xl p-2 shadow-2xl flex flex-col select-none transition-shadow"
           >
             {/* Header Ramping: Drag Handle + Nama Siswa + Nilai + Minimize + Close */}
             <div
@@ -7103,7 +7213,8 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
               </button>
             </div>
           </div>
-        ),
+        )}
+        </div>,
         document.body
       )}
 

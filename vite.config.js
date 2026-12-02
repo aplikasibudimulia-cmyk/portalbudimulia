@@ -215,6 +215,7 @@ export default defineConfig({
   resolve: {
     alias: {
       stream: path.resolve('src/utils/streamMock.js'),
+      '@tabler/icons-react': '@tabler/icons-react/dist/esm/icons/index.mjs',
     },
   },
   build: {

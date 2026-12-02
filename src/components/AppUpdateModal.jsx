@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react'
 import { Capacitor } from '@capacitor/core'
 import { App as CapApp } from '@capacitor/app'
 import { supabase } from '../supabaseClient'
+import { useThemeMode } from './ThemeModeToggle'
 
 /**
  * Membandingkan 2 string versi semver (misal '1.7' vs '1.8' atau '1.7.2' vs '1.8.0')
@@ -28,6 +29,7 @@ export function compareVersions(v1, v2) {
 }
 
 export default function AppUpdateModal() {
+  const { isDark } = useThemeMode()
   const [isOpen, setIsOpen] = useState(false)
   const [updateData, setUpdateData] = useState({
     currentVersion: '1.0',
@@ -258,72 +260,55 @@ export default function AppUpdateModal() {
     <div
       role="dialog"
       aria-modal="true"
-      className="fixed inset-0 z-[999999] flex items-center justify-center p-3 sm:p-4 bg-slate-900/80 backdrop-blur-sm animate-fade-in"
+      className="fixed inset-0 z-[999999] flex items-center justify-center p-3 sm:p-4 bg-black/65 animate-fade-in"
     >
-      <div 
-        className="w-full max-w-[340px] sm:max-w-[370px] bg-white rounded-2xl shadow-2xl border border-slate-100 overflow-hidden transform transition-all animate-scale-up max-h-[92vh] flex flex-col"
+      <div
+        className={`w-full max-w-[340px] sm:max-w-[370px] rounded-2xl shadow-2xl border overflow-hidden transform transition-all animate-scale-up max-h-[92vh] flex flex-col ${
+          isDark ? 'bg-[#202020] border-slate-700 text-[#F9F7F7]' : 'bg-white border-slate-200 text-[#0F172A]'
+        }`}
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Header Visual Compact */}
-        <div className={`relative px-4 pt-5 pb-4 text-center shrink-0 overflow-hidden ${
-          updateData.isForce 
-            ? 'bg-gradient-to-br from-amber-500 via-rose-500 to-indigo-600' 
-            : 'bg-gradient-to-br from-indigo-600 via-indigo-700 to-emerald-600'
-        }`}>
-          {/* Ambient Glow */}
-          <div className="absolute -top-8 -right-8 w-24 h-24 bg-white/10 rounded-full blur-xl pointer-events-none" />
-          <div className="absolute -bottom-8 -left-8 w-24 h-24 bg-white/10 rounded-full blur-xl pointer-events-none" />
-
-          {/* Icon Badge */}
-          <div className="relative inline-flex items-center justify-center w-12 h-12 rounded-xl bg-white shadow-lg mb-2.5 border border-white/60">
-            <svg className="w-6 h-6 text-indigo-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z"/>
-              <path d="m12 15-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z"/>
-              <path d="M9 12H4s.55-3.03 2-4c1.62-1.08 5 0 5 0"/>
-              <path d="M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5"/>
-            </svg>
-            <span className="absolute -top-1 -right-1 flex h-3 w-3">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-              <span className="relative inline-flex rounded-full h-3 w-3 bg-emerald-500 border border-white"></span>
+        {/* Header Solid Pekat (Nol Gradient, Nol Glossy) */}
+        <div
+          style={updateData.isForce
+            ? (isDark ? { backgroundColor: '#472614', color: '#FB923C' } : { backgroundColor: '#FF9248', color: '#0F172A' })
+            : (isDark ? { backgroundColor: '#163447', color: '#7DD3FC' } : { backgroundColor: '#7CD4FD', color: '#0F172A' })}
+          className="relative px-4 pt-5 pb-4 text-center shrink-0"
+        >
+          {/* Logo eBudiMulia */}
+          <div className="relative inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-white shadow-sm mb-2.5 p-2">
+            <img
+              src="/logo.png?v=1784818000"
+              alt="eBudiMulia"
+              className="w-full h-full object-contain"
+            />
+            <span className="absolute -top-1 -right-1 flex h-3.5 w-3.5">
+              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#7AE582] opacity-75"></span>
+              <span className="relative inline-flex rounded-full h-3.5 w-3.5 bg-[#7AE582] border-2 border-white"></span>
             </span>
           </div>
 
-          {/* Badge Label */}
+          {/* Badge Label Solid Pekat */}
           <div className="flex justify-center mb-1.5">
-            <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider ${
-              updateData.isForce 
-                ? 'bg-rose-100/95 text-rose-800' 
-                : 'bg-emerald-100/95 text-emerald-800'
-            }`}>
-              {updateData.isForce ? (
-                <>
-                  <svg className="w-3 h-3" viewBox="0 0 24 24" fill="currentColor">
-                    <path d="M1 21h22L12 2 1 21zm12-3h-2v-2h2v2zm0-4h-2v-4h2v4z"/>
-                  </svg>
-                  Pembaruan Wajib
-                </>
-              ) : (
-                <>
-                  <svg className="w-3 h-3" viewBox="0 0 24 24" fill="currentColor">
-                    <path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/>
-                  </svg>
-                  Versi Baru Tersedia
-                </>
-              )}
+            <span
+              style={updateData.isForce
+                ? { backgroundColor: '#E94560', color: '#F9F7F7' }
+                : (isDark ? { backgroundColor: '#163D3B', color: '#5EEAD4' } : { backgroundColor: '#7AE582', color: '#0F172A' })}
+              className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider shadow-xs"
+            >
+              {updateData.isForce ? '⚠️ Pembaruan Wajib' : '✨ Versi Baru Tersedia'}
             </span>
           </div>
 
-          <h3 className="text-base font-bold text-white tracking-tight">
+          <h3 className="text-base font-black tracking-tight">
             {updateData.title.replace(/\s*🚀\s*$/, '')}
           </h3>
 
-          {/* Version comparison chip */}
-          <div className="mt-2 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/15 backdrop-blur-md border border-white/20 text-[11px] font-semibold text-white">
+          {/* Version comparison chip (Solid, nol backdrop-blur) */}
+          <div className="mt-2 inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-black/10 text-[11px] font-extrabold">
             <span className="opacity-80">v{updateData.currentVersion}</span>
-            <svg className="w-3 h-3 text-white/70" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M14 5l7 7m0 0l-7 7m7-7H3" />
-            </svg>
-            <span className="text-emerald-300 font-bold">
+            <span>→</span>
+            <span className="font-black">
               v{updateData.latestVersion} ({updateData.isIos ? 'App Store' : 'Play Store'})
             </span>
           </div>
@@ -331,27 +316,24 @@ export default function AppUpdateModal() {
 
         {/* Content Body Compact */}
         <div className="p-4 space-y-3 overflow-y-auto">
-          <p className="text-xs text-slate-600 leading-relaxed text-center">
+          <p className={`text-xs leading-relaxed text-center font-medium ${isDark ? 'text-slate-300' : 'text-slate-600'}`}>
             {updateData.isForce
-              ? 'Aplikasi versi ini sudah usang. Silakan perbarui aplikasi ke versi terbaru untuk menjaga kelancaran dan efisiensi data.'
+              ? 'Aplikasi versi ini sudah usang. Silakan perbarui aplikasi ke versi terbaru untuk menjaga kelancaran dan keamanan data.'
               : updateData.isIos
-              ? 'Versi terbaru aplikasi eBudimulia telah rilis di Apple App Store. Dapatkan fitur terbaru dan peningkatan performa sekarang!'
-              : 'Versi terbaru aplikasi eBudimulia telah rilis di Google Play Store. Dapatkan fitur terbaru dan peningkatan performa sekarang!'}
+              ? 'Versi terbaru aplikasi eBudiMulia telah rilis di Apple App Store. Dapatkan fitur terbaru dan peningkatan performa sekarang!'
+              : 'Versi terbaru aplikasi eBudiMulia telah rilis di Google Play Store. Dapatkan fitur terbaru dan peningkatan performa sekarang!'}
           </p>
 
-          {/* Release Notes Box */}
+          {/* Release Notes Box (Solid) */}
           {notesLines.length > 0 && (
-            <div className="bg-slate-50 border border-slate-100 rounded-xl p-3">
+            <div className={`border rounded-xl p-3 ${isDark ? 'bg-[#181818] border-slate-700/80' : 'bg-slate-100 border-slate-200'}`}>
               <div className="flex items-center gap-1.5 mb-1.5">
-                <svg className="w-3.5 h-3.5 text-indigo-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
-                </svg>
-                <span className="text-[10px] font-bold text-slate-700 uppercase tracking-wider">Apa yang baru:</span>
+                <span className={`text-[10px] font-black uppercase tracking-wider ${isDark ? 'text-[#7DD3FC]' : 'text-[#0F172A]'}`}>📋 Apa yang baru:</span>
               </div>
-              <ul className="space-y-1 text-xs text-slate-600">
+              <ul className={`space-y-1 text-xs font-medium ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
                 {notesLines.map((line, idx) => (
                   <li key={idx} className="flex items-start gap-1.5">
-                    <span className="text-emerald-500 font-bold shrink-0">✓</span>
+                    <span className="text-[#22C55E] font-black shrink-0">✓</span>
                     <span>{line.replace(/^[0-9]+[.)]\s*/, '')}</span>
                   </li>
                 ))}
@@ -361,10 +343,11 @@ export default function AppUpdateModal() {
 
           {/* Action Buttons */}
           <div className="pt-1 space-y-1.5">
-            {/* Primary Button */}
+            {/* Primary Button Solid Pekat */}
             <button
               onClick={handleOpenStore}
-              className="w-full py-2.5 px-4 bg-gradient-to-r from-emerald-600 to-indigo-600 hover:from-emerald-500 hover:to-indigo-500 text-white font-bold text-xs sm:text-sm rounded-xl shadow-md shadow-emerald-600/20 active:scale-[0.98] transition-all flex items-center justify-center gap-2"
+              style={isDark ? { backgroundColor: '#163D3B', color: '#5EEAD4' } : { backgroundColor: '#7AE582', color: '#0F172A' }}
+              className="w-full py-2.5 px-4 font-black text-xs sm:text-sm rounded-xl shadow-xs hover:brightness-95 active:scale-[0.98] transition flex items-center justify-center gap-2 cursor-pointer"
             >
               {updateData.isIos ? (
                 <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="currentColor">
@@ -382,14 +365,14 @@ export default function AppUpdateModal() {
             {!updateData.isForce ? (
               <button
                 onClick={handleDismiss}
-                className="w-full py-1.5 px-3 text-xs font-semibold text-slate-500 hover:text-slate-800 transition-colors rounded-lg"
+                className={`w-full py-1.5 px-3 text-xs font-bold transition-colors rounded-xl cursor-pointer ${isDark ? 'text-slate-400 hover:text-slate-200' : 'text-slate-500 hover:text-[#0F172A]'}`}
               >
                 Nanti Saja
               </button>
             ) : updateData.isIos ? null : (
               <button
                 onClick={handleExitApp}
-                className="w-full py-1 px-3 text-[11px] font-medium text-slate-400 hover:text-rose-600 transition-colors"
+                className="w-full py-1.5 px-3 text-[11px] font-bold text-slate-400 hover:text-[#E94560] transition-colors cursor-pointer"
               >
                 Tutup Aplikasi
               </button>

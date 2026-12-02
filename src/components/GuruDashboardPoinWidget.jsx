@@ -123,7 +123,7 @@ export default function GuruDashboardPoinWidget({ session, activeTa, setActiveMe
               Catatan Poin Siswa
             </h3>
             {isWaliKelas && (
-              <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200">
+              <span style={{ backgroundColor: '#1A1A2E', color: '#F9F7F7' }} className="text-[10px] font-extrabold px-2.5 py-0.5 rounded-full">
                 {waliKelasList.length === 1 ? `Kelas ${waliKelasList[0]}` : `Perwalian: ${waliKelasList.join(', ')}`}
               </span>
             )}
@@ -227,44 +227,47 @@ export default function GuruDashboardPoinWidget({ session, activeTa, setActiveMe
       <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl mb-3 text-[11px] font-bold">
         <button
           onClick={() => setFilterType('all')}
-          className={`flex-1 py-1.5 rounded-lg transition-all ${
+          style={filterType === 'all' ? { backgroundColor: '#1A1A2E', color: '#F9F7F7' } : undefined}
+          className={`flex-1 py-1.5 rounded-lg transition-all cursor-pointer ${
             filterType === 'all'
-              ? 'bg-white text-slate-800 shadow-sm font-black'
-              : 'text-slate-500 hover:text-slate-700'
+              ? 'font-extrabold'
+              : 'text-slate-600 hover:text-slate-900'
           }`}
         >
           Semua ({records.length})
         </button>
         <button
           onClick={() => setFilterType('positif')}
-          className={`flex-1 py-1.5 rounded-lg transition-all ${
+          style={filterType === 'positif' ? { backgroundColor: '#7AE582', color: '#0F172A' } : undefined}
+          className={`flex-1 py-1.5 rounded-lg transition-all cursor-pointer ${
             filterType === 'positif'
-              ? 'bg-emerald-600 text-white shadow-sm font-black'
-              : 'text-emerald-700 hover:bg-emerald-50'
+              ? 'font-extrabold'
+              : 'text-slate-600 hover:text-slate-900'
           }`}
         >
-          ➕ Positif ({records.filter(r => (Number(r.poin_diberikan) || 0) > 0).length})
+          Positif ({records.filter(r => (Number(r.poin_diberikan) || 0) > 0).length})
         </button>
         <button
           onClick={() => setFilterType('negatif')}
-          className={`flex-1 py-1.5 rounded-lg transition-all ${
+          style={filterType === 'negatif' ? { backgroundColor: '#E94560', color: '#F9F7F7' } : undefined}
+          className={`flex-1 py-1.5 rounded-lg transition-all cursor-pointer ${
             filterType === 'negatif'
-              ? 'bg-rose-600 text-white shadow-sm font-black'
-              : 'text-rose-700 hover:bg-rose-50'
+              ? 'font-extrabold'
+              : 'text-slate-600 hover:text-slate-900'
           }`}
         >
-          ⚠️ Negatif ({records.filter(r => (Number(r.poin_diberikan) || 0) < 0).length})
+          Negatif ({records.filter(r => (Number(r.poin_diberikan) || 0) < 0).length})
         </button>
       </div>
 
       {/* Content / List */}
       {loading ? (
         <div className="flex justify-center py-6">
-          <div className="w-6 h-6 border-2 border-indigo-200 border-t-indigo-600 rounded-full animate-spin" />
+          <div className="w-6 h-6 border-2 border-slate-200 border-t-[#0F3460] rounded-full animate-spin" />
         </div>
       ) : filteredRecords.length === 0 ? (
-        <div className="text-center py-6 px-3 bg-slate-50/70 rounded-xl border border-dashed border-slate-200">
-          <p className="text-xs text-slate-400 font-medium">
+        <div className="text-center py-6 px-3 bg-slate-50 rounded-xl border border-dashed border-slate-200">
+          <p className="text-xs text-slate-500 font-medium">
             {filterType === 'positif'
               ? `Belum ada catatan poin positif ${isWaliKelas ? `siswa kelas ${waliKelasList.join(', ')}` : ''}.`
               : filterType === 'negatif'
@@ -273,7 +276,7 @@ export default function GuruDashboardPoinWidget({ session, activeTa, setActiveMe
           </p>
         </div>
       ) : (
-        <div className="space-y-2.5 max-h-[320px] overflow-y-auto pr-1">
+        <div className="space-y-2 max-h-[320px] overflow-y-auto pr-1">
           {filteredRecords.slice(0, 10).map((r) => {
             const poinVal = Number(r.poin_diberikan) || 0
             const isPositif = poinVal > 0
@@ -281,19 +284,15 @@ export default function GuruDashboardPoinWidget({ session, activeTa, setActiveMe
             return (
               <div
                 key={r.id}
-                className={`p-3 rounded-xl border transition-all text-left flex items-start justify-between gap-2 ${
-                  isPositif
-                    ? 'bg-emerald-50/40 border-emerald-100 hover:border-emerald-200'
-                    : 'bg-rose-50/40 border-rose-100 hover:border-rose-200'
-                }`}
+                className="p-3 rounded-xl border border-slate-200/80 bg-white hover:bg-slate-50 transition-all text-left flex items-start justify-between gap-2"
               >
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-1.5 flex-wrap">
-                    <span className="text-xs font-bold text-slate-800 truncate">
+                    <span className="text-xs font-bold text-slate-900 truncate">
                       {r.nama_siswa}
                     </span>
                     {r.kelas && (
-                      <span className="text-[10px] font-extrabold px-1.5 py-0.2 rounded bg-slate-100 text-slate-600 border border-slate-200/60">
+                      <span style={{ backgroundColor: '#1A1A2E', color: '#F9F7F7' }} className="text-[10px] font-bold px-1.5 py-0.5 rounded-md">
                         {r.kelas}
                       </span>
                     )}
@@ -306,7 +305,7 @@ export default function GuruDashboardPoinWidget({ session, activeTa, setActiveMe
                       "{r.keterangan}"
                     </p>
                   )}
-                  <div className="flex items-center gap-2 mt-1.5 text-[9px] text-slate-400 font-medium">
+                  <div className="flex items-center gap-2 mt-1.5 text-[10px] text-slate-400 font-medium">
                     <span>{formatTanggal(r.created_at || r.tanggal)}</span>
                     {r.dicatat_oleh && <span>• oleh {r.dicatat_oleh}</span>}
                   </div>
@@ -314,13 +313,14 @@ export default function GuruDashboardPoinWidget({ session, activeTa, setActiveMe
 
                 <div className="shrink-0 text-right">
                   <span
-                    className={`inline-block text-xs font-black px-2 py-1 rounded-lg border ${
+                    style={
                       isPositif
-                        ? 'bg-emerald-100 text-emerald-800 border-emerald-200'
-                        : 'bg-rose-100 text-rose-800 border-rose-200'
-                    }`}
+                        ? { backgroundColor: '#7AE582', color: '#0F172A' }
+                        : { backgroundColor: '#E94560', color: '#F9F7F7' }
+                    }
+                    className="inline-block text-[11px] font-extrabold px-2.5 py-1 rounded-lg"
                   >
-                    {isPositif ? `+${poinVal}` : `${poinVal}`} Poin
+                    {isPositif ? `+${Math.abs(poinVal)}` : `-${Math.abs(poinVal)}`} Poin
                   </span>
                 </div>
               </div>

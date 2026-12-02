@@ -11,6 +11,9 @@ import CollapsibleSection from '../components/CollapsibleSection'
 import GuruDashboardPoinWidget from '../components/GuruDashboardPoinWidget'
 import GuruSiswaDetailModal from '../components/GuruSiswaDetailModal'
 import ExportKontakModal from '../components/ExportKontakModal'
+import ThemeModeToggle, { useThemeMode } from '../components/ThemeModeToggle'
+import CirrusGuruSidebar from '../components/CirrusGuruSidebar'
+import BrandLoadingScreen from '../components/BrandLoadingScreen'
 import { getTodayWIB, getCurrentTimeWIB, getCurrentTimeSecondsWIB, getDayNameWIB } from '../utils/dateUtils'
 import { sortKelasList } from '../utils/kelasHelper'
 
@@ -740,6 +743,7 @@ const CalendarWidget = ({ programs, onDateSelect }) => {
 }
 
 export default function DashboardGuru() {
+  const { isDark } = useThemeMode()
   const clientId = useRef(Math.random().toString(36).substring(7)).current;
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
@@ -2247,7 +2251,7 @@ export default function DashboardGuru() {
   }
 
   if (loading || !session) {
-    return <div className="min-h-screen flex items-center justify-center bg-slate-50"><div className="w-8 h-8 border-4 border-indigo-200 border-t-indigo-600 rounded-full animate-spin"></div></div>
+    return <BrandLoadingScreen message="Memuat Portal Guru..." />
   }
 
   const waliClassesStr = session.kelas?.filter(k => activeTa && k.tahun_ajaran_id == activeTa.id).map(k => k.kelas).join(', ') || '-'
@@ -2297,573 +2301,72 @@ export default function DashboardGuru() {
   }
 
   return (
-    <div className="flex h-screen bg-slate-50 overflow-hidden text-slate-800 font-sans print:h-auto print:overflow-visible print:bg-white print:block">
+    <div className="flex h-screen cirrus-canvas overflow-hidden text-slate-800 font-sans print:h-auto print:overflow-visible print:bg-white print:block">
       {sidebarOpen && (
         <div 
-          className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-30 md:hidden animate-fade-in print:hidden" 
+          className="fixed inset-0 bg-slate-900/35 backdrop-blur-sm z-30 md:hidden animate-fade-in print:hidden" 
           onClick={closeSidebar} 
         />
       )}
 
-      <aside className={`fixed inset-y-0 left-0 z-40 h-full bg-white flex flex-col transition-all duration-300 ease-in-out md:static md:z-auto md:h-auto md:m-4 md:rounded-xl border-none print:hidden ${
-        sidebarCollapsed ? 'w-72 md:w-24' : 'w-72 md:w-64'
-      } ${
-        sidebarOpen ? 'translate-x-0 shadow-2xl' : '-translate-x-[150%] md:translate-x-0'
-      } ${
-        hideSidebar ? 'md:hidden md:w-0 overflow-hidden' : ''
-      }`}>
-        <div className={`p-4 sm:p-5 pt-[calc(env(safe-area-inset-top,0px)+1rem)] border-b border-slate-200 flex items-center shrink-0 bg-white transition-all justify-between md:${sidebarCollapsed ? 'justify-center' : 'justify-between'}`}>
-          <div onClick={() => setSidebarCollapsed(!sidebarCollapsed)} className={`flex items-center cursor-pointer hover:opacity-80 transition-opacity gap-3 md:${sidebarCollapsed ? 'justify-center w-full' : 'gap-3'}`} title="Tampilkan/Sembunyikan Sidebar">
-            <img src="/logo.png?v=1784818000" alt="Logo" className={`${sidebarCollapsed ? 'md:w-14 md:h-14' : 'md:w-20 md:h-20'} w-12 h-12 object-contain shrink-0 drop-shadow-sm transition-all duration-300`} />
-            <div className={`animate-fade-in truncate ${sidebarCollapsed ? 'md:hidden' : 'block'}`}>
-              <h2 className="font-bold text-base text-slate-800 leading-tight truncate">eBudiMulia</h2>
-              <p className="text-[10px] font-medium text-slate-500 truncate">SMP Budi Mulia Jakarta</p>
-            </div>
+      {!hideSidebar && (
+        <CirrusGuruSidebar
+          session={session}
+          fitur={fitur}
+          activeMenu={activeMenu}
+          setActiveMenu={setActiveMenu}
+          sidebarCollapsed={sidebarCollapsed}
+          setSidebarCollapsed={setSidebarCollapsed}
+          sidebarOpen={sidebarOpen}
+          closeSidebar={closeSidebar}
+          menuTypes={menuTypes}
+          isAdminUser={isAdminUser}
+          isKurikulumUser={isKurikulumUser}
+          canAccessRapor={canAccessRapor}
+          canAccessEkskul={canAccessEkskul}
+          canAccessCbt={canAccessCbt}
+          showCalendarGuru={showCalendarGuru}
+          showTabunganWaliKelas={showTabunganWaliKelas}
+          currentFont={currentFont}
+          cycleFont={cycleFont}
+          isNativeFullScreen={isNativeFullScreen}
+          hideSidebar={hideSidebar}
+          toggleAppFullScreen={toggleAppFullScreen}
+          handleSyncDataGuru={handleSyncDataGuru}
+          isSyncing={isSyncing}
+          unreadNotifCount={unreadNotifCount}
+          setShowNotifPanel={setShowNotifPanel}
+          handleLogout={handleLogout}
+        />
+      )}
+
+      <main className="cirrus-main flex-1 flex flex-col min-w-0 bg-transparent relative print:overflow-visible print:p-0 print:m-0 print:bg-white print:block">
+        <header className="cirrus-header px-4 sm:px-6 py-3 pt-[calc(env(safe-area-inset-top,0px)+0.75rem)] flex items-center justify-between sticky top-0 z-20 md:hidden print:hidden app-header-safe">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <img
+              src="/logo.png?v=1784818000"
+              alt="Logo"
+              className="w-8 h-8 object-contain shrink-0"
+            />
+            <h1 className="font-cirrus-display font-bold text-slate-800 text-sm sm:text-base tracking-tight truncate select-none">eBudiMulia Guru</h1>
           </div>
-          <button 
-            type="button"
-            className="md:hidden w-10 h-10 flex items-center justify-center text-slate-500 hover:text-slate-700 hover:bg-slate-100 active:bg-slate-200 active:scale-95 rounded-xl transition-all touch-manipulation cursor-pointer" 
-            onClick={closeSidebar}
-            aria-label="Tutup Menu"
-          >
-            <svg className="w-5 h-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
-          </button>
-        </div>
 
-
-        <nav className="flex-1 overflow-y-auto p-4 space-y-1">
-          {/* Beranda */}
-          <button onClick={() => { setActiveMenu('dashboard'); setSidebarOpen(false); }}
-            className={`w-full flex items-center rounded-xl text-sm font-medium transition-all duration-300 ${activeMenu === 'dashboard' ? 'bg-indigo-50 text-indigo-700 shadow-sm' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 hover:scale-[1.02]'} ${sidebarCollapsed ? 'justify-center aspect-square px-0 py-3.5' : 'gap-3 px-3 py-2.5'}`}>
-            <IconDashboard /> {!sidebarCollapsed && <span className="animate-fade-in truncate">Beranda</span>}
-          </button>
-
-          {/* Group: MANAJEMEN PENGGUNA (Delegated Admin) */}
-          {(fitur.has('kelola_akun_pengguna') || fitur.has('kelola_role_akses') || fitur.has('lihat_log_aktivitas') || fitur.has('kelola_konfigurasi_sistem')) && (
-            <>
-              <div onClick={() => !sidebarCollapsed && setCollapsedGroups(prev => ({ ...prev, manajemenPengguna: !prev.manajemenPengguna }))}
-                className={`pt-4 pb-2 flex items-center justify-between ${!sidebarCollapsed ? 'cursor-pointer hover:opacity-80' : ''}`}>
-                {!sidebarCollapsed ? (
-                  <><p className="px-3 text-[10px] font-bold text-slate-500 uppercase tracking-wider select-none">MANAJEMEN PENGGUNA</p>
-                  <svg className={`w-3.5 h-3.5 text-slate-400 transition-transform duration-200 mr-3 ${collapsedGroups.manajemenPengguna ? '-rotate-90' : ''}`} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5"><path strokeLinecap="round" strokeLinejoin="round" d="M19.5 8.25l-7.5 7.5-7.5-7.5" /></svg></>
-                ) : <div className="w-full border-t border-slate-100 my-2" />}
-              </div>
-              {(!collapsedGroups.manajemenPengguna || sidebarCollapsed) && (
-                <div className="space-y-1 animate-fade-in">
-                  {fitur.has('kelola_akun_pengguna') && (
-                    <button title="Manajemen Akun" onClick={() => { setActiveMenu('manajemen_akun'); setSidebarOpen(false); }}
-                      className={`w-full flex items-center rounded-xl text-sm font-medium transition-all duration-300 ${activeMenu === 'manajemen_akun' ? 'bg-indigo-50 text-indigo-700 shadow-sm' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 hover:scale-[1.02]'} ${sidebarCollapsed ? 'justify-center aspect-square px-0 py-3.5' : 'gap-3 px-3 py-2.5'}`}>
-                      <IconUsers /> {!sidebarCollapsed && <span className="animate-fade-in truncate">Manajemen Akun</span>}
-                    </button>
-                  )}
-                  {fitur.has('kelola_role_akses') && (
-                    <button title="Manajemen Role" onClick={() => { setActiveMenu('manajemen_role'); setSidebarOpen(false); }}
-                      className={`w-full flex items-center rounded-xl text-sm font-medium transition-all duration-300 ${activeMenu === 'manajemen_role' ? 'bg-indigo-50 text-indigo-700 shadow-sm' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 hover:scale-[1.02]'} ${sidebarCollapsed ? 'justify-center aspect-square px-0 py-3.5' : 'gap-3 px-3 py-2.5'}`}>
-                      <svg className="w-5 h-5 shrink-0 opacity-70" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-                      {!sidebarCollapsed && <span className="animate-fade-in truncate">Manajemen Role</span>}
-                    </button>
-                  )}
-                  {fitur.has('lihat_log_aktivitas') && (
-                    <button title="Log Aktivitas" onClick={() => { setActiveMenu('log_aktivitas'); setSidebarOpen(false); }}
-                      className={`w-full flex items-center rounded-xl text-sm font-medium transition-all duration-300 ${activeMenu === 'log_aktivitas' ? 'bg-indigo-50 text-indigo-700 shadow-sm' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 hover:scale-[1.02]'} ${sidebarCollapsed ? 'justify-center aspect-square px-0 py-3.5' : 'gap-3 px-3 py-2.5'}`}>
-                      <svg className="w-5 h-5 shrink-0 opacity-70" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="20" x2="18" y2="10"></line><line x1="12" y1="20" x2="12" y2="4"></line><line x1="6" y1="20" x2="6" y2="14"></line></svg>
-                      {!sidebarCollapsed && <span className="animate-fade-in truncate">Log Aktivitas</span>}
-                    </button>
-                  )}
-                  {fitur.has('kelola_konfigurasi_sistem') && (
-                    <button title="Pengaturan Sistem" onClick={() => { setActiveMenu('konfigurasi'); setSidebarOpen(false); }}
-                      className={`w-full flex items-center rounded-xl text-sm font-medium transition-all duration-300 ${activeMenu === 'konfigurasi' ? 'bg-indigo-50 text-indigo-700 shadow-sm' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 hover:scale-[1.02]'} ${sidebarCollapsed ? 'justify-center aspect-square px-0 py-3.5' : 'gap-3 px-3 py-2.5'}`}>
-                      <svg className="w-5 h-5 shrink-0 opacity-70" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-                      {!sidebarCollapsed && <span className="animate-fade-in truncate">Pengaturan Sistem</span>}
-                    </button>
-                  )}
-                </div>
-              )}
-            </>
-          )}
-
-          {/* Group: AKADEMIK & DATA SISWA */}
-          {(fitur.has('lihat_data_siswa') || fitur.has('input_nilai') || showCalendarGuru || fitur.has('kelola_kalender_akademik') || fitur.has('akses_denah_kehadiran')) && (
-            <>
-              <div onClick={() => !sidebarCollapsed && setCollapsedGroups(prev => ({ ...prev, akademikData: !prev.akademikData }))}
-                className={`pt-4 pb-2 flex items-center justify-between ${!sidebarCollapsed ? 'cursor-pointer hover:opacity-80' : ''}`}>
-                {!sidebarCollapsed ? (
-                  <><p className="px-3 text-[10px] font-bold text-slate-500 uppercase tracking-wider select-none">AKADEMIK & DATA SISWA</p>
-                  <svg className={`w-3.5 h-3.5 text-slate-400 transition-transform duration-200 mr-3 ${collapsedGroups.akademikData ? '-rotate-90' : ''}`} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5"><path strokeLinecap="round" strokeLinejoin="round" d="M19.5 8.25l-7.5 7.5-7.5-7.5" /></svg></>
-                ) : <div className="w-full border-t border-slate-100 my-2" />}
-              </div>
-              {(!collapsedGroups.akademikData || sidebarCollapsed) && (
-                <div className="space-y-1 animate-fade-in">
-                  {fitur.has('lihat_data_siswa') && session.kelas?.length > 0 && (
-                    <button title="Siswa Wali Kelas" onClick={() => { setActiveMenu('siswa_wali'); setSidebarOpen(false); }}
-                      className={`w-full flex items-center rounded-xl text-sm font-medium transition-all duration-300 ${activeMenu === 'siswa_wali' ? 'bg-indigo-50 text-indigo-700 shadow-sm' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 hover:scale-[1.02]'} ${sidebarCollapsed ? 'justify-center aspect-square px-0 py-3.5' : 'gap-3 px-3 py-2.5'}`}>
-                      <IconUsers /> {!sidebarCollapsed && <span className="animate-fade-in truncate">Siswa Wali Kelas</span>}
-                    </button>
-                  )}
-                  {session.kelas?.length > 0 && (
-                    <button title="Presensi Kelas" onClick={() => { setActiveMenu('presensi_kelas'); setSidebarOpen(false); }}
-                      className={`w-full flex items-center rounded-xl text-sm font-medium transition-all duration-300 ${activeMenu === 'presensi_kelas' ? 'bg-indigo-50 text-indigo-700 shadow-sm' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 hover:scale-[1.02]'} ${sidebarCollapsed ? 'justify-center aspect-square px-0 py-3.5' : 'gap-3 px-3 py-2.5'}`}>
-                      <svg className="w-5 h-5 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" />
-                      </svg>
-                      {!sidebarCollapsed && <span className="animate-fade-in truncate">Presensi Kelas</span>}
-                    </button>
-                  )}
-                  {fitur.has('lihat_data_siswa') && session.kelas?.length > 0 && (
-                    <button title="Pengacak Tempat Duduk" onClick={() => { setActiveMenu('pengacak_duduk'); setSidebarOpen(false); }}
-                      className={`w-full flex items-center rounded-xl text-sm font-medium transition-all duration-300 ${activeMenu === 'pengacak_duduk' ? 'bg-indigo-50 text-indigo-700 shadow-sm' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 hover:scale-[1.02]'} ${sidebarCollapsed ? 'justify-center aspect-square px-0 py-3.5' : 'gap-3 px-3 py-2.5'}`}>
-                      <svg className="w-5 h-5 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
-                      {!sidebarCollapsed && <span className="animate-fade-in truncate">Pengacak Tempat Duduk</span>}
-                    </button>
-                  )}
-                  {(fitur.has('lihat_data_siswa') || isAdminUser) && (
-                    <button title="Siswa Mata Pelajaran" onClick={() => { setActiveMenu('siswa_mapel'); setSidebarOpen(false); }}
-                      className={`w-full flex items-center rounded-xl text-sm font-medium transition-all duration-300 ${activeMenu === 'siswa_mapel' ? 'bg-indigo-50 text-indigo-700 shadow-sm' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 hover:scale-[1.02]'} ${sidebarCollapsed ? 'justify-center aspect-square px-0 py-3.5' : 'gap-3 px-3 py-2.5'}`}>
-                      <IconUsers /> {!sidebarCollapsed && <span className="animate-fade-in truncate">Siswa Mapel</span>}
-                    </button>
-                  )}
-                  {(fitur.has('input_nilai') || isAdminUser) && (
-                    <button title="Input Nilai Siswa" onClick={() => { setActiveMenu('input_nilai'); setSidebarOpen(false); }}
-                      className={`w-full flex items-center rounded-xl text-sm font-medium transition-all duration-300 ${activeMenu === 'input_nilai' ? 'bg-indigo-50 text-indigo-700 shadow-sm' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 hover:scale-[1.02]'} ${sidebarCollapsed ? 'justify-center aspect-square px-0 py-3.5' : 'gap-3 px-3 py-2.5'}`}>
-                      <IconNilai /> {!sidebarCollapsed && <span className="animate-fade-in truncate">Input Nilai</span>}
-                    </button>
-                  )}
-                  {isKurikulumUser && (
-                    <button title="Leger Nilai Kurikulum" onClick={() => { setActiveMenu('leger_nilai'); setSidebarOpen(false); }}
-                      className={`w-full flex items-center rounded-xl text-sm font-medium transition-all duration-300 ${activeMenu === 'leger_nilai' ? 'bg-indigo-50 text-indigo-700 shadow-sm' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 hover:scale-[1.02]'} ${sidebarCollapsed ? 'justify-center aspect-square px-0 py-3.5' : 'gap-3 px-3 py-2.5'}`}>
-                      <svg className="w-5 h-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                        <path d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-                      </svg>
-                      {!sidebarCollapsed && <span className="animate-fade-in truncate">Leger Nilai (Kurikulum)</span>}
-                    </button>
-                  )}
-                  {canAccessRapor && (
-                    <button title="Rapor Siswa" onClick={() => { setActiveMenu('rapor_siswa'); setSidebarOpen(false); }}
-                      className={`w-full flex items-center rounded-xl text-sm font-medium transition-all duration-300 ${activeMenu === 'rapor_siswa' ? 'bg-indigo-50 text-indigo-700 shadow-sm' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 hover:scale-[1.02]'} ${sidebarCollapsed ? 'justify-center aspect-square px-0 py-3.5' : 'gap-3 px-3 py-2.5'}`}>
-                      <svg className="w-5 h-5 shrink-0 text-indigo-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                        <path d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
-                      </svg>
-                      {!sidebarCollapsed && <span className="animate-fade-in truncate">Rapor Siswa</span>}
-                    </button>
-                  )}
-                  {canAccessEkskul && (
-                    <button title="Nilai Ekstrakurikuler" onClick={() => { setActiveMenu('ekskul_nilai'); setSidebarOpen(false); }}
-                      className={`w-full flex items-center rounded-xl text-sm font-medium transition-all duration-300 ${activeMenu === 'ekskul_nilai' ? 'bg-indigo-50 text-indigo-700 shadow-sm' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 hover:scale-[1.02]'} ${sidebarCollapsed ? 'justify-center aspect-square px-0 py-3.5' : 'gap-3 px-3 py-2.5'}`}>
-                      <svg className="w-5 h-5 shrink-0 text-amber-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                        <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
-                      </svg>
-                      {!sidebarCollapsed && <span className="animate-fade-in truncate">Nilai Ekstrakurikuler</span>}
-                    </button>
-                  )}
-                  {(showCalendarGuru || fitur.has('kelola_kalender_akademik')) && (
-                    <button title="Kalender Akademik" onClick={() => { setActiveMenu('program_sekolah'); setSidebarOpen(false); }}
-                      className={`w-full flex items-center rounded-xl text-sm font-medium transition-all duration-300 ${activeMenu === 'program_sekolah' ? 'bg-indigo-50 text-indigo-700 shadow-sm' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 hover:scale-[1.02]'} ${sidebarCollapsed ? 'justify-center aspect-square px-0 py-3.5' : 'gap-3 px-3 py-2.5'}`}>
-                      <svg className="w-5 h-5 shrink-0 opacity-70" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
-                      {!sidebarCollapsed && <span className="animate-fade-in truncate">Program Sekolah</span>}
-                    </button>
-                  )}
-                  <button title="Jadwal Pelajaran" onClick={() => { setActiveMenu('jadwal_pelajaran'); setSidebarOpen(false); }}
-                    className={`w-full flex items-center rounded-xl text-sm font-medium transition-all duration-300 ${activeMenu === 'jadwal_pelajaran' ? 'bg-indigo-50 text-indigo-700 shadow-sm' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 hover:scale-[1.02]'} ${sidebarCollapsed ? 'justify-center aspect-square px-0 py-3.5' : 'gap-3 px-3 py-2.5'}`}>
-                    <svg className="w-5 h-5 shrink-0 opacity-70" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                      <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
-                      <line x1="16" y1="2" x2="16" y2="6" />
-                      <line x1="8" y1="2" x2="8" y2="6" />
-                      <line x1="3" y1="10" x2="21" y2="10" />
-                    </svg>
-                    {!sidebarCollapsed && <span className="animate-fade-in truncate">Jadwal Pelajaran</span>}
-                  </button>
-                  <button title="Jurnal Mengajar" onClick={() => { setActiveMenu('jurnal_mengajar'); setSidebarOpen(false); }}
-                    className={`w-full flex items-center rounded-xl text-sm font-medium transition-all duration-300 ${activeMenu === 'jurnal_mengajar' ? 'bg-indigo-50 text-indigo-700 shadow-sm' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 hover:scale-[1.02]'} ${sidebarCollapsed ? 'justify-center aspect-square px-0 py-3.5' : 'gap-3 px-3 py-2.5'}`}>
-                    <svg className="w-5 h-5 shrink-0 opacity-70" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                      <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
-                      <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
-                      <line x1="9" y1="7" x2="16" y2="7" />
-                      <line x1="9" y1="11" x2="16" y2="11" />
-                    </svg>
-                    {!sidebarCollapsed && <span className="animate-fade-in truncate">Jurnal Mengajar</span>}
-                  </button>
-                  {fitur.has('akses_denah_kehadiran') && (
-                    <button title="Denah Kehadiran" onClick={() => { setActiveMenu('denah_kehadiran'); setSidebarOpen(false); }}
-                      className={`w-full flex items-center rounded-xl text-sm font-medium transition-all duration-300 ${activeMenu === 'denah_kehadiran' ? 'bg-indigo-50 text-indigo-700 shadow-sm' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 hover:scale-[1.02]'} ${sidebarCollapsed ? 'justify-center aspect-square px-0 py-3.5' : 'gap-3 px-3 py-2.5'}`}>
-                      <svg className="w-5 h-5 shrink-0 opacity-70" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" /><path d="M9 3v18M15 3v18M3 9h18M3 15h18" /></svg>
-                      {!sidebarCollapsed && <span className="animate-fade-in truncate">Denah Kehadiran</span>}
-                    </button>
-                  )}
-                  {(isAdminUser || (showTabunganWaliKelas !== false && (fitur.has('kelola_presensi_sekolah') || session.kelas?.length > 0))) && (
-                    <button title="Tabungan Siswa" onClick={() => { setActiveMenu('tabungan_siswa'); setSidebarOpen(false); }}
-                      className={`w-full flex items-center rounded-xl text-sm font-medium transition-all duration-300 ${activeMenu === 'tabungan_siswa' ? 'bg-emerald-50 text-emerald-700 shadow-sm' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 hover:scale-[1.02]'} ${sidebarCollapsed ? 'justify-center aspect-square px-0 py-3.5' : 'gap-3 px-3 py-2.5'}`}>
-                      <svg className="w-5 h-5 shrink-0 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
-                      {!sidebarCollapsed && <span className="animate-fade-in truncate">Tabungan Siswa</span>}
-                    </button>
-                  )}
-                </div>
-              )}
-            </>
-          )}
-
-          {/* Group: CBT & PENILAIAN DIGITAL */}
-          {canAccessCbt && (
-            <>
-              <div onClick={() => !sidebarCollapsed && setCollapsedGroups(prev => ({ ...prev, penilaianCbt: !prev.penilaianCbt }))}
-                className={`pt-4 pb-2 flex items-center justify-between ${!sidebarCollapsed ? 'cursor-pointer hover:opacity-80' : ''}`}>
-                {!sidebarCollapsed ? (
-                  <><p className="px-3 text-[10px] font-bold text-indigo-600 uppercase tracking-wider select-none">PENILAIAN DIGITAL (CBT)</p>
-                  <svg className={`w-3.5 h-3.5 text-indigo-400 transition-transform duration-200 mr-3 ${collapsedGroups.penilaianCbt ? '-rotate-90' : ''}`} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5"><path strokeLinecap="round" strokeLinejoin="round" d="M19.5 8.25l-7.5 7.5-7.5-7.5" /></svg></>
-                ) : <div className="w-full border-t border-indigo-100 my-2" />}
-              </div>
-              {(!collapsedGroups.penilaianCbt || sidebarCollapsed) && (
-                <div className="space-y-1 animate-fade-in">
-                  <button title="Bank Soal CBT" onClick={() => { setActiveMenu('cbt_bank_soal'); setSidebarOpen(false); }}
-                    className={`w-full flex items-center rounded-xl text-sm font-medium transition-all duration-300 ${activeMenu === 'cbt_bank_soal' ? 'bg-indigo-50 text-indigo-700 shadow-sm' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 hover:scale-[1.02]'} ${sidebarCollapsed ? 'justify-center aspect-square px-0 py-3.5' : 'gap-3 px-3 py-2.5'}`}>
-                    <svg className="w-5 h-5 shrink-0 opacity-80" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                      <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
-                      <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
-                    </svg>
-                    {!sidebarCollapsed && <span className="animate-fade-in truncate">Bank Soal CBT</span>}
-                  </button>
-
-                  <button title="Jadwal & Sesi Ujian" onClick={() => { setActiveMenu('cbt_sesi'); setSidebarOpen(false); }}
-                    className={`w-full flex items-center rounded-xl text-sm font-medium transition-all duration-300 ${activeMenu === 'cbt_sesi' || activeMenu === 'cbt_pengawas' ? 'bg-indigo-50 text-indigo-700 shadow-sm' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 hover:scale-[1.02]'} ${sidebarCollapsed ? 'justify-center aspect-square px-0 py-3.5' : 'gap-3 px-3 py-2.5'}`}>
-                    <svg className="w-5 h-5 shrink-0 opacity-80" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                      <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
-                      <line x1="16" y1="2" x2="16" y2="6" />
-                      <line x1="8" y1="2" x2="8" y2="6" />
-                      <line x1="3" y1="10" x2="21" y2="10" />
-                    </svg>
-                    {!sidebarCollapsed && <span className="animate-fade-in truncate">Jadwal &amp; Sesi Ujian</span>}
-                  </button>
-                </div>
-              )}
-            </>
-          )}
-
-          {/* Group: KEHADIRAN & PRESENSI */}
-          {(fitur.has('kelola_presensi_sekolah') || fitur.has('akses_presensi_qr')) && (
-            <>
-              <div onClick={() => !sidebarCollapsed && setCollapsedGroups(prev => ({ ...prev, kehadiranPresensi: !prev.kehadiranPresensi }))}
-                className={`pt-4 pb-2 flex items-center justify-between ${!sidebarCollapsed ? 'cursor-pointer hover:opacity-80' : ''}`}>
-                {!sidebarCollapsed ? (
-                  <><p className="px-3 text-[10px] font-bold text-slate-500 uppercase tracking-wider select-none">KEHADIRAN & PRESENSI</p>
-                  <svg className={`w-3.5 h-3.5 text-slate-400 transition-transform duration-200 mr-3 ${collapsedGroups.kehadiranPresensi ? '-rotate-90' : ''}`} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5"><path strokeLinecap="round" strokeLinejoin="round" d="M19.5 8.25l-7.5 7.5-7.5-7.5" /></svg></>
-                ) : <div className="w-full border-t border-slate-100 my-2" />}
-              </div>
-              {(!collapsedGroups.kehadiranPresensi || sidebarCollapsed) && (
-                <div className="space-y-1 animate-fade-in">
-                  {fitur.has('kelola_presensi_sekolah') && (
-                    <button title="Data Presensi Siswa" onClick={() => { setActiveMenu('data_presensi_siswa'); setSidebarOpen(false); }}
-                      className={`w-full flex items-center rounded-xl text-sm font-medium transition-all duration-300 ${activeMenu === 'data_presensi_siswa' ? 'bg-indigo-50 text-indigo-700 shadow-sm' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 hover:scale-[1.02]'} ${sidebarCollapsed ? 'justify-center aspect-square px-0 py-3.5' : 'gap-3 px-3 py-2.5'}`}>
-                      <svg className="w-5 h-5 shrink-0 opacity-70" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
-                      {!sidebarCollapsed && <span className="animate-fade-in truncate">Data Presensi Siswa</span>}
-                    </button>
-                  )}
-                  {fitur.has('kelola_presensi_sekolah') && (
-                    <button title="Laporan Keterlambatan" onClick={() => { setActiveMenu('laporan_keterlambatan'); setSidebarOpen(false); }}
-                      className={`w-full flex items-center rounded-xl text-sm font-medium transition-all duration-300 ${activeMenu === 'laporan_keterlambatan' ? 'bg-amber-50 text-amber-700 shadow-sm' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 hover:scale-[1.02]'} ${sidebarCollapsed ? 'justify-center aspect-square px-0 py-3.5' : 'gap-3 px-3 py-2.5'}`}>
-                      <svg className="w-5 h-5 shrink-0 text-amber-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
-                      {!sidebarCollapsed && <span className="animate-fade-in truncate">Laporan Keterlambatan</span>}
-                    </button>
-                  )}
-                  {fitur.has('akses_presensi_qr') && (
-                    <button title="Presensi QR Code" onClick={() => { setActiveMenu('presensi_qr'); setSidebarOpen(false); }}
-                      className={`w-full flex items-center rounded-xl text-sm font-medium transition-all duration-300 ${activeMenu === 'presensi_qr' ? 'bg-indigo-50 text-indigo-700 shadow-sm' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 hover:scale-[1.02]'} ${sidebarCollapsed ? 'justify-center aspect-square px-0 py-3.5' : 'gap-3 px-3 py-2.5'}`}>
-                      <svg className="w-5 h-5 shrink-0 opacity-70" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><path d="M14 14h3v3M17 14v3M14 17h3"/></svg>
-                      {!sidebarCollapsed && <span className="animate-fade-in truncate">Presensi QR Code</span>}
-                    </button>
-                  )}
-                </div>
-              )}
-            </>
-          )}
-
-          {/* Group: INFORMASI & DOKUMEN */}
-          {(fitur.has('kelola_berita_sekolah') || fitur.has('kirim_notifikasi_siswa') || fitur.has('lihat_dokumen') || fitur.has('kelola_pengumuman') || fitur.has('upload_dokumen_guru') || fitur.has('kelola_dokumen_guru')) && (
-            <>
-              <div onClick={() => !sidebarCollapsed && setCollapsedGroups(prev => ({ ...prev, informasiDokumen: !prev.informasiDokumen }))}
-                className={`pt-4 pb-2 flex items-center justify-between ${!sidebarCollapsed ? 'cursor-pointer hover:opacity-80' : ''}`}>
-                {!sidebarCollapsed ? (
-                  <><p className="px-3 text-[10px] font-bold text-slate-500 uppercase tracking-wider select-none">INFORMASI & DOKUMEN</p>
-                  <svg className={`w-3.5 h-3.5 text-slate-400 transition-transform duration-200 mr-3 ${collapsedGroups.informasiDokumen ? '-rotate-90' : ''}`} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5"><path strokeLinecap="round" strokeLinejoin="round" d="M19.5 8.25l-7.5 7.5-7.5-7.5" /></svg></>
-                ) : <div className="w-full border-t border-slate-100 my-2" />}
-              </div>
-              {(!collapsedGroups.informasiDokumen || sidebarCollapsed) && (
-                <div className="space-y-1 animate-fade-in">
-                  {fitur.has('kelola_berita_sekolah') && (
-                    <button title="Berita Sekolah" onClick={() => { setActiveMenu('berita_sekolah'); setSidebarOpen(false); }}
-                      className={`w-full flex items-center rounded-xl text-sm font-medium transition-all duration-300 ${activeMenu === 'berita_sekolah' ? 'bg-indigo-50 text-indigo-700 shadow-sm' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 hover:scale-[1.02]'} ${sidebarCollapsed ? 'justify-center aspect-square px-0 py-3.5' : 'gap-3 px-3 py-2.5'}`}>
-                      <svg className="w-5 h-5 shrink-0 opacity-70" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 22h14a2 2 0 0 0 2-2V7.5L14.5 2H6a2 2 0 0 0-2 2v4"/><polyline points="14 2 14 8 20 8"/><path d="M2 15h10"/><path d="M2 18h10"/><path d="M2 12h10"/></svg>
-                      {!sidebarCollapsed && <span className="animate-fade-in truncate">Berita Sekolah</span>}
-                    </button>
-                  )}
-                  {fitur.has('kirim_notifikasi_siswa') && (
-                    <button title="Notifikasi Siswa" onClick={() => { setActiveMenu('notifikasi'); setSidebarOpen(false); }}
-                      className={`w-full flex items-center rounded-xl text-sm font-medium transition-all duration-300 ${activeMenu === 'notifikasi' ? 'bg-indigo-50 text-indigo-700 shadow-sm' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 hover:scale-[1.02]'} ${sidebarCollapsed ? 'justify-center aspect-square px-0 py-3.5' : 'gap-3 px-3 py-2.5'}`}>
-                      <svg className="w-5 h-5 shrink-0 opacity-70" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.73 21a2 2 0 0 1-3.46 0"></path></svg>
-                      {!sidebarCollapsed && <span className="animate-fade-in truncate">Notifikasi Siswa</span>}
-                    </button>
-                  )}
-                  {(fitur.has('lihat_dokumen') || fitur.has('kelola_pengumuman')) && menuTypes.map(t => (
-                    <button key={t.id} onClick={() => { setActiveMenu(t.id); setSidebarOpen(false); }}
-                      className={`w-full flex items-center rounded-xl text-sm font-medium transition-all duration-300 ${activeMenu === t.id ? 'bg-indigo-50 text-indigo-700 shadow-sm' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 hover:scale-[1.02]'} ${sidebarCollapsed ? 'justify-center aspect-square px-0 py-3.5' : 'gap-3 px-3 py-2.5'}`}>
-                      <IconFile />
-                      {!sidebarCollapsed && <span className="animate-fade-in truncate">{t.nama}</span>}
-                    </button>
-                  ))}
-                  {(fitur.has('upload_dokumen_guru') || fitur.has('kelola_dokumen_guru')) && (
-                    <button title="Dokumen Guru" onClick={() => { setActiveMenu('dokumen_guru'); setSidebarOpen(false); }}
-                      className={`w-full flex items-center rounded-xl text-sm font-medium transition-all duration-300 ${activeMenu === 'dokumen_guru' ? 'bg-indigo-50 text-indigo-700 shadow-sm' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 hover:scale-[1.02]'} ${sidebarCollapsed ? 'justify-center aspect-square px-0 py-3.5' : 'gap-3 px-3 py-2.5'}`}>
-                      <IconFile />
-                      {!sidebarCollapsed && <span className="animate-fade-in truncate">Dokumen Guru</span>}
-                    </button>
-                  )}
-                </div>
-              )}
-            </>
-          )}
-
-          {/* Group: SISTEM POIN & KESISWAAN */}
-          {(fitur.has('lihat_tata_tertib') || fitur.has('lihat_katalog_poin') || fitur.has('lihat_tahap_pembinaan') || fitur.has('catat_poin') || fitur.has('kelola_poin_siswa') || fitur.has('akses_rekap_poin') || fitur.has('kelola_prestasi_lomba') || fitur.has('kelola_pengajuan_poin') || fitur.has('lihat_pengajuan_poin') || session.roles?.some(r => r.nama?.toLowerCase() === 'bk' || r.nama?.toLowerCase().includes('bimbingan'))) && (
-            <>
-              <div onClick={() => !sidebarCollapsed && setCollapsedGroups(prev => ({ ...prev, sistemPoin: !prev.sistemPoin }))}
-                className={`pt-4 pb-2 flex items-center justify-between ${!sidebarCollapsed ? 'cursor-pointer hover:opacity-80' : ''}`}>
-                {!sidebarCollapsed ? (
-                  <><p className="px-3 text-[10px] font-bold text-slate-500 uppercase tracking-wider select-none">SISTEM POIN & KESISWAAN</p>
-                  <svg className={`w-3.5 h-3.5 text-slate-400 transition-transform duration-200 mr-3 ${collapsedGroups.sistemPoin ? '-rotate-90' : ''}`} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5"><path strokeLinecap="round" strokeLinejoin="round" d="M19.5 8.25l-7.5 7.5-7.5-7.5" /></svg></>
-                ) : <div className="w-full border-t border-slate-100 my-2" />}
-              </div>
-              {(!collapsedGroups.sistemPoin || sidebarCollapsed) && (
-                <div className="space-y-1 animate-fade-in">
-                  {fitur.has('lihat_tata_tertib') && (
-                    <button title="Tata Tertib Sekolah" onClick={() => { setActiveMenu('tata_tertib'); setSidebarOpen(false); }}
-                      className={`w-full flex items-center rounded-xl text-sm font-medium transition-all duration-300 ${activeMenu === 'tata_tertib' ? 'bg-indigo-50 text-indigo-700 shadow-sm' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 hover:scale-[1.02]'} ${sidebarCollapsed ? 'justify-center aspect-square px-0 py-3.5' : 'gap-3 px-3 py-2.5'}`}>
-                      <svg className="w-5 h-5 shrink-0 opacity-70" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" /><polyline points="14 2 14 8 20 8" /><line x1="16" y1="13" x2="8" y2="13" /><line x1="16" y1="17" x2="8" y2="17" /><polyline points="10 9 9 9 8 9" /></svg>
-                      {!sidebarCollapsed && <span className="animate-fade-in truncate">Tata Tertib</span>}
-                    </button>
-                  )}
-                  {fitur.has('lihat_katalog_poin') && (
-                    <button title="Katalog Poin" onClick={() => { setActiveMenu('katalog_poin'); setSidebarOpen(false); }}
-                      className={`w-full flex items-center rounded-xl text-sm font-medium transition-all duration-300 ${activeMenu === 'katalog_poin' ? 'bg-indigo-50 text-indigo-700 shadow-sm' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 hover:scale-[1.02]'} ${sidebarCollapsed ? 'justify-center aspect-square px-0 py-3.5' : 'gap-3 px-3 py-2.5'}`}>
-                      <svg className="w-5 h-5 shrink-0 opacity-70" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10" /><line x1="12" y1="8" x2="12" y2="12" /><line x1="12" y1="16" x2="12.01" y2="16" /></svg>
-                      {!sidebarCollapsed && <span className="animate-fade-in truncate">Katalog Poin</span>}
-                    </button>
-                  )}
-                  {fitur.has('lihat_tahap_pembinaan') && (
-                    <button title="Tahap Pembinaan Siswa" onClick={() => { setActiveMenu('tahap_pembinaan'); setSidebarOpen(false); }}
-                      className={`w-full flex items-center rounded-xl text-sm font-medium transition-all duration-300 ${activeMenu === 'tahap_pembinaan' ? 'bg-indigo-50 text-indigo-700 shadow-sm' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 hover:scale-[1.02]'} ${sidebarCollapsed ? 'justify-center aspect-square px-0 py-3.5' : 'gap-3 px-3 py-2.5'}`}>
-                      <svg className="w-5 h-5 shrink-0 opacity-70" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" /></svg>
-                      {!sidebarCollapsed && <span className="animate-fade-in truncate">Tahap Pembinaan</span>}
-                    </button>
-                  )}
-                  {fitur.has('catat_poin') && (
-                    <button title="Catat Poin Siswa" onClick={() => { setActiveMenu('catat_poin'); setSidebarOpen(false); }}
-                      className={`w-full flex items-center rounded-xl text-sm font-medium transition-all duration-300 ${activeMenu === 'catat_poin' ? 'bg-indigo-50 text-indigo-700 shadow-sm' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 hover:scale-[1.02]'} ${sidebarCollapsed ? 'justify-center aspect-square px-0 py-3.5' : 'gap-3 px-3 py-2.5'}`}>
-                      <svg className="w-5 h-5 shrink-0 opacity-70" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 20h9" /><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" /></svg>
-                      {!sidebarCollapsed && <span className="animate-fade-in truncate">Catat Poin</span>}
-                    </button>
-                  )}
-                  {fitur.has('kelola_poin_siswa') && (
-                    <button title="Pengaturan Poin" onClick={() => { setActiveMenu('pengaturan_poin'); setSidebarOpen(false); }}
-                      className={`w-full flex items-center rounded-xl text-sm font-medium transition-all duration-300 ${activeMenu === 'pengaturan_poin' ? 'bg-indigo-50 text-indigo-700 shadow-sm' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 hover:scale-[1.02]'} ${sidebarCollapsed ? 'justify-center aspect-square px-0 py-3.5' : 'gap-3 px-3 py-2.5'}`}>
-                      <svg className="w-5 h-5 shrink-0 opacity-70" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12" /></svg>
-                      {!sidebarCollapsed && <span className="animate-fade-in truncate">Pengaturan Poin</span>}
-                    </button>
-                  )}
-                  {fitur.has('akses_rekap_poin') && (
-                    <button title="Rekap & Analitik Poin" onClick={() => { setActiveMenu('rekap_poin'); setSidebarOpen(false); }}
-                      className={`w-full flex items-center rounded-xl text-sm font-medium transition-all duration-300 ${activeMenu === 'rekap_poin' ? 'bg-indigo-50 text-indigo-700 shadow-sm' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 hover:scale-[1.02]'} ${sidebarCollapsed ? 'justify-center aspect-square px-0 py-3.5' : 'gap-3 px-3 py-2.5'}`}>
-                      <svg className="w-5 h-5 shrink-0 opacity-70" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21.21 15.89A10 10 0 1 1 8 2.83" /><path d="M22 12A10 10 0 0 0 12 2v10z" /></svg>
-                      {!sidebarCollapsed && <span className="animate-fade-in truncate">Rekap & Analitik Poin</span>}
-                    </button>
-                  )}
-                  {(fitur.has('kelola_pengajuan_poin') || fitur.has('lihat_pengajuan_poin')) && (
-                    <button title="Pengajuan Poin Positif" onClick={() => { setActiveMenu('pengajuan_poin'); setSidebarOpen(false); }}
-                      className={`w-full flex items-center rounded-xl text-sm font-medium transition-all duration-300 ${activeMenu === 'pengajuan_poin' ? 'bg-emerald-50 text-emerald-700 shadow-sm' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 hover:scale-[1.02]'} ${sidebarCollapsed ? 'justify-center aspect-square px-0 py-3.5' : 'gap-3 px-3 py-2.5'}`}>
-                      <svg className="w-5 h-5 shrink-0 text-emerald-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 9V5a3 3 0 0 0-3-3l-4 9v11h11.28a2 2 0 0 0 2-1.7l1.38-9a2 2 0 0 0-2-2.3zM7 22H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h3"/></svg>
-                      {!sidebarCollapsed && <span className="animate-fade-in truncate font-semibold">Pengajuan Poin</span>}
-                    </button>
-                  )}
-                  {session.roles?.some(r => r.nama?.toLowerCase() === 'bk' || r.nama?.toLowerCase().includes('bimbingan')) && (
-                    <button title="Jadwal Konsultasi BK" onClick={() => { setActiveMenu('konsultasi_bk'); setSidebarOpen(false); }}
-                      className={`w-full flex items-center rounded-xl text-sm font-medium transition-all duration-300 ${activeMenu === 'konsultasi_bk' ? 'bg-indigo-50 text-indigo-700 shadow-sm' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 hover:scale-[1.02]'} ${sidebarCollapsed ? 'justify-center aspect-square px-0 py-3.5' : 'gap-3 px-3 py-2.5'}`}>
-                      <svg className="w-5 h-5 shrink-0 opacity-70" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>
-                      {!sidebarCollapsed && <span className="animate-fade-in truncate">Jadwal Konsultasi BK</span>}
-                    </button>
-                  )}
-                  {(fitur.has('kelola_prestasi_lomba') || session.roles?.some(r => r.nama?.toLowerCase() === 'admin' || r.nama?.toLowerCase().includes('admin'))) && (
-                    <button title="Prestasi & Lomba Siswa" onClick={() => { setActiveMenu('prestasi_siswa'); setSidebarOpen(false); }}
-                      className={`w-full flex items-center rounded-xl text-sm font-medium transition-all duration-300 ${activeMenu === 'prestasi_siswa' ? 'bg-indigo-50 text-indigo-700 shadow-sm' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 hover:scale-[1.02]'} ${sidebarCollapsed ? 'justify-center aspect-square px-0 py-3.5' : 'gap-3 px-3 py-2.5'}`}>
-                      <svg className="w-5 h-5 shrink-0 text-amber-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2z"/></svg>
-                      {!sidebarCollapsed && <span className="animate-fade-in truncate font-semibold">Prestasi & Lomba</span>}
-                    </button>
-                  )}
-                  {(fitur.has('pendamping_lomba') || isAdminUser || session.roles?.some(r => r.nama?.toLowerCase() === 'admin' || r.nama?.toLowerCase().includes('admin'))) && (
-                    <button title="Pendamping Lomba" onClick={() => { setActiveMenu('pendamping_lomba'); setSidebarOpen(false); }}
-                      className={`w-full flex items-center rounded-xl text-sm font-medium transition-all duration-300 ${activeMenu === 'pendamping_lomba' ? 'bg-indigo-50 text-indigo-700 shadow-sm' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 hover:scale-[1.02]'} ${sidebarCollapsed ? 'justify-center aspect-square px-0 py-3.5' : 'gap-3 px-3 py-2.5'}`}>
-                      <svg className="w-5 h-5 shrink-0 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"></path></svg>
-                      {!sidebarCollapsed && <span className="animate-fade-in truncate font-semibold">Pendamping Lomba</span>}
-                    </button>
-                  )}
-                </div>
-              )}
-            </>
-          )}
-
-
-
-          {/* Group: ANALITIK & LAPORAN */}
-          {(fitur.has('akses_dashboard_eksekutif') || fitur.has('akses_pengumuman_resmi_kepsek')) && (
-            <>
-              <div onClick={() => !sidebarCollapsed && setCollapsedGroups(prev => ({ ...prev, analitikLaporan: !prev.analitikLaporan }))}
-                className={`pt-4 pb-2 flex items-center justify-between ${!sidebarCollapsed ? 'cursor-pointer hover:opacity-80' : ''}`}>
-                {!sidebarCollapsed ? (
-                  <><p className="px-3 text-[10px] font-bold text-slate-500 uppercase tracking-wider select-none">ANALITIK & LAPORAN</p>
-                  <svg className={`w-3.5 h-3.5 text-slate-400 transition-transform duration-200 mr-3 ${collapsedGroups.analitikLaporan ? '-rotate-90' : ''}`} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5"><path strokeLinecap="round" strokeLinejoin="round" d="M19.5 8.25l-7.5 7.5-7.5-7.5" /></svg></>
-                ) : <div className="w-full border-t border-slate-100 my-2" />}
-              </div>
-              {(!collapsedGroups.analitikLaporan || sidebarCollapsed) && (
-                <div className="space-y-1 animate-fade-in">
-                  {fitur.has('akses_dashboard_eksekutif') && (
-                    <button title="Dashboard Eksekutif" onClick={() => { setActiveMenu('dashboard_eksekutif'); setSidebarOpen(false); }}
-                      className={`w-full flex items-center rounded-xl text-sm font-medium transition-all duration-300 ${activeMenu === 'dashboard_eksekutif' ? 'bg-indigo-50 text-indigo-700 shadow-sm' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 hover:scale-[1.02]'} ${sidebarCollapsed ? 'justify-center aspect-square px-0 py-3.5' : 'gap-3 px-3 py-2.5'}`}>
-                      <svg className="w-5 h-5 shrink-0 opacity-70" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="7" height="9"></rect><rect x="14" y="3" width="7" height="5"></rect><rect x="14" y="12" width="7" height="9"></rect><rect x="3" y="16" width="7" height="5"></rect></svg>
-                      {!sidebarCollapsed && <span className="animate-fade-in truncate">Dashboard Eksekutif</span>}
-                    </button>
-                  )}
-                  {fitur.has('akses_pengumuman_resmi_kepsek') && (
-                    <button title="Pengumuman Resmi" onClick={() => { setActiveMenu('pengumuman_resmi_kepsek'); setSidebarOpen(false); }}
-                      className={`w-full flex items-center rounded-xl text-sm font-medium transition-all duration-300 ${activeMenu === 'pengumuman_resmi_kepsek' ? 'bg-indigo-50 text-indigo-700 shadow-sm' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 hover:scale-[1.02]'} ${sidebarCollapsed ? 'justify-center aspect-square px-0 py-3.5' : 'gap-3 px-3 py-2.5'}`}>
-                      <svg className="w-5 h-5 shrink-0 opacity-70" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M12 8v4M12 16h.01"/></svg>
-                      {!sidebarCollapsed && <span className="animate-fade-in truncate">Pengumuman Resmi</span>}
-                    </button>
-                  )}
-                </div>
-              )}
-            </>
-          )}
-
-          {/* Standalone: Profile & Ubah Sandi */}
-          <div className="w-full border-t border-slate-100 my-2" />
-          <button onClick={() => { setActiveMenu('profil'); setSidebarOpen(false); }}
-            className={`w-full flex items-center rounded-xl text-sm font-medium transition-all duration-300 ${activeMenu === 'profil' ? 'bg-indigo-50 text-indigo-700 shadow-sm' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 hover:scale-[1.02]'} ${sidebarCollapsed ? 'justify-center aspect-square px-0 py-3.5' : 'gap-3 px-3 py-2.5'}`}>
-            <IconUser /> {!sidebarCollapsed && <span className="animate-fade-in truncate">Profil Saya</span>}
-          </button>
-          <button onClick={() => { setActiveMenu('password'); setSidebarOpen(false); }}
-            className={`w-full flex items-center rounded-xl text-sm font-medium transition-all duration-300 ${activeMenu === 'password' ? 'bg-indigo-50 text-indigo-700 shadow-sm' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 hover:scale-[1.02]'} ${sidebarCollapsed ? 'justify-center aspect-square px-0 py-3.5' : 'gap-3 px-3 py-2.5'}`}>
-            <IconKey /> {!sidebarCollapsed && <span className="animate-fade-in truncate">Ubah Sandi</span>}
-          </button>
-        </nav>
-
-        <div className="p-4 border-t border-slate-200 bg-slate-50 space-y-3">
-          {fitur.has('kelola_role_akses') && (
-            <button title="Manajemen Role & Akses" onClick={() => { setActiveMenu('manajemen_role'); setSidebarOpen(false); }}
-              className={`w-full flex items-center rounded-xl text-sm font-medium transition-all duration-300 ${activeMenu === 'manajemen_role' ? 'bg-indigo-50 text-indigo-700 shadow-sm' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 hover:scale-[1.02]'} ${sidebarCollapsed ? 'justify-center aspect-square px-0 py-3.5' : 'gap-3 px-3 py-2.5'}`}>
-              <svg className="w-5 h-5 shrink-0 opacity-70" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><rect x="7" y="7" width="3" height="3"></rect><rect x="14" y="7" width="3" height="3"></rect><rect x="7" y="14" width="3" height="3"></rect><rect x="14" y="14" width="3" height="3"></rect></svg>
-              {!sidebarCollapsed && <span className="animate-fade-in truncate">Manajemen Role</span>}
-            </button>
-          )}
-          {fitur.has('kelola_konfigurasi_sistem') && (
-            <button title="Pengaturan Sistem" onClick={() => { setActiveMenu('konfigurasi'); setSidebarOpen(false); }}
-              className={`w-full flex items-center rounded-xl text-sm font-medium transition-all duration-300 ${activeMenu === 'konfigurasi' ? 'bg-indigo-50 text-indigo-700 shadow-sm' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 hover:scale-[1.02]'} ${sidebarCollapsed ? 'justify-center aspect-square px-0 py-3.5' : 'gap-3 px-3 py-2.5'}`}>
-              <svg className="w-5 h-5 shrink-0 opacity-70" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
-              {!sidebarCollapsed && <span className="animate-fade-in truncate">Pengaturan Sistem</span>}
-            </button>
-          )}
-
-          {/* Profile Card */}
-          <div 
-            onClick={() => setActiveMenu('profil')}
-            className={`flex items-center gap-3 p-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 hover:border-slate-350 transition-all duration-300 cursor-pointer ${sidebarCollapsed ? 'justify-center' : ''}`}
-            title="Profil Saya"
-          >
-            <div className="w-8 h-8 rounded-full bg-indigo-50 border border-indigo-150 text-indigo-700 font-bold flex items-center justify-center shrink-0 overflow-hidden shadow-sm text-sm">
-              {session.foto_url ? <img src={session.foto_url} alt="Profile" className="w-full h-full object-cover" /> : session.nama_guru.charAt(0)}
-            </div>
-            {!sidebarCollapsed && (
-              <div className="text-left min-w-0 flex-1">
-                <p className="text-xs font-bold text-slate-800 truncate leading-tight">{session.nama_guru}</p>
-                <p className="text-[9px] font-bold text-slate-500 uppercase tracking-wider truncate mt-0.5">{session.roles.map(r => r.nama).join(', ')}</p>
-              </div>
+          <div className="flex items-center gap-2">
+            <ThemeModeToggle />
+            {/* Fullscreen Toggle Button di Header (khusus browser web, menggantikan tombol resync) */}
+            {!isNativeApp && (
+              <button
+                onClick={toggleAppFullScreen}
+                title={isNativeFullScreen ? 'Keluar Layar Penuh' : 'Layar Penuh'}
+                className="p-2 text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 rounded-xl transition-all duration-200 cursor-pointer"
+              >
+                {isNativeFullScreen ? (
+                  <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.2"><path strokeLinecap="round" strokeLinejoin="round" d="M9 9L4 4m0 0v4m0-4h4m12 0l-5 5m5-5v4m0-4h-4M4 20l5-5m-5 5v-4m0 4h4m12 0l-5-5m5 5v-4m0 4h-4"/></svg>
+                ) : (
+                  <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.2"><path strokeLinecap="round" strokeLinejoin="round" d="M4 8V4m0 0h4M4 4l5 5m11-5h-4m4 0v4m0-4l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5h-4m4 0v-4m0 4l-5-5"/></svg>
+                )}
+              </button>
             )}
-          </div>
-
-          {/* Action buttons row */}
-          <div className={`flex gap-2 ${sidebarCollapsed ? 'flex-col items-center' : 'items-center'}`}>
-            <button onClick={cycleFont} title={`Font: ${currentFont}`}
-              className={`flex items-center justify-center rounded-xl text-xs font-semibold text-slate-600 bg-white hover:bg-slate-100 border border-slate-200 transition-colors py-2.5 ${sidebarCollapsed ? "w-10 h-10 px-0" : "flex-1 px-3"}`}>
-              <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M4 7V4h16v3M9 20h6M12 4v16" /></svg>
-              {!sidebarCollapsed && <span className="ml-1.5 truncate">Font</span>}
-            </button>
-
-            {/* App Fullscreen Button */}
-            <button onClick={toggleAppFullScreen} title={isNativeFullScreen ? "Keluar Layar Penuh Aplikasi" : "Layar Penuh Aplikasi"}
-              className={`w-10 h-10 flex items-center justify-center rounded-xl border transition-colors shrink-0 ${isNativeFullScreen && !hideSidebar ? 'bg-indigo-50 border-indigo-200 text-indigo-600' : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-100'}`}>
-              {isNativeFullScreen && !hideSidebar ? (
-                <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5"><path strokeLinecap="round" strokeLinejoin="round" d="M9 9L4 4m0 0v4m0-4h4m12 0l-5 5m5-5v4m0-4h-4M4 20l5-5m-5 5v-4m0 4h-4"/></svg>
-              ) : (
-                <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5"><path strokeLinecap="round" strokeLinejoin="round" d="M4 8V4m0 0h4M4 4l5 5m11-5h-4m4 0v4m0-4l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5h-4m4 0v-4m0 4l-5-5"/></svg>
-              )}
-            </button>
-
-            {/* Sync Data Guru Button */}
-            <button 
-              onClick={handleSyncDataGuru} 
-              disabled={isSyncing}
-              title="Sinkronkan Ulang Akses & Data Guru"
-              className="w-10 h-10 flex items-center justify-center rounded-xl text-indigo-600 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 transition-colors shrink-0 disabled:opacity-50"
-            >
-              <svg className={`w-4.5 h-4.5 ${isSyncing ? 'animate-spin text-indigo-700' : ''}`} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.2">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-              </svg>
-            </button>
-
-            {/* Notification Bell */}
-            <button onClick={() => setShowNotifPanel(true)} title="Notifikasi"
-              className="relative w-10 h-10 flex items-center justify-center rounded-xl text-slate-600 bg-white hover:bg-slate-100 border border-slate-200 transition-colors shrink-0">
-              <svg className="w-4.5 h-4.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5"><path strokeLinecap="round" strokeLinejoin="round" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" /></svg>
-              {unreadNotifCount > 0 && (
-                <span className="absolute -top-1 -right-1 bg-rose-500 text-white text-[8px] font-black px-1.5 py-0.5 rounded-full ring-2 ring-white animate-pulse">
-                  {unreadNotifCount}
-                </span>
-              )}
-            </button>
-
-            {/* Logout */}
-            <button onClick={handleLogout} title="Keluar Sesi"
-              className="w-10 h-10 flex items-center justify-center rounded-xl text-rose-600 bg-red-50 hover:bg-red-100 border border-red-100 transition-colors shrink-0">
-              <IconLogout />
-            </button>
-          </div>
-        </div>
-      </aside>
-
-      <main className="flex-1 flex flex-col min-w-0 bg-slate-50 relative print:overflow-visible print:p-0 print:m-0 print:bg-white print:block">
-        <header className="bg-white border-b border-slate-200 px-4 sm:px-6 py-3 pt-[calc(env(safe-area-inset-top,0px)+0.75rem)] flex items-center justify-between sticky top-0 z-20 shadow-xs md:hidden print:hidden app-header-safe">
-          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
-            <button 
-              type="button"
-              onClick={openSidebar} 
-              className="w-11 h-11 flex items-center justify-center rounded-xl text-slate-800 bg-slate-100 hover:bg-slate-200 active:bg-slate-300 active:scale-95 border border-slate-300 transition-all shadow-xs touch-manipulation cursor-pointer shrink-0"
-              aria-label="Buka Menu Navigasi"
-              title="Buka Menu Navigasi"
-            >
-              <svg className="w-6 h-6 shrink-0 text-slate-800 pointer-events-none" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M4 12h16M4 18h16" />
-              </svg>
-            </button>
-            <h1 className="font-bold text-slate-800 text-sm sm:text-base tracking-tight truncate select-none">eBudiMulia Guru</h1>
-          </div>
-
-          <div className="flex items-center gap-3">
-            {/* Sync Data Guru Mobile Button */}
-            <button 
-              onClick={handleSyncDataGuru} 
-              disabled={isSyncing}
-              title="Sinkronkan Data"
-              className="p-2.5 text-indigo-600 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded-xl transition-all duration-300 disabled:opacity-50"
-            >
-              <svg className={`w-5 h-5 ${isSyncing ? 'animate-spin' : ''}`} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.2">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-              </svg>
-            </button>
 
             {/* Notification Bell */}
             <button 
@@ -2899,8 +2402,8 @@ export default function DashboardGuru() {
           </div>
         </header>
 
-        <div className="flex-1 p-2.5 sm:p-4 lg:p-5 2xl:p-6 flex flex-col dashboard-content-area overflow-y-auto overflow-x-hidden min-h-0 min-w-0 max-w-full">
-          <div className="w-full min-w-0 max-w-full flex-1 flex flex-col min-h-0 relative">
+        <div className="flex-1 p-2.5 pb-[calc(env(safe-area-inset-bottom,0px)+5.5rem)] sm:p-4 sm:pb-[calc(env(safe-area-inset-bottom,0px)+5.5rem)] md:pb-5 lg:p-5 2xl:p-6 flex flex-col dashboard-content-area overflow-y-auto overflow-x-hidden min-h-0 min-w-0 max-w-full">
+          <div key={activeMenu} className="mobile-page-enter w-full min-w-0 max-w-full flex-1 flex flex-col min-h-0 relative">
             {/* Global Floating Full Screen Button */}
             {activeMenu !== 'data_presensi_siswa' && (
               <div className="absolute top-0 right-0 z-30 hidden md:block">
@@ -2926,16 +2429,26 @@ export default function DashboardGuru() {
                 ) : session.roles.some(r => r.nama?.toLowerCase() === 'bk' || r.nama?.toLowerCase().includes('bimbingan')) && (!session.kelas || session.kelas.length === 0) && (!session.guru_mapel_raw || session.guru_mapel_raw.length === 0) ? (
                   <BKDashboardSection session={session} activeTa={activeTa} onNavigate={setActiveMenu} />
                 ) : (
-                  <div className="animate-slide-up flex flex-col gap-8">
-                    <div className="bg-gradient-to-br from-indigo-600 to-indigo-800 rounded-xl p-6 md:p-10 shadow-lg text-white relative overflow-hidden">
-                      <div className="relative z-10">
-                        <h2 className="text-2xl md:text-3xl font-bold mb-2">Selamat Datang, {session.nama_guru}! 👋</h2>
-                        <p className="text-indigo-100 text-sm md:text-base max-w-xl">
-                          Anda sedang mengakses Sistem Informasi Akademik Digital sebagai Guru/Staff.
-                          Anda ditugaskan mengampu kelas: <strong className="text-white bg-indigo-500/50 px-2 py-0.5 rounded">{allAssignedClassesStr}</strong>.
+                  <div className="animate-slide-up flex flex-col gap-5">
+                    <div className="cirrus-sky-hero rounded-[22px] p-5 md:p-7 relative overflow-hidden">
+                      <div className="relative z-10 space-y-2.5">
+                        <h2 className="font-cirrus-display text-xl sm:text-2xl font-bold tracking-tight leading-snug">
+                          Selamat Datang, {session.nama_guru}
+                        </h2>
+                        <p className="text-xs sm:text-sm max-w-xl leading-relaxed opacity-90">
+                          Portal Guru &amp; Staff SMP Budi Mulia Jakarta.
                         </p>
+                        <div className="flex items-center gap-2 flex-wrap pt-0.5">
+                          <span style={{ backgroundColor: '#1A1A2E', color: '#F9F7F7' }} className="inline-block font-semibold px-3 py-1.5 rounded-xl text-[11px]">
+                            Kelas Ampu: <strong className="font-extrabold">{allAssignedClassesStr}</strong>
+                          </span>
+                          {activeTa?.nama && (
+                            <span style={{ backgroundColor: '#1A1A2E', color: '#F9F7F7' }} className="inline-block font-semibold px-3 py-1.5 rounded-xl text-[11px]">
+                              T.A: <strong className="font-extrabold">{activeTa.nama}</strong>
+                            </span>
+                          )}
+                        </div>
                       </div>
-                      <svg className="absolute right-0 bottom-0 opacity-10 w-64 h-64 -mb-16 -mr-16 transform rotate-12" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2L2 22h20L12 2zm0 3.8l7.5 14.2H4.5L12 5.8z" /></svg>
                     </div>
 
                     <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
@@ -2944,119 +2457,117 @@ export default function DashboardGuru() {
                         
                         {/* 1. Widget Kehadiran Harian & Rekapan Kelas Perwalian (Khusus Wali Kelas - Paling Atas) */}
                         {waliKehadiran && (
-                          <div className="bg-white rounded-2xl border border-slate-200 shadow-sm transition-all duration-300 hover:shadow-md overflow-hidden">
+                          <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
                             {/* Header Widget */}
-                            <div className="p-6 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-slate-50/50">
+                            <div className="p-4 sm:p-5 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white">
                               <div className="flex items-center gap-3">
-                                <div className="p-2.5 bg-indigo-50 text-indigo-600 rounded-xl border border-indigo-100/60 shadow-sm">
-                                  <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+                                <div style={{ backgroundColor: '#0F3460', color: '#F9F7F7' }} className="w-9 h-9 rounded-[12px] flex items-center justify-center shrink-0">
+                                  <svg className="w-4.5 h-4.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.2"><path strokeLinecap="round" strokeLinejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
                                 </div>
                                 <div>
-                                  <div className="flex items-center gap-2">
-                                    <h3 className="font-bold text-slate-800 text-base">Presensi Kelas Perwalian</h3>
-                                    <span className="px-2.5 py-0.5 bg-indigo-100 text-indigo-700 font-extrabold text-xs rounded-full border border-indigo-200">
+                                  <div className="flex items-center gap-2 flex-wrap">
+                                    <h3 className="font-bold text-slate-900 text-sm sm:text-base">Presensi Kelas Perwalian</h3>
+                                    <span style={{ backgroundColor: '#1A1A2E', color: '#F9F7F7' }} className="px-2.5 py-0.5 font-extrabold text-[11px] rounded-full">
                                       Kelas {waliKehadiran.kelasNama}
                                     </span>
                                   </div>
-                                  <p className="text-xs text-slate-500 mt-0.5">Status kehadiran harian dan rekapan perwalian siswa</p>
+                                  <p className="text-[11px] sm:text-xs text-slate-500 mt-0.5">Status kehadiran harian dan rekapan perwalian siswa</p>
                                 </div>
                               </div>
                               <div className="flex items-center gap-2 flex-wrap">
                                 <button
                                   type="button"
                                   onClick={() => setShowExportKontakModal(true)}
-                                  className="px-3.5 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300 rounded-xl text-xs font-bold transition-all shadow-2xs flex items-center gap-1.5 cursor-pointer"
+                                  style={{ backgroundColor: '#7AE582', color: '#0F172A' }}
+                                  className="px-3.5 py-1.5 hover:opacity-90 active:scale-95 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer"
                                   title="Unduh Kontak Siswa & Orang Tua (.vcf / .csv)"
                                 >
-                                  <span>📥</span>
                                   <span>Unduh Kontak</span>
                                 </button>
-                                <button onClick={() => setShowModalPresensiWali(true)} className="px-3.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl transition-all shadow-sm flex items-center gap-1.5 cursor-pointer">
+                                <button
+                                  onClick={() => setShowModalPresensiWali(true)}
+                                  style={{ backgroundColor: '#0F3460', color: '#F9F7F7' }}
+                                  className="px-3.5 py-1.5 hover:opacity-90 active:scale-95 text-xs font-bold rounded-xl transition-all flex items-center gap-1.5 cursor-pointer"
+                                >
                                   <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
                                   Kelola Presensi &rarr;
                                 </button>
                               </div>
                             </div>
 
-                            {/* Stat Boxes Grid (6 Statuses) */}
-                            <div className="p-6">
-                              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-3 mb-5">
-                                <div className="bg-emerald-50/70 p-3.5 rounded-2xl text-center border border-emerald-100">
-                                  <div className="text-2xl font-black text-emerald-600">{waliKehadiran.hadir}</div>
-                                  <div className="text-[10px] font-bold text-emerald-700 uppercase tracking-wider mt-1">Hadir</div>
-                                </div>
-                                <div className="bg-orange-50/70 p-3.5 rounded-2xl text-center border border-orange-100">
-                                  <div className="text-2xl font-black text-orange-600">{waliKehadiran.terlambat}</div>
-                                  <div className="text-[10px] font-bold text-orange-700 uppercase tracking-wider mt-1">Terlambat</div>
-                                </div>
-                                <div className="bg-blue-50/70 p-3.5 rounded-2xl text-center border border-blue-100">
-                                  <div className="text-2xl font-black text-blue-600">{waliKehadiran.sakit}</div>
-                                  <div className="text-[10px] font-bold text-blue-700 uppercase tracking-wider mt-1">Sakit</div>
-                                </div>
-                                <div className="bg-purple-50/70 p-3.5 rounded-2xl text-center border border-purple-100">
-                                  <div className="text-2xl font-black text-purple-600">{waliKehadiran.izin}</div>
-                                  <div className="text-[10px] font-bold text-purple-700 uppercase tracking-wider mt-1">Izin</div>
-                                </div>
-                                <div className="bg-rose-50/70 p-3.5 rounded-2xl text-center border border-rose-100">
-                                  <div className="text-2xl font-black text-rose-600">{waliKehadiran.alpa}</div>
-                                  <div className="text-[10px] font-bold text-rose-700 uppercase tracking-wider mt-1">Alpa</div>
-                                </div>
-                                <div className="bg-slate-100/70 p-3.5 rounded-2xl text-center border border-slate-200">
-                                  <div className="text-2xl font-black text-slate-600">{waliKehadiran.belumPresensi}</div>
-                                  <div className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mt-1">Belum</div>
-                                </div>
+                            {/* Stat Boxes Grid (6 Statuses — Solid Pekat) */}
+                            <div className="p-4 sm:p-5">
+                              <div className="grid grid-cols-3 sm:grid-cols-6 gap-2 mb-4">
+                                {[
+                                  { label: 'Hadir', value: waliKehadiran.hadir, bg: '#7AE582', color: '#0F172A' },
+                                  { label: 'Terlambat', value: waliKehadiran.terlambat, bg: '#FFD166', color: '#0F172A' },
+                                  { label: 'Sakit', value: waliKehadiran.sakit, bg: '#7CD4FD', color: '#0F172A' },
+                                  { label: 'Izin', value: waliKehadiran.izin, bg: '#FF9248', color: '#0F172A' },
+                                  { label: 'Alpa', value: waliKehadiran.alpa, bg: '#E94560', color: '#F9F7F7' },
+                                  { label: 'Belum', value: waliKehadiran.belumPresensi, bg: '#1A1A2E', color: '#F9F7F7' },
+                                ].map((st) => (
+                                  <div
+                                    key={st.label}
+                                    style={{ backgroundColor: st.bg, color: st.color }}
+                                    className="p-3 rounded-2xl text-center"
+                                  >
+                                    <div className="font-cirrus-display text-xl sm:text-2xl font-extrabold leading-none">{st.value}</div>
+                                    <div className="text-[10px] font-bold uppercase tracking-wider mt-1.5 opacity-90">
+                                      {st.label}
+                                    </div>
+                                  </div>
+                                ))}
                               </div>
 
                               {/* Progress bar presensi harian */}
-                              <div className="mb-6 bg-slate-50 p-3.5 rounded-xl border border-slate-100">
-                                <div className="flex justify-between text-xs font-semibold text-slate-600 mb-2">
+                              <div className="mb-5 bg-slate-50 p-3.5 rounded-xl border border-slate-200/80">
+                                <div className="flex justify-between text-xs font-semibold text-slate-700 mb-2">
                                   <span>Progres Kehadiran Hari Ini ({waliKehadiran.sudahPresensi}/{waliKehadiran.totalSiswa} Siswa)</span>
-                                  <span className="font-bold text-indigo-600">
+                                  <span className="font-extrabold text-slate-900">
                                     {waliKehadiran.totalSiswa > 0 
                                       ? Math.round((waliKehadiran.sudahPresensi / waliKehadiran.totalSiswa) * 100) 
-                                      : 0}% Presensi
+                                      : 0}%
                                   </span>
                                 </div>
-                                <div className="w-full bg-slate-200 h-3 rounded-full overflow-hidden flex gap-0.5">
-                                  <div className="bg-emerald-500 h-full transition-all" style={{ width: `${waliKehadiran.totalSiswa > 0 ? (waliKehadiran.hadir / waliKehadiran.totalSiswa) * 100 : 0}%` }} title={`Hadir: ${waliKehadiran.hadir}`} />
-                                  <div className="bg-orange-500 h-full transition-all" style={{ width: `${waliKehadiran.totalSiswa > 0 ? (waliKehadiran.terlambat / waliKehadiran.totalSiswa) * 100 : 0}%` }} title={`Terlambat: ${waliKehadiran.terlambat}`} />
-                                  <div className="bg-blue-500 h-full transition-all" style={{ width: `${waliKehadiran.totalSiswa > 0 ? (waliKehadiran.sakit / waliKehadiran.totalSiswa) * 100 : 0}%` }} title={`Sakit: ${waliKehadiran.sakit}`} />
-                                  <div className="bg-purple-500 h-full transition-all" style={{ width: `${waliKehadiran.totalSiswa > 0 ? (waliKehadiran.izin / waliKehadiran.totalSiswa) * 100 : 0}%` }} title={`Izin: ${waliKehadiran.izin}`} />
-                                  <div className="bg-rose-500 h-full transition-all" style={{ width: `${waliKehadiran.totalSiswa > 0 ? (waliKehadiran.alpa / waliKehadiran.totalSiswa) * 100 : 0}%` }} title={`Alpa: ${waliKehadiran.alpa}`} />
+                                <div className="w-full bg-slate-200 h-2.5 rounded-full overflow-hidden flex gap-0.5">
+                                  <div className="h-full transition-all" style={{ backgroundColor: '#7AE582', width: `${waliKehadiran.totalSiswa > 0 ? (waliKehadiran.hadir / waliKehadiran.totalSiswa) * 100 : 0}%` }} title={`Hadir: ${waliKehadiran.hadir}`} />
+                                  <div className="h-full transition-all" style={{ backgroundColor: '#FFD166', width: `${waliKehadiran.totalSiswa > 0 ? (waliKehadiran.terlambat / waliKehadiran.totalSiswa) * 100 : 0}%` }} title={`Terlambat: ${waliKehadiran.terlambat}`} />
+                                  <div className="h-full transition-all" style={{ backgroundColor: '#7CD4FD', width: `${waliKehadiran.totalSiswa > 0 ? (waliKehadiran.sakit / waliKehadiran.totalSiswa) * 100 : 0}%` }} title={`Sakit: ${waliKehadiran.sakit}`} />
+                                  <div className="h-full transition-all" style={{ backgroundColor: '#FF9248', width: `${waliKehadiran.totalSiswa > 0 ? (waliKehadiran.izin / waliKehadiran.totalSiswa) * 100 : 0}%` }} title={`Izin: ${waliKehadiran.izin}`} />
+                                  <div className="h-full transition-all" style={{ backgroundColor: '#E94560', width: `${waliKehadiran.totalSiswa > 0 ? (waliKehadiran.alpa / waliKehadiran.totalSiswa) * 100 : 0}%` }} title={`Alpa: ${waliKehadiran.alpa}`} />
                                 </div>
                               </div>
 
                               {/* Section Divider */}
-                              <div className="border-t border-slate-100 pt-6">
+                              <div className="border-t border-slate-100 pt-5">
                                 <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-4">
                                   <div>
-                                    <h4 className="font-bold text-slate-800 text-sm flex items-center gap-2">
-                                      <svg className="w-4 h-4 text-indigo-500" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 002 2h2a2 2 0 002-2z"/></svg>
-                                      Rekapan & Stats Kehadiran Siswa Kelas Perwalian
+                                    <h4 className="font-bold text-slate-900 text-sm flex items-center gap-2">
+                                      Rekapan &amp; Statistik Kehadiran Kelas Perwalian
                                     </h4>
-                                    <p className="text-xs text-slate-400">
-                                      Akumulasi Kehadiran Full {activeSemInfo?.nama || 'Semester 1'} ({activeTa?.nama || 'Aktif'}) untuk evaluasi Wali Kelas
+                                    <p className="text-[11px] text-slate-500 mt-0.5">
+                                      Akumulasi Kehadiran Full {activeSemInfo?.nama || 'Semester 1'} ({activeTa?.nama || 'Aktif'})
                                     </p>
                                   </div>
 
-                                  {/* Tab Navigation */}
-                                  <div className="flex items-center gap-1.5 bg-slate-100 p-1 rounded-xl overflow-x-auto custom-scrollbar">
+                                  {/* Tab Navigation Solid Pekat */}
+                                  <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl overflow-x-auto custom-scrollbar">
                                     <button
                                       onClick={() => setRecapTab('ringkasan')}
-                                      className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-all flex items-center gap-1.5 ${
-                                        recapTab === 'ringkasan' ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-600 hover:text-slate-900'
+                                      style={recapTab === 'ringkasan' ? { backgroundColor: '#1A1A2E', color: '#F9F7F7' } : undefined}
+                                      className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-all flex items-center gap-1.5 cursor-pointer ${
+                                        recapTab === 'ringkasan' ? '' : 'text-slate-600 hover:text-slate-900'
                                       }`}
                                     >
-                                      <svg className="w-3.5 h-3.5 text-amber-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5"><path strokeLinecap="round" strokeLinejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
                                       <span>Sorotan Perhatian</span>
                                     </button>
                                     <button
                                       onClick={() => setRecapTab('tabel')}
-                                      className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-all flex items-center gap-1.5 ${
-                                        recapTab === 'tabel' ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-600 hover:text-slate-900'
+                                      style={recapTab === 'tabel' ? { backgroundColor: '#1A1A2E', color: '#F9F7F7' } : undefined}
+                                      className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-all flex items-center gap-1.5 cursor-pointer ${
+                                        recapTab === 'tabel' ? '' : 'text-slate-600 hover:text-slate-900'
                                       }`}
                                     >
-                                      <svg className="w-3.5 h-3.5 text-indigo-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5"><path strokeLinecap="round" strokeLinejoin="round" d="M3 10h18M3 14h18m-9-4v8m-7 0h14a2 2 0 002-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/></svg>
                                       <span>Tabel Kelas ({waliRecapList.length})</span>
                                     </button>
                                   </div>
@@ -3064,30 +2575,30 @@ export default function DashboardGuru() {
 
                                 {/* Tab 1: Sorotan & Attention Cards */}
                                 {recapTab === 'ringkasan' && (
-                                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
                                     {/* Card: Sering Terlambat */}
-                                    <div className="bg-orange-50/50 rounded-xl p-4 border border-orange-100/80 flex flex-col">
-                                      <div className="flex items-center justify-between pb-3 border-b border-orange-100 mb-3">
+                                    <div className="bg-slate-50 rounded-2xl p-3.5 border border-slate-200/80 flex flex-col">
+                                      <div className="flex items-center justify-between pb-2.5 border-b border-slate-200/70 mb-2.5">
                                         <div className="flex items-center gap-2">
-                                          <span className="w-2 h-2 rounded-full bg-orange-500"></span>
-                                          <h5 className="font-bold text-xs text-orange-900 uppercase tracking-wider">Sering Terlambat</h5>
+                                          <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: '#FFD166' }}></span>
+                                          <h5 className="font-bold text-xs text-slate-800 uppercase tracking-wider">Sering Terlambat</h5>
                                         </div>
-                                        <span className="text-[10px] font-bold px-2 py-0.5 bg-orange-100 text-orange-700 rounded-md">Top 5</span>
+                                        <span className="text-[10px] font-bold px-2 py-0.5 bg-slate-200/70 text-slate-700 rounded-md">Top 5</span>
                                       </div>
                                       
-                                      <div className="space-y-2.5 flex-1">
+                                      <div className="space-y-2 flex-1">
                                         {waliRecapList.filter(s => s.terlambat > 0).sort((a, b) => b.terlambat - a.terlambat).slice(0, 5).length === 0 ? (
                                           <p className="text-xs text-slate-400 italic text-center py-4">Belum ada catatan keterlambatan</p>
                                         ) : (
                                           waliRecapList.filter(s => s.terlambat > 0).sort((a, b) => b.terlambat - a.terlambat).slice(0, 5).map(s => (
-                                            <div key={s.nisn} className="flex items-center justify-between bg-white p-2.5 rounded-xl border border-orange-100 shadow-xs">
-                                              <div className="flex items-center gap-2.5 min-w-0">
+                                            <div key={s.nisn} className="flex items-center justify-between bg-white p-2 rounded-xl border border-slate-200/70">
+                                              <div className="flex items-center gap-2 min-w-0">
                                                 <div className="w-7 h-7 rounded-full overflow-hidden shrink-0 border border-slate-200">
                                                   <StudentAvatar student={s} fotos={fotos} className="w-full h-full object-cover" />
                                                 </div>
                                                 <span className="text-xs font-semibold text-slate-800 truncate">{s.nama_lengkap}</span>
                                               </div>
-                                              <span className="px-2 py-0.5 bg-orange-100 text-orange-700 text-xs font-black rounded-lg shrink-0">
+                                              <span style={{ backgroundColor: '#FFD166', color: '#0F172A' }} className="px-2 py-0.5 text-[11px] font-extrabold rounded-lg shrink-0">
                                                 {s.terlambat}x
                                               </span>
                                             </div>
@@ -3097,30 +2608,30 @@ export default function DashboardGuru() {
                                     </div>
 
                                     {/* Card: Banyak Sakit / Izin */}
-                                    <div className="bg-blue-50/50 rounded-xl p-4 border border-blue-100/80 flex flex-col">
-                                      <div className="flex items-center justify-between pb-3 border-b border-blue-100 mb-3">
+                                    <div className="bg-slate-50 rounded-2xl p-3.5 border border-slate-200/80 flex flex-col">
+                                      <div className="flex items-center justify-between pb-2.5 border-b border-slate-200/70 mb-2.5">
                                         <div className="flex items-center gap-2">
-                                          <span className="w-2 h-2 rounded-full bg-blue-500"></span>
-                                          <h5 className="font-bold text-xs text-blue-900 uppercase tracking-wider">Rekap Sakit & Izin</h5>
+                                          <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: '#7CD4FD' }}></span>
+                                          <h5 className="font-bold text-xs text-slate-800 uppercase tracking-wider">Rekap Sakit &amp; Izin</h5>
                                         </div>
-                                        <span className="text-[10px] font-bold px-2 py-0.5 bg-blue-100 text-blue-700 rounded-md">Top 5</span>
+                                        <span className="text-[10px] font-bold px-2 py-0.5 bg-slate-200/70 text-slate-700 rounded-md">Top 5</span>
                                       </div>
 
-                                      <div className="space-y-2.5 flex-1">
+                                      <div className="space-y-2 flex-1">
                                         {waliRecapList.filter(s => (s.sakit + s.izin) > 0).sort((a, b) => (b.sakit + b.izin) - (a.sakit + a.izin)).slice(0, 5).length === 0 ? (
                                           <p className="text-xs text-slate-400 italic text-center py-4">Tidak ada siswa yang tidak hadir sakit/izin.</p>
                                         ) : (
                                           waliRecapList.filter(s => (s.sakit + s.izin) > 0).sort((a, b) => (b.sakit + b.izin) - (a.sakit + a.izin)).slice(0, 5).map(s => (
-                                            <div key={s.nisn} className="flex items-center justify-between bg-white p-2.5 rounded-xl border border-blue-100 shadow-xs">
-                                              <div className="flex items-center gap-2.5 min-w-0">
+                                            <div key={s.nisn} className="flex items-center justify-between bg-white p-2 rounded-xl border border-slate-200/70">
+                                              <div className="flex items-center gap-2 min-w-0">
                                                 <div className="w-7 h-7 rounded-full overflow-hidden shrink-0 border border-slate-200">
                                                   <StudentAvatar student={s} fotos={fotos} className="w-full h-full object-cover" />
                                                 </div>
                                                 <span className="text-xs font-semibold text-slate-800 truncate">{s.nama_lengkap}</span>
                                               </div>
                                               <div className="flex gap-1 shrink-0">
-                                                {s.sakit > 0 && <span className="px-2 py-0.5 bg-blue-100 text-blue-700 text-xs font-black rounded-lg">{s.sakit} S</span>}
-                                                {s.izin > 0 && <span className="px-2 py-0.5 bg-purple-100 text-purple-700 text-xs font-black rounded-lg">{s.izin} I</span>}
+                                                {s.sakit > 0 && <span style={{ backgroundColor: '#7CD4FD', color: '#0F172A' }} className="px-2 py-0.5 text-[11px] font-extrabold rounded-lg">{s.sakit} S</span>}
+                                                {s.izin > 0 && <span style={{ backgroundColor: '#FF9248', color: '#0F172A' }} className="px-2 py-0.5 text-[11px] font-extrabold rounded-lg">{s.izin} I</span>}
                                               </div>
                                             </div>
                                           ))
@@ -3129,28 +2640,28 @@ export default function DashboardGuru() {
                                     </div>
 
                                     {/* Card: Catatan Alpa */}
-                                    <div className="bg-rose-50/50 rounded-xl p-4 border border-rose-100/80 flex flex-col">
-                                      <div className="flex items-center justify-between pb-3 border-b border-rose-100 mb-3">
+                                    <div className="bg-slate-50 rounded-2xl p-3.5 border border-slate-200/80 flex flex-col">
+                                      <div className="flex items-center justify-between pb-2.5 border-b border-slate-200/70 mb-2.5">
                                         <div className="flex items-center gap-2">
-                                          <span className="w-2 h-2 rounded-full bg-rose-500"></span>
-                                          <h5 className="font-bold text-xs text-rose-900 uppercase tracking-wider">Catatan Alpa</h5>
+                                          <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: '#E94560' }}></span>
+                                          <h5 className="font-bold text-xs text-slate-800 uppercase tracking-wider">Catatan Alpa</h5>
                                         </div>
-                                        <span className="text-[10px] font-bold px-2 py-0.5 bg-rose-100 text-rose-700 rounded-md">Perlu Perhatian</span>
+                                        <span className="text-[10px] font-bold px-2 py-0.5 bg-slate-200/70 text-slate-700 rounded-md">Perhatian</span>
                                       </div>
 
-                                      <div className="space-y-2.5 flex-1">
+                                      <div className="space-y-2 flex-1">
                                         {waliRecapList.filter(s => s.alpa > 0).sort((a, b) => b.alpa - a.alpa).slice(0, 5).length === 0 ? (
-                                          <p className="text-xs text-slate-400 italic text-center py-4">Nihil alpa! Semua hadir/berketerangan ✨</p>
+                                          <p className="text-xs text-slate-400 italic text-center py-4">Nihil alpa! Semua hadir/berketerangan</p>
                                         ) : (
                                           waliRecapList.filter(s => s.alpa > 0).sort((a, b) => b.alpa - a.alpa).slice(0, 5).map(s => (
-                                            <div key={s.nisn} className="flex items-center justify-between bg-white p-2.5 rounded-xl border border-rose-100 shadow-xs">
-                                              <div className="flex items-center gap-2.5 min-w-0">
+                                            <div key={s.nisn} className="flex items-center justify-between bg-white p-2 rounded-xl border border-slate-200/70">
+                                              <div className="flex items-center gap-2 min-w-0">
                                                 <div className="w-7 h-7 rounded-full overflow-hidden shrink-0 border border-slate-200">
                                                   <StudentAvatar student={s} fotos={fotos} className="w-full h-full object-cover" />
                                                 </div>
                                                 <span className="text-xs font-semibold text-slate-800 truncate">{s.nama_lengkap}</span>
                                               </div>
-                                              <span className="px-2 py-0.5 bg-rose-100 text-rose-700 text-xs font-black rounded-lg shrink-0">
+                                              <span style={{ backgroundColor: '#E94560', color: '#F9F7F7' }} className="px-2 py-0.5 text-[11px] font-extrabold rounded-lg shrink-0">
                                                 {s.alpa}x Alpa
                                               </span>
                                             </div>
@@ -3237,18 +2748,18 @@ export default function DashboardGuru() {
 
                         {/* 2. Jadwal Mengajar Hari Ini (Hanya Tampil Jika Memiliki Jam Mengajar) */}
                         {hasTeachingDuties && (
-                          <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm transition-all duration-300 hover:shadow-md">
-                          <div className="flex items-center justify-between pb-4 border-b border-slate-100 mb-4">
+                          <div className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-sm">
+                          <div className="flex items-center justify-between pb-3.5 border-b border-slate-100 mb-4 gap-2">
                             <div className="flex items-center gap-2.5">
-                              <div className="p-2 bg-indigo-50 text-indigo-600 rounded-xl">
-                                <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2" /><line x1="16" y1="2" x2="16" y2="6" /><line x1="8" y1="2" x2="8" y2="6" /><line x1="3" y1="10" x2="21" y2="10" /></svg>
+                              <div style={{ backgroundColor: '#0F3460', color: '#F9F7F7' }} className="w-9 h-9 rounded-[12px] flex items-center justify-center shrink-0">
+                                <svg className="w-4.5 h-4.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2" /><line x1="16" y1="2" x2="16" y2="6" /><line x1="8" y1="2" x2="8" y2="6" /><line x1="3" y1="10" x2="21" y2="10" /></svg>
                               </div>
                               <div>
-                                <h3 className="font-bold text-slate-800 text-base">Jadwal Mengajar Hari Ini</h3>
-                                <p className="text-xs text-slate-400">
+                                <h3 className="font-bold text-slate-900 text-sm sm:text-base">Jadwal Mengajar Hari Ini</h3>
+                                <p className="text-[11px] text-slate-500">
                                   {showAllJadwal 
                                     ? `Menampilkan seluruh jadwal hari ini (${jadwalHariIni.length})` 
-                                    : 'Menampilkan jadwal jam saat ini & 1 jam ke depan'}
+                                    : 'Jadwal jam saat ini & 1 jam ke depan'}
                                 </p>
                               </div>
                             </div>
@@ -3256,30 +2767,31 @@ export default function DashboardGuru() {
                             {jadwalHariIni.length > 0 && (
                               <button 
                                 onClick={() => setShowAllJadwal(!showAllJadwal)} 
-                                className="text-xs font-bold text-indigo-600 hover:text-indigo-700 bg-indigo-50 hover:bg-indigo-100 px-3 py-1.5 rounded-xl transition-colors shrink-0"
+                                style={{ backgroundColor: '#1A1A2E', color: '#F9F7F7' }}
+                                className="text-[11px] font-bold hover:opacity-90 px-3 py-1.5 rounded-xl transition-all shrink-0 cursor-pointer"
                               >
-                                {showAllJadwal ? 'Ringkas Jadwal' : `Lihat Semua (${jadwalHariIni.length})`}
+                                {showAllJadwal ? 'Ringkas' : `Semua (${jadwalHariIni.length})`}
                               </button>
                             )}
                           </div>
 
                           {jadwalHariIni.length === 0 ? (
                             <div className="flex flex-col items-center justify-center py-8 px-4 text-center">
-                              <div className="w-12 h-12 rounded-full bg-slate-50 flex items-center justify-center mb-3">
-                                <svg className="w-6 h-6 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M12 6.042A8.967 8.967 0 006 3.75c-1.052 0-2.062.18-3 .512v14.25A8.987 8.987 0 016 18c2.305 0 4.408.867 6 2.292m0-14.25a8.966 8.966 0 016-2.292c1.052 0 2.062.18 3 .512v14.25A8.987 8.987 0 0018 18a8.967 8.967 0 00-6 2.292m0-14.25v14.25" /></svg>
+                              <div className="w-11 h-11 rounded-full bg-slate-100 flex items-center justify-center mb-2.5">
+                                <svg className="w-5 h-5 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M12 6.042A8.967 8.967 0 006 3.75c-1.052 0-2.062.18-3 .512v14.25A8.987 8.987 0 016 18c2.305 0 4.408.867 6 2.292m0-14.25a8.966 8.966 0 016-2.292c1.052 0 2.062.18 3 .512v14.25A8.987 8.987 0 0018 18a8.967 8.967 0 00-6 2.292m0-14.25v14.25" /></svg>
                               </div>
-                              <p className="text-sm font-semibold text-slate-700">Tidak Ada Jadwal Mengajar</p>
-                              <p className="text-xs text-slate-400 mt-1 max-w-sm">Jadwal mengajar Anda hari ini belum diatur oleh kurikulum. Hubungi kurikulum jika terjadi kekeliruan.</p>
+                              <p className="text-xs sm:text-sm font-bold text-slate-800">Tidak Ada Jadwal Mengajar</p>
+                              <p className="text-[11px] text-slate-500 mt-1 max-w-sm">Jadwal mengajar Anda hari ini belum diatur oleh kurikulum.</p>
                             </div>
                           ) : displayJadwal.length === 0 ? (
-                            <div className="flex flex-col items-center justify-center py-6 px-4 text-center bg-slate-50/50 rounded-xl border border-dashed border-slate-200">
+                            <div className="flex flex-col items-center justify-center py-6 px-4 text-center bg-slate-50 rounded-xl border border-dashed border-slate-200">
                               <p className="text-xs font-semibold text-slate-600">Tidak ada jadwal mengajar di jam ini atau 1 jam ke depan.</p>
-                              <button onClick={() => setShowAllJadwal(true)} className="mt-2 text-xs font-bold text-indigo-600 hover:underline">
-                                Tampilkan semua {jadwalHariIni.length} jadwal hari ini &rarr;
+                              <button onClick={() => setShowAllJadwal(true)} style={{ backgroundColor: '#0F3460', color: '#F9F7F7' }} className="mt-2.5 px-3.5 py-1.5 rounded-xl text-xs font-bold cursor-pointer">
+                                Tampilkan semua {jadwalHariIni.length} jadwal &rarr;
                               </button>
                             </div>
                           ) : (
-                            <div className="relative border-l-2 border-indigo-100 pl-4 ml-3 space-y-5 py-2">
+                            <div className="relative border-l-2 border-slate-200 pl-4 ml-3 space-y-4 py-1">
                               {displayJadwal.map((j) => {
                                 const endTimeStr = getWaktuSelesai(j)
                                 const isCurrent = (() => {
@@ -3294,29 +2806,34 @@ export default function DashboardGuru() {
                                 return (
                                   <div key={j.id} className="relative group">
                                     {/* Dot Indicator */}
-                                    <div className={`absolute -left-[23px] top-1.5 w-3 h-3 rounded-full ${
-                                      isCurrent ? 'bg-emerald-500 ring-4 ring-emerald-100' : 'bg-indigo-500 ring-4 ring-indigo-50'
-                                    } group-hover:scale-125 transition-transform`} />
-                                    <div className="flex items-start justify-between gap-4">
+                                    <div
+                                      style={{ backgroundColor: isCurrent ? '#7AE582' : '#0F3460' }}
+                                      className="absolute -left-[22px] top-1.5 w-3 h-3 rounded-full ring-2 ring-white"
+                                    />
+                                    <div className="flex items-start justify-between gap-3">
                                       <div className="min-w-0">
-                                        <div className="flex items-center gap-2">
-                                          <h4 className="text-sm font-bold text-slate-800 truncate group-hover:text-indigo-600 transition-colors">
+                                        <div className="flex items-center gap-2 flex-wrap">
+                                          <h4 className="text-xs sm:text-sm font-bold text-slate-900 truncate">
                                             {j.mata_pelajaran?.nama || 'Mata Pelajaran'}
                                           </h4>
                                           {isCurrent && (
-                                            <span className="px-2 py-0.5 bg-emerald-100 text-emerald-700 text-[10px] font-black rounded-md flex items-center gap-1 shrink-0">
-                                              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-ping"></span>
+                                            <span style={{ backgroundColor: '#7AE582', color: '#0F172A' }} className="px-2 py-0.5 text-[10px] font-extrabold rounded-md shrink-0">
                                               Jam Saat Ini
                                             </span>
                                           )}
                                         </div>
-                                        <p className="text-xs text-slate-400 mt-0.5">
+                                        <p className="text-[11px] text-slate-500 mt-0.5">
                                           Jam Ke-{j.jam_ke} • Kelas {j.kelas} {j.keterangan ? `(${j.keterangan})` : ''}
                                         </p>
                                       </div>
-                                      <span className={`text-xs font-mono font-bold px-2.5 py-1 rounded-xl shrink-0 ${
-                                        isCurrent ? 'text-emerald-700 bg-emerald-50 border border-emerald-200' : 'text-indigo-700 bg-indigo-50'
-                                      }`}>
+                                      <span
+                                        style={
+                                          isCurrent
+                                            ? { backgroundColor: '#7AE582', color: '#0F172A' }
+                                            : { backgroundColor: '#1A1A2E', color: '#F9F7F7' }
+                                        }
+                                        className="text-[11px] font-mono font-bold px-2.5 py-1 rounded-xl shrink-0"
+                                      >
                                         {j.waktu_mulai?.slice(0, 5)} - {endTimeStr}
                                       </span>
                                     </div>
@@ -3333,7 +2850,7 @@ export default function DashboardGuru() {
                       </div>
 
                       {/* Kolom Kanan (Informasi & Navigasi Cepat) */}
-                      <div className="space-y-6">
+                      <div className="space-y-5">
                         
                         {/* A. Catatan Poin Siswa (Positif & Negatif) */}
                         <GuruDashboardPoinWidget
@@ -3343,22 +2860,22 @@ export default function DashboardGuru() {
                           fitur={fitur}
                         />
 
-                        {/* B. Quick Actions (List Memanjang) */}
-                        <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm transition-all duration-300 hover:shadow-md">
-                          <h3 className="font-bold text-slate-800 text-sm mb-4 uppercase tracking-wider">Aksi Cepat</h3>
+                        {/* B. Quick Actions (Solid BNI Icon Palette) */}
+                        <div className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-sm">
+                          <h3 className="font-bold text-slate-900 text-xs mb-3.5 uppercase tracking-wider">Aksi Cepat</h3>
                           <div className="space-y-2">
                             {fitur.has('input_nilai') && (
                               <button 
                                 onClick={() => setActiveMenu('input_nilai')}
-                                className="w-full flex items-center justify-between p-3.5 rounded-xl border border-slate-100 hover:border-indigo-100 hover:bg-indigo-50/30 transition-all text-left group"
+                                className="w-full flex items-center justify-between p-3 rounded-xl border border-slate-200/80 hover:bg-slate-50 transition-all text-left group cursor-pointer"
                               >
                                 <div className="flex items-center gap-3">
-                                  <div className="p-2 bg-indigo-50 text-indigo-600 rounded-lg group-hover:bg-indigo-100 transition-colors">
-                                    <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M9 12h6M9 16h4M17 21H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
+                                  <div style={{ backgroundColor: '#99B4FF', color: '#0F172A' }} className="w-9 h-9 rounded-[11px] flex items-center justify-center shrink-0">
+                                    <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.2"><path strokeLinecap="round" strokeLinejoin="round" d="M9 12h6M9 16h4M17 21H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
                                   </div>
                                   <div>
-                                    <div className="text-xs font-bold text-slate-700">Input Nilai Siswa</div>
-                                    <div className="text-[10px] text-slate-400 mt-0.5">Kelola nilai akademik siswa kelas ampu</div>
+                                    <div className="text-xs font-bold text-slate-900">Input Nilai Siswa</div>
+                                    <div className="text-[11px] text-slate-500 mt-0.5">Kelola nilai akademik siswa kelas ampu</div>
                                   </div>
                                 </div>
                                 <svg className="w-4 h-4 text-slate-400 group-hover:translate-x-1 transition-transform" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5"><path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" /></svg>
@@ -3368,15 +2885,15 @@ export default function DashboardGuru() {
                             {canAccessCbt && (
                               <button 
                                 onClick={() => setActiveMenu('cbt_bank_soal')}
-                                className="w-full flex items-center justify-between p-3.5 rounded-xl border border-slate-100 hover:border-indigo-100 hover:bg-indigo-50/30 transition-all text-left group"
+                                className="w-full flex items-center justify-between p-3 rounded-xl border border-slate-200/80 hover:bg-slate-50 transition-all text-left group cursor-pointer"
                               >
                                 <div className="flex items-center gap-3">
-                                  <div className="p-2 bg-indigo-50 text-indigo-600 rounded-lg group-hover:bg-indigo-100 transition-colors">
-                                    <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
+                                  <div style={{ backgroundColor: '#C4A5FF', color: '#0F172A' }} className="w-9 h-9 rounded-[11px] flex items-center justify-center shrink-0">
+                                    <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.2"><path strokeLinecap="round" strokeLinejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
                                   </div>
                                   <div>
-                                    <div className="text-xs font-bold text-slate-700">Penilaian Digital (CBT)</div>
-                                    <div className="text-[10px] text-slate-400 mt-0.5">Kelola bank soal & pantau sesi ujian</div>
+                                    <div className="text-xs font-bold text-slate-900">Penilaian Digital (CBT)</div>
+                                    <div className="text-[11px] text-slate-500 mt-0.5">Kelola bank soal &amp; pantau sesi ujian</div>
                                   </div>
                                 </div>
                                 <svg className="w-4 h-4 text-slate-400 group-hover:translate-x-1 transition-transform" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5"><path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" /></svg>
@@ -3386,15 +2903,15 @@ export default function DashboardGuru() {
                             {(fitur.has('upload_dokumen_guru') || fitur.has('kelola_dokumen_guru')) && (
                               <button 
                                 onClick={() => setActiveMenu('dokumen_guru')}
-                                className="w-full flex items-center justify-between p-3.5 rounded-xl border border-slate-100 hover:border-indigo-100 hover:bg-indigo-50/30 transition-all text-left group"
+                                className="w-full flex items-center justify-between p-3 rounded-xl border border-slate-200/80 hover:bg-slate-50 transition-all text-left group cursor-pointer"
                               >
                                 <div className="flex items-center gap-3">
-                                  <div className="p-2 bg-indigo-50 text-indigo-600 rounded-lg group-hover:bg-indigo-100 transition-colors">
-                                    <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" /></svg>
+                                  <div style={{ backgroundColor: '#7CD4FD', color: '#0F172A' }} className="w-9 h-9 rounded-[11px] flex items-center justify-center shrink-0">
+                                    <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.2"><path strokeLinecap="round" strokeLinejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" /></svg>
                                   </div>
                                   <div>
-                                    <div className="text-xs font-bold text-slate-700">Upload Dokumen Guru</div>
-                                    <div className="text-[10px] text-slate-400 mt-0.5">Upload RPP, Silabus, atau dokumen ajar</div>
+                                    <div className="text-xs font-bold text-slate-900">Upload Dokumen Guru</div>
+                                    <div className="text-[11px] text-slate-500 mt-0.5">Upload RPP, Silabus, atau dokumen ajar</div>
                                   </div>
                                 </div>
                                 <svg className="w-4 h-4 text-slate-400 group-hover:translate-x-1 transition-transform" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5"><path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" /></svg>
@@ -3404,15 +2921,15 @@ export default function DashboardGuru() {
                             {fitur.has('catat_poin') && (
                               <button 
                                 onClick={() => setActiveMenu('catat_poin')}
-                                className="w-full flex items-center justify-between p-3.5 rounded-xl border border-slate-100 hover:border-indigo-100 hover:bg-indigo-50/30 transition-all text-left group"
+                                className="w-full flex items-center justify-between p-3 rounded-xl border border-slate-200/80 hover:bg-slate-50 transition-all text-left group cursor-pointer"
                               >
                                 <div className="flex items-center gap-3">
-                                  <div className="p-2 bg-indigo-50 text-indigo-600 rounded-lg group-hover:bg-indigo-100 transition-colors">
-                                    <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" /></svg>
+                                  <div style={{ backgroundColor: '#E94560', color: '#F9F7F7' }} className="w-9 h-9 rounded-[11px] flex items-center justify-center shrink-0">
+                                    <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.2"><path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" /></svg>
                                   </div>
                                   <div>
-                                    <div className="text-xs font-bold text-slate-700">Catat Poin Siswa</div>
-                                    <div className="text-[10px] text-slate-400 mt-0.5">Catat poin pelanggaran siswa</div>
+                                    <div className="text-xs font-bold text-slate-900">Catat Poin Siswa</div>
+                                    <div className="text-[11px] text-slate-500 mt-0.5">Catat poin prestasi &amp; pelanggaran siswa</div>
                                   </div>
                                 </div>
                                 <svg className="w-4 h-4 text-slate-400 group-hover:translate-x-1 transition-transform" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5"><path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" /></svg>
@@ -4631,21 +4148,6 @@ export default function DashboardGuru() {
         </>
       )}
 
-      {/* Floating Fullscreen FAB – hanya muncul di browser web, disembunyikan di aplikasi native & standalone PWA */}
-      {!isNativeApp && (
-        <button
-          onClick={toggleAppFullScreen}
-          title={isNativeFullScreen ? 'Keluar Layar Penuh' : 'Layar Penuh'}
-          className="fixed bottom-6 right-6 z-[150] w-12 h-12 bg-indigo-600 hover:bg-indigo-700 text-white rounded-full shadow-2xl flex items-center justify-center transition-all duration-300 hover:scale-110 active:scale-95 group border border-indigo-400"
-        >
-          {isNativeFullScreen ? (
-            <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M9 9L4 4m0 0l5-5M4 4v5M15 9l5-5m0 0l-5-5m5 5v5M9 15l-5 5m0 0l5 5m-5-5v-5M15 15l5 5m0 0l-5 5m5-5v-5"/></svg>
-          ) : (
-            <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M4 8V4m0 0h4M4 4l5 5m11-5h-4m4 0v4m0-4l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5h-4m4 0v-4m0 4l-5-5"/></svg>
-          )}
-        </button>
-      )}
-
       {/* iOS Fullscreen Hint Modal */}
       {showIosFsHint && (
         <div className="fixed inset-0 z-[200] flex items-end justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fade-in" onClick={() => setShowIosFsHint(false)}>
@@ -4683,43 +4185,42 @@ export default function DashboardGuru() {
         </div>
       )}
 
-      {/* Modal Quick Presensi Wali Kelas */}
+      {/* Modal Quick Presensi Wali Kelas (Solid Pekat — Cerah di Light, Tua di Dark) */}
       {showModalPresensiWali && (
-        <div className="fixed inset-0 z-[150] bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6 overflow-y-auto animate-fade-in" onClick={() => setShowModalPresensiWali(false)}>
+        <div className="fixed inset-0 z-[150] bg-black/60 flex items-center justify-center p-3 sm:p-6 overflow-y-auto animate-fade-in" onClick={() => setShowModalPresensiWali(false)}>
           <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-3xl h-[85vh] min-h-[500px] max-h-[90vh] flex flex-col overflow-hidden animate-slide-up" onClick={e => e.stopPropagation()}>
             
             {/* Header Modal */}
-            <div className="p-5 border-b border-slate-100 flex items-center justify-between bg-gradient-to-r from-indigo-900 via-indigo-800 to-slate-900 text-white shrink-0">
-              <div className="flex items-center gap-3">
-                <div className="p-2.5 bg-white/10 rounded-xl border border-white/20 backdrop-blur-sm text-white">
-                  <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
-                  </svg>
-                </div>
-                <div>
-                  <h3 className="font-bold text-white text-lg flex items-center gap-2">
+            <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between gap-3 bg-white shrink-0">
+              <div className="min-w-0">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h3 className="font-cirrus-display font-extrabold text-slate-900 text-base leading-tight">
                     Presensi Harian Siswa
-                    <span className="px-2.5 py-0.5 bg-indigo-500/30 text-indigo-200 font-extrabold text-xs rounded-full border border-indigo-400/30">
-                      {waliKehadiran?.kelasNama ? `Kelas ${waliKehadiran.kelasNama}` : (waliClassesStr || '-')}
-                    </span>
                   </h3>
-                  <p className="text-xs text-indigo-200 mt-0.5 flex items-center gap-1.5">
-                    <span>📅 Hari Ini: {new Date().toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</span>
-                  </p>
+                  <span
+                    style={isDark ? { backgroundColor: '#163447', color: '#7DD3FC' } : { backgroundColor: '#7CD4FD', color: '#0F172A' }}
+                    className="px-2.5 py-0.5 font-extrabold text-[11px] rounded-full whitespace-nowrap"
+                  >
+                    {waliKehadiran?.kelasNama ? `Kelas ${waliKehadiran.kelasNama}` : (waliClassesStr || '-')}
+                  </span>
                 </div>
+                <p className="text-xs text-slate-500 mt-0.5 truncate">
+                  {new Date().toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
+                </p>
               </div>
               <button 
+                type="button"
                 onClick={() => setShowModalPresensiWali(false)} 
-                className="p-2 text-indigo-200 hover:text-white hover:bg-white/10 rounded-xl transition"
+                className="w-8 h-8 flex items-center justify-center text-slate-500 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 rounded-xl transition shrink-0 cursor-pointer"
                 title="Tutup"
               >
-                <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
+                <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.4"><path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
               </button>
             </div>
 
             {/* Filter Toolbar & Realtime status */}
-            <div className="p-4 bg-slate-50 border-b border-slate-200 flex flex-col sm:flex-row gap-3 justify-between items-stretch sm:items-center shrink-0">
-              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 flex-1">
+            <div className="px-4 sm:px-5 py-3 bg-slate-50 border-b border-slate-200 flex flex-col sm:flex-row gap-2.5 justify-between items-stretch sm:items-center shrink-0">
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 flex-1">
                 {/* Search Input */}
                 <div className="relative flex-1">
                   <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
@@ -4732,10 +4233,10 @@ export default function DashboardGuru() {
                     placeholder="Cari nama siswa..."
                     value={modalWaliSearch}
                     onChange={(e) => setModalWaliSearch(e.target.value)}
-                    className="w-full pl-9 pr-3 py-2 rounded-xl bg-white border border-slate-200 text-slate-900 placeholder-slate-400 text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-none transition shadow-2xs"
+                    className="w-full pl-9 pr-3 py-2 rounded-xl bg-white border border-slate-200 text-slate-900 placeholder-slate-400 text-xs focus:outline-none transition"
                   />
                   {modalWaliSearch && (
-                    <button onClick={() => setModalWaliSearch('')} className="absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 hover:text-slate-600 text-xs">
+                    <button type="button" onClick={() => setModalWaliSearch('')} className="absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 hover:text-slate-600 text-xs cursor-pointer">
                       ✕
                     </button>
                   )}
@@ -4745,23 +4246,27 @@ export default function DashboardGuru() {
                 {uniqueWaliClasses.length > 1 && (
                   <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0 scrollbar-hide">
                     <button
+                      type="button"
                       onClick={() => setModalWaliClassFilter('all')}
-                      className={`whitespace-nowrap px-3 py-1.5 rounded-lg text-xs font-bold transition-all border ${
+                      style={modalWaliClassFilter === 'all' ? (isDark ? { backgroundColor: '#163447', color: '#7DD3FC' } : { backgroundColor: '#7CD4FD', color: '#0F172A' }) : undefined}
+                      className={`whitespace-nowrap px-3 py-1.5 rounded-lg text-xs font-extrabold transition-all cursor-pointer ${
                         modalWaliClassFilter === 'all'
-                          ? 'bg-indigo-600 text-white border-indigo-600 shadow-2xs'
-                          : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
+                          ? ''
+                          : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-100'
                       }`}
                     >
                       Semua
                     </button>
                     {uniqueWaliClasses.map(c => (
                       <button
+                        type="button"
                         key={c}
                         onClick={() => setModalWaliClassFilter(c)}
-                        className={`whitespace-nowrap px-3 py-1.5 rounded-lg text-xs font-bold transition-all border ${
+                        style={modalWaliClassFilter === c ? (isDark ? { backgroundColor: '#163447', color: '#7DD3FC' } : { backgroundColor: '#7CD4FD', color: '#0F172A' }) : undefined}
+                        className={`whitespace-nowrap px-3 py-1.5 rounded-lg text-xs font-extrabold transition-all cursor-pointer ${
                           modalWaliClassFilter === c
-                            ? 'bg-indigo-600 text-white border-indigo-600 shadow-2xs'
-                            : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
+                            ? ''
+                            : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-100'
                         }`}
                       >
                         {c}
@@ -4776,129 +4281,79 @@ export default function DashboardGuru() {
                   type="button"
                   onClick={() => handleWaliBatchPresensi('H')}
                   disabled={isBatchUpdating}
-                  className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition-all shadow-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                  style={isDark ? { backgroundColor: '#163D3B', color: '#5EEAD4' } : { backgroundColor: '#7AE582', color: '#0F172A' }}
+                  className="px-3.5 py-2 hover:opacity-90 active:scale-95 rounded-xl text-xs font-extrabold transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                   title="Tandai semua siswa yang tampil di daftar sebagai Hadir"
                 >
-                  <span>⚡</span>
                   <span>{isBatchUpdating ? 'Menyimpan...' : 'Tandai Hadir Semua'}</span>
                 </button>
-                <div className="hidden sm:flex items-center gap-1.5 text-xs text-emerald-700 font-bold bg-emerald-50 px-3 py-1.5 rounded-xl border border-emerald-200 shrink-0">
-                  <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-                  Real-time
+                <div
+                  style={isDark ? { backgroundColor: '#163D3B', color: '#5EEAD4' } : { backgroundColor: '#7AE582', color: '#0F172A' }}
+                  className="hidden sm:flex items-center gap-1.5 text-xs font-extrabold px-3 py-2 rounded-xl shrink-0"
+                >
+                  <span className="w-2 h-2 rounded-full bg-current" />
+                  Live
                 </div>
               </div>
             </div>
 
-            {/* Quick Stat Summary Bar & Filter Pills */}
+            {/* Quick Stat Summary Bar & Filter Pills (Solid Pekat) */}
             {waliKehadiran && (
-              <div className="px-4 sm:px-5 py-3 bg-slate-50 border-b border-slate-200/80 shrink-0">
-                <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-                  <div className="font-semibold text-slate-600 text-xs flex items-center gap-2">
-                    <span>Ringkasan Presensi Hari Ini:</span>
-                    <span className="font-bold text-indigo-700">{waliKehadiran.sudahPresensi} / {waliKehadiran.totalSiswa} Siswa</span>
+              <div className="px-4 sm:px-5 py-3 bg-white border-b border-slate-200 shrink-0">
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+                  <div className="font-medium text-slate-500 text-xs flex items-center gap-1.5">
+                    <span>Ringkasan:</span>
+                    <span className="font-extrabold text-slate-900">{waliKehadiran.sudahPresensi} / {waliKehadiran.totalSiswa} Siswa</span>
                   </div>
                   {modalWaliStatusFilter !== 'all' && (
                     <button
                       type="button"
                       onClick={() => setModalWaliStatusFilter('all')}
-                      className="text-[11px] text-indigo-600 hover:text-indigo-800 font-bold underline cursor-pointer"
+                      className="text-[11px] text-slate-700 hover:underline font-bold cursor-pointer"
                     >
-                      Reset Filter Status (Tampilkan Semua)
+                      Reset Filter
                     </button>
                   )}
                 </div>
 
-                <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-hide text-xs">
-                  <button
-                    type="button"
-                    onClick={() => setModalWaliStatusFilter('all')}
-                    className={`px-3 py-1.5 rounded-xl font-extrabold border transition-all flex items-center gap-1.5 cursor-pointer ${
-                      modalWaliStatusFilter === 'all'
-                        ? 'bg-slate-800 text-white border-slate-800 shadow-xs'
-                        : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
-                    }`}
-                  >
-                    <span>Semua</span>
-                    <span className="px-1.5 py-0.2 rounded-md bg-white/20 text-xs">{waliKehadiran.totalSiswa}</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setModalWaliStatusFilter(modalWaliStatusFilter === 'HADIR' ? 'all' : 'HADIR')}
-                    className={`px-3 py-1.5 rounded-xl font-extrabold border transition-all flex items-center gap-1.5 cursor-pointer ${
-                      modalWaliStatusFilter === 'HADIR'
-                        ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs scale-105'
-                        : 'bg-emerald-50/80 text-emerald-800 border-emerald-200 hover:bg-emerald-100'
-                    }`}
-                  >
-                    <span>Hadir:</span>
-                    <span>{waliKehadiran.hadir}</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setModalWaliStatusFilter(modalWaliStatusFilter === 'TERLAMBAT' ? 'all' : 'TERLAMBAT')}
-                    className={`px-3 py-1.5 rounded-xl font-extrabold border transition-all flex items-center gap-1.5 cursor-pointer ${
-                      modalWaliStatusFilter === 'TERLAMBAT'
-                        ? 'bg-orange-500 text-white border-orange-500 shadow-xs scale-105'
-                        : 'bg-orange-50/80 text-orange-800 border-orange-200 hover:bg-orange-100'
-                    }`}
-                  >
-                    <span>Terlambat:</span>
-                    <span>{waliKehadiran.terlambat}</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setModalWaliStatusFilter(modalWaliStatusFilter === 'SAKIT' ? 'all' : 'SAKIT')}
-                    className={`px-3 py-1.5 rounded-xl font-extrabold border transition-all flex items-center gap-1.5 cursor-pointer ${
-                      modalWaliStatusFilter === 'SAKIT'
-                        ? 'bg-blue-600 text-white border-blue-600 shadow-xs scale-105'
-                        : 'bg-blue-50/80 text-blue-800 border-blue-200 hover:bg-blue-100'
-                    }`}
-                  >
-                    <span>Sakit:</span>
-                    <span>{waliKehadiran.sakit}</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setModalWaliStatusFilter(modalWaliStatusFilter === 'IZIN' ? 'all' : 'IZIN')}
-                    className={`px-3 py-1.5 rounded-xl font-extrabold border transition-all flex items-center gap-1.5 cursor-pointer ${
-                      modalWaliStatusFilter === 'IZIN'
-                        ? 'bg-purple-600 text-white border-purple-600 shadow-xs scale-105'
-                        : 'bg-purple-50/80 text-purple-800 border-purple-200 hover:bg-purple-100'
-                    }`}
-                  >
-                    <span>Izin:</span>
-                    <span>{waliKehadiran.izin}</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setModalWaliStatusFilter(modalWaliStatusFilter === 'ALPA' ? 'all' : 'ALPA')}
-                    className={`px-3 py-1.5 rounded-xl font-extrabold border transition-all flex items-center gap-1.5 cursor-pointer ${
-                      modalWaliStatusFilter === 'ALPA'
-                        ? 'bg-rose-600 text-white border-rose-600 shadow-xs scale-105'
-                        : 'bg-rose-50/80 text-rose-800 border-rose-200 hover:bg-rose-100'
-                    }`}
-                  >
-                    <span>Alpa:</span>
-                    <span>{waliKehadiran.alpa}</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setModalWaliStatusFilter(modalWaliStatusFilter === 'BELUM' ? 'all' : 'BELUM')}
-                    className={`px-3 py-1.5 rounded-xl font-extrabold border transition-all flex items-center gap-1.5 cursor-pointer ${
-                      modalWaliStatusFilter === 'BELUM'
-                        ? 'bg-slate-700 text-white border-slate-700 shadow-xs scale-105'
-                        : 'bg-slate-200/80 text-slate-700 border-slate-300 hover:bg-slate-300'
-                    }`}
-                  >
-                    <span>Belum:</span>
-                    <span>{waliKehadiran.belumPresensi}</span>
-                  </button>
+                <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 scrollbar-hide text-xs">
+                  {[
+                    { key: 'all', label: 'Semua', count: waliKehadiran.totalSiswa, lightBg: '#7CD4FD', darkBg: '#163447', darkText: '#7DD3FC', dot: null },
+                    { key: 'HADIR', label: 'Hadir', count: waliKehadiran.hadir, lightBg: '#7AE582', darkBg: '#163D3B', darkText: '#5EEAD4', dot: '#7AE582' },
+                    { key: 'TERLAMBAT', label: 'Terlambat', count: waliKehadiran.terlambat, lightBg: '#FFD166', darkBg: '#453314', darkText: '#FCD34D', dot: '#FFD166' },
+                    { key: 'SAKIT', label: 'Sakit', count: waliKehadiran.sakit, lightBg: '#7CD4FD', darkBg: '#163447', darkText: '#7DD3FC', dot: '#7CD4FD' },
+                    { key: 'IZIN', label: 'Izin', count: waliKehadiran.izin, lightBg: '#FF9248', darkBg: '#472614', darkText: '#FB923C', dot: '#FF9248' },
+                    { key: 'ALPA', label: 'Alpa', count: waliKehadiran.alpa, lightBg: '#E94560', darkBg: '#E94560', darkText: '#F9F7F7', lightText: '#F9F7F7', dot: '#E94560' },
+                    { key: 'BELUM', label: 'Belum', count: waliKehadiran.belumPresensi, lightBg: '#FFD166', darkBg: '#2f2f2f', darkText: '#F9F7F7', dot: '#94A3B8' },
+                  ].map((pill) => {
+                    const isActive = modalWaliStatusFilter === pill.key
+                    const activeStyle = isDark
+                      ? { backgroundColor: pill.darkBg, color: pill.darkText }
+                      : { backgroundColor: pill.lightBg, color: pill.lightText || '#0F172A' }
+                    return (
+                      <button
+                        key={pill.key}
+                        type="button"
+                        onClick={() =>
+                          setModalWaliStatusFilter(
+                            pill.key === 'all' ? 'all' : isActive ? 'all' : pill.key
+                          )
+                        }
+                        style={isActive ? activeStyle : undefined}
+                        className={`px-3 py-1.5 rounded-xl font-extrabold transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer shrink-0 ${
+                          isActive
+                            ? ''
+                            : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                        }`}
+                      >
+                        {pill.dot && !isActive && <span className="w-2 h-2 rounded-full" style={{ backgroundColor: pill.dot }} />}
+                        <span>{pill.label}</span>
+                        <span className="text-[11px] font-black opacity-85">
+                          {pill.count}
+                        </span>
+                      </button>
+                    )
+                  })}
                 </div>
               </div>
             )}
@@ -4925,9 +4380,9 @@ export default function DashboardGuru() {
                   return (
                     <div
                       key={s.nisn || s.id || idx}
-                      className="py-3 px-2 sm:px-3 hover:bg-slate-50 rounded-xl transition-colors flex items-center justify-between gap-2.5 relative"
+                      className="py-2.5 px-2 sm:px-3 hover:bg-slate-50 rounded-xl transition-colors flex items-center justify-between gap-2.5 relative"
                     >
-                      {/* Left Side: No, Avatar, Name (Clickable to open dropdown) */}
+                      {/* Left Side: No, Avatar, Name */}
                       <div
                         onClick={() => {
                           setOpenDropdownNisn(openDropdownNisn === s.nisn ? null : s.nisn)
@@ -4935,31 +4390,34 @@ export default function DashboardGuru() {
                         className="flex items-center gap-2.5 min-w-0 flex-1 cursor-pointer group"
                       >
                         <span className="w-5 text-center text-xs font-bold text-slate-400 shrink-0">{idx + 1}</span>
-                        <div className="w-9 h-9 rounded-full overflow-hidden shrink-0 border border-slate-200 shadow-2xs">
+                        <div className="w-9 h-9 rounded-full overflow-hidden shrink-0 border border-slate-200">
                           <StudentAvatar student={s} fotos={fotos} className="w-full h-full object-cover" />
                         </div>
                         <div className="min-w-0 flex-1">
-                          <div className="font-bold text-slate-800 text-sm truncate group-hover:text-indigo-600 transition-colors">
+                          <div className="font-bold text-slate-900 text-xs sm:text-sm truncate">
                             {s.nama_lengkap}
                           </div>
                           {uniqueWaliClasses.length > 1 && (
-                            <span className="inline-block text-[10px] font-bold text-indigo-600 bg-indigo-50 px-1.5 py-0.2 rounded border border-indigo-100 mt-0.5">
+                            <span
+                              style={isDark ? { backgroundColor: '#163447', color: '#7DD3FC' } : { backgroundColor: '#7CD4FD', color: '#0F172A' }}
+                              className="inline-block text-[10px] font-extrabold px-1.5 py-0.2 rounded mt-0.5"
+                            >
                               {s.kelas}
                             </span>
                           )}
                         </div>
                       </div>
 
-                      {/* Right Side: Status Badge Button & Popover Dropdown */}
+                      {/* Right Side: Status Badge Button & Popover Dropdown (Solid Pekat) */}
                       <div className="relative shrink-0 text-right">
                         {isBelum ? (
                           <button
                             type="button"
                             onClick={() => setOpenDropdownNisn(openDropdownNisn === s.nisn ? null : s.nisn)}
                             disabled={isUpdating}
-                            className="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-indigo-50 hover:border-indigo-300 text-slate-700 hover:text-indigo-700 text-xs font-bold transition-all border border-slate-200 shadow-2xs flex items-center gap-1.5 cursor-pointer"
+                            className="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer"
                           >
-                            <span>Belum Presensi</span>
+                            <span>Belum</span>
                             <svg className="w-3.5 h-3.5 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5"><path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" /></svg>
                           </button>
                         ) : isHadir ? (
@@ -4967,11 +4425,12 @@ export default function DashboardGuru() {
                             type="button"
                             onClick={() => setOpenDropdownNisn(openDropdownNisn === s.nisn ? null : s.nisn)}
                             disabled={isUpdating}
-                            className="px-3 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-extrabold shadow-2xs inline-flex items-center gap-1.5 cursor-pointer transition-all border border-emerald-600"
+                            style={isDark ? { backgroundColor: '#163D3B', color: '#5EEAD4' } : { backgroundColor: '#7AE582', color: '#0F172A' }}
+                            className="px-3 py-1.5 rounded-xl hover:opacity-90 text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer transition-all"
                             title="Presensi Hadir (Klik untuk mengubah)"
                           >
-                            <span>✅ Hadir</span>
-                            {todayRec?.waktu && <span className="text-[10px] opacity-85">({todayRec.waktu.slice(0, 5)})</span>}
+                            <span>Hadir</span>
+                            {todayRec?.waktu && <span className="text-[10px] opacity-80">({todayRec.waktu.slice(0, 5)})</span>}
                             <svg className="w-3.5 h-3.5 opacity-80" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5"><path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" /></svg>
                           </button>
                         ) : isTerlambat ? (
@@ -4979,11 +4438,12 @@ export default function DashboardGuru() {
                             type="button"
                             onClick={() => setOpenDropdownNisn(openDropdownNisn === s.nisn ? null : s.nisn)}
                             disabled={isUpdating}
-                            className="px-3 py-1.5 rounded-xl bg-orange-500 hover:bg-orange-600 text-white text-xs font-extrabold shadow-2xs inline-flex items-center gap-1.5 cursor-pointer transition-all border border-orange-600"
+                            style={isDark ? { backgroundColor: '#453314', color: '#FCD34D' } : { backgroundColor: '#FFD166', color: '#0F172A' }}
+                            className="px-3 py-1.5 rounded-xl hover:opacity-90 text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer transition-all"
                             title="Presensi Terlambat (Klik untuk mengubah)"
                           >
                             <span>Terlambat</span>
-                            {todayRec?.waktu && <span className="text-[10px] opacity-85">({todayRec.waktu.slice(0, 5)})</span>}
+                            {todayRec?.waktu && <span className="text-[10px] opacity-80">({todayRec.waktu.slice(0, 5)})</span>}
                             <svg className="w-3.5 h-3.5 opacity-80" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5"><path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" /></svg>
                           </button>
                         ) : (
@@ -4991,9 +4451,14 @@ export default function DashboardGuru() {
                             type="button"
                             onClick={() => setOpenDropdownNisn(openDropdownNisn === s.nisn ? null : s.nisn)}
                             disabled={isUpdating}
-                            className={`px-3 py-1.5 rounded-xl text-white text-xs font-extrabold shadow-xs transition-all flex items-center gap-1.5 border cursor-pointer ${
-                              isSakit ? 'bg-blue-600 border-blue-600 hover:bg-blue-700' : isIzin ? 'bg-purple-600 border-purple-600 hover:bg-purple-700' : 'bg-rose-600 border-rose-600 hover:bg-rose-700'
-                            }`}
+                            style={
+                              isSakit
+                                ? isDark ? { backgroundColor: '#163447', color: '#7DD3FC' } : { backgroundColor: '#7CD4FD', color: '#0F172A' }
+                                : isIzin
+                                ? isDark ? { backgroundColor: '#472614', color: '#FB923C' } : { backgroundColor: '#FF9248', color: '#0F172A' }
+                                : { backgroundColor: '#E94560', color: '#F9F7F7' }
+                            }
+                            className="px-3 py-1.5 rounded-xl hover:opacity-90 text-xs font-extrabold transition-all flex items-center gap-1.5 cursor-pointer"
                             title="Klik untuk mengubah atau mereset presensi"
                           >
                             <span>{isSakit ? 'Sakit' : isIzin ? 'Izin' : 'Alpa'}</span>
@@ -5099,13 +4564,14 @@ export default function DashboardGuru() {
 
             {/* Footer Modal */}
             <div className="p-4 bg-slate-50 border-t border-slate-200 flex flex-col sm:flex-row items-center justify-between gap-3 shrink-0">
-              <div className="text-xs text-slate-500 font-medium">
-                Keterangan: <span className="font-bold text-emerald-600">H</span> = Hadir (QR/GPS) | <span className="font-bold text-orange-600">T</span> = Terlambat (QR/GPS) | <span className="font-bold text-blue-600">S</span> = Sakit | <span className="font-bold text-purple-600">I</span> = Izin | <span className="font-bold text-rose-600">A</span> = Alpa
+              <div className="text-[11px] text-slate-500 font-medium">
+                <span className="font-extrabold text-emerald-600">H</span> = Hadir • <span className="font-extrabold text-amber-600">T</span> = Terlambat • <span className="font-extrabold text-sky-600">S</span> = Sakit • <span className="font-extrabold text-orange-600">I</span> = Izin • <span className="font-extrabold text-rose-600">A</span> = Alpa
               </div>
               <button
                 type="button"
                 onClick={() => setShowModalPresensiWali(false)}
-                className="w-full sm:w-auto px-5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs rounded-xl shadow-xs transition-all"
+                style={isDark ? { backgroundColor: '#163447', color: '#7DD3FC' } : { backgroundColor: '#7CD4FD', color: '#0F172A' }}
+                className="w-full sm:w-auto px-5 py-2.5 hover:opacity-90 font-extrabold text-xs rounded-xl transition-all cursor-pointer"
               >
                 Selesai / Tutup
               </button>

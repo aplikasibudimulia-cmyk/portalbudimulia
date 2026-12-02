@@ -208,12 +208,12 @@ body {
   }
 }
 
-/* Mencegah iOS WebKit/Safari auto-zoom saat klik form input di ponsel */
+/* Ukuran font input yang rapi di mobile agar tidak terlalu besar di modal/form */
 @media screen and (max-width: 767px) {
   input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
   select,
   textarea {
-    font-size: 16px !important;
+    font-size: 13px;
   }
 }
 
@@ -491,3 +491,810 @@ ul.surat-bullet-list > li,
 .prose ul > li {
   list-style-type: disc !important;
 }
+
+/* ==========================================================================
+   CIRRUS CLOUD-SKY DESIGN SYSTEM (Full Redesign v2 on main with Left Sidebar)
+   ========================================================================== */
+.font-cirrus-display {
+  font-family: 'Inter Tight', 'Plus Jakarta Sans', system-ui, sans-serif !important;
+  letter-spacing: -0.03em;
+}
+
+.font-cirrus-serif {
+  font-family: 'Instrument Serif', Georgia, serif !important;
+}
+
+/* Clean Crisp Alabaster Canvas (Midnight Elegance Light Base — Zero Glass) */
+.cirrus-canvas {
+  background-color: #F9F7F7;
+  background-image: none;
+}
+
+/* Login Screen: Ultra-Clean Flat Matte Alabaster */
+.cirrus-login-root.cirrus-sky-hero {
+  background: #F9F7F7 !important;
+  box-shadow: none !important;
+}
+.cirrus-login-root.cirrus-sky-hero::before {
+  display: none !important;
+}
+
+/* Welcome Hero Card: Solid Midnight Elegance (#0F3460 + #16213E Single Tonal Curve) */
+.cirrus-sky-hero:not(.cirrus-login-root) {
+  background: #0F3460 !important;
+  border-color: #16213E !important;
+  position: relative;
+  overflow: hidden;
+  box-shadow: none;
+}
+
+.cirrus-sky-hero:not(.cirrus-login-root)::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle 280px at 96% 108%, #16213E 0%, #16213E 58%, transparent 59%);
+  pointer-events: none;
+}
+
+.cirrus-sky-hero:not(.cirrus-login-root) h1,
+.cirrus-sky-hero:not(.cirrus-login-root) h2,
+.cirrus-sky-hero:not(.cirrus-login-root) h3 {
+  color: #F9F7F7 !important;
+}
+
+.cirrus-sky-hero:not(.cirrus-login-root) > div p,
+.cirrus-sky-hero:not(.cirrus-login-root) .relative p {
+  color: rgba(249, 247, 247, 0.82) !important;
+}
+
+/* Midnight Elegance Solid Pekat Brand Accents (Excludes Printable Docs) */
+html:not(.dark) .cirrus-main :is(.bg-indigo-600, .bg-blue-600, .bg-sky-600):not([data-card-side] *):not([data-card-type="kartu-ujian"] *):not(.rapor-page-container *):not(#rapor-print-area *):not(.surat-rendered-body *) {
+  background-color: #0F3460;
+}
+
+html:not(.dark) .cirrus-main :is(.hover\:bg-indigo-700, .hover\:bg-blue-700, .hover\:bg-sky-700):hover:not([data-card-side] *):not([data-card-type="kartu-ujian"] *):not(.rapor-page-container *):not(#rapor-print-area *) {
+  background-color: #16213E;
+}
+
+/* Strictly Disable Glassmorphism Everywhere Inside App Surfaces */
+.cirrus-main :is(.backdrop-blur, .backdrop-blur-xs, .backdrop-blur-sm, .backdrop-blur-md, .backdrop-blur-lg, .backdrop-blur-xl),
+.cirrus-login-root :is(.backdrop-blur, .backdrop-blur-xs, .backdrop-blur-sm, .backdrop-blur-md, .backdrop-blur-lg, .backdrop-blur-xl) {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+/* Floating Left Sidebar (Solid Crisp White, No Glass, Smooth Collapse Physics) */
+.cirrus-sidebar {
+  background: #ffffff !important;
+  border: 1px solid rgba(226, 232, 240, 0.9) !important;
+  box-shadow:
+    0 20px 44px -22px rgba(15, 23, 42, 0.11),
+    0 4px 12px -4px rgba(15, 23, 42, 0.04) !important;
+  transition: width 320ms cubic-bezier(0.2, 0.9, 0.25, 1), transform 300ms cubic-bezier(0.2, 0.9, 0.25, 1) !important;
+}
+
+@media (min-width: 768px) {
+  .cirrus-sidebar {
+    margin: 0.875rem !important;
+    margin-right: 0 !important;
+    border-radius: 26px !important;
+    height: calc(100vh - 1.75rem) !important;
+  }
+}
+
+/* Staggered Top-to-Bottom Label Fade & Slide on Collapse/Expand */
+.cirrus-sb-label {
+  white-space: nowrap;
+  overflow: hidden;
+  transition:
+    opacity 200ms cubic-bezier(0.2, 0.9, 0.25, 1),
+    transform 240ms cubic-bezier(0.2, 0.9, 0.25, 1),
+    max-width 280ms cubic-bezier(0.2, 0.9, 0.25, 1);
+  transition-delay: calc(var(--i, 0) * 22ms);
+}
+
+@media (min-width: 768px) {
+  .cirrus-sidebar-collapsed .cirrus-sb-label {
+    opacity: 0;
+    transform: translateX(-8px);
+    max-width: 0 !important;
+    pointer-events: none;
+    transition-delay: calc(var(--i, 0) * 14ms);
+  }
+}
+
+.cirrus-sidebar-expanded .cirrus-sb-label {
+  opacity: 1;
+  transform: translateX(0);
+  max-width: 190px;
+}
+
+/* Collapsed Hover Tooltip Pill */
+.cirrus-sb-tooltip {
+  opacity: 0;
+  transform: translateX(-6px) scale(0.96);
+  pointer-events: none;
+  transition:
+    opacity 160ms ease,
+    transform 180ms cubic-bezier(0.2, 0.9, 0.25, 1);
+}
+
+.group:hover .cirrus-sb-tooltip {
+  opacity: 1;
+  transform: translateX(0) scale(1);
+}
+
+/* Mobile Smooth Height Accordion + Staggered Sub-Item Cascade */
+.cirrus-mobile-accordion {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows 320ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 220ms ease;
+}
+
+.cirrus-mobile-accordion.is-open {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.cirrus-mobile-accordion > div {
+  overflow: hidden;
+}
+
+.cirrus-mobile-subitem {
+  opacity: 0;
+  transform: translate3d(-10px, -6px, 0);
+  transition:
+    opacity 220ms ease,
+    transform 280ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 150ms ease;
+  transition-delay: 0ms;
+}
+
+.cirrus-mobile-accordion.is-open .cirrus-mobile-subitem {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+  transition-delay: calc(var(--sub-i, 0) * 26ms);
+}
+
+/* Cirrus Left Sidebar Active Pill (Signature Obsidian Pill) */
+.cirrus-sidebar button.bg-indigo-50,
+.cirrus-sidebar button.bg-theme-50 {
+  background: #0f172a !important;
+  color: #ffffff !important;
+  border-radius: 16px !important;
+  box-shadow: 0 8px 20px -6px rgba(15, 23, 42, 0.28) !important;
+  font-weight: 600 !important;
+}
+
+.cirrus-sidebar button.bg-indigo-50 svg,
+.cirrus-sidebar button.bg-theme-50 svg {
+  color: #ffffff !important;
+}
+
+.cirrus-sidebar button:not(.bg-indigo-50):not(.bg-theme-50):not(.bg-red-50):not(.bg-rose-50) {
+  border-radius: 14px;
+}
+
+/* Subtle Custom Scrollbar for Cirrus Sidebar & Main */
+.cirrus-sidebar ::-webkit-scrollbar,
+.cirrus-main ::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+
+.cirrus-sidebar ::-webkit-scrollbar-track,
+.cirrus-main ::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.cirrus-sidebar ::-webkit-scrollbar-thumb,
+.cirrus-main ::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.28);
+  border-radius: 9999px;
+}
+
+.cirrus-sidebar ::-webkit-scrollbar-thumb:hover,
+.cirrus-main ::-webkit-scrollbar-thumb:hover {
+  background: rgba(100, 116, 139, 0.45);
+}
+
+/* Elevated Crisp Cirrus Cards */
+.cirrus-card {
+  background: #ffffff;
+  border: 1px solid rgba(226, 232, 240, 0.85);
+  border-radius: 24px;
+  box-shadow:
+    0 12px 32px -18px rgba(15, 23, 42, 0.08),
+    0 2px 6px -2px rgba(15, 23, 42, 0.03);
+}
+
+/* Cirrus Diagonal Striped Bar Segment */
+.cirrus-stripe-bg {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    #f1f5f9,
+    #f1f5f9 5px,
+    #e2e8f0 5px,
+    #e2e8f0 10px
+  );
+}
+
+/* Solid Flat Matte Header (Zero Glassmorphism) */
+.cirrus-header {
+  background: #ffffff !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border-bottom: 1px solid #e6e4e4 !important;
+}
+
+/* Soften inner section cards globally inside Cirrus workspaces */
+.cirrus-main .rounded-xl.border.border-slate-200,
+.cirrus-main .rounded-2xl.border.border-slate-200 {
+  border-radius: 22px;
+  border-color: rgba(226, 232, 240, 0.8);
+  box-shadow: 0 10px 28px -18px rgba(15, 23, 42, 0.08), 0 2px 6px -2px rgba(15, 23, 42, 0.03);
+}
+
+/* Fresh Cirrus Table & Pill Polish inside main workspace */
+.cirrus-main table thead th {
+  background-color: rgba(248, 250, 252, 0.88);
+  color: #64748b;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  border-bottom: 1px solid rgba(226, 232, 240, 0.85);
+}
+
+.cirrus-main table tbody tr {
+  transition: background-color 160ms ease;
+}
+
+.cirrus-main table tbody tr:hover {
+  background-color: rgba(240, 249, 255, 0.55);
+}
+
+.cirrus-main input[type="text"],
+.cirrus-main input[type="search"],
+.cirrus-main input[type="email"],
+.cirrus-main select {
+  border-radius: 14px;
+  border-color: rgba(203, 213, 225, 0.85);
+  transition: border-color 160ms ease, box-shadow 160ms ease;
+}
+
+.cirrus-main input[type="text"]:focus,
+.cirrus-main input[type="search"]:focus,
+.cirrus-main input[type="email"]:focus,
+.cirrus-main select:focus {
+  border-color: #38bdf8;
+  box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.16);
+}
+
+/* Directional Slide Transitions (Up / Down / Left / Right) */
+@keyframes cirrusSlideFromBottom {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 24px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes cirrusSlideFromTop {
+  from {
+    opacity: 0;
+    transform: translate3d(0, -24px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes cirrusSlideFromRight {
+  from {
+    opacity: 0;
+    transform: translate3d(28px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes cirrusSlideFromLeft {
+  from {
+    opacity: 0;
+    transform: translate3d(-28px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes cirrusPopoverIn {
+  from {
+    opacity: 0;
+    transform: translate3d(-10px, 0, 0) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.cirrus-anim-down {
+  animation: cirrusSlideFromBottom 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.cirrus-anim-up {
+  animation: cirrusSlideFromTop 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.cirrus-anim-right {
+  animation: cirrusSlideFromRight 300ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.cirrus-anim-left {
+  animation: cirrusSlideFromLeft 300ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.cirrus-popover-in {
+  animation: cirrusPopoverIn 200ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* ==========================================================================
+   VIEW TRANSITION CIRCLE-WIPE (Dark / Light Mode Reveal from Toggle Switch)
+   ========================================================================== */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+::view-transition-new(root) {
+  z-index: 9999;
+}
+
+::view-transition-old(root) {
+  z-index: 1;
+}
+
+/* ==========================================================================
+   MATTE CHARCOAL DARK MODE (Notion / Hitam Doff Neutral Palette)
+   Canvas: #191919 | Sidebar: #202020 | Card: #252525 | Control: #2f2f2f
+   Accent: #2383e2 | Text: #ededed / #9b9b9b | Border: rgba(255,255,255,0.07)
+   ========================================================================== */
+html.dark,
+html.dark body,
+html.dark #root {
+  background-color: #191919;
+  color: #ededed;
+  color-scheme: dark;
+}
+
+/* Pure Velvety Matte Black Canvas */
+html.dark .cirrus-canvas {
+  background-color: #191919;
+  background-image: none;
+}
+
+/* Calm Matte Hero Surface (Pure Notion Hitam Doff, Zero Clutter) */
+html.dark .cirrus-login-root.cirrus-sky-hero {
+  background: #191919 !important;
+}
+
+html.dark .cirrus-sky-hero {
+  background: #252525 !important;
+  border-color: rgba(255, 255, 255, 0.08) !important;
+  box-shadow: none !important;
+}
+
+html.dark .cirrus-sky-hero::before {
+  background: radial-gradient(circle 260px at 96% 105%, rgba(255, 255, 255, 0.03) 0%, rgba(255, 255, 255, 0.03) 58%, transparent 59%);
+  opacity: 1;
+}
+
+html.dark .cirrus-sky-hero h1,
+html.dark .cirrus-sky-hero h2,
+html.dark .cirrus-sky-hero h3 {
+  color: #ffffff !important;
+}
+
+html.dark .cirrus-sky-hero p {
+  color: #9b9b9b !important;
+}
+
+/* Solid Matte Sidebar (#202020) */
+html.dark .cirrus-sidebar {
+  background: #202020 !important;
+  border-color: rgba(255, 255, 255, 0.07) !important;
+  box-shadow:
+    0 20px 40px -20px rgba(0, 0, 0, 0.65),
+    0 2px 8px -2px rgba(0, 0, 0, 0.35) !important;
+}
+
+/* Active Pill inside Legacy Sidebars (Siswa / Ortu) */
+html.dark .cirrus-sidebar button.bg-indigo-50,
+html.dark .cirrus-sidebar button.bg-theme-50 {
+  background: #2f2f2f !important;
+  color: #ffffff !important;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08) !important;
+}
+
+html.dark .cirrus-sidebar button.bg-indigo-50 svg,
+html.dark .cirrus-sidebar button.bg-theme-50 svg {
+  color: #ffffff !important;
+}
+
+/* Dark Elevated Cards & Surfaces (#252525) */
+html.dark .cirrus-card {
+  background: #252525;
+  border-color: rgba(255, 255, 255, 0.07);
+  box-shadow: 0 8px 24px -14px rgba(0, 0, 0, 0.5);
+}
+
+html.dark .cirrus-stripe-bg {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    #202020,
+    #202020 5px,
+    #2a2a2a 5px,
+    #2a2a2a 10px
+  );
+}
+
+html.dark .cirrus-header {
+  background: rgba(25, 25, 25, 0.94) !important;
+  border-bottom-color: rgba(255, 255, 255, 0.07) !important;
+}
+
+/* Slide-over Drawers (e.g., Pusat Notifikasi: fixed inset-y-0) */
+html.dark div.fixed.inset-y-0.bg-white {
+  background-color: #202020 !important;
+  color: #ededed;
+  border-color: rgba(255, 255, 255, 0.08) !important;
+}
+
+/* Global Dark-Mode Surface Normalization
+   Applies to .cirrus-main, Guru/Siswa/Ortu .cirrus-sidebar, .cirrus-login-root, AND all portals/modals/drawers (div.fixed.inset-0, div.fixed.inset-y-0)
+   PRESERVES Light Theme (White Paper) on: Kartu Pelajar ([data-card-side]), Kartu Ujian ([data-card-type="kartu-ujian"]),
+   Rapor Siswa (.rapor-page-container / #rapor-print-area), Surat Resmi (.surat-rendered-body), & .cirrus-preserve-light */
+html.dark :is(.cirrus-main, .cirrus-sidebar:not(.cirrus-category-sidebar), .cirrus-login-root, div.fixed.inset-0, div.fixed.inset-y-0) :is(.bg-white, .bg-white\/95, .bg-white\/92, .bg-white\/90, .bg-white\/85, .bg-white\/80):not([data-card-side]):not([data-card-side] *):not([data-card-type="kartu-ujian"]):not([data-card-type="kartu-ujian"] *):not(.rapor-page-container):not(.rapor-page-container *):not(#rapor-print-area *):not(.surat-rendered-body):not(.surat-rendered-body *):not(.cirrus-preserve-light):not(.cirrus-preserve-light *),
+html.dark .bg-white.rounded-2xl:not([data-card-side]):not([data-card-side] *):not([data-card-type="kartu-ujian"]):not([data-card-type="kartu-ujian"] *):not(.rapor-page-container):not(.rapor-page-container *):not(.surat-rendered-body):not(.cirrus-preserve-light):not(.cirrus-preserve-light *),
+html.dark .bg-white.rounded-3xl:not([data-card-side]):not([data-card-side] *):not([data-card-type="kartu-ujian"]):not([data-card-type="kartu-ujian"] *):not(.rapor-page-container):not(.rapor-page-container *):not(.surat-rendered-body):not(.cirrus-preserve-light):not(.cirrus-preserve-light *),
+html.dark .bg-white.rounded-xl:not([data-card-side]):not([data-card-side] *):not([data-card-type="kartu-ujian"]):not([data-card-type="kartu-ujian"] *):not(.rapor-page-container):not(.rapor-page-container *):not(.surat-rendered-body):not(.cirrus-preserve-light):not(.cirrus-preserve-light *) {
+  background-color: #252525 !important;
+  color: #ededed;
+}
+
+/* Recessed inner panels & boxes (bg-slate-50*, bg-gray-50*) */
+html.dark :is(.cirrus-main, .cirrus-sidebar:not(.cirrus-category-sidebar), .cirrus-login-root, div.fixed.inset-0, div.fixed.inset-y-0) :is(.bg-slate-50, .bg-slate-50\/95, .bg-slate-50\/90, .bg-slate-50\/85, .bg-slate-50\/80, .bg-slate-50\/75, .bg-slate-50\/70, .bg-slate-50\/60, .bg-slate-50\/50, .bg-gray-50, .bg-gray-50\/90, .bg-gray-50\/80, .bg-gray-50\/50):not([data-card-side]):not([data-card-side] *):not([data-card-type="kartu-ujian"]):not([data-card-type="kartu-ujian"] *):not(.rapor-page-container):not(.rapor-page-container *):not(#rapor-print-area *):not(.surat-rendered-body *):not(.cirrus-preserve-light):not(.cirrus-preserve-light *) {
+  background-color: #1f1f1f !important;
+}
+
+/* Interactive pills, tab bars, secondary chips (bg-slate-100*, bg-gray-100*, bg-slate-200*) */
+html.dark :is(.cirrus-main, .cirrus-sidebar:not(.cirrus-category-sidebar), .cirrus-login-root, div.fixed.inset-0, div.fixed.inset-y-0) :is(.bg-slate-100, .bg-slate-100\/95, .bg-slate-100\/90, .bg-slate-100\/85, .bg-slate-100\/80, .bg-slate-100\/75, .bg-slate-100\/70, .bg-slate-100\/60, .bg-gray-100, .bg-gray-100\/80):not([data-card-side]):not([data-card-side] *):not([data-card-type="kartu-ujian"]):not([data-card-type="kartu-ujian"] *):not(.rapor-page-container):not(.rapor-page-container *):not(#rapor-print-area *):not(.surat-rendered-body *):not(.cirrus-preserve-light):not(.cirrus-preserve-light *) {
+  background-color: #2f2f2f !important;
+}
+
+html.dark :is(.cirrus-main, .cirrus-sidebar:not(.cirrus-category-sidebar), .cirrus-login-root, div.fixed.inset-0, div.fixed.inset-y-0) :is(.bg-slate-200, .bg-slate-200\/80, .bg-slate-200\/70, .bg-gray-200):not([data-card-side]):not([data-card-side] *):not([data-card-type="kartu-ujian"]):not([data-card-type="kartu-ujian"] *):not(.rapor-page-container):not(.rapor-page-container *):not(#rapor-print-area *):not(.surat-rendered-body *):not(.cirrus-preserve-light):not(.cirrus-preserve-light *) {
+  background-color: #363636 !important;
+}
+
+/* Hover states only when actually hovered */
+html.dark :is(.cirrus-main, .cirrus-sidebar:not(.cirrus-category-sidebar), .cirrus-login-root, div.fixed.inset-0, div.fixed.inset-y-0) :is(.hover\:bg-slate-50, .hover\:bg-slate-50\/50, .hover\:bg-slate-50\/80, .hover\:bg-gray-50, .hover\:bg-white):hover:not([data-card-side] *):not([data-card-type="kartu-ujian"] *):not(.rapor-page-container *):not(.cirrus-preserve-light *) {
+  background-color: #323232 !important;
+}
+
+html.dark :is(.cirrus-main, .cirrus-sidebar:not(.cirrus-category-sidebar), .cirrus-login-root, div.fixed.inset-0, div.fixed.inset-y-0) :is(.hover\:bg-slate-100, .hover\:bg-slate-100\/80, .hover\:bg-slate-100\/90, .hover\:bg-slate-200, .hover\:bg-slate-200\/80, .hover\:bg-gray-100):hover:not([data-card-side] *):not([data-card-type="kartu-ujian"] *):not(.rapor-page-container *):not(.cirrus-preserve-light *) {
+  background-color: #3a3a3a !important;
+}
+
+/* Dark primary buttons inside main workspace, login & modals */
+html.dark :is(.cirrus-main, .cirrus-login-root, div.fixed.inset-0, div.fixed.inset-y-0) button.bg-slate-900:not(.rapor-page-container *):not([data-card-side] *):not([data-card-type="kartu-ujian"] *) {
+  background-color: #0d99ff !important;
+  color: #ffffff !important;
+  border-color: transparent !important;
+}
+html.dark :is(.cirrus-main, .cirrus-login-root, div.fixed.inset-0, div.fixed.inset-y-0) button.bg-slate-900:hover:not(.rapor-page-container *):not([data-card-side] *):not([data-card-type="kartu-ujian"] *) {
+  background-color: #0b87e3 !important;
+}
+
+/* Matte Hairline Borders */
+html.dark :is(.cirrus-main, .cirrus-sidebar:not(.cirrus-category-sidebar), .cirrus-login-root, div.fixed.inset-0, div.fixed.inset-y-0) :is(.border-slate-100, .border-slate-200, .border-slate-200\/90, .border-slate-200\/80, .border-slate-200\/75, .border-slate-200\/70, .border-slate-200\/60, .border-slate-300, .border-gray-100, .border-gray-200, .border-gray-300, .border-white, .border-white\/80):not([data-card-side]):not([data-card-side] *):not([data-card-type="kartu-ujian"]):not([data-card-type="kartu-ujian"] *):not(.rapor-page-container):not(.rapor-page-container *):not(#rapor-print-area *):not(.cirrus-preserve-light):not(.cirrus-preserve-light *) {
+  border-color: rgba(255, 255, 255, 0.1) !important;
+}
+
+html.dark :is(.cirrus-main, .cirrus-sidebar:not(.cirrus-category-sidebar), div.fixed.inset-0, div.fixed.inset-y-0) .divide-slate-100:not(.rapor-page-container *):not([data-card-side] *) > :not([hidden]) ~ :not([hidden]),
+html.dark :is(.cirrus-main, .cirrus-sidebar:not(.cirrus-category-sidebar), div.fixed.inset-0, div.fixed.inset-y-0) .divide-slate-200:not(.rapor-page-container *):not([data-card-side] *) > :not([hidden]) ~ :not([hidden]),
+html.dark :is(.cirrus-main, .cirrus-sidebar:not(.cirrus-category-sidebar), div.fixed.inset-0, div.fixed.inset-y-0) .divide-gray-100:not(.rapor-page-container *):not([data-card-side] *) > :not([hidden]) ~ :not([hidden]),
+html.dark :is(.cirrus-main, .cirrus-sidebar:not(.cirrus-category-sidebar), div.fixed.inset-0, div.fixed.inset-y-0) .divide-gray-200:not(.rapor-page-container *):not([data-card-side] *) > :not([hidden]) ~ :not([hidden]) {
+  border-color: rgba(255, 255, 255, 0.08) !important;
+}
+
+/* Crisp Neutral Typography (Main + All Sidebars + Login + All Modals + Drawers, excluding printable sheets) */
+html.dark :is(.cirrus-main, .cirrus-sidebar:not(.cirrus-category-sidebar), .cirrus-login-root, div.fixed.inset-0, div.fixed.inset-y-0) :is(.text-slate-900, .text-slate-800, .text-gray-900, .text-gray-800):not([data-card-side] *):not([data-card-type="kartu-ujian"] *):not(.rapor-page-container *):not(#rapor-print-area *):not(.surat-rendered-body *):not(.cirrus-preserve-light *) {
+  color: #f5f5f5 !important;
+}
+
+html.dark :is(.cirrus-main, .cirrus-sidebar:not(.cirrus-category-sidebar), .cirrus-login-root, div.fixed.inset-0, div.fixed.inset-y-0) :is(.text-slate-700, .text-gray-700):not([data-card-side] *):not([data-card-type="kartu-ujian"] *):not(.rapor-page-container *):not(#rapor-print-area *):not(.surat-rendered-body *):not(.cirrus-preserve-light *) {
+  color: #d4d4d4 !important;
+}
+
+html.dark :is(.cirrus-main, .cirrus-sidebar:not(.cirrus-category-sidebar), .cirrus-login-root, div.fixed.inset-0, div.fixed.inset-y-0) :is(.text-slate-600, .text-slate-500, .text-gray-600, .text-gray-500):not([data-card-side] *):not([data-card-type="kartu-ujian"] *):not(.rapor-page-container *):not(#rapor-print-area *):not(.surat-rendered-body *):not(.cirrus-preserve-light *) {
+  color: #a3a3a3 !important;
+}
+
+html.dark :is(.cirrus-main, .cirrus-sidebar:not(.cirrus-category-sidebar), .cirrus-login-root, div.fixed.inset-0, div.fixed.inset-y-0) :is(.text-slate-400, .text-gray-400):not([data-card-side] *):not([data-card-type="kartu-ujian"] *):not(.rapor-page-container *):not(#rapor-print-area *):not(.surat-rendered-body *):not(.cirrus-preserve-light *) {
+  color: #8a8a8a !important;
+}
+
+/* Dark Tables & Inputs (Main + Login + All Modals, excluding printable Rapor/Kartu tables) */
+html.dark :is(.cirrus-main, div.fixed.inset-0) table:not(.rapor-page-container table):not(#rapor-print-area table):not([data-card-side] table):not([data-card-type="kartu-ujian"] table):not(.cirrus-preserve-light table) thead th {
+  background-color: #242424 !important;
+  color: #a3a3a3 !important;
+  border-bottom-color: rgba(255, 255, 255, 0.09) !important;
+}
+
+html.dark :is(.cirrus-main, div.fixed.inset-0) table:not(.rapor-page-container table):not(#rapor-print-area table):not([data-card-side] table):not([data-card-type="kartu-ujian"] table):not(.cirrus-preserve-light table) tbody tr {
+  background-color: transparent;
+  border-color: rgba(255, 255, 255, 0.06) !important;
+}
+
+html.dark :is(.cirrus-main, div.fixed.inset-0) table:not(.rapor-page-container table):not(#rapor-print-area table):not([data-card-side] table):not([data-card-type="kartu-ujian"] table):not(.cirrus-preserve-light table) tbody tr:hover {
+  background-color: #323232 !important;
+}
+
+html.dark :is(.cirrus-main, .cirrus-login-root, div.fixed.inset-0) :is(input[type="text"], input[type="search"], input[type="email"], input[type="password"], input[type="number"], input[type="date"], input[type="time"], input[type="tel"], input[type="url"], textarea, select):not([data-card-side] *):not([data-card-type="kartu-ujian"] *):not(.rapor-page-container *):not(.cirrus-preserve-light *) {
+  background-color: #202020 !important;
+  color: #f5f5f5 !important;
+  border-color: rgba(255, 255, 255, 0.14) !important;
+}
+
+html.dark :is(.cirrus-main, .cirrus-login-root, div.fixed.inset-0) :is(input, textarea, select):focus {
+  border-color: #0d99ff !important;
+  box-shadow: 0 0 0 3px rgba(13, 153, 255, 0.22) !important;
+}
+
+html.dark :is(.cirrus-main, .cirrus-login-root, div.fixed.inset-0) :is(input, textarea)::placeholder {
+  color: #737373 !important;
+}
+
+/* Semantic Tinted Badges & Pills (Main + Sidebars + Login + Modals + Drawers, excluding printable sheets!) */
+html.dark :is(.cirrus-main, .cirrus-sidebar:not(.cirrus-category-sidebar), .cirrus-login-root, div.fixed.inset-0, div.fixed.inset-y-0) :is(
+  .bg-blue-50, .bg-blue-50\/90, .bg-blue-50\/80, .bg-blue-50\/75, .bg-blue-50\/70, .bg-blue-50\/60, .bg-blue-50\/50, .bg-blue-50\/40,
+  .bg-blue-100, .bg-blue-100\/80, .bg-blue-100\/70, .bg-blue-100\/60, .bg-blue-100\/50,
+  .bg-sky-50, .bg-sky-50\/90, .bg-sky-50\/80, .bg-sky-50\/70, .bg-sky-50\/60, .bg-sky-50\/50, .bg-sky-50\/40,
+  .bg-sky-100, .bg-sky-100\/80, .bg-sky-100\/70
+):not([data-card-side] *):not([data-card-type="kartu-ujian"] *):not(.rapor-page-container *):not(#rapor-print-area *):not(.cirrus-preserve-light *) {
+  background-color: rgba(13, 153, 255, 0.16) !important;
+  border-color: rgba(13, 153, 255, 0.28) !important;
+}
+
+html.dark :is(.cirrus-main, .cirrus-sidebar:not(.cirrus-category-sidebar), .cirrus-login-root, div.fixed.inset-0, div.fixed.inset-y-0) :is(
+  .bg-emerald-50, .bg-emerald-50\/90, .bg-emerald-50\/80, .bg-emerald-50\/75, .bg-emerald-50\/70, .bg-emerald-50\/60, .bg-emerald-50\/50, .bg-emerald-50\/40,
+  .bg-emerald-100, .bg-emerald-100\/80, .bg-emerald-100\/70, .bg-emerald-100\/60, .bg-emerald-100\/50, .bg-emerald-200,
+  .bg-green-50, .bg-green-50\/90, .bg-green-50\/80, .bg-green-50\/70, .bg-green-50\/60, .bg-green-50\/50,
+  .bg-green-100, .bg-green-100\/80, .bg-green-100\/70,
+  .bg-teal-50, .bg-teal-50\/80, .bg-teal-50\/70, .bg-teal-50\/50,
+  .bg-teal-100, .bg-teal-100\/80, .bg-teal-100\/70
+):not([data-card-side] *):not([data-card-type="kartu-ujian"] *):not(.rapor-page-container *):not(#rapor-print-area *):not(.cirrus-preserve-light *) {
+  background-color: rgba(16, 185, 129, 0.16) !important;
+  border-color: rgba(16, 185, 129, 0.28) !important;
+}
+
+html.dark :is(.cirrus-main, .cirrus-sidebar:not(.cirrus-category-sidebar), .cirrus-login-root, div.fixed.inset-0, div.fixed.inset-y-0) :is(
+  .bg-amber-50, .bg-amber-50\/90, .bg-amber-50\/80, .bg-amber-50\/70, .bg-amber-50\/60, .bg-amber-50\/50,
+  .bg-amber-100, .bg-amber-100\/80, .bg-amber-100\/70,
+  .bg-yellow-50, .bg-yellow-50\/80, .bg-yellow-50\/70, .bg-yellow-100,
+  .bg-orange-50, .bg-orange-50\/80, .bg-orange-50\/70, .bg-orange-100
+):not([data-card-side] *):not([data-card-type="kartu-ujian"] *):not(.rapor-page-container *):not(#rapor-print-area *):not(.cirrus-preserve-light *) {
+  background-color: rgba(245, 158, 11, 0.16) !important;
+  border-color: rgba(245, 158, 11, 0.28) !important;
+}
+
+html.dark :is(.cirrus-main, .cirrus-sidebar:not(.cirrus-category-sidebar), .cirrus-login-root, div.fixed.inset-0, div.fixed.inset-y-0) :is(
+  .bg-rose-50, .bg-rose-50\/90, .bg-rose-50\/80, .bg-rose-50\/75, .bg-rose-50\/70, .bg-rose-50\/60, .bg-rose-50\/50,
+  .bg-rose-100, .bg-rose-100\/80, .bg-rose-100\/70,
+  .bg-red-50, .bg-red-50\/80, .bg-red-50\/70, .bg-red-50\/50, .bg-red-100,
+  .bg-pink-50, .bg-pink-100
+):not([data-card-side] *):not([data-card-type="kartu-ujian"] *):not(.rapor-page-container *):not(#rapor-print-area *):not(.cirrus-preserve-light *) {
+  background-color: rgba(244, 63, 94, 0.16) !important;
+  border-color: rgba(244, 63, 94, 0.28) !important;
+}
+
+html.dark :is(.cirrus-main, .cirrus-sidebar:not(.cirrus-category-sidebar), .cirrus-login-root, div.fixed.inset-0, div.fixed.inset-y-0) :is(
+  .bg-indigo-50, .bg-indigo-50\/90, .bg-indigo-50\/80, .bg-indigo-50\/70, .bg-indigo-50\/60, .bg-indigo-50\/50, .bg-indigo-50\/40,
+  .bg-indigo-100, .bg-indigo-100\/80, .bg-indigo-100\/70,
+  .bg-violet-50, .bg-violet-50\/80, .bg-violet-50\/70, .bg-violet-100,
+  .bg-purple-50, .bg-purple-50\/80, .bg-purple-50\/70, .bg-purple-100
+):not([data-card-side] *):not([data-card-type="kartu-ujian"] *):not(.rapor-page-container *):not(#rapor-print-area *):not(.cirrus-preserve-light *) {
+  background-color: rgba(139, 92, 246, 0.18) !important;
+  border-color: rgba(139, 92, 246, 0.3) !important;
+}
+
+/* Crisp Luminous Semantic Text Colors (Main + Sidebars + Login + Modals + Drawers, excluding printable sheets) */
+html.dark :is(.cirrus-main, .cirrus-sidebar:not(.cirrus-category-sidebar), .cirrus-login-root, div.fixed.inset-0, div.fixed.inset-y-0) :is(.text-blue-950, .text-blue-900, .text-blue-800, .text-blue-700, .text-blue-600, .text-sky-900, .text-sky-800, .text-sky-700):not([data-card-side] *):not([data-card-type="kartu-ujian"] *):not(.rapor-page-container *):not(#rapor-print-area *):not(.cirrus-preserve-light *) {
+  color: #52b8ff !important;
+}
+
+html.dark :is(.cirrus-main, .cirrus-sidebar:not(.cirrus-category-sidebar), .cirrus-login-root, div.fixed.inset-0, div.fixed.inset-y-0) :is(.text-emerald-950, .text-emerald-900, .text-emerald-800, .text-emerald-700, .text-emerald-600, .text-green-900, .text-green-800, .text-green-700, .text-teal-800, .text-teal-700):not([data-card-side] *):not([data-card-type="kartu-ujian"] *):not(.rapor-page-container *):not(#rapor-print-area *):not(.cirrus-preserve-light *) {
+  color: #4ade80 !important;
+}
+
+html.dark :is(.cirrus-main, .cirrus-sidebar:not(.cirrus-category-sidebar), .cirrus-login-root, div.fixed.inset-0, div.fixed.inset-y-0) :is(.text-amber-950, .text-amber-900, .text-amber-800, .text-amber-700, .text-yellow-800, .text-yellow-700, .text-orange-800, .text-orange-700):not([data-card-side] *):not([data-card-type="kartu-ujian"] *):not(.rapor-page-container *):not(#rapor-print-area *):not(.cirrus-preserve-light *) {
+  color: #fbbf24 !important;
+}
+
+html.dark :is(.cirrus-main, .cirrus-sidebar:not(.cirrus-category-sidebar), .cirrus-login-root, div.fixed.inset-0, div.fixed.inset-y-0) :is(.text-rose-950, .text-rose-900, .text-rose-800, .text-rose-700, .text-rose-600, .text-red-900, .text-red-800, .text-red-700, .text-pink-800, .text-pink-700):not([data-card-side] *):not([data-card-type="kartu-ujian"] *):not(.rapor-page-container *):not(#rapor-print-area *):not(.cirrus-preserve-light *) {
+  color: #fb7185 !important;
+}
+
+html.dark :is(.cirrus-main, .cirrus-sidebar:not(.cirrus-category-sidebar), .cirrus-login-root, div.fixed.inset-0, div.fixed.inset-y-0) :is(.text-indigo-950, .text-indigo-900, .text-indigo-800, .text-indigo-700, .text-indigo-600, .text-purple-900, .text-purple-800, .text-purple-700, .text-violet-900, .text-violet-800, .text-violet-700):not([data-card-side] *):not([data-card-type="kartu-ujian"] *):not(.rapor-page-container *):not(#rapor-print-area *):not(.cirrus-preserve-light *) {
+  color: #a78bfa !important;
+}
+
+/* Global Safety Net: Soft Pastel Gradients Never Stay Blinding White in Dark Mode */
+html.dark :is(.cirrus-main, div.fixed.inset-0, div.fixed.inset-y-0) :is(.from-indigo-50, .from-blue-50, .from-sky-50, .from-amber-50, .from-emerald-50, .from-rose-50, .from-purple-50, .from-slate-50):not([data-card-side] *):not([data-card-type="kartu-ujian"] *):not(.rapor-page-container *):not(#rapor-print-area *):not(.cirrus-preserve-light *) {
+  background-image: none !important;
+  background-color: #252525 !important;
+}
+
+/* Guarantee ALL sticky table headers & columns (.sticky class OR inline style="position: sticky")
+   are 100% OPAQUE in Dark Mode — placed LAST so translucent bg-sky-50/bg-indigo-50 NEVER override them! */
+html.dark :is(.cirrus-main, div.fixed.inset-0, div.fixed.inset-y-0) table:not(.rapor-page-container table):not(#rapor-print-area table):not([data-card-side] table):not([data-card-type="kartu-ujian"] table):not(.cirrus-preserve-light table) :is(th.sticky, th[style*="sticky"]) {
+  background-color: #202020 !important;
+}
+
+html.dark :is(.cirrus-main, div.fixed.inset-0, div.fixed.inset-y-0) table:not(.rapor-page-container table):not(#rapor-print-area table):not([data-card-side] table):not([data-card-type="kartu-ujian"] table):not(.cirrus-preserve-light table) :is(td.sticky, td[style*="sticky"]) {
+  background-color: #252525 !important;
+}
+
+html.dark :is(.cirrus-main, div.fixed.inset-0, div.fixed.inset-y-0) table:not(.rapor-page-container table):not(#rapor-print-area table):not([data-card-side] table):not([data-card-type="kartu-ujian"] table):not(.cirrus-preserve-light table) tbody tr:nth-child(even) :is(td.sticky, td[style*="sticky"]) {
+  background-color: #1f1f1f !important;
+}
+
+html.dark :is(.cirrus-main, div.fixed.inset-0, div.fixed.inset-y-0) table:not(.rapor-page-container table):not(#rapor-print-area table):not([data-card-side] table):not([data-card-type="kartu-ujian"] table):not(.cirrus-preserve-light table) tbody tr:hover :is(td.sticky, td[style*="sticky"]) {
+  background-color: #323232 !important;
+}
+
+/* Guarantee Printable Documents (Rapor, Kartu Ujian, Kartu Pelajar, Surat) ALWAYS Stay Pure White Paper */
+html.dark .rapor-page-container,
+html.dark [data-card-type="kartu-ujian"],
+html.dark [data-card-side],
+html.dark .surat-rendered-body,
+html.dark .cirrus-preserve-light {
+  color-scheme: light !important;
+}
+
+@media print {
+  html.dark,
+  html.dark body,
+  html.dark #root,
+  html.dark .cirrus-canvas,
+  html.dark .cirrus-main {
+    background: #ffffff !important;
+    color: #000000 !important;
+    color-scheme: light !important;
+  }
+}
+
+/* Dark Scrollbars */
+html.dark .cirrus-sidebar ::-webkit-scrollbar-thumb,
+html.dark .cirrus-main ::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.14);
+}
+html.dark .cirrus-sidebar ::-webkit-scrollbar-thumb:hover,
+html.dark .cirrus-main ::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.24);
+}
+
+/* ============================================================================
+   MOBILE NATIVE-LIKE ANIMATIONS (Bottom Nav, Grid Sheet, Page Switch)
+   ============================================================================ */
+@keyframes mobilePageEnter {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0) scale(0.99);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes sheetSpringUp {
+  0% {
+    opacity: 0.4;
+    transform: translate3d(0, 100%, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes tabIconPop {
+  0% {
+    transform: scale(0.82) translateY(2px);
+  }
+  55% {
+    transform: scale(1.16) translateY(-2px);
+  }
+  100% {
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes tileStaggerIn {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0) scale(0.92);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.mobile-page-enter {
+  animation: mobilePageEnter 0.3s cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform, opacity;
+}
+
+.mobile-sheet-enter {
+  animation: sheetSpringUp 0.34s cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform, opacity;
+}
+
+.mobile-tab-pop {
+  animation: tabIconPop 0.36s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+.mobile-tile-in {
+  animation: tileStaggerIn 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes ebmSplashFloat {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+  50% { transform: translate3d(0, 10px, 0) scale(1.04); }
+}
+
+@keyframes ebmSplashBar {
+  0% { left: -45%; }
+  50% { left: 38%; }
+  100% { left: 105%; }
+}
+
+.ebm-splash-float {
+  animation: ebmSplashFloat 6.5s ease-in-out infinite;
+  will-change: transform;
+}
+
+.ebm-splash-float-rev {
+  animation: ebmSplashFloat 7.5s ease-in-out infinite reverse;
+  will-change: transform;
+}
+
+.ebm-splash-bar {
+  animation: ebmSplashBar 1.15s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mobile-page-enter,
+  .mobile-sheet-enter,
+  .mobile-tab-pop,
+  .mobile-tile-in {
+    animation: none !important;
+  }
+}
+
+

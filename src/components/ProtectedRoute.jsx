@@ -39,7 +39,15 @@ export function AdminRoute({ children }) {
           return
         }
 
-        const userEmail = session.user.email?.toLowerCase() || ''
+        // Verifikasi LIVE ke server Supabase Auth (otomatis tendang keluar jika sesi sudah di-revoke / dihapus dari auth.sessions)
+        const { data: { user: liveUser }, error: liveUserErr } = await supabase.auth.getUser()
+        if (liveUserErr || !liveUser) {
+          await supabase.auth.signOut().catch(() => {})
+          if (isMounted) setStatus('denied')
+          return
+        }
+
+        const userEmail = liveUser.email?.toLowerCase() || ''
 
         // 1. Cek apakah cocok dengan VITE_ADMIN_EMAIL (jika dikonfigurasi)
         if (ADMIN_EMAIL && userEmail === ADMIN_EMAIL.toLowerCase()) {

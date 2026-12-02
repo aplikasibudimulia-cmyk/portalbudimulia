@@ -1,4 +1,16 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
+import { createPortal } from 'react-dom'
+import {
+  CircleWarning,
+  QrCode,
+  MapPin,
+  House,
+  Lock,
+  Info,
+  Camera,
+  Close,
+  Sun,
+} from '@coolicons/react'
 import { supabase } from '../supabaseClient'
 import { useConfirm } from '../utils/useConfirm'
 
@@ -225,6 +237,57 @@ export default function SiswaPresensiSection({ studentData }) {
   const [kendalaSubmitting, setKendalaSubmitting] = useState(false)
   const [kendalaError, setKendalaError] = useState('')
   const [lightboxImg, setLightboxImg] = useState(null)
+
+  // Rekap Total Kehadiran Sejak Awal Tahun Ajaran
+  const [rekapTA, setRekapTA] = useState({ H: 0, T: 0, S: 0, I: 0, A: 0, loaded: false })
+
+  useEffect(() => {
+    let active = true
+    const loadRekapTA = async () => {
+      if (!studentData?.nisn) return
+      try {
+        const taStr = String(studentData?.tahun_ajaran || '')
+        const matchYear = taStr.match(/(\d{4})/)
+        const now = new Date()
+        const startYear = matchYear
+          ? parseInt(matchYear[1], 10)
+          : (now.getMonth() + 1 >= 7 ? now.getFullYear() : now.getFullYear() - 1)
+        const startDate = `${startYear}-07-01`
+
+        const { data } = await supabase
+          .from('presensi_harian')
+          .select('status, tanggal')
+          .eq('siswa_nisn', String(studentData.nisn).trim())
+          .or('tipe.eq.masuk,tipe.is.null')
+          .gte('tanggal', startDate)
+
+        if (!active || !Array.isArray(data)) return
+        const byDate = new Map()
+        data.forEach((row) => {
+          if (!byDate.has(row.tanggal)) byDate.set(row.tanggal, row.status)
+        })
+        const counts = { H: 0, T: 0, S: 0, I: 0, A: 0, loaded: true }
+        byDate.forEach((st) => {
+          if (counts[st] !== undefined) counts[st] += 1
+        })
+        setRekapTA(counts)
+      } catch {
+        if (active) setRekapTA((prev) => ({ ...prev, loaded: true }))
+      }
+    }
+    loadRekapTA()
+    return () => { active = false }
+  }, [studentData?.nisn, studentData?.tahun_ajaran, presensiMasuk])
+
+  const openLaporKendalaModal = useCallback(() => {
+    setKendalaTipe(tipeAktif)
+    setKendalaDesc('')
+    setKendalaBlob(null)
+    setKendalaPreview(null)
+    setKendalaCompressInfo(null)
+    setKendalaError('')
+    setShowModalKendala(true)
+  }, [tipeAktif])
 
   const laporanKendalaToday = useMemo(() => {
     if (!laporanKendalaList || laporanKendalaList.length === 0) return null
@@ -1640,107 +1703,162 @@ export default function SiswaPresensiSection({ studentData }) {
             </div>
           )}
 
-          {/* Banner Tombol Lapor Kendala Presensi (Jika belum ada laporan pending/disetujui) */}
-          {(!laporanKendalaToday || laporanKendalaToday.status === 'ditolak') && (
-            <div className="bg-gradient-to-r from-amber-50 to-orange-50 border border-amber-200 rounded-2xl p-3.5 mb-4 shadow-2xs flex items-center justify-between gap-3">
-              <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-xl bg-amber-500/10 text-amber-600 flex items-center justify-center font-bold text-lg shrink-0">
-                  🚨
+          {/* Card Rekap Total Kehadiran Sejak Awal Tahun Ajaran */}
+          {(() => {
+            const totalHadirTA = rekapTA.H + rekapTA.T
+            const totalHariTA = totalHadirTA + rekapTA.S + rekapTA.I + rekapTA.A
+            const persenTA = totalHariTA > 0 ? Math.round((totalHadirTA / totalHariTA) * 100) : 0
+            return (
+              <div className="bg-white rounded-2xl border border-slate-200 p-4 mb-4">
+                <div className="flex items-center justify-between gap-2 mb-3">
+                  <div>
+                    <p className="text-xs font-bold text-slate-900 leading-tight">
+                      Total Kehadiran T.A {studentData?.tahun_ajaran || ''}
+                    </p>
+                    <p className="text-[11px] text-slate-500 mt-0.5">Akumulasi sejak awal tahun ajaran</p>
+                  </div>
+                  <span
+                    style={{ backgroundColor: '#0F3460', color: '#F9F7F7' }}
+                    className="px-2.5 py-1 rounded-lg text-[11px] font-extrabold shrink-0"
+                  >
+                    {persenTA}% Hadir
+                  </span>
                 </div>
-                <div>
-                  <p className="text-xs font-black text-slate-800 leading-tight">Mendapat Kendala Presensi?</p>
-                  <p className="text-[11px] text-slate-500 leading-snug">Screenshot kendala &amp; laporkan agar tidak terkena pengurangan poin</p>
+                <div className="grid grid-cols-4 gap-2 text-center">
+                  {[
+                    { label: 'Hadir', value: totalHadirTA, bg: '#7AE582', text: '#0F172A', sub: 'rgba(15,23,42,0.75)' },
+                    { label: 'Sakit', value: rekapTA.S, bg: '#7CD4FD', text: '#0F172A', sub: 'rgba(15,23,42,0.75)' },
+                    { label: 'Izin', value: rekapTA.I, bg: '#FF9248', text: '#0F172A', sub: 'rgba(15,23,42,0.75)' },
+                    { label: 'Alpha', value: rekapTA.A, bg: '#E94560', text: '#F9F7F7', sub: 'rgba(249,247,247,0.85)' },
+                  ].map((st) => (
+                    <div
+                      key={st.label}
+                      style={{ backgroundColor: st.bg, color: st.text }}
+                      className="rounded-xl py-2 px-1.5"
+                    >
+                      <p className="font-cirrus-display text-lg font-extrabold leading-none">{st.value}</p>
+                      <p className="text-[10px] font-extrabold uppercase tracking-wide mt-1" style={{ color: st.sub }}>
+                        {st.label}
+                      </p>
+                    </div>
+                  ))}
                 </div>
               </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setKendalaTipe(tipeAktif)
-                  setKendalaDesc('')
-                  setKendalaBlob(null)
-                  setKendalaPreview(null)
-                  setKendalaCompressInfo(null)
-                  setKendalaError('')
-                  setShowModalKendala(true)
-                }}
-                className="px-3.5 py-2 bg-amber-600 hover:bg-amber-700 active:scale-95 text-white font-bold text-xs rounded-xl shadow-xs transition-all shrink-0 flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
-              >
-                <span>Lapor Kendala</span>
-              </button>
-            </div>
-          )}
+            )
+          })()}
 
-          {/* Status Masuk & Pulang */}
-          {sesiAktif && (
-            <div className="grid grid-cols-2 gap-3 mb-5">
-              <div className={`rounded-xl border p-4 text-center ${sudahMasuk ? 'bg-emerald-50 border-emerald-200' : 'bg-slate-50 border-slate-200'}`}>
-                <p className="text-[10px] font-bold uppercase tracking-widest text-slate-500 mb-1">Masuk</p>
-                {sudahMasuk ? (
-                  <>
-                    <p className={`text-sm font-black ${STATUS_COLORS[presensiMasuk.status]?.split(' ')[0] || 'text-emerald-600'}`}>{STATUS_LABELS[presensiMasuk.status]}</p>
-                    <p className="text-xs text-slate-500 mt-0.5">{presensiMasuk.waktu} WIB</p>
-                    {presensiMasuk.selfie_url && (
-                      <img src={presensiMasuk.selfie_url} alt="selfie" className="w-10 h-10 rounded-full object-cover mx-auto mt-2 border-2 border-emerald-200" />
-                    )}
-                    <div className="mt-2 flex justify-center">
-                      {presensiMasuk._syncStatus === 'pending' || presensiMasuk._syncStatus === 'failed' ? (
-                        <button
-                          type="button"
-                          onClick={handleManualSyncQueue}
-                          disabled={syncingManual}
-                          className="inline-flex items-center gap-1 text-[9px] font-bold text-amber-800 bg-amber-100 hover:bg-amber-200 border border-amber-300 px-2.5 py-0.5 rounded-full cursor-pointer transition-colors"
-                          title="Data tersimpan di HP, belum masuk server sekolah. Klik untuk kirim sekarang."
-                        >
-                          <span className={`w-1.5 h-1.5 rounded-full bg-amber-500 ${syncingManual ? 'animate-spin' : 'animate-ping'}`}></span>
-                          {syncingManual ? 'Mengirim...' : 'Belum di Server (Kirim)'}
-                        </button>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 text-[9px] font-semibold text-emerald-700 bg-emerald-100/70 border border-emerald-200 px-2 py-0.5 rounded-full">
-                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-                          Tersinkron di Server
-                        </span>
+          {/* Status Masuk & Pulang (Solid Pekat — Zero Glossy) */}
+          {sesiAktif && (() => {
+            const masukBg =
+              presensiMasuk?.status === 'H' ? { backgroundColor: '#7AE582', color: '#0F172A' }
+              : presensiMasuk?.status === 'T' ? { backgroundColor: '#FFD166', color: '#0F172A' }
+              : presensiMasuk?.status === 'S' ? { backgroundColor: '#7CD4FD', color: '#0F172A' }
+              : presensiMasuk?.status === 'I' ? { backgroundColor: '#FF9248', color: '#0F172A' }
+              : presensiMasuk?.status === 'A' ? { backgroundColor: '#E94560', color: '#F9F7F7' }
+              : { backgroundColor: '#7AE582', color: '#0F172A' }
+
+            return (
+              <div className="grid grid-cols-2 gap-3 mb-5">
+                <div
+                  style={sudahMasuk ? masukBg : undefined}
+                  className={`rounded-2xl p-4 text-center ${sudahMasuk ? '' : 'bg-white border border-slate-200'}`}
+                >
+                  <p className={`text-[10px] font-bold uppercase tracking-widest mb-1 ${sudahMasuk ? 'opacity-80' : 'text-slate-500'}`}>
+                    Masuk
+                  </p>
+                  {sudahMasuk ? (
+                    <>
+                      <p className="text-sm font-extrabold leading-tight">
+                        {STATUS_LABELS[presensiMasuk.status] || 'Hadir'}
+                      </p>
+                      <p className="text-[11px] font-semibold opacity-85 mt-0.5">
+                        {presensiMasuk.waktu} WIB
+                      </p>
+                      {presensiMasuk.selfie_url && (
+                        <img
+                          src={presensiMasuk.selfie_url}
+                          alt="selfie"
+                          className="w-11 h-11 rounded-full object-cover mx-auto mt-2 border-2 border-white"
+                        />
                       )}
-                    </div>
-                  </>
-                ) : (
-                  <p className="text-xs text-slate-400 mt-1">Belum</p>
-                )}
-              </div>
-              <div className={`rounded-xl border p-4 text-center ${sudahPulang ? 'bg-blue-50 border-blue-200' : 'bg-slate-50 border-slate-200'}`}>
-                <p className="text-[10px] font-bold uppercase tracking-widest text-slate-500 mb-1">Pulang</p>
-                {sudahPulang ? (
-                  <>
-                    <p className="text-sm font-black text-blue-600">Pulang</p>
-                    <p className="text-xs text-slate-500 mt-0.5">{presensiPulang.waktu} WIB</p>
-                    {presensiPulang.selfie_url && (
-                      <img src={presensiPulang.selfie_url} alt="selfie" className="w-10 h-10 rounded-full object-cover mx-auto mt-2 border-2 border-blue-200" />
-                    )}
-                    <div className="mt-2 flex justify-center">
-                      {presensiPulang._syncStatus === 'pending' || presensiPulang._syncStatus === 'failed' ? (
-                        <button
-                          type="button"
-                          onClick={handleManualSyncQueue}
-                          disabled={syncingManual}
-                          className="inline-flex items-center gap-1 text-[9px] font-bold text-amber-800 bg-amber-100 hover:bg-amber-200 border border-amber-300 px-2.5 py-0.5 rounded-full cursor-pointer transition-colors"
-                          title="Data tersimpan di HP, belum masuk server sekolah. Klik untuk kirim sekarang."
-                        >
-                          <span className={`w-1.5 h-1.5 rounded-full bg-amber-500 ${syncingManual ? 'animate-spin' : 'animate-ping'}`}></span>
-                          {syncingManual ? 'Mengirim...' : 'Belum di Server (Kirim)'}
-                        </button>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 text-[9px] font-semibold text-emerald-700 bg-emerald-100/70 border border-emerald-200 px-2 py-0.5 rounded-full">
-                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-                          Tersinkron di Server
-                        </span>
+                      <div className="mt-2 flex justify-center">
+                        {presensiMasuk._syncStatus === 'pending' || presensiMasuk._syncStatus === 'failed' ? (
+                          <button
+                            type="button"
+                            onClick={handleManualSyncQueue}
+                            disabled={syncingManual}
+                            style={{ backgroundColor: '#FFD166', color: '#0F172A' }}
+                            className="inline-flex items-center gap-1 text-[9px] font-extrabold px-2.5 py-0.5 rounded-full cursor-pointer transition-opacity hover:opacity-90"
+                            title="Data tersimpan di HP, belum masuk server sekolah. Klik untuk kirim sekarang."
+                          >
+                            {syncingManual ? 'Mengirim...' : 'Kirim ke Server'}
+                          </button>
+                        ) : (
+                          <span
+                            style={{ backgroundColor: '#1A1A2E', color: '#F9F7F7' }}
+                            className="inline-flex items-center gap-1 text-[9px] font-bold px-2.5 py-0.5 rounded-full"
+                          >
+                            <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: '#7AE582' }} />
+                            Tersinkron
+                          </span>
+                        )}
+                      </div>
+                    </>
+                  ) : (
+                    <p className="text-xs font-semibold text-slate-400 mt-2">Belum</p>
+                  )}
+                </div>
+
+                <div
+                  style={sudahPulang ? { backgroundColor: '#7CD4FD', color: '#0F172A' } : undefined}
+                  className={`rounded-2xl p-4 text-center ${sudahPulang ? '' : 'bg-white border border-slate-200'}`}
+                >
+                  <p className={`text-[10px] font-bold uppercase tracking-widest mb-1 ${sudahPulang ? 'opacity-80' : 'text-slate-500'}`}>
+                    Pulang
+                  </p>
+                  {sudahPulang ? (
+                    <>
+                      <p className="text-sm font-extrabold leading-tight">Pulang</p>
+                      <p className="text-[11px] font-semibold opacity-85 mt-0.5">
+                        {presensiPulang.waktu} WIB
+                      </p>
+                      {presensiPulang.selfie_url && (
+                        <img
+                          src={presensiPulang.selfie_url}
+                          alt="selfie"
+                          className="w-11 h-11 rounded-full object-cover mx-auto mt-2 border-2 border-white"
+                        />
                       )}
-                    </div>
-                  </>
-                ) : (
-                  <p className="text-xs text-slate-400 mt-1">Belum</p>
-                )}
+                      <div className="mt-2 flex justify-center">
+                        {presensiPulang._syncStatus === 'pending' || presensiPulang._syncStatus === 'failed' ? (
+                          <button
+                            type="button"
+                            onClick={handleManualSyncQueue}
+                            disabled={syncingManual}
+                            style={{ backgroundColor: '#FFD166', color: '#0F172A' }}
+                            className="inline-flex items-center gap-1 text-[9px] font-extrabold px-2.5 py-0.5 rounded-full cursor-pointer transition-opacity hover:opacity-90"
+                            title="Data tersimpan di HP, belum masuk server sekolah. Klik untuk kirim sekarang."
+                          >
+                            {syncingManual ? 'Mengirim...' : 'Kirim ke Server'}
+                          </button>
+                        ) : (
+                          <span
+                            style={{ backgroundColor: '#1A1A2E', color: '#F9F7F7' }}
+                            className="inline-flex items-center gap-1 text-[9px] font-bold px-2.5 py-0.5 rounded-full"
+                          >
+                            <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: '#7AE582' }} />
+                            Tersinkron
+                          </span>
+                        )}
+                      </div>
+                    </>
+                  ) : (
+                    <p className="text-xs font-semibold text-slate-400 mt-2">Belum</p>
+                  )}
+                </div>
               </div>
-            </div>
-          )}
+            )
+          })()}
 
           {/* 1. Presensi Lengkap (Masuk & Pulang sudah tercatat) */}
           {isDone && step !== STEP.SUCCESS ? (
@@ -1835,7 +1953,18 @@ export default function SiswaPresensiSection({ studentData }) {
             </div>
           ) : presensiSelesai && !sudahPulang ? (
             /* 3. Batas Jam Presensi Hari Ini Telah Lewat */
-            <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-8 flex flex-col items-center text-center">
+            <div className="relative bg-white rounded-2xl border border-slate-200 p-6 sm:p-8 flex flex-col items-center text-center">
+              {(!laporanKendalaToday || laporanKendalaToday.status === 'ditolak') && (
+                <button
+                  type="button"
+                  onClick={openLaporKendalaModal}
+                  style={{ backgroundColor: '#E94560', color: '#F9F7F7' }}
+                  className="absolute top-3 right-3 z-20 px-2.5 py-1.5 rounded-xl font-bold text-[11px] inline-flex items-center gap-1 active:scale-95 transition-transform cursor-pointer"
+                >
+                  <CircleWarning size={14} strokeWidth={2} />
+                  <span>Lapor Kendala</span>
+                </button>
+              )}
               <div className="w-16 h-16 rounded-full bg-slate-50 border-2 border-slate-100 flex items-center justify-center mb-3 text-slate-400">
                 <svg className="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
               </div>
@@ -1867,7 +1996,18 @@ export default function SiswaPresensiSection({ studentData }) {
             </div>
           ) : (jadwalOtomatisAktif && !isHariAktif) ? (
             /* 4. Hari Bebas Presensi (Sabtu/Minggu/Libur) */
-            <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-8 flex flex-col items-center text-center">
+            <div className="relative bg-white rounded-2xl border border-slate-200 p-6 sm:p-8 flex flex-col items-center text-center">
+              {(!laporanKendalaToday || laporanKendalaToday.status === 'ditolak') && (
+                <button
+                  type="button"
+                  onClick={openLaporKendalaModal}
+                  style={{ backgroundColor: '#E94560', color: '#F9F7F7' }}
+                  className="absolute top-3 right-3 z-20 px-2.5 py-1.5 rounded-xl font-bold text-[11px] inline-flex items-center gap-1 active:scale-95 transition-transform cursor-pointer"
+                >
+                  <CircleWarning size={14} strokeWidth={2} />
+                  <span>Lapor Kendala</span>
+                </button>
+              )}
               <div className="w-16 h-16 rounded-full bg-slate-50 border-2 border-slate-100 flex items-center justify-center mb-3 text-slate-400">
                 <svg className="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
               </div>
@@ -1879,7 +2019,18 @@ export default function SiswaPresensiSection({ studentData }) {
             </div>
           ) : presensiBelumMulai && !sudahMasuk ? (
             /* 5. Presensi Pagi Belum Dimulai */
-            <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-8 flex flex-col items-center text-center">
+            <div className="relative bg-white rounded-2xl border border-slate-200 p-6 sm:p-8 flex flex-col items-center text-center">
+              {(!laporanKendalaToday || laporanKendalaToday.status === 'ditolak') && (
+                <button
+                  type="button"
+                  onClick={openLaporKendalaModal}
+                  style={{ backgroundColor: '#E94560', color: '#F9F7F7' }}
+                  className="absolute top-3 right-3 z-20 px-2.5 py-1.5 rounded-xl font-bold text-[11px] inline-flex items-center gap-1 active:scale-95 transition-transform cursor-pointer"
+                >
+                  <CircleWarning size={14} strokeWidth={2} />
+                  <span>Lapor Kendala</span>
+                </button>
+              )}
               <div className="w-16 h-16 rounded-full bg-slate-50 border-2 border-slate-100 flex items-center justify-center mb-3 text-slate-400">
                 <svg className="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
               </div>
@@ -1911,7 +2062,18 @@ export default function SiswaPresensiSection({ studentData }) {
             </div>
           ) : !(tipeAktif === TIPE.PULANG ? (presensiPulangAktif || sesiAktif) : sesiAktif) && !sudahMasuk ? (
             /* 6. Belum Dibuka oleh Piket */
-            <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-8 flex flex-col items-center text-center">
+            <div className="relative bg-white rounded-2xl border border-slate-200 p-6 sm:p-8 flex flex-col items-center text-center">
+              {(!laporanKendalaToday || laporanKendalaToday.status === 'ditolak') && (
+                <button
+                  type="button"
+                  onClick={openLaporKendalaModal}
+                  style={{ backgroundColor: '#E94560', color: '#F9F7F7' }}
+                  className="absolute top-3 right-3 z-20 px-2.5 py-1.5 rounded-xl font-bold text-[11px] inline-flex items-center gap-1 active:scale-95 transition-transform cursor-pointer"
+                >
+                  <CircleWarning size={14} strokeWidth={2} />
+                  <span>Lapor Kendala</span>
+                </button>
+              )}
               <div className="w-16 h-16 rounded-full bg-slate-50 border-2 border-slate-100 flex items-center justify-center mb-3 text-slate-400">
                 <svg className="w-8 h-8" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
               </div>
@@ -1942,7 +2104,18 @@ export default function SiswaPresensiSection({ studentData }) {
               )}
             </div>
           ) : step === STEP.IDLE && !isDone ? (
-            <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-8 flex flex-col items-center text-center">
+            <div className="relative bg-white rounded-2xl border border-slate-200 p-6 sm:p-8 flex flex-col items-center text-center">
+              {(!laporanKendalaToday || laporanKendalaToday.status === 'ditolak') && (
+                <button
+                  type="button"
+                  onClick={openLaporKendalaModal}
+                  style={{ backgroundColor: '#E94560', color: '#F9F7F7' }}
+                  className="absolute top-3 right-3 z-20 px-2.5 py-1.5 rounded-xl font-bold text-[11px] inline-flex items-center gap-1 active:scale-95 transition-transform cursor-pointer"
+                >
+                  <CircleWarning size={14} strokeWidth={2} />
+                  <span>Lapor Kendala</span>
+                </button>
+              )}
               {tipeAktif === TIPE.MASUK ? (
                 (() => {
                   const keduanyaAktif = qrAktif && geofenceConfig.aktif
@@ -1952,8 +2125,11 @@ export default function SiswaPresensiSection({ studentData }) {
                     // ─── Dual Mode: Tampilkan dua pilihan tombol ───
                     return (
                       <>
-                        <div className="w-24 h-24 rounded-full bg-indigo-50 border-2 border-indigo-100 flex items-center justify-center mb-5">
-                          <span className="text-4xl select-none">📋</span>
+                        <div
+                          className="w-16 h-16 rounded-[20px] flex items-center justify-center mb-4"
+                          style={{ backgroundColor: '#0F3460', color: '#F9F7F7' }}
+                        >
+                          <QrCode size={30} strokeWidth={1.85} />
                         </div>
                         <h3 className="text-lg font-bold text-slate-800 mb-1">Presensi Masuk</h3>
                         <p className="text-sm text-slate-500 mb-5 max-w-sm">
@@ -1963,24 +2139,24 @@ export default function SiswaPresensiSection({ studentData }) {
                           {/* Tombol Scan QR */}
                           <button
                             onClick={() => handleMulaiPresensiQR()}
-                            className="w-full py-3.5 bg-indigo-600 hover:bg-indigo-700 active:scale-95 text-white font-bold rounded-xl transition-all shadow-md shadow-indigo-200 flex items-center justify-center gap-2"
+                            className="w-full py-3.5 bg-indigo-600 hover:bg-indigo-700 active:scale-95 text-white font-bold rounded-xl transition-all flex items-center justify-center gap-2"
                           >
-                            <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><path d="M14 14h3v3M17 14v3M14 17h3"/></svg>
+                            <QrCode size={19} strokeWidth={2} />
                             Scan QR Code
                           </button>
                           {/* Tombol Geofencing */}
                           <button
                             onClick={() => handleMulaiPresensiGeofence()}
-                            className="w-full py-3.5 bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white font-bold rounded-xl transition-all shadow-md shadow-emerald-200 flex items-center justify-center gap-2"
+                            className="w-full py-3.5 bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white font-bold rounded-xl transition-all flex items-center justify-center gap-2"
                           >
-                            <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5"><path strokeLinecap="round" strokeLinejoin="round" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/><path strokeLinecap="round" strokeLinejoin="round" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+                            <MapPin size={19} strokeWidth={2} />
                             Presensi dengan Lokasi GPS
                           </button>
                         </div>
                         <div className="mt-4 p-3 bg-slate-50 border border-slate-200 rounded-xl text-left w-full">
                           <p className="text-[11px] text-slate-500 leading-relaxed">
-                            <strong className="text-indigo-700">📷 Scan QR Code</strong> — Scan QR dari layar TV di pintu masuk sekolah, lalu selfie.<br/>
-                            <strong className="text-emerald-700">📍 Presensi GPS</strong> — Langsung selfie, lokasi Anda otomatis diverifikasi terhadap area sekolah.
+                            <strong className="text-slate-800">Scan QR Code</strong> — Scan QR dari layar TV di pintu masuk sekolah, lalu selfie.<br/>
+                            <strong className="text-slate-800">Presensi GPS</strong> — Langsung selfie, lokasi Anda otomatis diverifikasi terhadap area sekolah.
                           </p>
                         </div>
                         <p className="text-xs text-slate-400 mt-3">Jam batas hadir: <strong>{jamBatasHadir}</strong></p>
@@ -1992,8 +2168,11 @@ export default function SiswaPresensiSection({ studentData }) {
                     // ─── Hanya Geofencing ───
                     return (
                       <>
-                        <div className="w-24 h-24 rounded-full bg-emerald-50 border-2 border-emerald-100 flex items-center justify-center mb-5">
-                          <span className="text-4xl select-none">📍</span>
+                        <div
+                          className="w-16 h-16 rounded-[20px] flex items-center justify-center mb-4"
+                          style={{ backgroundColor: '#0F3460', color: '#F9F7F7' }}
+                        >
+                          <MapPin size={30} strokeWidth={1.85} />
                         </div>
                         <h3 className="text-lg font-bold text-slate-800 mb-1">Presensi Masuk</h3>
                         <p className="text-sm text-slate-500 mb-6 max-w-sm">
@@ -2001,9 +2180,9 @@ export default function SiswaPresensiSection({ studentData }) {
                         </p>
                         <button
                           onClick={() => handleMulaiPresensiGeofence()}
-                          className="w-full py-3.5 bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white font-bold rounded-xl transition-all shadow-md shadow-emerald-200 flex items-center justify-center gap-2"
+                          className="w-full py-3.5 bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white font-bold rounded-xl transition-all flex items-center justify-center gap-2"
                         >
-                          <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5"><path strokeLinecap="round" strokeLinejoin="round" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/><path strokeLinecap="round" strokeLinejoin="round" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+                          <MapPin size={19} strokeWidth={2} />
                           Presensi Masuk (Verifikasi GPS & Selfie)
                         </button>
                         <p className="text-xs text-slate-400 mt-3">Jam batas hadir: <strong>{jamBatasHadir}</strong></p>
@@ -2014,11 +2193,11 @@ export default function SiswaPresensiSection({ studentData }) {
                   // ─── Hanya QR (default) ───
                   return (
                     <>
-                      <div className="w-24 h-24 rounded-full bg-indigo-50 border-2 border-indigo-100 flex items-center justify-center mb-5">
-                        <svg className="w-12 h-12 text-indigo-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
-                          <rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/>
-                          <rect x="3" y="14" width="7" height="7"/><path d="M14 14h3v3M17 14v3M14 17h3"/>
-                        </svg>
+                      <div
+                        className="w-16 h-16 rounded-[20px] flex items-center justify-center mb-4"
+                        style={{ backgroundColor: '#0F3460', color: '#F9F7F7' }}
+                      >
+                        <QrCode size={30} strokeWidth={1.85} />
                       </div>
                       <h3 className="text-lg font-bold text-slate-800 mb-1">Presensi Masuk</h3>
                       <p className="text-sm text-slate-500 mb-6 max-w-sm">
@@ -2026,9 +2205,9 @@ export default function SiswaPresensiSection({ studentData }) {
                       </p>
                       <button
                         onClick={() => handleMulaiPresensi('qr')}
-                        className="w-full py-3.5 bg-indigo-600 hover:bg-indigo-700 active:scale-95 text-white font-bold rounded-xl transition-all shadow-md shadow-indigo-200 flex items-center justify-center gap-2"
+                        className="w-full py-3.5 bg-indigo-600 hover:bg-indigo-700 active:scale-95 text-white font-bold rounded-xl transition-all flex items-center justify-center gap-2"
                       >
-                        <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><path d="M14 14h3v3M17 14v3M14 17h3"/></svg>
+                        <QrCode size={19} strokeWidth={2} />
                         Scan QR — Masuk
                       </button>
                       <p className="text-xs text-slate-400 mt-3">Jam batas hadir: <strong>{jamBatasHadir}</strong></p>
@@ -2044,12 +2223,15 @@ export default function SiswaPresensiSection({ studentData }) {
                   if (isSakitIzinAlpa) {
                     return (
                       <>
-                        <div className="w-20 h-20 rounded-full bg-amber-50 border-2 border-amber-200 flex items-center justify-center mb-4">
-                          <span className="text-3xl">ℹ️</span>
+                        <div
+                          className="w-16 h-16 rounded-[20px] flex items-center justify-center mb-4"
+                          style={{ backgroundColor: '#E94560', color: '#F9F7F7' }}
+                        >
+                          <Info size={28} strokeWidth={1.9} />
                         </div>
                         <h3 className="text-lg font-bold text-slate-800 mb-1">Presensi Pulang Tidak Berlaku</h3>
                         <p className="text-sm text-slate-500 mb-4 max-w-sm">
-                          Status presensi Anda hari ini tercatat sebagai <strong className="text-amber-700">{STATUS_LABELS[statusMasuk] || statusMasuk}</strong>. Presensi pulang hanya berlaku untuk siswa yang hadir di sekolah.
+                          Status presensi Anda hari ini tercatat sebagai <strong className="text-slate-800">{STATUS_LABELS[statusMasuk] || statusMasuk}</strong>. Presensi pulang hanya berlaku untuk siswa yang hadir di sekolah.
                         </p>
                       </>
                     )
@@ -2058,15 +2240,15 @@ export default function SiswaPresensiSection({ studentData }) {
                   if (!presensiPulangAktif) {
                     return (
                       <>
-                        <div className="w-20 h-20 rounded-full bg-slate-100 border-2 border-slate-200 flex items-center justify-center mb-4">
-                          <span className="text-3xl">🔒</span>
+                        <div className="w-16 h-16 rounded-[20px] bg-slate-100 text-slate-600 flex items-center justify-center mb-4">
+                          <Lock size={28} strokeWidth={1.9} />
                         </div>
                         <h3 className="text-lg font-bold text-slate-800 mb-1">Sesi Presensi Pulang Belum Dibuka</h3>
                         <p className="text-sm text-slate-500 mb-4 max-w-sm">
                           Sesi presensi pulang belum diaktifkan oleh Guru Piket atau Admin. Silakan tunggu hingga jam kepulangan dimulai.
                         </p>
-                        <div className="p-3 bg-blue-50 border border-blue-200 text-blue-800 text-xs rounded-xl font-medium">
-                          💡 Saat sesi dibuka oleh piket, tombol foto selfie pulang akan otomatis muncul di sini.
+                        <div className="p-3 bg-slate-50 border border-slate-200 text-slate-600 text-xs rounded-xl font-medium">
+                          Saat sesi dibuka oleh piket, tombol foto selfie pulang akan otomatis muncul di sini.
                         </div>
                       </>
                     )
@@ -2074,8 +2256,11 @@ export default function SiswaPresensiSection({ studentData }) {
 
                   return (
                     <>
-                      <div className="w-20 h-20 rounded-full bg-blue-50 border-2 border-blue-200 flex items-center justify-center mb-4">
-                        <span className="text-3xl">🏠</span>
+                      <div
+                        className="w-16 h-16 rounded-[20px] flex items-center justify-center mb-4"
+                        style={{ backgroundColor: '#0F3460', color: '#F9F7F7' }}
+                      >
+                        <House size={28} strokeWidth={1.9} />
                       </div>
                       <h3 className="text-lg font-bold text-slate-800 mb-1">Presensi Pulang</h3>
                       <p className="text-sm text-slate-500 mb-6 max-w-sm">
@@ -2083,9 +2268,9 @@ export default function SiswaPresensiSection({ studentData }) {
                       </p>
                       <button
                         onClick={handleMulaiPresensi}
-                        className="w-full py-3.5 bg-blue-600 hover:bg-blue-700 active:scale-95 text-white font-bold rounded-xl transition-all shadow-md shadow-blue-200 flex items-center justify-center gap-2"
+                        className="w-full py-3.5 bg-blue-600 hover:bg-blue-700 active:scale-95 text-white font-bold rounded-xl transition-all flex items-center justify-center gap-2"
                       >
-                        <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5"><path strokeLinecap="round" strokeLinejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/><path strokeLinecap="round" strokeLinejoin="round" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+                        <Camera size={19} strokeWidth={2} />
                         Ambil Foto Selfie Pulang
                       </button>
                     </>
@@ -2155,28 +2340,7 @@ export default function SiswaPresensiSection({ studentData }) {
               </div>
             </div>
           ) : step === STEP.SELFIE ? (
-            <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-              <div className="p-4 border-b border-slate-100">
-                {/* Badge kontekstual sesuai mode */}
-                {tipeAktif === TIPE.MASUK && selectedMode === 'qr' && (
-                  <div className="flex items-center gap-2 mb-0.5">
-                    <div className="w-5 h-5 rounded-full bg-emerald-500 flex items-center justify-center">
-                      <svg className="w-3 h-3 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="3" d="M5 13l4 4L19 7"/></svg>
-                    </div>
-                    <span className="text-xs font-bold text-emerald-600">QR berhasil discan</span>
-                  </div>
-                )}
-                {tipeAktif === TIPE.MASUK && selectedMode === 'geofence' && (
-                  <div className="flex items-center gap-2 mb-0.5">
-                    <div className="w-5 h-5 rounded-full bg-emerald-500 flex items-center justify-center">
-                      <svg className="w-3 h-3 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="3" d="M5 13l4 4L19 7"/></svg>
-                    </div>
-                    <span className="text-xs font-bold text-emerald-600">Lokasi GPS akan diverifikasi saat kirim</span>
-                  </div>
-                )}
-                <h3 className="font-bold text-slate-800">Ambil Selfie</h3>
-              </div>
-
+            <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
               <input
                 ref={selfieFileInputRef}
                 type="file"
@@ -2186,59 +2350,138 @@ export default function SiswaPresensiSection({ studentData }) {
                 onChange={handleSelfieFileChange}
               />
 
-              <div className="p-5 flex flex-col items-center gap-4">
-                {selfieSrc ? (
-                  /* ─── Foto sudah diambil ─── */
-                  <div className="relative">
-                    <img src={selfieSrc} alt="Selfie" className="w-48 h-48 rounded-full object-cover border-4 border-indigo-200 shadow-md" />
-                    <button onClick={() => { setSelfieSrc(null); setSelfieBlob(null); }}
-                      className="absolute bottom-2 right-2 w-9 h-9 bg-white rounded-full shadow-md flex items-center justify-center border border-slate-200 hover:bg-slate-50 transition-colors"
-                      title="Foto Ulang"
-                    >
-                      <svg className="w-4 h-4 text-slate-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
-                    </button>
-                  </div>
-                ) : (
-                  /* ─── Belum ada foto ─── */
-                  <div className="flex flex-col items-center w-full gap-3">
+              {/* Full-Width Camera / Photo Viewport */}
+              <div className="relative w-full aspect-[3/4] sm:aspect-[4/3] bg-[#111827] overflow-hidden flex items-center justify-center">
+                {/* Floating Top-Left Context Badge */}
+                <div
+                  style={{ backgroundColor: '#1A1A2E', color: '#F9F7F7' }}
+                  className="absolute top-3 left-3 z-20 px-3 py-1.5 rounded-xl text-[11px] font-bold inline-flex items-center gap-1.5"
+                >
+                  <span className="w-2 h-2 rounded-full" style={{ backgroundColor: '#7AE582' }} />
+                  <span>
+                    {tipeAktif === TIPE.MASUK && selectedMode === 'qr'
+                      ? 'QR Berhasil'
+                      : tipeAktif === TIPE.MASUK && selectedMode === 'geofence'
+                      ? 'Verifikasi GPS'
+                      : tipeAktif === TIPE.PULANG
+                      ? 'Selfie Pulang'
+                      : 'Ambil Selfie'}
+                  </span>
+                </div>
 
-                    {/* Tombol utama: Kamera HP via input capture — paling reliable di semua perangkat */}
+                {/* Floating Top-Right Lapor Kendala Button */}
+                {(!laporanKendalaToday || laporanKendalaToday.status === 'ditolak') && (
+                  <button
+                    type="button"
+                    onClick={openLaporKendalaModal}
+                    style={{ backgroundColor: '#E94560', color: '#F9F7F7' }}
+                    className="absolute top-3 right-3 z-20 px-3 py-1.5 rounded-xl font-bold text-[11px] inline-flex items-center gap-1.5 active:scale-95 transition-transform cursor-pointer"
+                  >
+                    <CircleWarning size={14} strokeWidth={2} />
+                    <span>Lapor Kendala</span>
+                  </button>
+                )}
+
+                {selfieSrc ? (
+                  <>
+                    <img src={selfieSrc} alt="Selfie" className="w-full h-full object-cover" />
+                    {/* Floating Retake Button */}
                     <button
                       type="button"
-                      onClick={() => selfieFileInputRef.current?.click()}
-                      className="w-full py-4 bg-indigo-600 hover:bg-indigo-700 active:scale-95 text-white font-bold rounded-2xl transition-all shadow-lg shadow-indigo-200 flex items-center justify-center gap-3 text-sm"
+                      onClick={() => { setSelfieSrc(null); setSelfieBlob(null) }}
+                      style={{ backgroundColor: '#1A1A2E', color: '#F9F7F7' }}
+                      className="absolute bottom-4 right-4 z-20 px-3.5 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 active:scale-95 transition-transform cursor-pointer"
                     >
-                      <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/>
-                        <circle cx="12" cy="13" r="3"/>
-                      </svg>
-                      Buka Kamera & Selfie
+                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+                      <span>Foto Ulang</span>
                     </button>
-
-                    {/* Kamera inline browser — opsional, muncul jika berhasil */}
-                    {!cameraError && (
-                      <div className="w-full flex flex-col items-center gap-2">
-                        <p className="text-[11px] text-slate-400">atau gunakan preview kamera di bawah ini:</p>
-                        <div className="relative w-44 h-44 rounded-full bg-slate-100 border-4 border-slate-200 overflow-hidden flex flex-col items-center justify-center shadow-inner">
-                          <video ref={videoRef} autoPlay playsInline muted className="absolute inset-0 w-full h-full object-cover transform -scale-x-100" />
-                          <button onClick={takeSnapshot} className="absolute bottom-3 bg-white/90 backdrop-blur text-indigo-700 px-4 py-1.5 rounded-full text-xs font-bold shadow-md hover:bg-indigo-50 border border-indigo-100 transition-colors z-10 flex items-center gap-1.5">
-                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/><circle cx="12" cy="13" r="3"/></svg>
-                            Jepret
-                          </button>
-                        </div>
+                  </>
+                ) : (
+                  <>
+                    {!cameraError ? (
+                      <video
+                        ref={videoRef}
+                        autoPlay
+                        playsInline
+                        muted
+                        className="absolute inset-0 w-full h-full object-cover transform -scale-x-100"
+                      />
+                    ) : (
+                      <div className="text-center px-6 z-10">
+                        <p className="text-xs font-semibold text-white/80 mb-3">Preview kamera tidak tersedia di perangkat ini.</p>
+                        <button
+                          type="button"
+                          onClick={() => selfieFileInputRef.current?.click()}
+                          style={{ backgroundColor: '#0F3460', color: '#F9F7F7' }}
+                          className="px-4 py-2.5 rounded-xl text-xs font-bold inline-flex items-center gap-2 active:scale-95 cursor-pointer"
+                        >
+                          <Camera size={16} strokeWidth={2} />
+                          <span>Buka Kamera HP</span>
+                        </button>
                       </div>
                     )}
-                  </div>
+
+                    {/* Floating Camera Controls at Bottom */}
+                    <div className="absolute bottom-4 inset-x-0 z-20 px-4 flex items-center justify-between">
+                      <button
+                        type="button"
+                        onClick={reset}
+                        style={{ backgroundColor: '#1A1A2E', color: '#F9F7F7' }}
+                        className="px-3.5 py-2 rounded-xl text-xs font-bold active:scale-95 transition-transform cursor-pointer"
+                      >
+                        Batal
+                      </button>
+
+                      {/* Floating Circular Shutter Button */}
+                      {!cameraError && (
+                        <button
+                          type="button"
+                          onClick={takeSnapshot}
+                          aria-label="Jepret Foto"
+                          className="w-16 h-16 rounded-full bg-white p-1.5 flex items-center justify-center active:scale-90 transition-transform cursor-pointer"
+                        >
+                          <span className="w-full h-full rounded-full border-[3px] border-[#1A1A2E] bg-white flex items-center justify-center text-[#1A1A2E]">
+                            <Camera size={22} strokeWidth={2} />
+                          </span>
+                        </button>
+                      )}
+
+                      <button
+                        type="button"
+                        onClick={() => selfieFileInputRef.current?.click()}
+                        style={{ backgroundColor: '#0F3460', color: '#F9F7F7' }}
+                        className="px-3 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 active:scale-95 transition-transform cursor-pointer"
+                        title="Gunakan Kamera Bawaan HP"
+                      >
+                        <Camera size={15} strokeWidth={2} />
+                        <span>Kamera HP</span>
+                      </button>
+                    </div>
+                  </>
                 )}
-                <p className="text-xs text-slate-400 text-center px-4">Arahkan wajah ke kamera sebagai bukti kehadiran.</p>
-                <div className="flex gap-3 w-full">
-                  <button onClick={reset} className="flex-1 py-2.5 text-sm font-semibold text-slate-600 bg-slate-50 hover:bg-slate-100 rounded-xl border border-slate-200 transition-colors">Batal</button>
-                  <button onClick={handleSubmit} disabled={selfieRequired && !selfieSrc}
-                    className="flex-1 py-2.5 text-sm font-bold text-white bg-indigo-600 hover:bg-indigo-700 disabled:bg-indigo-300 rounded-xl transition-all shadow-md shadow-indigo-100">
+              </div>
+
+              {/* Bottom Confirm Bar (Shown once photo is captured or optional) */}
+              {selfieSrc && (
+                <div className="p-4 flex gap-2.5 w-full bg-white border-t border-slate-100">
+                  <button
+                    type="button"
+                    onClick={reset}
+                    className="px-4 py-2.5 text-xs font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors cursor-pointer"
+                  >
+                    Batal
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleSubmit}
+                    disabled={selfieRequired && !selfieSrc}
+                    style={{ backgroundColor: '#0F3460', color: '#F9F7F7' }}
+                    className="flex-1 py-2.5 text-xs font-extrabold rounded-xl active:scale-95 transition-all disabled:opacity-40 cursor-pointer"
+                  >
                     Konfirmasi Presensi
                   </button>
                 </div>
-              </div>
+              )}
             </div>
 
           ) : step === STEP.SUBMITTING ? (
@@ -2351,76 +2594,84 @@ export default function SiswaPresensiSection({ studentData }) {
         </div>
       )}
 
-      {/* Modal Lapor Kendala Presensi */}
-      {showModalKendala && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-xs animate-fade-in">
-          <div className="bg-white rounded-3xl w-full max-w-lg shadow-2xl overflow-hidden flex flex-col max-h-[90dvh] border border-slate-100 animate-scale-up">
-            {/* Modal Header - Pinned at top */}
-            <div className="shrink-0 p-4 sm:p-5 border-b border-slate-100 flex items-center justify-between bg-gradient-to-r from-amber-50 to-orange-50">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-2xl bg-amber-500 text-white flex items-center justify-center font-bold text-xl shadow-xs shadow-amber-200 shrink-0">
-                  🚨
+      {/* Modal Lapor Kendala Presensi (Rendered via Portal above Header & Bottom Bar) */}
+      {showModalKendala && createPortal(
+        <div
+          className="fixed inset-0 z-[95] flex items-end sm:items-center justify-center sm:p-4 bg-black/55 animate-fade-in"
+          onClick={() => setShowModalKendala(false)}
+        >
+          <div
+            className="mobile-sheet-enter bg-white rounded-t-[26px] sm:rounded-3xl w-full max-w-md overflow-hidden flex flex-col max-h-[88dvh] border-t sm:border border-slate-200"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Solid Pekat Header */}
+            <div style={{ backgroundColor: '#0F3460', color: '#F9F7F7' }} className="shrink-0 px-5 py-4 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <div
+                  className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
+                  style={{ backgroundColor: '#E94560', color: '#F9F7F7' }}
+                >
+                  <CircleWarning size={19} strokeWidth={2} />
                 </div>
-                <div>
-                  <h3 className="font-black text-slate-800 text-sm sm:text-base">Lapor Kendala Presensi</h3>
-                  <p className="text-[11px] text-slate-500">Kirim bukti &amp; deskripsi kendala agar tidak terkena minus poin</p>
+                <div className="min-w-0">
+                  <h3 className="font-bold text-[#F9F7F7] text-sm leading-tight truncate">Lapor Kendala Presensi</h3>
+                  <p className="text-[11px] text-[#F9F7F7]/75 truncate mt-0.5">Lampirkan bukti screenshot &amp; keterangan</p>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => setShowModalKendala(false)}
-                className="text-slate-400 hover:text-slate-600 p-2 rounded-full hover:bg-white/80 transition-colors cursor-pointer shrink-0"
+                className="w-8 h-8 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center transition-colors cursor-pointer shrink-0"
               >
-                <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                <Close size={16} strokeWidth={2.2} />
               </button>
             </div>
 
-            {/* Modal Body - Smooth internal scroll */}
-            <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4 custom-scrollbar overscroll-contain">
+            {/* Modal Body */}
+            <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4 overscroll-contain">
               {/* Tipe Presensi */}
               <div>
-                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">
-                  Tipe Presensi yang Terkendala
+                <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">
+                  Tipe Presensi
                 </label>
                 <div className="grid grid-cols-2 gap-2">
                   <button
                     type="button"
                     onClick={() => setKendalaTipe(TIPE.MASUK)}
-                    className={`py-2 px-3 rounded-xl text-xs font-bold transition-all border flex items-center justify-center gap-1.5 cursor-pointer ${
+                    style={kendalaTipe === TIPE.MASUK ? { backgroundColor: '#1A1A2E', color: '#F9F7F7', borderColor: '#1A1A2E' } : undefined}
+                    className={`py-2.5 px-3 rounded-xl text-xs font-bold transition-all border flex items-center justify-center gap-1.5 cursor-pointer ${
                       kendalaTipe === TIPE.MASUK
-                        ? 'bg-amber-500 text-white border-amber-500 shadow-2xs'
+                        ? ''
                         : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
                     }`}
                   >
-                    <span>🌅</span>
-                    <span>Presensi Masuk</span>
+                    <Sun size={15} strokeWidth={2} />
+                    <span>Masuk</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => setKendalaTipe(TIPE.PULANG)}
-                    className={`py-2 px-3 rounded-xl text-xs font-bold transition-all border flex items-center justify-center gap-1.5 cursor-pointer ${
+                    style={kendalaTipe === TIPE.PULANG ? { backgroundColor: '#1A1A2E', color: '#F9F7F7', borderColor: '#1A1A2E' } : undefined}
+                    className={`py-2.5 px-3 rounded-xl text-xs font-bold transition-all border flex items-center justify-center gap-1.5 cursor-pointer ${
                       kendalaTipe === TIPE.PULANG
-                        ? 'bg-blue-600 text-white border-blue-600 shadow-2xs'
+                        ? ''
                         : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
                     }`}
                   >
-                    <span>🏠</span>
-                    <span>Presensi Pulang</span>
+                    <House size={15} strokeWidth={2} />
+                    <span>Pulang</span>
                   </button>
                 </div>
               </div>
 
               {/* Input Screenshot / Foto Bukti */}
               <div>
-                <div className="flex items-center justify-between mb-2">
-                  <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider">
-                    Screenshot / Foto Bukti Kendala <span className="text-rose-500">*</span>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                    Bukti Screenshot <span className="text-[#E94560]">*</span>
                   </label>
                   {kendalaCompressing && (
-                    <span className="text-[11px] font-bold text-amber-600 flex items-center gap-1">
-                      <span className="w-2 h-2 rounded-full bg-amber-500 animate-ping"></span>
-                      Memproses gambar...
-                    </span>
+                    <span className="text-[11px] font-bold text-[#0F3460]">Memproses...</span>
                   )}
                 </div>
 
@@ -2435,80 +2686,72 @@ export default function SiswaPresensiSection({ studentData }) {
                 {!kendalaPreview ? (
                   <label
                     htmlFor="input-kendala-screenshot"
-                    className="border-2 border-dashed border-slate-200 hover:border-amber-400 bg-slate-50/60 hover:bg-amber-50/30 rounded-2xl p-6 flex flex-col items-center justify-center gap-2 cursor-pointer transition-all group text-center block"
+                    className="border-2 border-dashed border-slate-200 hover:border-[#0F3460] bg-slate-50 rounded-2xl p-4 flex items-center gap-3 cursor-pointer transition-colors"
                   >
-                    <div className="w-12 h-12 rounded-2xl bg-white border border-slate-200 flex items-center justify-center text-2xl group-hover:scale-110 transition-transform shadow-2xs mx-auto">
-                      📸
+                    <div
+                      style={{ backgroundColor: '#0F3460', color: '#F9F7F7' }}
+                      className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0"
+                    >
+                      <Camera size={19} strokeWidth={2} />
                     </div>
-                    <p className="text-xs font-bold text-slate-700">Pilih Screenshot Bukti Kendala</p>
-                    <p className="text-[11px] text-slate-400">Format JPG, PNG, atau WEBP</p>
+                    <div className="text-left min-w-0">
+                      <p className="text-xs font-bold text-slate-800">Pilih Foto / Screenshot</p>
+                      <p className="text-[11px] text-slate-400">JPG, PNG, atau WEBP</p>
+                    </div>
                   </label>
                 ) : (
-                  <div className="space-y-2">
-                    <div className="relative rounded-2xl overflow-hidden border border-slate-200 bg-slate-50 flex items-center justify-center max-h-48">
-                      <img
-                        src={kendalaPreview}
-                        alt="Preview Bukti Kendala"
-                        className="w-full h-auto max-h-48 object-contain"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setKendalaBlob(null)
-                          setKendalaPreview(null)
-                          setKendalaCompressInfo(null)
-                        }}
-                        className="absolute top-2 right-2 w-8 h-8 rounded-full bg-rose-600 hover:bg-rose-700 text-white flex items-center justify-center shadow-md transition-transform active:scale-90 cursor-pointer"
-                        title="Hapus foto"
-                      >
-                        ✕
-                      </button>
-                    </div>
+                  <div className="relative rounded-2xl overflow-hidden border border-slate-200 bg-slate-50 flex items-center justify-center max-h-44">
+                    <img
+                      src={kendalaPreview}
+                      alt="Preview Bukti Kendala"
+                      className="w-full h-auto max-h-44 object-contain"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setKendalaBlob(null)
+                        setKendalaPreview(null)
+                        setKendalaCompressInfo(null)
+                      }}
+                      style={{ backgroundColor: '#E94560', color: '#F9F7F7' }}
+                      className="absolute top-2 right-2 w-7 h-7 rounded-full flex items-center justify-center active:scale-90 cursor-pointer"
+                      title="Hapus foto"
+                    >
+                      <Close size={14} strokeWidth={2.5} />
+                    </button>
                   </div>
                 )}
               </div>
 
               {/* Deskripsi Kendala */}
               <div>
-                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">
-                  Deskripsi Kendala yang Dialami <span className="text-rose-500">*</span>
+                <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">
+                  Keterangan Kendala <span className="text-[#E94560]">*</span>
                 </label>
                 <textarea
                   rows="3"
                   value={kendalaDesc}
                   onChange={(e) => setKendalaDesc(e.target.value)}
-                  placeholder="Contoh: Kamera HP tidak dapat memindai QR di TV sekolah, koneksi lambat saat selfie, atau GPS tidak merespons..."
-                  className="w-full text-xs p-3.5 border border-slate-200 rounded-2xl bg-slate-50 text-slate-800 placeholder-slate-400 focus:bg-white focus:ring-2 focus:ring-amber-500 focus:border-amber-500 outline-none transition-all resize-none"
+                  placeholder="Jelaskan kendala singkat (mis. QR tidak terbaca, GPS lambat)..."
+                  className="w-full text-xs p-3 border border-slate-200 rounded-xl bg-slate-50 text-slate-800 placeholder-slate-400 focus:bg-white focus:border-[#0F3460] outline-none transition-all resize-none"
                 />
               </div>
 
               {/* Error notification */}
               {kendalaError && (
-                <div className="p-3 bg-rose-50 border border-rose-200 text-rose-700 text-xs rounded-xl flex items-center gap-2">
-                  <span>⚠️</span>
-                  <span className="font-medium">{kendalaError}</span>
+                <div style={{ backgroundColor: '#E94560', color: '#F9F7F7' }} className="p-3 text-xs font-bold rounded-xl">
+                  {kendalaError}
                 </div>
               )}
-
-              {/* Edukasi Poin */}
-              <div className="p-3.5 bg-amber-50 border border-amber-200 rounded-2xl text-[11px] text-amber-900 leading-relaxed flex items-start gap-2.5">
-                <span className="text-base shrink-0">💡</span>
-                <div>
-                  <p className="font-bold">Kenapa harus lapor kendala?</p>
-                  <p className="text-amber-800 mt-0.5">
-                    Siswa yang tidak presensi dan tidak melapor akan diset hadir oleh piket namun dikenakan <strong>pengurangan poin disiplin</strong>. Dengan melapor dan melampirkan screenshot, Guru Piket akan menyetujui kehadiran Anda <strong>bebas pengurangan poin</strong>.
-                  </p>
-                </div>
-              </div>
             </div>
 
-            {/* Modal Footer - Pinned at bottom */}
-            <div className="shrink-0 p-3.5 sm:p-4 bg-slate-50 border-t border-slate-100 flex items-center justify-end gap-2.5">
+            {/* Modal Footer */}
+            <div className="shrink-0 px-4 pt-3 pb-[calc(env(safe-area-inset-bottom,0px)+1rem)] sm:pb-4 bg-slate-50 border-t border-slate-100 flex items-center gap-2.5">
               <button
                 type="button"
                 onClick={() => setShowModalKendala(false)}
                 disabled={kendalaSubmitting}
-                className="px-4 py-2.5 text-xs font-bold text-slate-600 hover:text-slate-800 bg-white border border-slate-200 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer"
+                className="px-4 py-2.5 text-xs font-bold text-slate-600 bg-white border border-slate-200 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer"
               >
                 Batal
               </button>
@@ -2516,16 +2759,18 @@ export default function SiswaPresensiSection({ studentData }) {
                 type="button"
                 onClick={handleSubmitKendala}
                 disabled={kendalaSubmitting || kendalaCompressing}
-                className="px-5 py-2.5 text-xs font-bold text-white bg-amber-600 hover:bg-amber-700 active:scale-95 disabled:bg-amber-300 rounded-xl shadow-xs transition-all flex items-center gap-2 cursor-pointer"
+                style={{ backgroundColor: '#1A1A2E', color: '#F9F7F7' }}
+                className="flex-1 py-2.5 px-4 text-xs font-bold hover:opacity-90 active:scale-[0.98] disabled:opacity-40 rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer"
               >
                 {kendalaSubmitting && (
                   <span className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin"></span>
                 )}
-                <span>{kendalaSubmitting ? 'Mengirim Laporan...' : 'Kirim Laporan Kendala'}</span>
+                <span>{kendalaSubmitting ? 'Mengirim...' : 'Kirim Laporan'}</span>
               </button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* Modal Lightbox Screenshot */}

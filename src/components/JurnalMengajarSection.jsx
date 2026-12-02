@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { supabase } from '../supabaseClient'
 import { getTodayWIB } from '../utils/dateUtils'
 import { generateJurnalMengajarPDF } from '../utils/jurnalMengajarPdfExporter'
+import { useThemeMode } from './ThemeModeToggle'
 
 const HARI = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu']
 const HARI_LIST = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat']
@@ -186,6 +187,7 @@ const emptyForm = {
 }
 
 export default function JurnalMengajarSection({ session, activeTa, semester }) {
+  const { isDark } = useThemeMode()
   const today = getTodayWIB()
   const semNum = parseInt(semester) || 1
 
@@ -916,28 +918,44 @@ export default function JurnalMengajarSection({ session, activeTa, semester }) {
   const inputCls = 'w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500'
 
   return (
-    <div className="animate-slide-up space-y-5">
-      <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
-        <div>
-          <h2 className="text-2xl font-bold text-slate-900">Jurnal Mengajar</h2>
-          <p className="text-slate-500 text-sm mt-1">Isi jurnal pembelajaran sesuai jadwal mengajar Anda. Terintegrasi dengan TP Nilai dan Presensi Siswa.</p>
+    <div className="animate-slide-up space-y-4">
+      <div className="flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <h2 className={`text-xl sm:text-2xl font-black tracking-tight ${isDark ? 'text-[#F9F7F7]' : 'text-[#0F172A]'}`}>Jurnal Mengajar</h2>
+          <p className={`text-xs sm:text-sm mt-0.5 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>Ketuk jadwal untuk mengisi jurnal &amp; presensi kelas.</p>
         </div>
-        <button onClick={() => setExportOpen(true)}
-          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white border border-slate-200 text-sm font-bold text-slate-700 hover:bg-slate-50 shadow-sm shrink-0">
+        <button
+          onClick={() => setExportOpen(true)}
+          style={isDark ? { backgroundColor: '#163447', color: '#7DD3FC' } : { backgroundColor: '#7CD4FD', color: '#0F172A' }}
+          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-extrabold shadow-xs hover:brightness-95 transition shrink-0 cursor-pointer"
+        >
           📄 Export PDF
         </button>
       </div>
 
       {toast && (
-        <div className={`p-3 rounded-xl text-sm font-medium border ${toast.type === 'success' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-rose-50 text-rose-700 border-rose-200'}`}>
+        <div
+          style={toast.type === 'success'
+            ? (isDark ? { backgroundColor: '#163D3B', color: '#5EEAD4' } : { backgroundColor: '#7AE582', color: '#0F172A' })
+            : { backgroundColor: '#E94560', color: '#F9F7F7' }}
+          className="p-3 rounded-xl text-xs sm:text-sm font-bold shadow-xs"
+        >
           {toast.text}
         </div>
       )}
 
-      <div className="flex gap-2 bg-slate-100 p-1 rounded-xl w-fit">
+      <div className={`grid grid-cols-2 gap-1.5 p-1 rounded-xl ${isDark ? 'bg-[#202020]' : 'bg-slate-100'}`}>
         {[['harian', 'Jurnal Harian'], ['riwayat', 'Riwayat']].map(([k, label]) => (
-          <button key={k} onClick={() => setTab(k)}
-            className={`px-4 py-2 rounded-lg text-sm font-bold transition ${tab === k ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-500 hover:text-slate-800'}`}>
+          <button
+            key={k}
+            onClick={() => setTab(k)}
+            style={tab === k
+              ? (isDark ? { backgroundColor: '#163447', color: '#7DD3FC' } : { backgroundColor: '#7CD4FD', color: '#0F172A' })
+              : undefined}
+            className={`px-4 py-2 rounded-lg text-xs sm:text-sm font-extrabold transition cursor-pointer ${
+              tab === k ? 'shadow-xs' : (isDark ? 'text-slate-400 hover:text-slate-200' : 'text-slate-600 hover:text-slate-900')
+            }`}
+          >
             {label}
           </button>
         ))}
@@ -947,17 +965,19 @@ export default function JurnalMengajarSection({ session, activeTa, semester }) {
         <>
           {/* Banner Peringatan: Hanya memunculkan hari yang benar-benar ada Presensi Sekolah */}
           {missing.length > 0 && (
-            <div className="p-4 bg-rose-50 border border-rose-200 rounded-2xl">
+            <div style={{ backgroundColor: '#E94560', color: '#F9F7F7' }} className="p-3.5 rounded-2xl shadow-xs">
               <div className="flex items-center justify-between gap-2 mb-2">
-                <p className="text-sm font-bold text-rose-800">
-                  ⚠️ {missing.reduce((a, b) => a + b.count, 0)} jurnal belum diisi pada hari efektif sekolah (14 hari terakhir)
+                <p className="text-xs sm:text-sm font-extrabold">
+                  ⚠️ {missing.reduce((a, b) => a + b.count, 0)} jurnal belum diisi (14 hari terakhir)
                 </p>
-                <span className="text-[11px] text-rose-600 font-medium hidden sm:inline">Hari libur otomatis diabaikan</span>
               </div>
-              <div className="flex flex-wrap gap-2">
+              <div className="flex flex-wrap gap-1.5">
                 {missing.map(m => (
-                  <button key={m.date} onClick={() => setDate(m.date)}
-                    className="px-3 py-1.5 bg-white border border-rose-200 rounded-lg text-xs font-bold text-rose-700 hover:bg-rose-100">
+                  <button
+                    key={m.date}
+                    onClick={() => setDate(m.date)}
+                    className="px-2.5 py-1 bg-white/20 hover:bg-white/30 rounded-lg text-[11px] font-bold text-white transition cursor-pointer"
+                  >
                     {fmtTanggal(m.date)} · {m.count}
                   </button>
                 ))}
@@ -965,8 +985,8 @@ export default function JurnalMengajarSection({ session, activeTa, semester }) {
             </div>
           )}
 
-          {/* 1. Bar Navigasi Hari (Senin - Jumat) Seperti Jadwal Pelajaran */}
-          <div className="flex gap-1.5 overflow-x-auto pb-0.5 scrollbar-hide items-center">
+          {/* 1. Bar Navigasi Hari (Senin - Jumat) — 5 Kolom Rapi */}
+          <div className="grid grid-cols-5 gap-1.5">
             {HARI_LIST.map((hari) => {
               const isTodayTab = hariOf(today) === hari
               const isActive = selectedHari === hari
@@ -975,15 +995,16 @@ export default function JurnalMengajarSection({ session, activeTa, semester }) {
                   key={hari}
                   type="button"
                   onClick={() => setDate(getWeekdayInSameWeek(date, hari))}
-                  className={`relative flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-all shrink-0 border ${
-                    isActive
-                      ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
-                      : 'bg-white text-slate-600 hover:bg-slate-50 border-slate-200'
+                  style={isActive
+                    ? (isDark ? { backgroundColor: '#163447', color: '#7DD3FC' } : { backgroundColor: '#7CD4FD', color: '#0F172A' })
+                    : (isDark ? { backgroundColor: '#252525', color: '#CBD5E1' } : { backgroundColor: '#FFFFFF', color: '#334155' })}
+                  className={`relative flex items-center justify-center gap-1 px-2 py-2 rounded-xl text-xs font-extrabold whitespace-nowrap transition-all cursor-pointer ${
+                    isActive ? 'shadow-xs' : (isDark ? 'border border-slate-700/80' : 'border border-slate-200')
                   }`}
                 >
                   <span>{hari}</span>
                   {isTodayTab && (
-                    <span className={`w-1.5 h-1.5 rounded-full ${isActive ? 'bg-white' : 'bg-emerald-500'}`} />
+                    <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${isActive ? (isDark ? 'bg-[#7DD3FC]' : 'bg-[#0F172A]') : 'bg-[#7AE582]'}`} />
                   )}
                 </button>
               )
@@ -991,62 +1012,87 @@ export default function JurnalMengajarSection({ session, activeTa, semester }) {
           </div>
 
           {/* 2. Toolbar Tanggal & Info Semester */}
-          <div className="flex flex-wrap items-center gap-2 bg-white border border-slate-200 rounded-2xl p-3 shadow-2xs">
-            <button onClick={() => setDate(addDays(date, -1))} className="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 font-bold text-slate-700 transition">←</button>
-            <input type="date" value={date} onChange={(e) => e.target.value && setDate(e.target.value)}
-              className="px-3 py-2 border border-slate-200 rounded-xl text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500" />
-            <button onClick={() => setDate(addDays(date, 1))} className="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 font-bold text-slate-700 transition">→</button>
-            {date !== today && (
-              <button onClick={() => setDate(today)} className="px-3 py-2 rounded-xl bg-indigo-50 text-indigo-700 text-sm font-bold hover:bg-indigo-100 transition">Hari Ini</button>
-            )}
-            <div className="ml-auto flex items-center gap-2">
-              <span className="text-xs font-bold text-indigo-700 bg-indigo-50 px-2.5 py-1 rounded-lg border border-indigo-100 hidden sm:inline-block">
-                Semester {semNum} (Aktif)
-              </span>
-              <span className="text-sm font-bold text-slate-800">{fmtTanggal(date)}</span>
+          <div className={`flex flex-wrap items-center justify-between gap-2 rounded-2xl p-2.5 sm:p-3 border ${isDark ? 'bg-[#202020] border-slate-700/80' : 'bg-white border-slate-200'}`}>
+            <div className="flex items-center gap-1.5">
+              <button
+                onClick={() => setDate(addDays(date, -1))}
+                className={`w-9 h-9 rounded-xl font-black transition flex items-center justify-center cursor-pointer ${isDark ? 'bg-[#2a2a2a] text-slate-200 hover:bg-[#333]' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}`}
+              >
+                ←
+              </button>
+              <input
+                type="date"
+                value={date}
+                onChange={(e) => e.target.value && setDate(e.target.value)}
+                className={`px-2.5 py-1.5 border rounded-xl text-xs sm:text-sm font-bold focus:outline-none ${isDark ? 'bg-[#252525] border-slate-700 text-[#F9F7F7]' : 'bg-slate-50 border-slate-200 text-[#0F172A]'}`}
+              />
+              <button
+                onClick={() => setDate(addDays(date, 1))}
+                className={`w-9 h-9 rounded-xl font-black transition flex items-center justify-center cursor-pointer ${isDark ? 'bg-[#2a2a2a] text-slate-200 hover:bg-[#333]' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}`}
+              >
+                →
+              </button>
+              {date !== today && (
+                <button
+                  onClick={() => setDate(today)}
+                  style={isDark ? { backgroundColor: '#163447', color: '#7DD3FC' } : { backgroundColor: '#7CD4FD', color: '#0F172A' }}
+                  className="px-2.5 py-2 rounded-xl text-xs font-extrabold transition cursor-pointer"
+                >
+                  Hari Ini
+                </button>
+              )}
+            </div>
+            <div className="flex items-center gap-2 ml-auto">
+              <span className={`text-xs sm:text-sm font-extrabold ${isDark ? 'text-[#F9F7F7]' : 'text-[#0F172A]'}`}>{fmtTanggal(date)}</span>
             </div>
           </div>
 
-          {/* 3. Ringkasan Status Harian Guru (Pill Counters) */}
-          <div className="flex flex-wrap items-center gap-2 text-xs">
-            <span className="px-3 py-1.5 rounded-xl bg-slate-100 text-slate-700 font-semibold border border-slate-200/80">
-              📚 <strong>{dailyStats.teachingCount}</strong> Jadwal Mengajar
-            </span>
-            <span className="px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-800 font-semibold border border-emerald-200">
-              ✅ <strong>{dailyStats.filledCount}</strong> Terisi (Hijau)
-            </span>
-            {dailyStats.needFillCount > 0 && (
-              <span className="px-3 py-1.5 rounded-xl bg-rose-50 text-rose-800 font-bold border border-rose-200 animate-pulse-subtle">
-                ⚠️ <strong>{dailyStats.needFillCount}</strong> Perlu Diisi (Merah)
-              </span>
-            )}
-            {dailyStats.holidayCount > 0 && (
-              <span className="px-3 py-1.5 rounded-xl bg-sky-50 text-sky-800 font-semibold border border-sky-200">
-                🏖️ <strong>{dailyStats.holidayCount}</strong> Libur / Jam Kosong
-              </span>
-            )}
-            {dailyStats.emptyCount > 0 && (
-              <span className="px-3 py-1.5 rounded-xl bg-slate-50 text-slate-500 font-medium border border-slate-200/60 hidden sm:inline-flex">
-                ☕ <strong>{dailyStats.emptyCount}</strong> Jam Kosong
-              </span>
-            )}
+          {/* 3. Ringkasan Status Harian (3 Kartu Solid Pekat Sejajar 1 Baris) */}
+          <div className="grid grid-cols-3 gap-2">
+            <div
+              style={isDark ? { backgroundColor: '#163447', color: '#7DD3FC' } : { backgroundColor: '#7CD4FD', color: '#0F172A' }}
+              className="rounded-xl px-2.5 py-2 text-center shadow-xs"
+            >
+              <div className="text-base sm:text-lg font-black leading-none">{dailyStats.teachingCount}</div>
+              <div className="text-[10px] sm:text-[11px] font-extrabold mt-0.5 opacity-90">Jadwal</div>
+            </div>
+            <div
+              style={isDark ? { backgroundColor: '#163D3B', color: '#5EEAD4' } : { backgroundColor: '#7AE582', color: '#0F172A' }}
+              className="rounded-xl px-2.5 py-2 text-center shadow-xs"
+            >
+              <div className="text-base sm:text-lg font-black leading-none">{dailyStats.filledCount}</div>
+              <div className="text-[10px] sm:text-[11px] font-extrabold mt-0.5 opacity-90">Terisi</div>
+            </div>
+            <div
+              style={dailyStats.needFillCount > 0
+                ? { backgroundColor: '#E94560', color: '#F9F7F7' }
+                : (isDark ? { backgroundColor: '#252525', color: '#94A3B8' } : { backgroundColor: '#E2E8F0', color: '#475569' })}
+              className="rounded-xl px-2.5 py-2 text-center shadow-xs"
+            >
+              <div className="text-base sm:text-lg font-black leading-none">{dailyStats.needFillCount}</div>
+              <div className="text-[10px] sm:text-[11px] font-extrabold mt-0.5 opacity-90">Belum Isi</div>
+            </div>
           </div>
 
           {/* 4. Banner jika tanggal terpilih tidak ada presensi sekolah (Hari Libur) */}
           {dayPresensiCount === 0 && date <= today && (
-            <div className="p-4 bg-sky-50 border border-sky-200 rounded-2xl flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 animate-fade-in">
+            <div
+              style={isDark ? { backgroundColor: '#163447', color: '#7DD3FC' } : { backgroundColor: '#7CD4FD', color: '#0F172A' }}
+              className="p-3.5 rounded-2xl flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 shadow-xs animate-fade-in"
+            >
               <div className="flex items-center gap-2.5">
-                <span className="text-xl">🏖️</span>
+                <span className="text-lg">🏖️</span>
                 <div>
-                  <p className="text-sm font-bold text-sky-900">Hari Libur / Tidak Ada Aktivitas Presensi Sekolah</p>
-                  <p className="text-xs text-sky-700 mt-0.5">Tidak tercatat kehadiran siswa pada tanggal ini. Anda dapat menandai seluruh jadwal hari ini sebagai Libur sekaligus.</p>
+                  <p className="text-xs sm:text-sm font-extrabold">Hari Libur / Tanpa Presensi Sekolah</p>
+                  <p className="text-[11px] opacity-85 mt-0.5">Tidak tercatat kehadiran siswa pada tanggal ini.</p>
                 </div>
               </div>
               {groupsToday.length > 0 && (
                 <button
                   onClick={handleMarkAllHoliday}
                   disabled={markingAllHoliday}
-                  className="px-3.5 py-2 bg-sky-600 hover:bg-sky-700 text-white rounded-xl text-xs font-bold shrink-0 shadow-sm transition disabled:opacity-50"
+                  style={isDark ? { backgroundColor: '#0F3460', color: '#F9F7F7' } : { backgroundColor: '#0F172A', color: '#F9F7F7' }}
+                  className="px-3 py-1.5 rounded-xl text-xs font-extrabold shrink-0 shadow-xs transition disabled:opacity-50 cursor-pointer"
                 >
                   {markingAllHoliday ? 'Menandai...' : 'Tandai Semua Libur'}
                 </button>
@@ -1056,144 +1102,117 @@ export default function JurnalMengajarSection({ session, activeTa, semester }) {
 
           {/* 5. LIVE WIDGET: Jika Jam KBM Sedang Berlangsung Hari Ini */}
           {date === today && liveSlot && (
-            <div className="py-2.5 px-3.5 bg-emerald-50 border border-emerald-300 text-emerald-950 rounded-2xl flex items-center justify-between gap-3 text-xs shadow-xs animate-fade-in">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse shrink-0" />
-                <span className="font-bold shrink-0 text-emerald-900">Sedang Berlangsung:</span>
-                <span className="font-bold truncate text-emerald-950">
+            <div
+              style={liveSlot.type === 'teaching' && !liveSlot.journal
+                ? { backgroundColor: '#E94560', color: '#F9F7F7' }
+                : (isDark ? { backgroundColor: '#163D3B', color: '#5EEAD4' } : { backgroundColor: '#7AE582', color: '#0F172A' })}
+              onClick={() => liveSlot.type === 'teaching' && openForm(liveSlot.group)}
+              className={`py-2.5 px-3.5 rounded-2xl flex items-center justify-between gap-2.5 text-xs shadow-xs animate-fade-in ${liveSlot.type === 'teaching' ? 'cursor-pointer' : ''}`}
+            >
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="w-2 h-2 rounded-full bg-current animate-pulse shrink-0" />
+                <span className="font-black uppercase text-[10px] tracking-wider px-1.5 py-0.5 rounded bg-black/15 shrink-0">LIVE</span>
+                <span className="font-extrabold truncate">
                   {liveSlot.type === 'teaching'
-                    ? `${liveSlot.group.mapelNama} · Kelas ${liveSlot.group.kelas}`
+                    ? `${liveSlot.group.mapelNama} · ${liveSlot.group.kelas}`
                     : liveSlot.type === 'break'
                     ? (liveSlot.label || 'Istirahat')
                     : liveSlot.type === 'empty'
-                    ? 'Jam Kosong / Tidak Ada Jam Mengajar'
+                    ? 'Jam Kosong'
                     : (liveSlot.label || 'Kegiatan')}
                 </span>
-                {liveSlot.type === 'teaching' && (
-                  <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                    liveSlot.journal ? 'bg-emerald-600 text-white' : 'bg-rose-600 text-white'
-                  }`}>
-                    {liveSlot.journal ? 'Terisi' : 'Perlu Diisi'}
-                  </span>
-                )}
               </div>
-              <div className="flex items-center gap-2 shrink-0 font-mono text-[11px]">
-                <span className="font-semibold text-emerald-800">{liveSlot.start} – {liveSlot.end}</span>
-                {liveSlot.type === 'teaching' && (
-                  <button
-                    onClick={() => openForm(liveSlot.group)}
-                    className={`px-2.5 py-1 rounded-lg font-bold text-xs shadow-2xs transition ${
-                      liveSlot.journal ? 'bg-emerald-600 text-white hover:bg-emerald-700' : 'bg-rose-600 text-white hover:bg-rose-700'
-                    }`}
-                  >
-                    {liveSlot.journal ? 'Edit ✏️' : 'Isi Jurnal ✍️'}
-                  </button>
-                )}
-              </div>
+              <span className="font-mono text-[11px] font-extrabold px-2 py-0.5 rounded-lg bg-black/10 shrink-0">
+                {liveSlot.start}–{liveSlot.end}
+              </span>
             </div>
           )}
 
-          {/* 6. TIMELINE JADWAL & JURNAL (Format Timeline Kartu Interaktif) */}
+          {/* 6. TIMELINE JADWAL & JURNAL (Bersih, Ringkas, Solid Pekat) */}
           {loadingJadwal || loadingDay || loadingSlots ? (
-            <div className="py-14 text-center bg-white border border-slate-200 rounded-3xl p-8">
-              <div className="w-7 h-7 border-2 border-indigo-600 border-t-transparent rounded-full animate-spin mx-auto mb-3" />
-              <p className="text-sm font-semibold text-slate-600">Menyinkronkan jadwal mengajar &amp; jurnal...</p>
+            <div className={`py-14 text-center rounded-2xl border p-8 ${isDark ? 'bg-[#202020] border-slate-700' : 'bg-white border-slate-200'}`}>
+              <div className="w-7 h-7 border-2 border-[#7CD4FD] border-t-transparent rounded-full animate-spin mx-auto mb-3" />
+              <p className={`text-sm font-bold ${isDark ? 'text-slate-300' : 'text-slate-600'}`}>Menyinkronkan jadwal mengajar...</p>
             </div>
           ) : timelineRows.length === 0 ? (
-            <div className="py-12 text-center bg-white border border-slate-200 rounded-3xl p-8">
+            <div className={`py-12 text-center rounded-2xl border p-8 ${isDark ? 'bg-[#202020] border-slate-700' : 'bg-white border-slate-200'}`}>
               <p className="text-3xl mb-2">📅</p>
-              <p className="text-sm font-semibold text-slate-700">Tidak ada slot jadwal pada hari {selectedHari}.</p>
-              <p className="text-xs text-slate-400 mt-1">Jurnal mengikuti master jadwal pelajaran sekolah (semester {semNum}).</p>
+              <p className={`text-sm font-bold ${isDark ? 'text-slate-200' : 'text-slate-700'}`}>Tidak ada slot jadwal pada hari {selectedHari}.</p>
+              <p className={`text-xs mt-1 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>Semester {semNum} aktif.</p>
             </div>
           ) : (
-            <div className="space-y-2.5">
+            <div className="space-y-2">
               {timelineRows.map((row) => {
                 const isLive = date === today && liveSlot?.id === row.id
 
-                // A. Break / Istirahat
+                // A. Break / Istirahat (Kuning Solid Pekat)
                 if (row.type === 'break') {
                   return (
                     <div
                       key={row.id}
-                      className={`py-2 px-3.5 rounded-xl border flex items-center justify-between gap-2 text-xs transition-all ${
-                        isLive
-                          ? 'bg-amber-100 border-amber-400 ring-2 ring-amber-300 font-bold'
-                          : 'bg-amber-50/70 border-amber-200/80 text-amber-950'
+                      style={isDark ? { backgroundColor: '#453314', color: '#FCD34D' } : { backgroundColor: '#FFD166', color: '#0F172A' }}
+                      className={`py-2 px-3 rounded-xl flex items-center justify-between gap-2 text-xs font-bold transition-all ${
+                        isLive ? 'ring-2 ring-offset-1 ring-[#0F172A]' : ''
                       }`}
                     >
                       <div className="flex items-center gap-2 min-w-0">
-                        <span className="w-6 h-6 rounded-md bg-amber-200/70 text-amber-800 font-bold text-xs flex items-center justify-center shrink-0">
-                          ☕
-                        </span>
-                        <div className="truncate">
-                          <span className="font-bold uppercase tracking-wide">{row.label}</span>
-                          <span className="text-[11px] text-amber-800/80 ml-1.5 font-normal">({row.durasi}m)</span>
-                        </div>
+                        <span className="text-sm shrink-0">☕</span>
+                        <span className="font-extrabold uppercase tracking-wide truncate">{row.label}</span>
+                        <span className="text-[11px] opacity-80 shrink-0">({row.durasi}m)</span>
                       </div>
-                      <span className="font-mono text-xs font-semibold text-amber-900 bg-white/90 px-2 py-0.5 rounded border border-amber-200 shrink-0">
+                      <span className="font-mono text-[11px] font-extrabold px-2 py-0.5 rounded-lg bg-black/10 shrink-0">
                         {row.start} – {row.end}
                       </span>
                     </div>
                   )
                 }
 
-                // B. Persiapan KBM / Upacara / Doa pagi / Blok khusus / Penutup
+                // B. Persiapan KBM / Upacara / Doa pagi / Penutup
                 if (row.type === 'special') {
                   return (
                     <div
                       key={row.id}
-                      className={`py-2 px-3.5 rounded-xl border flex items-center justify-between gap-2 text-xs transition-all ${
-                        isLive
-                          ? 'bg-indigo-50 border-indigo-300 ring-2 ring-indigo-300 font-bold'
-                          : 'bg-slate-50 border-slate-200 text-slate-700'
+                      style={isDark ? { backgroundColor: '#252525', color: '#CBD5E1' } : { backgroundColor: '#E2E8F0', color: '#1E293B' }}
+                      className={`py-2 px-3 rounded-xl flex items-center justify-between gap-2 text-xs transition-all ${
+                        isLive ? 'ring-2 ring-[#7CD4FD]' : ''
                       }`}
                     >
                       <div className="flex items-center gap-2 min-w-0">
-                        <span className="w-6 h-6 rounded-md bg-slate-200/80 text-slate-700 font-bold text-xs flex items-center justify-center shrink-0 font-mono">
+                        <span className="w-5 h-5 rounded-md bg-black/10 font-black text-[11px] flex items-center justify-center shrink-0 font-mono">
                           0
                         </span>
-                        <div className="truncate">
-                          <span className="font-bold uppercase tracking-wide">{row.label}</span>
-                          {row.durasi && (
-                            <span className="text-[11px] text-slate-400 ml-1.5 font-normal">({row.durasi}m)</span>
-                          )}
-                        </div>
+                        <span className="font-extrabold uppercase tracking-wide truncate">{row.label}</span>
                       </div>
-                      <span className="font-mono text-xs font-semibold text-slate-600 bg-white px-2 py-0.5 rounded border border-slate-200 shrink-0">
+                      <span className="font-mono text-[11px] font-bold px-2 py-0.5 rounded-lg bg-black/10 shrink-0">
                         {row.start} – {row.end}
                       </span>
                     </div>
                   )
                 }
 
-                // C. Jam Kosong (Guru Tidak Ada Jadwal Mengajar)
+                // C. Jam Kosong
                 if (row.type === 'empty') {
                   return (
                     <div
                       key={row.id}
-                      className={`py-2.5 px-3.5 rounded-xl border border-dashed flex items-center justify-between gap-3 text-xs transition-all ${
-                        isLive
-                          ? 'bg-slate-100 border-slate-300 ring-1 ring-slate-400'
-                          : 'bg-slate-50/60 border-slate-200 text-slate-400'
-                      }`}
+                      style={isDark ? { backgroundColor: '#1E1E1E', color: '#94A3B8' } : { backgroundColor: '#F1F5F9', color: '#64748B' }}
+                      className="py-2 px-3 rounded-xl flex items-center justify-between gap-2 text-xs"
                     >
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <span className="w-7 h-7 rounded-lg bg-slate-100 border border-slate-200 text-slate-400 font-bold text-xs flex items-center justify-center shrink-0 font-mono">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="w-6 h-6 rounded-lg bg-black/5 font-bold text-[11px] flex items-center justify-center shrink-0 font-mono">
                           {row.label}
                         </span>
-                        <div className="truncate flex items-center gap-1.5">
-                          <span className="font-bold text-slate-600">☕ Jam Kosong</span>
-                          <span className="text-slate-400 hidden sm:inline">• Tidak Ada Jam Mengajar</span>
-                        </div>
+                        <span className="font-bold truncate">Jam Kosong</span>
                       </div>
-                      <span className="font-mono text-[11px] text-slate-400 bg-white/70 px-2 py-0.5 rounded border border-slate-200/80 shrink-0">
+                      <span className="font-mono text-[11px] font-semibold opacity-80 shrink-0">
                         {row.start} – {row.end}
                       </span>
                     </div>
                   )
                 }
 
-                // D. Kartu Mengajar Guru: HIJAU (Terisi) | MERAH (Perlu Diisi) | SKY (Libur) | AMBER (Tidak Terlaksana) | SLATE (Akan Datang)
+                // D. Kartu Mengajar Guru (SOLID PEKAT):
+                //    HIJAU = Sudah Terisi | MERAH = Belum Diisi | BIRU MUDA = Libur | KUNING = Tidak Terlaksana | NETRAL = Akan Datang
                 if (row.type === 'teaching') {
                   const { group, journal, jamAwal, jamAkhir, start, end } = row
                   const jamBadge = getJamBadgeText(jamAwal, jamAkhir)
@@ -1202,145 +1221,87 @@ export default function JurnalMengajarSection({ session, activeTa, semester }) {
                   const isLibur = journal?.status === 'libur'
                   const isNotHeld = journal?.status === 'tidak_terlaksana'
                   const isNeedFill = !journal && date <= today
-                  const isFuture = !journal && date > today
 
-                  // Visual Theme
-                  let containerCls = 'bg-white border-slate-200 hover:border-indigo-400'
-                  let badgeCls = 'bg-slate-100 text-slate-700 border-slate-200'
-                  let pillCls = 'bg-slate-100 text-slate-700 border-slate-200'
-                  let statusText = 'Belum Diisi'
+                  let cardStyle = isDark
+                    ? { backgroundColor: '#252525', color: '#F9F7F7', border: '1px solid #334155' }
+                    : { backgroundColor: '#FFFFFF', color: '#0F172A', border: '1px solid #CBD5E1' }
+                  let chipBg = isDark ? 'bg-white/10' : 'bg-slate-100'
 
                   if (isFilled) {
-                    containerCls = 'bg-emerald-50/70 border-emerald-300 hover:border-emerald-500 ring-1 ring-emerald-200/60 shadow-xs'
-                    pillCls = 'bg-emerald-600 text-white shadow-xs'
-                    badgeCls = 'bg-emerald-600 text-white'
-                    statusText = '✅ Jurnal Terisi'
+                    cardStyle = isDark
+                      ? { backgroundColor: '#163D3B', color: '#5EEAD4' }
+                      : { backgroundColor: '#7AE582', color: '#0F172A' }
+                    chipBg = isDark ? 'bg-black/25' : 'bg-black/10'
                   } else if (isNeedFill) {
-                    containerCls = 'bg-rose-50/70 border-rose-300 hover:border-rose-500 ring-2 ring-rose-200 shadow-xs animate-pulse-subtle'
-                    pillCls = 'bg-rose-600 text-white shadow-xs'
-                    badgeCls = 'bg-rose-600 text-white'
-                    statusText = '⚠️ Perlu Diisi'
+                    cardStyle = { backgroundColor: '#E94560', color: '#F9F7F7' }
+                    chipBg = 'bg-black/20'
                   } else if (isLibur) {
-                    containerCls = 'bg-sky-50/70 border-sky-300 hover:border-sky-400'
-                    pillCls = 'bg-sky-600 text-white'
-                    badgeCls = 'bg-sky-600 text-white'
-                    statusText = '🏖️ Libur / Kegiatan'
+                    cardStyle = isDark
+                      ? { backgroundColor: '#163447', color: '#7DD3FC' }
+                      : { backgroundColor: '#7CD4FD', color: '#0F172A' }
+                    chipBg = isDark ? 'bg-black/25' : 'bg-black/10'
                   } else if (isNotHeld) {
-                    containerCls = 'bg-amber-50/70 border-amber-300 hover:border-amber-400'
-                    pillCls = 'bg-amber-600 text-white'
-                    badgeCls = 'bg-amber-600 text-white'
-                    statusText = '⛔ Tidak Terlaksana'
-                  } else if (isFuture) {
-                    containerCls = 'bg-white border-slate-200 hover:border-indigo-300'
-                    pillCls = 'bg-slate-100 text-slate-700 border border-slate-200'
-                    badgeCls = 'bg-slate-100 text-slate-600 border border-slate-200'
-                    statusText = '🕒 Akan Datang'
+                    cardStyle = isDark
+                      ? { backgroundColor: '#453314', color: '#FCD34D' }
+                      : { backgroundColor: '#FFD166', color: '#0F172A' }
+                    chipBg = isDark ? 'bg-black/25' : 'bg-black/10'
                   }
 
                   return (
                     <div
                       key={row.id}
                       onClick={() => openForm(group)}
-                      className={`group relative p-3 sm:p-4 rounded-2xl border transition-all cursor-pointer hover:shadow-md flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${containerCls} ${
-                        isLive ? 'ring-2 ring-emerald-500 border-emerald-500' : ''
+                      style={cardStyle}
+                      className={`group relative px-3 py-2.5 sm:px-4 sm:py-3 rounded-2xl transition-all cursor-pointer active:scale-[0.99] hover:brightness-95 shadow-xs flex items-center justify-between gap-3 ${
+                        isLive ? 'ring-2 ring-offset-2 ring-[#0F172A]' : ''
                       }`}
                     >
-                      <div className="flex items-start sm:items-center gap-3 min-w-0 flex-1">
-                        {/* Jam Ke Pill */}
-                        <div className={`w-11 sm:w-12 h-11 sm:h-12 rounded-xl flex flex-col items-center justify-center shrink-0 font-bold transition-transform group-hover:scale-105 ${pillCls}`}>
-                          <span className="text-[8px] uppercase tracking-wider opacity-85 leading-none">JAM</span>
+                      {/* Kiri: Badge Jam + Mapel, Kelas, Waktu */}
+                      <div className="flex items-center gap-3 min-w-0 flex-1">
+                        <div className={`w-11 h-11 rounded-xl flex flex-col items-center justify-center shrink-0 ${chipBg}`}>
+                          <span className="text-[8px] font-extrabold uppercase tracking-wider opacity-80 leading-none">JAM</span>
                           <span className="text-xs sm:text-sm font-black leading-none mt-0.5">{jamBadge}</span>
                         </div>
 
-                        {/* Mapel, Kelas, dan Ringkasan Jurnal */}
                         <div className="min-w-0 flex-1">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <h4 className="font-bold text-sm sm:text-base text-slate-900 truncate">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <h4 className="font-black text-sm sm:text-base leading-tight truncate">
                               {group.mapelNama}
                             </h4>
-                            <span className="text-xs font-bold text-slate-700 bg-white/90 border border-slate-200/80 px-2 py-0.5 rounded-lg shrink-0">
-                              Kelas {group.kelas}
-                            </span>
-                            <span className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full shrink-0 shadow-2xs ${badgeCls}`}>
-                              {statusText}
+                            <span className={`text-[11px] font-extrabold px-2 py-0.5 rounded-lg shrink-0 ${chipBg}`}>
+                              {group.kelas}
                             </span>
                             {isLive && (
-                              <span className="text-[9px] font-black bg-emerald-600 text-white px-1.5 py-0.2 rounded uppercase animate-pulse shrink-0">
+                              <span className="text-[9px] font-black px-1.5 py-0.5 rounded bg-black/25 uppercase animate-pulse shrink-0">
                                 LIVE
                               </span>
                             )}
                           </div>
 
-                          {/* Subtitle / Konten Jurnal */}
-                          {isFilled && journal && (
-                            <div className="mt-1 space-y-0.5 text-xs">
-                              {journal.bab && (
-                                <div className="font-bold text-emerald-900 truncate">
-                                  📘 Bab: {journal.bab}
-                                </div>
-                              )}
-                              {journal.materi && (
-                                <div className="text-slate-700 line-clamp-2">
-                                  <span className="font-semibold text-slate-900">Materi:</span> {journal.materi}
-                                </div>
-                              )}
-                              {journal.sertakan_absen !== false && journal.siswa_tidak_hadir && (
-                                <div className="text-rose-700 font-medium truncate text-[11px]">
-                                  👥 Siswa Absen: {journal.siswa_tidak_hadir}
-                                </div>
-                              )}
-                            </div>
-                          )}
+                          <div className="flex items-center gap-2 mt-1 text-xs font-bold opacity-85">
+                            <span className="font-mono">{start} – {end}</span>
+                            {isLibur && <span className="truncate">• {journal?.alasan || 'Libur'}</span>}
+                            {isNotHeld && <span className="truncate">• {journal?.alasan || 'Tidak Terlaksana'}</span>}
+                          </div>
 
-                          {isNeedFill && (
-                            <p className="text-xs text-rose-700 font-medium mt-1">
-                              👉 Ketuk di sini untuk mengisi Bab, Materi KBM, dan Presensi Siswa
-                            </p>
-                          )}
-
-                          {isLibur && journal && (
-                            <p className="text-xs text-sky-800 font-medium mt-1 truncate">
-                              Keterangan: {journal.alasan || 'Hari Libur / Kegiatan Sekolah'}
-                            </p>
-                          )}
-
-                          {isNotHeld && journal && (
-                            <p className="text-xs text-amber-800 font-medium mt-1 truncate">
-                              Alasan: {journal.alasan || 'Tidak terlaksana'}
-                            </p>
-                          )}
-
-                          {isFuture && (
-                            <p className="text-xs text-slate-400 mt-1">
-                              Jadwal KBM mendatang. Ketuk jika ingin mengisi lebih awal.
+                          {isFilled && journal && (journal.bab || journal.materi) && (
+                            <p className="text-[11px] font-bold opacity-80 truncate mt-0.5">
+                              {journal.bab ? `Bab: ${journal.bab}` : ''}{journal.bab && journal.materi ? ' · ' : ''}{journal.materi || ''}
                             </p>
                           )}
                         </div>
                       </div>
 
-                      {/* Bagian Kanan: Jam & Tombol Action */}
-                      <div className="flex sm:flex-col items-center sm:items-end justify-between sm:justify-center gap-2 shrink-0 pt-1 sm:pt-0 border-t sm:border-t-0 border-slate-100">
-                        <span className="font-mono text-xs font-bold text-slate-700 bg-white/90 px-2.5 py-1 rounded-lg border border-slate-200 shrink-0">
-                          {start} – {end}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation()
-                            openForm(group)
-                          }}
-                          className={`text-xs font-bold px-3 py-1.5 rounded-xl transition shadow-2xs ${
-                            isFilled
-                              ? 'bg-white hover:bg-emerald-100 text-emerald-700 border border-emerald-300'
-                              : isNeedFill
-                              ? 'bg-rose-600 hover:bg-rose-700 text-white shadow-xs'
-                              : isLibur
-                              ? 'bg-white hover:bg-sky-100 text-sky-700 border border-sky-300'
-                              : 'bg-indigo-600 hover:bg-indigo-700 text-white'
-                          }`}
-                        >
-                          {isFilled ? 'Edit Jurnal ✏️' : isNeedFill ? 'Isi Jurnal ✍️' : isLibur ? 'Edit Libur ✏️' : 'Isi Jurnal'}
-                        </button>
+                      {/* Kanan: Ikon Status Ringkas + Panah */}
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {isFilled && (
+                          <span className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-black ${chipBg}`} title="Sudah Terisi">
+                            ✓
+                          </span>
+                        )}
+                        <svg className="w-4 h-4 opacity-75 group-hover:translate-x-0.5 transition-transform" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.8">
+                          <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
+                        </svg>
                       </div>
                     </div>
                   )

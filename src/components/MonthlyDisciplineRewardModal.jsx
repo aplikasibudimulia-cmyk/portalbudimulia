@@ -11,49 +11,102 @@ const POS_PKET_CATALOG_ID = 'bbee71cd-1424-4497-8795-54980b5ed0f9'
 const REWARD_POINTS = 4
 
 /**
- * Mengambil NISN siswa yang SUDAH menerima / mengajukan reward POS-PKET-1 pada bulan tertentu.
- * - Query difilter per bulan di server + dipaginasi penuh (anti batas 1000 baris Supabase).
- * - Mencakup: reward massal sebelumnya, pengajuan mandiri yang sudah disetujui (point_records),
- *   serta pengajuan mandiri yang masih pending / sudah disetujui (pengajuan_poin_positif).
+ * Mengecek apakah sebuah teks (keterangan/alasan) secara eksplisit menyebut bulan lain
+ * selain targetMonthName (misal: "Oktober" saat sedang mengevaluasi "November").
+ */
+function mentionsOtherMonthOnly(text, targetMonthName) {
+  const lower = String(text || '').toLowerCase()
+  const targetLower = targetMonthName.toLowerCase()
+  if (lower.includes(targetLower)) return false
+  return MONTH_NAMES.some(m => m.toLowerCase() !== targetLower && lower.includes(m.toLowerCase()))
+}
+
+/**
+ * Mengambil NISN siswa yang SUDAH menerima / mengajukan reward POS-PKET-1 khusus untuk BULAN EVALUASI tertentu.
+ * - TIDAK lagi memakai created_at (karena reward bulan lalu selalu diproses/diajukan di bulan berikutnya!).
+ * - Jika keterangan/alasan eksplisit menyebut bulan lain (mis. "Oktober" yang disetujui tgl 19 Nov),
+ *   tidak akan salah dihitung sebagai klaim bulan November.
  */
 async function fetchClaimedNisnSet(year, month, namaBulan) {
   const mm = String(month).padStart(2, '0')
   const lastDay = new Date(year, month, 0).getDate()
   const startDate = `${year}-${mm}-01`
+  const endOfMonthStart = `${year}-${mm}-${String(Math.min(28, lastDay)).padStart(2, '0')}`
   const endDate = `${year}-${mm}-${String(lastDay).padStart(2, '0')}`
   const claimed = new Set()
   const pageSize = 1000
+  const targetLower = namaBulan.toLowerCase()
 
-  const paginate = async (buildQuery) => {
+  const paginate = async (buildQuery, onRow) => {
     let from = 0
     while (true) {
       const { data, error } = await buildQuery().range(from, from + pageSize - 1)
       if (error) throw error
       if (!data || data.length === 0) break
-      for (const r of data) if (r.nisn) claimed.add(r.nisn)
+      for (const r of data) onRow(r)
       if (data.length < pageSize) break
       from += pageSize
     }
   }
 
-  // 1. point_records: tanggal di bulan tsb, ATAU keterangan menyebut "<Bulan> <Tahun>", ATAU created_at di bulan tsb
-  await paginate(() => supabase
-    .from('point_records')
-    .select('nisn')
-    .eq('kode_katalog', 'POS-PKET-1')
-    .or(`and(tanggal.gte.${startDate},tanggal.lte.${endDate}),keterangan.ilike.%${namaBulan} ${year}%,and(created_at.gte.${startDate}T00:00:00,created_at.lte.${endDate}T23:59:59)`)
-    .order('id', { ascending: true }))
-
-  // 2. pengajuan mandiri siswa (pending / disetujui) pada bulan tsb
-  try {
-    await paginate(() => supabase
-      .from('pengajuan_poin_positif')
-      .select('nisn')
+  // 1. point_records: cocok jika keterangan menyebut "<Bulan> <Tahun>" ATAU tanggal di bulan tsb (dan keterangan tidak menyebut bulan lain)
+  await paginate(
+    () => supabase
+      .from('point_records')
+      .select('nisn, tanggal, keterangan')
       .eq('kode_katalog', 'POS-PKET-1')
-      .in('status', ['pending', 'disetujui'])
-      .gte('created_at', `${startDate}T00:00:00`)
-      .lte('created_at', `${endDate}T23:59:59`)
-      .order('id', { ascending: true }))
+      .or(`and(tanggal.gte.${startDate},tanggal.lte.${endDate}),keterangan.ilike.%${namaBulan} ${year}%,keterangan.ilike.%bulan ${namaBulan}%`)
+      .order('id', { ascending: true }),
+    (r) => {
+      if (!r.nisn) return
+      const ket = String(r.keterangan || '')
+      const ketLower = ket.toLowerCase()
+      // Jika keterangan eksplisit menyebut bulan evaluasi ini (beserta tahun jika ada), valid!
+      if (ketLower.includes(targetLower)) {
+        // Pastikan bukan tahun berbeda jika tahun disebut di keterangan
+        const yearMatch = ket.match(/\b(20\d{2})\b/)
+        if (!yearMatch || Number(yearMatch[1]) === Number(year)) {
+          claimed.add(r.nisn)
+        }
+        return
+      }
+      // Jika keterangan menyebut bulan LAIN (mis. "Oktober" yang di-approve pada tgl 19 November), ABAIKAN!
+      if (mentionsOtherMonthOnly(ket, namaBulan)) return
+      // Fallback: hanya anggap klaim bulan ini jika tanggal berada di akhir bulan (>= tgl 28).
+      // Pengajuan di awal/pertengahan bulan (tgl 1–27) tanpa menyebut nama bulan adalah klaim bulan SEBELUMNYA!
+      if (r.tanggal >= endOfMonthStart && r.tanggal <= endDate) {
+        claimed.add(r.nisn)
+      }
+    }
+  )
+
+  // 2. pengajuan mandiri siswa (pending / disetujui) yang memang untuk bulan evaluasi ini
+  try {
+    await paginate(
+      () => supabase
+        .from('pengajuan_poin_positif')
+        .select('nisn, alasan, tanggal_kegiatan')
+        .eq('kode_katalog', 'POS-PKET-1')
+        .in('status', ['pending', 'disetujui'])
+        .or(`alasan.ilike.%${namaBulan}%,and(tanggal_kegiatan.gte.${startDate},tanggal_kegiatan.lte.${endDate})`)
+        .order('id', { ascending: true }),
+      (r) => {
+        if (!r.nisn) return
+        const alasan = String(r.alasan || '')
+        const alasanLower = alasan.toLowerCase()
+        if (alasanLower.includes(targetLower)) {
+          const yearMatch = alasan.match(/\b(20\d{2})\b/)
+          if (!yearMatch || Number(yearMatch[1]) === Number(year)) {
+            claimed.add(r.nisn)
+          }
+          return
+        }
+        if (mentionsOtherMonthOnly(alasan, namaBulan)) return
+        if (r.tanggal_kegiatan && r.tanggal_kegiatan >= endOfMonthStart && r.tanggal_kegiatan <= endDate) {
+          claimed.add(r.nisn)
+        }
+      }
+    )
   } catch (e) {
     console.warn('Gagal membaca pengajuan_poin_positif untuk cek duplikat:', e)
   }
@@ -140,6 +193,7 @@ export default function MonthlyDisciplineRewardModal({
           .select('siswa_nisn, status, tipe')
           .gte('tanggal', startDate)
           .lte('tanggal', endDate)
+          .order('id', { ascending: true })
           .range(from, from + pageSize - 1)
 
         if (error) throw error

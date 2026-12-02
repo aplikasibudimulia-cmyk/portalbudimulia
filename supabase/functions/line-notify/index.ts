@@ -11,14 +11,99 @@ const corsHeaders = {
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 }
 
+const ADMIN_EMAIL_WHITELIST = ['aplikasibudimulia@gmail.com']
+
+async function resolveCaller(req: Request): Promise<{ isStaff: boolean; nisn: string | null } | null> {
+  // 1. Cek ebm_token di x-client-info
+  const clientInfo = req.headers.get('x-client-info') || ''
+  const tokenMatch = clientInfo.match(/ebm_token:([^;\s]+)/)
+  if (tokenMatch?.[1]) {
+    const { data: sess } = await supabase
+      .from('app_sessions')
+      .select('role, foreign_id, expires_at')
+      .eq('session_token', tokenMatch[1])
+      .gt('expires_at', new Date().toISOString())
+      .maybeSingle()
+    if (sess) {
+      const role = String(sess.role || '').toLowerCase()
+      if (['guru', 'admin', 'staff', 'staf', 'piket'].includes(role)) {
+        return { isStaff: true, nisn: null }
+      }
+      if (['murid', 'siswa', 'orang_tua'].includes(role)) {
+        return { isStaff: false, nisn: String(sess.foreign_id || '').trim() || null }
+      }
+    }
+  }
+
+  // 2. Cek Supabase Auth JWT
+  const authHeader = req.headers.get('authorization') || ''
+  if (authHeader.toLowerCase().startsWith('bearer ')) {
+    const jwt = authHeader.slice(7).trim()
+    if (jwt && jwt.split('.').length === 3) {
+      const { data: userRes } = await supabase.auth.getUser(jwt)
+      const user = userRes?.user
+      if (user) {
+        if (ADMIN_EMAIL_WHITELIST.includes(String(user.email || '').toLowerCase())) {
+          return { isStaff: true, nisn: null }
+        }
+        if ((user.app_metadata as Record<string, unknown>)?.role === 'admin') {
+          return { isStaff: true, nisn: null }
+        }
+        const { data: akun } = await supabase
+          .from('akun_pengguna')
+          .select('role, foreign_id, status')
+          .eq('id', user.id)
+          .eq('status', 'aktif')
+          .maybeSingle()
+        if (akun) {
+          const role = String(akun.role || '').toLowerCase()
+          if (['guru', 'admin', 'staff', 'staf', 'piket'].includes(role)) {
+            return { isStaff: true, nisn: null }
+          }
+          if (['murid', 'siswa', 'orang_tua'].includes(role)) {
+            return { isStaff: false, nisn: String(akun.foreign_id || '').trim() || null }
+          }
+        }
+      }
+    }
+  }
+
+  return null
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
     return new Response('ok', { headers: corsHeaders })
   }
 
   try {
+    const caller = await resolveCaller(req)
+    if (!caller) {
+      return new Response(JSON.stringify({ success: false, error: 'Unauthorized: Sesi login tidak valid.' }), {
+        status: 401,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+      })
+    }
+
     const body = await req.json()
     const { nisn, nama, kelas, status, waktu, tipe, fotoUrl, keterangan, lineUserId: customLineUserId, flexMessage: customFlexMessage } = body
+
+    // Non-staff (Siswa/Ortu) HANYA boleh mengirim notifikasi untuk NISN miliknya sendiri,
+    // dan DILARANG memakai customLineUserId / customFlexMessage sembarangan!
+    if (!caller.isStaff) {
+      if (customLineUserId || customFlexMessage) {
+        return new Response(JSON.stringify({ success: false, error: 'Forbidden: Hanya staf yang dapat mengirim custom LINE message.' }), {
+          status: 403,
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+        })
+      }
+      if (!caller.nisn || String(nisn || '').trim() !== caller.nisn) {
+        return new Response(JSON.stringify({ success: false, error: 'Forbidden: Hanya dapat mengirim notifikasi untuk akun Anda sendiri.' }), {
+          status: 403,
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+        })
+      }
+    }
 
     let lineUserId = customLineUserId || null
 

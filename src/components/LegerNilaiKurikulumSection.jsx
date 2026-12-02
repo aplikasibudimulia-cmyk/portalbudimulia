@@ -2767,44 +2767,26 @@ export default function LegerNilaiKurikulumSection({ session, activeTa, onNaviga
 
       {/* ─── ROW 2: CLASS BUTTONS + KKM + EXPORT (MATCHING SCREENSHOT) ───── */}
       <div className="bg-white rounded-2xl p-3 shadow-sm border border-slate-100 flex flex-col xl:flex-row xl:items-center justify-between gap-3">
-        {/* Left: Class Pills */}
-        <div className="flex items-center gap-2 overflow-x-auto custom-scrollbar py-0.5 flex-1">
-          {/* Master Leger Seluruh Kelas */}
-          <button
-            key="ALL"
-            onClick={() => setActiveTabKelas('ALL')}
-            className={`px-4 py-2 rounded-xl font-bold text-xs transition-all whitespace-nowrap border shrink-0 flex items-center gap-1.5 cursor-pointer ${
-              activeTabKelas === 'ALL'
-                ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm shadow-emerald-600/20'
-                : 'bg-emerald-50 text-emerald-800 border-emerald-200 hover:border-emerald-300 hover:bg-emerald-100'
-            }`}
-          >
-            <span>🏆 Seluruh Kelas (Master Leger)</span>
-          </button>
-
-          {allKelasList.length === 0 ? (
-            <span className="text-xs text-slate-400 italic">Memuat kelas...</span>
-          ) : (
-            allKelasList.map(c => {
-              const isActive = activeTabKelas === c
-              return (
-                <button
-                  key={c}
-                  onClick={() => setActiveTabKelas(c)}
-                  className={`px-4 py-2 rounded-xl font-bold text-xs transition-all whitespace-nowrap border shrink-0 cursor-pointer ${
-                    isActive
-                      ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
-                      : 'bg-white text-slate-700 border-slate-200 hover:border-indigo-300 hover:bg-slate-50 hover:text-indigo-600'
-                  }`}
-                >
+        {/* Left: Class Dropdown + Guru Info */}
+        <div className="flex items-center gap-2.5 flex-wrap flex-1 min-w-0">
+          <div className="relative min-w-[200px] sm:min-w-[230px]">
+            <select
+              value={activeTabKelas}
+              onChange={(e) => setActiveTabKelas(e.target.value)}
+              aria-label="Pilih Kelas"
+              className="w-full h-9 pl-3.5 pr-8 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-800 outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 cursor-pointer transition-all"
+            >
+              <option value="ALL">Seluruh Kelas (Master Leger)</option>
+              {allKelasList.map((c) => (
+                <option key={c} value={c}>
                   Kelas {c}
-                </button>
-              )
-            })
-          )}
+                </option>
+              ))}
+            </select>
+          </div>
 
           {/* Vertical divider */}
-          <div className="h-6 w-px bg-slate-200 shrink-0 mx-1"></div>
+          <div className="hidden sm:block h-6 w-px bg-slate-200 shrink-0 mx-0.5"></div>
 
           {/* Guru Pengampu Info Badge */}
           {activeTabKelas === 'ALL' ? (

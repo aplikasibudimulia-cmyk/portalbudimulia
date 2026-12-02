@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react'
+import { createPortal } from 'react-dom'
 import { supabase } from '../supabaseClient'
 import { getTodayWIB, getServerNow } from '../utils/dateUtils'
 
@@ -192,282 +193,226 @@ export default function SiswaRiwayatPresensi({ studentData }) {
     setCurrentMonth(getServerNow())
   }
 
-  // ── DETAIL TAMPILAN PRESENSI ──────────────────────────────────────────────
-  if (selectedPresensiDate) {
-    const records = presensiList.filter(r => r.tanggal === selectedPresensiDate)
-    const record = records.find(r => r.tipe === activeSubTipe || (!r.tipe && activeSubTipe === 'masuk'))
-    const holidayName = holidaysMap[selectedPresensiDate]
-    
-    // Inisial nama
-    const initials = studentData?.nama_lengkap
-      ?.split(' ')
-      .map(n => n[0])
-      .join('')
-      .substring(0, 2)
-      .toUpperCase() || 'S'
-      
-    // Status formatting
-    const statusVal = record?.status || (holidayName ? 'LIBUR' : 'Belum Presensi')
-    const statusLabel = STATUS_LABELS[statusVal] || (holidayName ? 'Hari Libur' : statusVal)
-    
-    // Status text colors
-    let statusTextColor = 'text-slate-600'
-    let statusBgColor = 'bg-slate-50'
-    if (statusVal === 'H') {
-      statusTextColor = 'text-emerald-600'
-      statusBgColor = 'bg-emerald-50 border-emerald-100 text-emerald-700'
-    } else if (statusVal === 'T') {
-      statusTextColor = 'text-amber-500'
-      statusBgColor = 'bg-amber-50 border-amber-100 text-amber-700'
-    } else if (statusVal === 'S') {
-      statusTextColor = 'text-blue-600'
-      statusBgColor = 'bg-blue-50 border-blue-100 text-blue-700'
-    } else if (statusVal === 'I') {
-      statusTextColor = 'text-purple-600'
-      statusBgColor = 'bg-purple-50 border-purple-100 text-purple-700'
-    } else if (statusVal === 'A') {
-      statusTextColor = 'text-rose-600'
-      statusBgColor = 'bg-rose-50 border-rose-100 text-rose-700'
-    } else if (holidayName) {
-      statusTextColor = 'text-rose-600'
-      statusBgColor = 'bg-rose-50 border-rose-200 text-rose-700'
-    }
-    
-    // Badge status text
-    let badgeText = ''
-    let badgeClass = ''
-    if (statusVal === 'H') {
-      badgeText = 'Tepat Waktu'
-      badgeClass = 'bg-emerald-50 text-emerald-700 border border-emerald-100 font-bold px-2 py-0.5 rounded text-[10px]'
-    } else if (statusVal === 'T') {
-      badgeText = 'Terlambat'
-      badgeClass = 'bg-amber-50 text-amber-700 border border-amber-100 font-bold px-2 py-0.5 rounded text-[10px]'
-    } else if (statusVal === 'S') {
-      badgeText = 'Sakit'
-      badgeClass = 'bg-blue-50 text-blue-700 border border-blue-100 font-bold px-2 py-0.5 rounded text-[10px]'
-    } else if (statusVal === 'I') {
-      badgeText = 'Izin'
-      badgeClass = 'bg-purple-50 text-purple-700 border border-purple-100 font-bold px-2 py-0.5 rounded text-[10px]'
-    } else if (statusVal === 'A') {
-      badgeText = 'Tanpa Keterangan'
-      badgeClass = 'bg-rose-50 text-rose-700 border border-rose-100 font-bold px-2 py-0.5 rounded text-[10px]'
-    } else if (holidayName) {
-      badgeText = 'Hari Libur Sekolah'
-      badgeClass = 'bg-rose-100 text-rose-800 border border-rose-200 font-bold px-2 py-0.5 rounded text-[10px]'
-    }
+  // ── POPUP DETAIL PRESENSI (Solid Pekat & Compact Typography) ──────────────
+  const detailPopupModal = selectedPresensiDate
+    ? (() => {
+        const records = presensiList.filter(r => r.tanggal === selectedPresensiDate)
+        const record = records.find(r => r.tipe === activeSubTipe || (!r.tipe && activeSubTipe === 'masuk'))
+        const holidayName = holidaysMap[selectedPresensiDate]
+        const hasMasuk = records.some(r => r.tipe === 'masuk' || !r.tipe)
+        const hasPulang = records.some(r => r.tipe === 'pulang')
 
-    let timeSubText = ''
-    if (activeSubTipe === 'masuk') {
-      if (statusVal === 'H') {
-        timeSubText = 'Sebelum jam 07:00'
-      } else if (statusVal === 'T') {
-        timeSubText = 'Setelah jam 07:00'
-      } else {
-        timeSubText = 'Jam batas masuk: 07:00'
-      }
-    } else {
-      timeSubText = 'Jam pulang sekolah'
-    }
-    
-    let descriptionText = ''
-    if (holidayName) {
-      descriptionText = `Hari ini adalah hari libur/tidak efektif: ${holidayName}`
-    } else if (statusVal === 'H') {
-      descriptionText = activeSubTipe === 'masuk' ? 'Siswa hadir tepat waktu.' : 'Siswa telah melakukan konfirmasi pulang.'
-    } else if (statusVal === 'T') {
-      descriptionText = 'Siswa hadir terlambat.'
-    } else if (statusVal === 'S') {
-      descriptionText = 'Siswa tidak hadir sekolah karena sakit.'
-    } else if (statusVal === 'I') {
-      descriptionText = 'Siswa tidak hadir sekolah karena ada izin/keperluan.'
-    } else if (statusVal === 'A') {
-      descriptionText = 'Siswa tidak hadir sekolah tanpa keterangan (alpha).'
-    } else {
-      descriptionText = 'Belum ada catatan presensi untuk hari ini.'
-    }
-    
-    const coords = record?.keterangan
-    const isCoords = coords && /^(-?\d+(\.\d+)?),\s*(-?\d+(\.\d+)?)$/.test(coords)
+        const statusVal = record?.status || (holidayName ? 'LIBUR' : 'KOSONG')
+        const statusLabel =
+          STATUS_LABELS[statusVal] || (holidayName ? 'Hari Libur' : 'Belum Presensi')
 
-    // Icons
-    let statusIcon = (
-      <div className="p-2.5 bg-emerald-50 border border-emerald-100 rounded-full text-emerald-600 mt-0.5 shrink-0 shadow-sm flex items-center justify-center">
-        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M5 13l4 4L19 7"/></svg>
-      </div>
-    )
-    if (statusVal === 'T') {
-      statusIcon = (
-        <div className="p-2.5 bg-amber-50 border border-amber-100 rounded-full text-amber-500 mt-0.5 shrink-0 shadow-sm flex items-center justify-center">
-          <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
-        </div>
-      )
-    } else if (statusVal === 'S') {
-      statusIcon = (
-        <div className="p-2.5 bg-blue-50 border border-blue-100 rounded-full text-blue-500 mt-0.5 shrink-0 shadow-sm flex items-center justify-center">
-          <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M19.5 10.5c0 7.142-7.5 11.25-7.5 11.25S4.5 17.642 4.5 10.5a7.5 7.5 0 1115 0z"/><circle cx="12" cy="10" r="3"/></svg>
-        </div>
-      )
-    } else if (statusVal === 'I') {
-      statusIcon = (
-        <div className="p-2.5 bg-purple-50 border border-purple-100 rounded-full text-purple-500 mt-0.5 shrink-0 shadow-sm flex items-center justify-center">
-          <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
-        </div>
-      )
-    } else if (statusVal === 'A' || holidayName) {
-      statusIcon = (
-        <div className="p-2.5 bg-rose-50 border border-rose-100 rounded-full text-rose-500 mt-0.5 shrink-0 shadow-sm flex items-center justify-center">
-          <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M6 18L18 6M6 6l12 12"/></svg>
-        </div>
-      )
-    }
+        let statusCardStyle = { backgroundColor: '#16213E', color: '#F9F7F7' }
+        let badgeText = 'Tidak Ada Catatan'
+        if (statusVal === 'H') {
+          statusCardStyle = { backgroundColor: '#7AE582', color: '#0F172A' }
+          badgeText = activeSubTipe === 'masuk' ? 'Tepat Waktu' : 'Sudah Pulang'
+        } else if (statusVal === 'T') {
+          statusCardStyle = { backgroundColor: '#FFD166', color: '#0F172A' }
+          badgeText = 'Terlambat'
+        } else if (statusVal === 'S') {
+          statusCardStyle = { backgroundColor: '#7CD4FD', color: '#0F172A' }
+          badgeText = 'Sakit'
+        } else if (statusVal === 'I') {
+          statusCardStyle = { backgroundColor: '#FF9248', color: '#0F172A' }
+          badgeText = 'Izin'
+        } else if (statusVal === 'A') {
+          statusCardStyle = { backgroundColor: '#E94560', color: '#F9F7F7' }
+          badgeText = 'Tanpa Keterangan'
+        } else if (holidayName) {
+          statusCardStyle = { backgroundColor: '#E94560', color: '#F9F7F7' }
+          badgeText = 'Hari Libur Sekolah'
+        }
 
-    const hasMasuk = records.some(r => r.tipe === 'masuk' || !r.tipe)
-    const hasPulang = records.some(r => r.tipe === 'pulang')
+        let descriptionText = 'Belum ada catatan presensi untuk sesi ini.'
+        if (holidayName) descriptionText = holidayName
+        else if (statusVal === 'H') descriptionText = activeSubTipe === 'masuk' ? 'Siswa hadir tepat waktu.' : 'Siswa telah melakukan presensi pulang.'
+        else if (statusVal === 'T') descriptionText = 'Siswa hadir melewati batas jam masuk.'
+        else if (statusVal === 'S') descriptionText = 'Siswa tidak hadir karena sakit.'
+        else if (statusVal === 'I') descriptionText = 'Siswa tidak hadir karena izin.'
+        else if (statusVal === 'A') descriptionText = 'Siswa tidak hadir tanpa keterangan.'
 
-    const handlePhotoClick = (url) => {
-      setSelectedPhoto(url)
-    }
+        const coords = record?.keterangan
+        const isCoords = coords && /^(-?\d+(\.\d+)?),\s*(-?\d+(\.\d+)?)$/.test(coords)
+        const formattedDate = new Date(selectedPresensiDate).toLocaleDateString('id-ID', {
+          weekday: 'long',
+          day: 'numeric',
+          month: 'long',
+          year: 'numeric',
+        })
 
-    return (
-      <div className="animate-fade-in max-w-2xl mx-auto space-y-6">
-        {/* Detail Header */}
-        <div className="flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <button
-              onClick={() => setSelectedPresensiDate(null)}
-              className="w-10 h-10 rounded-full bg-slate-100 hover:bg-slate-200 border border-slate-200 flex items-center justify-center transition-colors text-slate-600 focus:outline-none"
-              title="Kembali ke Kalender"
-            >
-              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M15.75 19.5L8.25 12l7.5-7.5"/></svg>
-            </button>
-            <div>
-              <h3 className="font-black text-slate-800 text-lg sm:text-xl">Informasi Presensi Individu</h3>
-              <p className="text-xs sm:text-sm text-slate-500 font-medium mt-0.5">
-                {new Date(selectedPresensiDate).toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
-              </p>
-            </div>
-          </div>
-        </div>
-
-        {/* Banner Libur jika ada */}
-        {holidayName && (
-          <div className="p-4 bg-rose-50 border border-rose-200 rounded-2xl flex items-center gap-3 text-rose-800 text-xs sm:text-sm font-bold">
-            <span className="text-xl">🎉</span>
-            <div>
-              <p className="font-extrabold">{holidayName}</p>
-              <p className="text-rose-600 text-xs font-normal">Hari ini adalah hari tidak efektif / libur sekolah.</p>
-            </div>
-          </div>
-        )}
-
-        {/* Informasi Utama Card */}
-        <div className="bg-white border border-slate-200 rounded-3xl p-6 sm:p-8 shadow-md relative overflow-hidden">
-          <div className="flex items-start justify-between border-b border-slate-100 pb-6 mb-6">
-            <div className="flex items-center gap-4">
-              {record?.selfie_url ? (
-                <img
-                  src={record.selfie_url}
-                  alt="Selfie Presensi"
-                  onClick={() => handlePhotoClick(record.selfie_url)}
-                  className="w-14 h-14 rounded-2xl object-cover border-2 border-indigo-100 shadow-sm cursor-zoom-in hover:opacity-90 transition-opacity"
-                />
-              ) : (
-                <div className="w-14 h-14 rounded-2xl bg-gradient-to-tr from-indigo-500 to-indigo-600 text-white flex items-center justify-center font-bold text-lg shadow-md shrink-0">
-                  {initials}
-                </div>
-              )}
-              <div>
-                <h4 className="font-black text-slate-900 text-base sm:text-lg">{studentData?.nama_lengkap || 'Siswa'}</h4>
-                <div className="flex items-center gap-2 mt-1 flex-wrap">
-                  <span className="text-xs font-bold text-slate-500 bg-slate-100 px-2.5 py-0.5 rounded-full">
-                    Kelas {studentData?.kelas || '-'}
-                  </span>
-                  <span className="text-xs font-bold text-slate-500 bg-slate-100 px-2.5 py-0.5 rounded-full">
-                    No. Absen {noAbsen}
-                  </span>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Sub Sesi Switcher (Masuk vs Pulang) */}
-          <div className="flex bg-slate-100 p-1.5 rounded-2xl mb-6">
-            <button
-              onClick={() => setActiveSubTipe('masuk')}
-              className={`flex-1 py-2 rounded-xl text-xs font-bold transition-all ${activeSubTipe === 'masuk' ? 'bg-white text-indigo-600 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
-            >
-              Presensi Masuk {hasMasuk ? '✓' : ''}
-            </button>
-            <button
-              onClick={() => setActiveSubTipe('pulang')}
-              className={`flex-1 py-2 rounded-xl text-xs font-bold transition-all ${activeSubTipe === 'pulang' ? 'bg-white text-indigo-600 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
-            >
-              Presensi Pulang {hasPulang ? '✓' : ''}
-            </button>
-          </div>
-
-          {/* Sesi Detail */}
-          <div className="space-y-4">
-            <div className="flex items-start gap-3">
-              {statusIcon}
-              <div>
-                <div className="flex items-center gap-2">
-                  <span className={`text-base font-extrabold ${statusTextColor}`}>{statusLabel}</span>
-                  {badgeText && <span className={badgeClass}>{badgeText}</span>}
-                </div>
-                <p className="text-xs text-slate-500 mt-0.5 leading-relaxed">{descriptionText}</p>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
-              <div className="p-4 bg-slate-50 rounded-2xl border border-slate-100">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Waktu Presensi</span>
-                <p className="text-base font-black text-slate-800 mt-1">
-                  {record?.waktu ? `${record.waktu} WIB` : '-'}
-                </p>
-                <span className="text-[11px] text-slate-400 font-medium block mt-0.5">{timeSubText}</span>
-              </div>
-
-              <div className="p-4 bg-slate-50 rounded-2xl border border-slate-100">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Lokasi Koordinat</span>
-                <p className="text-xs font-mono font-bold text-slate-700 mt-1 truncate">
-                  {coords || '-'}
-                </p>
-                {isCoords && (
-                  <a
-                    href={`https://www.google.com/maps?q=${coords}`}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="text-[11px] text-indigo-600 font-bold hover:underline inline-block mt-0.5"
-                  >
-                    Buka Google Maps ↗
-                  </a>
-                )}
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Modal Zoom Foto */}
-        {selectedPhoto && (
+        return createPortal(
           <div
-            onClick={() => setSelectedPhoto(null)}
-            className="fixed inset-0 z-[9999] bg-slate-900/80 backdrop-blur-md flex items-center justify-center p-4 animate-fade-in cursor-zoom-out"
+            onClick={() => setSelectedPresensiDate(null)}
+            className="fixed inset-0 z-[95] bg-black/60 flex items-center justify-center p-4 animate-fade-in"
           >
-            <div className="relative max-w-lg w-full bg-white rounded-3xl overflow-hidden shadow-2xl border border-slate-200/50 animate-scale-up" onClick={(e) => e.stopPropagation()}>
-              <button
-                onClick={() => setSelectedPhoto(null)}
-                className="absolute right-4 top-4 w-9 h-9 rounded-full bg-black/40 hover:bg-black/60 text-white flex items-center justify-center transition-colors shadow z-10 focus:outline-none"
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-sm bg-white rounded-2xl overflow-hidden shadow-2xl border border-slate-200"
+            >
+              {/* Solid Midnight Header */}
+              <div
+                style={{ backgroundColor: '#0F3460', color: '#F9F7F7' }}
+                className="px-4 py-3.5 flex items-center justify-between gap-2"
               >
-                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M6 18L18 6M6 6l12 12"/></svg>
-              </button>
-              <img src={selectedPhoto} alt="Zoomed Selfie" className="w-full h-auto max-h-[80vh] object-contain" />
+                <div className="min-w-0">
+                  <h3 className="font-bold text-sm leading-tight truncate">Detail Presensi</h3>
+                  <p className="text-[11px] opacity-85 truncate mt-0.5">{formattedDate}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSelectedPresensiDate(null)}
+                  style={{ backgroundColor: '#1A1A2E', color: '#F9F7F7' }}
+                  className="w-7 h-7 rounded-full flex items-center justify-center shrink-0 hover:opacity-90 cursor-pointer"
+                  aria-label="Tutup"
+                >
+                  <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2.5">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+                  </svg>
+                </button>
+              </div>
+
+              {/* Body */}
+              <div className="p-4 space-y-3">
+                {/* Switcher Masuk vs Pulang */}
+                <div className="flex bg-slate-100 p-1 rounded-xl gap-1">
+                  <button
+                    type="button"
+                    onClick={() => setActiveSubTipe('masuk')}
+                    style={activeSubTipe === 'masuk' ? { backgroundColor: '#1A1A2E', color: '#F9F7F7' } : undefined}
+                    className={`flex-1 py-1.5 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+                      activeSubTipe === 'masuk' ? '' : 'text-slate-600'
+                    }`}
+                  >
+                    Masuk {hasMasuk ? '•' : ''}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveSubTipe('pulang')}
+                    style={activeSubTipe === 'pulang' ? { backgroundColor: '#1A1A2E', color: '#F9F7F7' } : undefined}
+                    className={`flex-1 py-1.5 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+                      activeSubTipe === 'pulang' ? '' : 'text-slate-600'
+                    }`}
+                  >
+                    Pulang {hasPulang ? '•' : ''}
+                  </button>
+                </div>
+
+                {/* Solid Pekat Status Card */}
+                <div
+                  style={statusCardStyle}
+                  className="rounded-xl p-3.5 flex items-center justify-between gap-3"
+                >
+                  <div className="min-w-0">
+                    <span
+                      style={{ backgroundColor: '#1A1A2E', color: '#F9F7F7' }}
+                      className="inline-block text-[10px] font-bold px-2 py-0.5 rounded-md mb-1"
+                    >
+                      {badgeText}
+                    </span>
+                    <p className="font-extrabold text-sm leading-tight">{statusLabel}</p>
+                    <p className="text-[11px] opacity-90 mt-0.5 leading-snug">{descriptionText}</p>
+                  </div>
+                  {record?.selfie_url && (
+                    <button
+                      type="button"
+                      onClick={() => setSelectedPhoto(record.selfie_url)}
+                      className="w-14 h-14 rounded-xl overflow-hidden border-2 border-white shrink-0 cursor-zoom-in"
+                      title="Perbesar foto"
+                    >
+                      <img
+                        src={record.selfie_url}
+                        alt="Selfie Presensi"
+                        className="w-full h-full object-cover"
+                      />
+                    </button>
+                  )}
+                </div>
+
+                {/* Info Grid: Waktu (Orange Terang) & Lokasi (Biru Muda Terang) */}
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div
+                    style={{ backgroundColor: '#FF9248', color: '#0F172A' }}
+                    className="rounded-xl p-3"
+                  >
+                    <span className="text-[10px] font-bold uppercase tracking-wider opacity-80 block">
+                      Waktu Presensi
+                    </span>
+                    <p className="text-xs font-extrabold mt-1">
+                      {record?.waktu ? `${record.waktu} WIB` : '-'}
+                    </p>
+                  </div>
+
+                  <div
+                    style={{ backgroundColor: '#7CD4FD', color: '#0F172A' }}
+                    className="rounded-xl p-3 min-w-0"
+                  >
+                    <span className="text-[10px] font-bold uppercase tracking-wider opacity-80 block">
+                      Lokasi / Catatan
+                    </span>
+                    <p className="text-[11px] font-mono font-bold mt-1 truncate">
+                      {coords || '-'}
+                    </p>
+                    {isCoords && (
+                      <a
+                        href={`https://www.google.com/maps?q=${coords}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        style={{ color: '#0F3460' }}
+                        className="text-[10px] font-extrabold hover:underline inline-block mt-0.5"
+                      >
+                        Buka Maps &rarr;
+                      </a>
+                    )}
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setSelectedPresensiDate(null)}
+                  style={{ backgroundColor: '#1A1A2E', color: '#F9F7F7' }}
+                  className="w-full py-2 rounded-xl text-xs font-bold hover:opacity-90 active:scale-[0.99] transition-all cursor-pointer"
+                >
+                  Tutup
+                </button>
+              </div>
             </div>
+          </div>,
+          document.body
+        )
+      })()
+    : null
+
+  const zoomedPhotoModal = selectedPhoto
+    ? createPortal(
+        <div
+          onClick={() => setSelectedPhoto(null)}
+          className="fixed inset-0 z-[100] bg-black/80 flex items-center justify-center p-4 animate-fade-in cursor-zoom-out"
+        >
+          <div
+            className="relative max-w-md w-full bg-white rounded-2xl overflow-hidden shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              onClick={() => setSelectedPhoto(null)}
+              style={{ backgroundColor: '#1A1A2E', color: '#F9F7F7' }}
+              className="absolute right-3 top-3 w-8 h-8 rounded-full flex items-center justify-center z-10 cursor-pointer"
+            >
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2.5">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+              </svg>
+            </button>
+            <img src={selectedPhoto} alt="Zoomed Selfie" className="w-full h-auto max-h-[80vh] object-contain" />
           </div>
-        )}
-      </div>
-    )
-  }
+        </div>,
+        document.body
+      )
+    : null
 
   // ── RENDER KALENDER UTAMA & LIST ──────────────────────────────────────────
   const year = currentMonth.getFullYear()
@@ -493,6 +438,8 @@ export default function SiswaRiwayatPresensi({ studentData }) {
     
     const records = presensiList.filter(r => r.tanggal === dateStr)
     const masukRec = records.find(r => r.tipe === 'masuk' || !r.tipe)
+    const pulangRec = records.find(r => r.tipe === 'pulang')
+    const photoUrl = masukRec?.selfie_url || pulangRec?.selfie_url || null
     const holidayName = holidaysMap[dateStr]
     
     const dateObj = new Date(year, month, d)
@@ -507,6 +454,8 @@ export default function SiswaRiwayatPresensi({ studentData }) {
       day: d,
       dateStr,
       masukRec,
+      pulangRec,
+      photoUrl,
       records,
       holidayName,
       isSunday,
@@ -516,45 +465,9 @@ export default function SiswaRiwayatPresensi({ studentData }) {
   }
 
   return (
-    <div className="animate-fade-in max-w-3xl mx-auto space-y-6">
-      
-      {/* Top Header Card */}
-      <div className="bg-white p-5 sm:p-6 rounded-3xl border border-slate-200 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h3 className="font-extrabold text-slate-800 text-lg sm:text-xl flex items-center gap-2">
-            <span>📅</span> Riwayat Kehadiran
-          </h3>
-          <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-            Pantau catatan kehadiran harian Anda dalam kalender interaktif
-          </p>
-        </div>
-
-        {/* Switch View Toggle (Kalender / List) */}
-        <div className="flex bg-slate-100 p-1 rounded-2xl self-start sm:self-auto shrink-0">
-          <button
-            onClick={() => setViewMode('calendar')}
-            className={`px-3.5 py-1.5 rounded-xl text-xs font-extrabold transition-all flex items-center gap-1.5 ${viewMode === 'calendar' ? 'bg-white text-indigo-600 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
-          >
-            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.2">
-              <path strokeLinecap="round" strokeLinejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
-            </svg>
-            Kalender
-          </button>
-          <button
-            onClick={() => setViewMode('list')}
-            className={`px-3.5 py-1.5 rounded-xl text-xs font-extrabold transition-all flex items-center gap-1.5 ${viewMode === 'list' ? 'bg-white text-indigo-600 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
-          >
-            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.2">
-              <path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M4 10h16M4 14h16M4 18h16" />
-            </svg>
-            Daftar
-          </button>
-        </div>
-      </div>
-
-      {viewMode === 'calendar' ? (
-        /* ── TAMPILAN KALENDER ──────────────────────────────────────────────── */
-        <div className="bg-white border border-slate-200 rounded-3xl p-4 sm:p-6 shadow-md">
+    <div className="animate-fade-in max-w-3xl mx-auto">
+      {/* Tampilan Kalender Kehadiran Langsung */}
+      <div className="bg-white border border-slate-200 rounded-3xl p-4 sm:p-6">
           
           {/* Kalender Header (Month & Year Navigator) */}
           <div className="flex items-center justify-between mb-6 pb-4 border-b border-slate-100">
@@ -580,75 +493,72 @@ export default function SiswaRiwayatPresensi({ studentData }) {
 
             <button
               onClick={goToToday}
-              className="px-3 py-1.5 bg-indigo-50 hover:bg-indigo-600 text-indigo-600 hover:text-white rounded-xl text-xs font-bold transition-colors border border-indigo-100 shadow-xs"
+              style={{ backgroundColor: '#1A1A2E', color: '#F9F7F7' }}
+              className="px-3.5 py-1.5 hover:opacity-90 rounded-xl text-xs font-bold transition-all"
             >
               Hari Ini
             </button>
           </div>
 
           {/* Grid Nama Hari */}
-          <div className="grid grid-cols-7 gap-1 sm:gap-2 mb-2 text-center">
+          <div className="grid grid-cols-7 gap-1 pb-2.5 mb-3 border-b border-slate-100 text-center">
             {DAY_NAMES.map((day, idx) => (
               <div
                 key={day}
-                className={`py-2 text-xs font-black uppercase tracking-wider ${idx === 0 ? 'text-rose-500' : 'text-slate-400'}`}
+                className={`py-1 text-[11px] font-extrabold uppercase tracking-wider ${idx === 0 ? 'text-[#E94560]' : 'text-slate-500'}`}
               >
                 {day}
               </div>
             ))}
           </div>
 
-          {/* Grid Tanggal Kalender */}
+          {/* Grid Tanggal Kalender (Clean Circular Design + Selfie Thumbnail) */}
           {loading ? (
-            <div className="flex flex-col items-center justify-center py-20">
-              <div className="w-8 h-8 border-4 border-indigo-100 border-t-indigo-500 rounded-full animate-spin mb-3" />
+            <div className="flex flex-col items-center justify-center py-16">
+              <div className="w-8 h-8 border-4 border-slate-200 border-t-[#0F3460] rounded-full animate-spin mb-3" />
               <p className="text-xs font-semibold text-slate-400">Memuat kalender presensi...</p>
             </div>
           ) : (
-            <div className="grid grid-cols-7 gap-1.5 sm:gap-2.5">
+            <div className="grid grid-cols-7 gap-y-2.5 gap-x-1 place-items-center">
               {calendarCells.map(cell => {
                 if (cell.empty) {
-                  return <div key={cell.key} className="h-16 sm:h-20 rounded-2xl bg-slate-50/40 border border-transparent" />
+                  return <div key={cell.key} className="w-10 h-10 sm:w-11 sm:h-11" />
                 }
 
-                const { dateStr, day, masukRec, holidayName, isSunday, isToday, isPast } = cell
+                const { dateStr, day, masukRec, photoUrl, holidayName, isSunday, isToday, isPast } = cell
                 const statusVal = masukRec?.status
+                const isHadirOrTelat = statusVal === 'H' || statusVal === 'T'
+                const showPhoto = Boolean(isHadirOrTelat && photoUrl)
 
-                // Determine Cell Style & Badge Text
-                let bgStyle = 'bg-white border-slate-200/80 hover:border-indigo-300 text-slate-700'
-                let badgeText = ''
-                let badgeStyle = ''
+                // Solid pekat circular color mapping
+                let circleStyle = undefined
+                let textClass = isPast ? 'text-slate-400 font-semibold' : 'text-slate-800 font-bold'
+                let ringAccent = '#7AE582'
 
                 if (masukRec) {
                   if (statusVal === 'H') {
-                    bgStyle = 'bg-emerald-500/10 border-emerald-300 text-emerald-950 font-extrabold hover:bg-emerald-500/20'
-                    badgeText = 'Hadir'
-                    badgeStyle = 'bg-emerald-600 text-white font-black'
+                    circleStyle = { backgroundColor: '#7AE582', color: '#0F172A' }
+                    textClass = 'font-extrabold'
+                    ringAccent = '#7AE582'
                   } else if (statusVal === 'T') {
-                    bgStyle = 'bg-amber-500/10 border-amber-300 text-amber-950 font-extrabold hover:bg-amber-500/20'
-                    badgeText = 'Telat'
-                    badgeStyle = 'bg-amber-500 text-white font-black'
+                    circleStyle = { backgroundColor: '#FFD166', color: '#0F172A' }
+                    textClass = 'font-extrabold'
+                    ringAccent = '#FFD166'
                   } else if (statusVal === 'S') {
-                    bgStyle = 'bg-blue-500/10 border-blue-300 text-blue-950 font-extrabold hover:bg-blue-500/20'
-                    badgeText = 'Sakit'
-                    badgeStyle = 'bg-blue-600 text-white font-black'
+                    circleStyle = { backgroundColor: '#7CD4FD', color: '#0F172A' }
+                    textClass = 'font-extrabold'
                   } else if (statusVal === 'I') {
-                    bgStyle = 'bg-purple-500/10 border-purple-300 text-purple-950 font-extrabold hover:bg-purple-500/20'
-                    badgeText = 'Izin'
-                    badgeStyle = 'bg-purple-600 text-white font-black'
+                    circleStyle = { backgroundColor: '#FF9248', color: '#0F172A' }
+                    textClass = 'font-extrabold'
                   } else if (statusVal === 'A') {
-                    bgStyle = 'bg-rose-500/10 border-rose-300 text-rose-950 font-extrabold hover:bg-rose-500/20'
-                    badgeText = 'Alpha'
-                    badgeStyle = 'bg-rose-600 text-white font-black'
+                    circleStyle = { backgroundColor: '#E94560', color: '#F9F7F7' }
+                    textClass = 'font-extrabold'
                   }
                 } else if (holidayName) {
-                  bgStyle = 'bg-rose-500/15 border-rose-200 text-rose-900 font-bold hover:bg-rose-500/25'
-                  badgeText = 'Libur'
-                  badgeStyle = 'bg-rose-600 text-white font-black'
+                  circleStyle = { backgroundColor: '#E94560', color: '#F9F7F7' }
+                  textClass = 'font-extrabold'
                 } else if (isSunday) {
-                  bgStyle = 'bg-rose-50/50 border-slate-100 text-rose-400 font-medium'
-                } else if (isPast) {
-                  bgStyle = 'bg-slate-50/80 border-slate-100 text-slate-400'
+                  textClass = 'text-[#E94560] font-bold'
                 }
 
                 return (
@@ -664,29 +574,36 @@ export default function SiswaRiwayatPresensi({ studentData }) {
                       else if (hasP) setActiveSubTipe('pulang')
                       else setActiveSubTipe('masuk')
                     }}
-                    className={`relative h-16 sm:h-20 p-1.5 sm:p-2.5 rounded-2xl border transition-all flex flex-col justify-between text-left group cursor-pointer ${bgStyle} ${isToday ? 'ring-2 ring-indigo-600 ring-offset-2 font-black' : ''}`}
+                    title={holidayName ? `${day} ${monthName} — ${holidayName}` : `${day} ${monthName}`}
+                    style={showPhoto ? { borderColor: ringAccent } : circleStyle}
+                    className={`relative w-10 h-10 sm:w-11 sm:h-11 rounded-full flex items-center justify-center transition-transform active:scale-90 cursor-pointer select-none ${
+                      showPhoto
+                        ? 'border-[2.5px] p-0 bg-slate-100'
+                        : circleStyle
+                        ? ''
+                        : 'hover:bg-slate-100'
+                    } ${textClass} ${isToday ? 'ring-2 ring-offset-2 ring-[#1A1A2E]' : ''}`}
                   >
-                    {/* Header Angka Tanggal */}
-                    <div className="flex items-center justify-between w-full">
-                      <span className={`text-xs sm:text-sm font-extrabold leading-none ${isSunday ? 'text-rose-600' : ''}`}>
-                        {day}
-                      </span>
-                      {isToday && (
-                        <span className="w-2 h-2 rounded-full bg-indigo-600 animate-ping" title="Hari Ini" />
-                      )}
-                    </div>
-
-                    {/* Badge Status */}
-                    {badgeText ? (
-                      <div className="w-full mt-auto">
-                        <span className={`block w-full text-center py-0.5 rounded-md text-[9px] sm:text-[10px] tracking-tight truncate shadow-xs ${badgeStyle}`}>
-                          {badgeText}
+                    {showPhoto ? (
+                      <>
+                        <img
+                          src={photoUrl}
+                          alt={`Presensi ${dateStr}`}
+                          loading="lazy"
+                          className="w-full h-full object-cover rounded-full"
+                          onError={(e) => {
+                            e.currentTarget.style.display = 'none'
+                          }}
+                        />
+                        <span
+                          style={{ backgroundColor: ringAccent, color: '#0F172A' }}
+                          className="absolute -bottom-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full text-[9px] font-black flex items-center justify-center leading-none border border-white"
+                        >
+                          {day}
                         </span>
-                      </div>
+                      </>
                     ) : (
-                      <span className="text-[10px] text-slate-300 opacity-0 group-hover:opacity-100 transition-opacity">
-                        Klik detail
-                      </span>
+                      <span className="text-xs sm:text-sm leading-none">{day}</span>
                     )}
                   </button>
                 )
@@ -694,111 +611,32 @@ export default function SiswaRiwayatPresensi({ studentData }) {
             </div>
           )}
 
-          {/* Legend / Petunjuk Warna */}
-          <div className="mt-8 pt-5 border-t border-slate-100 flex flex-wrap items-center justify-center gap-3 text-xs font-semibold text-slate-600">
-            <span className="text-slate-400 font-bold uppercase tracking-wider text-[10px] mr-1">Keterangan:</span>
-            <div className="flex items-center gap-1.5 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-lg text-emerald-800">
-              <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
-              <span>Hadir (H)</span>
+          {/* Legend / Petunjuk Warna (Clean Circular Solid Dots) */}
+          <div className="mt-6 pt-4 border-t border-slate-100 flex flex-wrap items-center justify-center gap-x-4 gap-y-2 text-[11px] font-bold text-slate-600">
+            <div className="flex items-center gap-1.5">
+              <span className="w-3 h-3 rounded-full shrink-0" style={{ backgroundColor: '#7AE582' }} />
+              <span>Hadir</span>
             </div>
-            <div className="flex items-center gap-1.5 bg-amber-50 border border-amber-200 px-2.5 py-1 rounded-lg text-amber-800">
-              <span className="w-2.5 h-2.5 rounded-full bg-amber-500" />
-              <span>Terlambat (T)</span>
+            <div className="flex items-center gap-1.5">
+              <span className="w-3 h-3 rounded-full shrink-0" style={{ backgroundColor: '#FFD166' }} />
+              <span>Terlambat</span>
             </div>
-            <div className="flex items-center gap-1.5 bg-blue-50 border border-blue-200 px-2.5 py-1 rounded-lg text-blue-800">
-              <span className="w-2.5 h-2.5 rounded-full bg-blue-500" />
-              <span>Sakit (S)</span>
+            <div className="flex items-center gap-1.5">
+              <span className="w-3 h-3 rounded-full shrink-0" style={{ backgroundColor: '#7CD4FD' }} />
+              <span>Sakit</span>
             </div>
-            <div className="flex items-center gap-1.5 bg-purple-50 border border-purple-200 px-2.5 py-1 rounded-lg text-purple-800">
-              <span className="w-2.5 h-2.5 rounded-full bg-purple-500" />
-              <span>Izin (I)</span>
+            <div className="flex items-center gap-1.5">
+              <span className="w-3 h-3 rounded-full shrink-0" style={{ backgroundColor: '#FF9248' }} />
+              <span>Izin</span>
             </div>
-            <div className="flex items-center gap-1.5 bg-rose-50 border border-rose-200 px-2.5 py-1 rounded-lg text-rose-800">
-              <span className="w-2.5 h-2.5 rounded-full bg-rose-500" />
-              <span>Alpha (A) / Libur</span>
+            <div className="flex items-center gap-1.5">
+              <span className="w-3 h-3 rounded-full shrink-0" style={{ backgroundColor: '#E94560' }} />
+              <span>Alpha / Libur</span>
             </div>
           </div>
         </div>
-      ) : (
-        /* ── TAMPILAN DAFTAR (LIST) ─────────────────────────────────────────── */
-        <div className="space-y-6">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
-            <div>
-              <h4 className="font-bold text-slate-800 text-base">Filter Rentang Tanggal</h4>
-              <p className="text-xs text-slate-400 mt-0.5">Pilih tanggal awal dan akhir untuk daftar riwayat</p>
-            </div>
-            <div className="flex flex-col sm:flex-row sm:items-center gap-3">
-              <input
-                type="date"
-                value={startDate}
-                onChange={(e) => setStartDate(e.target.value)}
-                className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-              />
-              <span className="text-slate-400 font-bold text-xs hidden sm:block">s/d</span>
-              <input
-                type="date"
-                value={endDate}
-                onChange={(e) => setEndDate(e.target.value)}
-                className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-              />
-            </div>
-          </div>
-
-          <div className="bg-white border border-slate-200 rounded-3xl shadow-sm overflow-hidden divide-y divide-slate-100">
-            {loading ? (
-              <div className="flex flex-col items-center justify-center py-16">
-                <div className="w-8 h-8 border-4 border-indigo-100 border-t-indigo-500 rounded-full animate-spin mb-4" />
-                <p className="text-sm font-medium text-slate-500">Memuat data riwayat...</p>
-              </div>
-            ) : presensiList.length === 0 ? (
-              <div className="flex flex-col items-center justify-center py-16 text-center px-4">
-                <div className="w-16 h-16 bg-slate-50 rounded-full flex items-center justify-center mb-4 text-2xl">
-                  📅
-                </div>
-                <h4 className="font-bold text-slate-700">Belum Ada Presensi</h4>
-                <p className="text-sm text-slate-500 mt-1">Anda belum memiliki catatan presensi pada rentang tanggal ini.</p>
-              </div>
-            ) : (
-              presensiList.map((item, idx) => {
-                const tglStr = new Date(item.tanggal).toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
-                const sLabel = STATUS_LABELS[item.status] || item.status
-                const sColor = STATUS_COLORS[item.status] || 'bg-slate-100 text-slate-700 border-slate-200'
-
-                return (
-                  <button
-                    key={`${item.tanggal}-${item.tipe}-${idx}`}
-                    onClick={() => {
-                      setSelectedPresensiDate(item.tanggal)
-                      setActiveSubTipe(item.tipe || 'masuk')
-                    }}
-                    className="w-full flex items-center justify-between p-4 sm:p-5 hover:bg-slate-50 transition-colors bg-white text-left"
-                  >
-                    <div className="flex items-center gap-3">
-                      <div className="p-2.5 bg-indigo-50 border border-indigo-100 text-indigo-600 rounded-2xl shrink-0">
-                        <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
-                          <path strokeLinecap="round" strokeLinejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
-                        </svg>
-                      </div>
-                      <div>
-                        <span className="font-bold text-slate-800 text-sm sm:text-base block">{tglStr}</span>
-                        <span className="text-xs text-slate-400 font-medium">Sesi: {item.tipe === 'pulang' ? 'Pulang' : 'Masuk'} ({item.waktu ? `${item.waktu} WIB` : '-'})</span>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-3">
-                      <span className={`px-3 py-1 text-xs font-bold rounded-lg border ${sColor}`}>{sLabel}</span>
-                      <svg className="w-4 h-4 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5">
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M8.25 4.5l7.5 7.5-7.5 7.5" />
-                      </svg>
-                    </div>
-                  </button>
-                )
-              })
-            )}
-          </div>
-        </div>
-      )}
-
+      {detailPopupModal}
+      {zoomedPhotoModal}
     </div>
   )
 }

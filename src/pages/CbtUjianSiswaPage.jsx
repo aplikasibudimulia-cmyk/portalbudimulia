@@ -19,6 +19,7 @@ import { getOrCreateDeviceId } from '../utils/cbt/cbtDeviceHelper'
 import { getCameraStream } from '../utils/cameraUtils'
 import { getServerNow } from '../utils/dateUtils'
 import CbtFloatingCamera from '../components/cbt/CbtFloatingCamera'
+import { useThemeMode } from '../components/ThemeModeToggle'
 import { App as CapApp } from '@capacitor/app'
 import { registerPlugin, Capacitor } from '@capacitor/core'
 
@@ -210,6 +211,7 @@ function AdminUnlockModal({
 }
 
 export default function CbtUjianSiswaPage() {
+  const { isDark } = useThemeMode()
   const { sesiId } = useParams()
   const [searchParams] = useSearchParams()
   const pesertaId = searchParams.get('peserta_id')
@@ -2556,22 +2558,22 @@ export default function CbtUjianSiswaPage() {
           </button>
         </div>
 
-        <div className="max-w-3xl w-full mx-auto bg-white rounded-3xl border border-slate-200/80 shadow-xl overflow-hidden animate-scale-up">
+        <div className="max-w-3xl w-full mx-auto bg-white rounded-3xl border border-slate-200 shadow-lg overflow-hidden animate-scale-up">
           {/* KOP SEKOLAH RESMI */}
-          <div className="p-6 md:p-8 border-b border-slate-200 bg-slate-50/50">
-            <div className="flex items-center gap-4 border-b-2 border-slate-800 pb-4">
-              <div 
+          <div className="p-5 md:p-7 border-b border-slate-200 bg-white">
+            <div className="flex items-center gap-3.5 border-b-2 border-slate-800 pb-4">
+              <img
+                src="/logo.png?v=1784818000"
+                alt="eBudiMulia"
                 onClick={handleSecretTrigger}
-                title="Budi Mulia"
-                className="w-14 h-14 rounded-2xl bg-indigo-600 text-white flex items-center justify-center font-black text-xl shrink-0 shadow-md cursor-pointer select-none active:scale-95 transition-transform"
-              >
-                BM
-              </div>
+                title="eBudiMulia"
+                className="w-12 h-12 sm:w-14 sm:h-14 object-contain shrink-0 cursor-pointer select-none active:scale-95 transition-transform"
+              />
               <div className="flex-1 text-center">
-                <div className="text-xs font-semibold uppercase tracking-widest text-slate-500">
+                <div className="text-[11px] font-semibold uppercase tracking-widest text-slate-500">
                   Yayasan Perguruan Budi Mulia
                 </div>
-                <h1 className="text-lg md:text-xl font-black text-slate-900 uppercase tracking-tight">
+                <h1 className="text-base sm:text-lg font-black text-slate-900 uppercase tracking-tight">
                   SMP Budi Mulia Jakarta
                 </h1>
                 <p className="text-[11px] text-slate-500">
@@ -2579,130 +2581,116 @@ export default function CbtUjianSiswaPage() {
                 </p>
               </div>
             </div>
-            <div className="border-b border-slate-800 mt-1"></div>
 
             <div className="text-center mt-4">
-              <span className="text-[10px] font-bold uppercase tracking-wider px-3 py-1 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200">
+              <span
+                style={isDark ? { backgroundColor: '#163447', color: '#7DD3FC' } : { backgroundColor: '#7CD4FD', color: '#0F172A' }}
+                className="text-[10px] font-extrabold uppercase tracking-wider px-3 py-1 rounded-full"
+              >
                 {sesi?.kategori || 'ASESMEN DIGITAL'}
               </span>
-              <h2 className="text-base md:text-lg font-bold text-slate-800 mt-2">
+              <h2 className="text-base md:text-lg font-extrabold text-slate-900 mt-2">
                 {sesi?.judul || 'Petunjuk Teknis Penilaian'}
               </h2>
             </div>
           </div>
 
           {/* METADATA PENILAIAN */}
-          <div className="p-6 md:p-8 space-y-6">
+          <div className="p-5 md:p-7 space-y-5">
             {retakeNotice && (
-              <div className="bg-indigo-50 border border-indigo-200 text-indigo-900 p-4 rounded-2xl flex items-start gap-3 animate-fade-in shadow-xs">
-                <div className="w-8 h-8 rounded-xl bg-indigo-600 text-white flex items-center justify-center shrink-0 mt-0.5">
-                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-                  </svg>
-                </div>
-                <div className="text-xs">
-                  <p className="font-bold text-indigo-950">Izin Ujian Ulang Diberikan</p>
-                  <p className="mt-0.5 text-indigo-800 leading-relaxed">{retakeNotice}</p>
+              <div
+                style={isDark ? { backgroundColor: '#163447', color: '#7DD3FC' } : { backgroundColor: '#7CD4FD', color: '#0F172A' }}
+                className="p-3.5 rounded-2xl flex items-start gap-3 animate-fade-in text-xs"
+              >
+                <div>
+                  <p className="font-extrabold">Izin Ujian Ulang Diberikan</p>
+                  <p className="mt-0.5 opacity-90 leading-relaxed">{retakeNotice}</p>
                 </div>
               </div>
             )}
 
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 bg-slate-50 p-4 rounded-2xl border border-slate-200/80 text-xs">
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 bg-slate-50 p-4 rounded-2xl border border-slate-200 text-xs">
               <div>
-                <span className="text-slate-400 text-[11px] block">Mata Pelajaran:</span>
-                <span className="font-bold text-slate-800">{sesi?.mapel || '-'}</span>
+                <span className="text-slate-500 text-[11px] block">Mata Pelajaran:</span>
+                <span className="font-bold text-slate-900">{sesi?.mapel || '-'}</span>
               </div>
               <div>
-                <span className="text-slate-400 text-[11px] block">Guru Pengampu:</span>
-                <span className="font-bold text-slate-800">{sesi?.guru_nama || 'Guru Mapel'}</span>
+                <span className="text-slate-500 text-[11px] block">Guru Pengampu:</span>
+                <span className="font-bold text-slate-900">{sesi?.guru_nama || 'Guru Mapel'}</span>
               </div>
               <div>
-                <span className="text-slate-400 text-[11px] block">Target Rombel:</span>
-                <span className="font-bold text-slate-800">{targetKelasText}</span>
+                <span className="text-slate-500 text-[11px] block">Target Rombel:</span>
+                <span className="font-bold text-slate-900">{targetKelasText}</span>
               </div>
               <div>
-                <span className="text-slate-400 text-[11px] block">Durasi Pengerjaan:</span>
-                <span className="font-bold text-indigo-600">{sesi?.durasi_menit || 90} Menit</span>
+                <span className="text-slate-500 text-[11px] block">Durasi Pengerjaan:</span>
+                <span className="font-extrabold text-slate-900">{sesi?.durasi_menit || 90} Menit</span>
               </div>
               <div>
-                <span className="text-slate-400 text-[11px] block">Target KKTP / KKM:</span>
-                <span className="font-bold text-emerald-600">{sesi?.kkm || 75}</span>
+                <span className="text-slate-500 text-[11px] block">Target KKTP / KKM:</span>
+                <span className="font-extrabold text-slate-900">{sesi?.kkm || 75}</span>
               </div>
               <div>
-                <span className="text-slate-400 text-[11px] block">Jumlah Butir Soal:</span>
-                <span className="font-bold text-slate-800">{questions.length} Butir</span>
+                <span className="text-slate-500 text-[11px] block">Jumlah Butir Soal:</span>
+                <span className="font-bold text-slate-900">{questions.length} Butir</span>
               </div>
             </div>
 
-            {/* IDENTITAS SISWA AKTIF */}
-            <div className="flex items-center justify-between p-3.5 rounded-2xl bg-indigo-50/50 border border-indigo-100">
-              <div className="flex items-center gap-3">
-                <div className="w-8 h-8 rounded-xl bg-indigo-600 text-white flex items-center justify-center font-bold text-xs">
+            {/* IDENTITAS SISWA AKTIF (Solid Pekat) */}
+            <div
+              style={isDark ? { backgroundColor: '#163447', color: '#F9F7F7' } : { backgroundColor: '#7CD4FD', color: '#0F172A' }}
+              className="flex items-center justify-between p-3.5 rounded-2xl gap-2"
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <div
+                  style={isDark ? { backgroundColor: '#0F3460', color: '#F9F7F7' } : { backgroundColor: '#FFFFFF', color: '#0F172A' }}
+                  className="w-8 h-8 rounded-xl flex items-center justify-center font-extrabold text-xs shrink-0"
+                >
                   ID
                 </div>
-                <div>
-                  <div className="text-xs font-bold text-slate-800">{student.nama_lengkap || 'Peserta Ujian'}</div>
-                  <div className="text-[11px] text-slate-500">NISN: {student.nisn || '-'} • Kelas {student.kelas || '-'}</div>
+                <div className="min-w-0">
+                  <div className="text-xs font-extrabold truncate">{student.nama_lengkap || 'Peserta Ujian'}</div>
+                  <div className="text-[11px] opacity-85 truncate">NISN: {student.nisn || '-'} • Kelas {student.kelas || '-'}</div>
                 </div>
               </div>
-              <span className="text-[11px] font-bold text-emerald-600 bg-emerald-100/60 px-2.5 py-1 rounded-lg">
+              <span
+                style={isDark ? { backgroundColor: '#163D3B', color: '#5EEAD4' } : { backgroundColor: '#7AE582', color: '#0F172A' }}
+                className="text-[10px] font-extrabold px-2.5 py-1 rounded-lg shrink-0"
+              >
                 Terverifikasi
               </span>
             </div>
 
             {/* DAFTAR PETUNJUK & INSTRUKSI */}
             <div className="space-y-2">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 flex items-center gap-2">
-                <svg className="w-4 h-4 text-indigo-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-                </svg>
-                Petunjuk Pengerjaan & Tata Tertib:
+              <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-600 flex items-center gap-2">
+                <span>Petunjuk Pengerjaan &amp; Tata Tertib</span>
               </h3>
-              <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200/60">
+              <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200">
                 {renderInstruksiKonten()}
               </div>
             </div>
 
-            {/* PERINGATAN ANTI-CURANG */}
-            {sesi?.anti_curang !== false && (
-              <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-xs text-amber-800 space-y-2">
-                <div className="flex items-start gap-3">
-                  <svg className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
-                  </svg>
-                  <div>
-                    <strong className="font-semibold block">Sistem Proteksi Anti-Curang Aktif:</strong>
-                    Perpindahan jendela browser atau aplikasi akan dideteksi dan dicatat ke catatan pengawas (Maksimal 3 Strike sebelum ujian terkunci otomatis).
-                  </div>
-                </div>
-                <div className="flex items-start gap-2 pt-2 border-t border-amber-200/70 text-[11px] text-amber-900">
-                  <span className="text-base leading-none">🔕</span>
-                  <span>
-                    <strong>Anjuran Pengawas:</strong> Aktifkan mode <em>Jangan Ganggu (Do Not Disturb / DND)</em> pada perangkat Anda agar notifikasi aplikasi atau panggilan tidak memicu deteksi keluar ujian.
-                  </span>
-                </div>
-              </div>
-            )}
-
-            {/* VALIDASI KAMERA PENGAWASAN WAJIB */}
-            <div className="p-4 rounded-2xl border border-indigo-200 bg-indigo-50/60 space-y-3">
+            {/* VALIDASI KAMERA PENGAWASAN WAJIB (Solid Pekat) */}
+            <div
+              style={isDark ? { backgroundColor: '#453314', color: '#FCD34D' } : { backgroundColor: '#FFD166', color: '#0F172A' }}
+              className="p-4 rounded-2xl space-y-3"
+            >
               <div className="flex items-center justify-between gap-3">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center text-sm font-bold shadow-xs shrink-0">
-                    📹
-                  </div>
-                  <div>
-                    <h4 className="text-xs font-bold text-slate-800">
-                      Kamera Pengawasan Wajib Aktif
-                    </h4>
-                    <p className="text-[10px] text-slate-500 font-medium">
-                      Kamera selfie depan wajib diaktifkan untuk pengawasan ujian
-                    </p>
-                  </div>
+                <div className="min-w-0">
+                  <h4 className="text-xs font-extrabold">
+                    Kamera Pengawasan Wajib Aktif
+                  </h4>
+                  <p className="text-[11px] opacity-85 mt-0.5">
+                    Aktifkan kamera depan sebelum memulai ujian
+                  </p>
                 </div>
                 {cameraActive ? (
-                  <span className="px-3 py-1 bg-emerald-100 text-emerald-800 font-bold text-xs rounded-xl border border-emerald-200 flex items-center gap-1.5 shrink-0">
-                    <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                  <span
+                    style={isDark ? { backgroundColor: '#163D3B', color: '#5EEAD4' } : { backgroundColor: '#7AE582', color: '#0F172A' }}
+                    className="px-3 py-1.5 font-extrabold text-xs rounded-xl flex items-center gap-1.5 shrink-0"
+                  >
+                    <span className="w-2 h-2 rounded-full bg-current" />
                     <span>Kamera Siap</span>
                   </span>
                 ) : (
@@ -2710,75 +2698,61 @@ export default function CbtUjianSiswaPage() {
                     type="button"
                     onClick={initCamera}
                     disabled={cameraLoading}
-                    className="px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 active:scale-95 text-white font-bold text-xs rounded-xl transition-all shadow-xs shrink-0 flex items-center gap-1.5"
+                    style={isDark ? { backgroundColor: '#0F3460', color: '#F9F7F7' } : { backgroundColor: '#1A1A2E', color: '#F9F7F7' }}
+                    className="px-3.5 py-2 hover:opacity-90 active:scale-95 font-bold text-xs rounded-xl transition-all shrink-0 cursor-pointer"
                   >
-                    {cameraLoading ? (
-                      <>
-                        <span className="animate-spin text-xs">⟳</span>
-                        <span>Mengaktifkan...</span>
-                      </>
-                    ) : (
-                      <>
-                        <span>📷</span>
-                        <span>Aktifkan Kamera</span>
-                      </>
-                    )}
+                    {cameraLoading ? 'Mengaktifkan...' : 'Aktifkan Kamera'}
                   </button>
                 )}
               </div>
 
               {cameraError && (
-                <div className="p-3 bg-rose-50 border border-rose-200 text-rose-700 text-xs rounded-xl font-medium space-y-2">
-                  <div className="flex items-start gap-2">
-                    <span className="text-base leading-none">⚠️</span>
-                    <div>{cameraError}</div>
-                  </div>
+                <div style={{ backgroundColor: '#E94560', color: '#F9F7F7' }} className="p-3 text-xs rounded-xl font-bold space-y-2">
+                  <div>{cameraError}</div>
                   {Capacitor.isNativePlatform() && (
                     <button
                       type="button"
                       onClick={() => {
                         CbtLockTask.openAppSettings().catch(() => {})
                       }}
-                      className="w-full py-2 px-3 bg-rose-600 hover:bg-rose-700 active:scale-95 text-white font-bold text-xs rounded-lg transition-all shadow-xs flex items-center justify-center gap-1.5 cursor-pointer"
+                      style={{ backgroundColor: '#1A1A2E', color: '#F9F7F7' }}
+                      className="w-full py-2 px-3 hover:opacity-90 font-bold text-xs rounded-lg transition-all cursor-pointer"
                     >
-                      <span>⚙️</span>
-                      <span>Buka Pengaturan Izin HP Sekarang</span>
+                      Buka Pengaturan Izin HP
                     </button>
                   )}
                 </div>
               )}
 
               {cameraActive && (
-                <div className="flex items-center gap-2 text-[11px] text-indigo-900 bg-white/90 p-2.5 rounded-xl border border-indigo-100">
-                  <span className="text-sm">👁️</span>
-                  <span>Kamera selfie aktif. Selama ujian, widget kamera melayang di layar dapat Anda geser dengan jari agar tidak menghalangi lembar soal.</span>
+                <div
+                  style={isDark ? { backgroundColor: '#1A1A2E', color: '#F9F7F7' } : { backgroundColor: '#FFFFFF', color: '#0F172A' }}
+                  className="text-[11px] font-medium p-2.5 rounded-xl"
+                >
+                  Kamera aktif. Widget kamera di layar ujian dapat digeser dengan jari.
                 </div>
               )}
             </div>
 
-            {/* CTA MULAI */}
-            <div className="pt-2">
+            {/* CTA MULAI (Solid Pekat) */}
+            <div className="pt-1">
               <button
                 type="button"
                 onClick={handleStartExamAfterInstruction}
                 disabled={startingExam}
-                className="w-full py-4 bg-indigo-600 hover:bg-indigo-700 active:scale-[0.99] text-white rounded-2xl font-bold text-sm transition-all shadow-md flex items-center justify-center gap-2"
+                style={isDark ? { backgroundColor: '#163D3B', color: '#5EEAD4' } : { backgroundColor: '#7AE582', color: '#0F172A' }}
+                className="w-full py-3.5 hover:opacity-90 active:scale-[0.99] rounded-2xl font-extrabold text-sm transition-all flex items-center justify-center gap-2 cursor-pointer"
               >
                 {startingExam ? (
                   <>
-                    <svg className="w-5 h-5 animate-spin" fill="none" viewBox="0 0 24 24">
+                    <svg className="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24">
                       <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
                       <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z" />
                     </svg>
                     <span>Mempersiapkan Lembar Soal...</span>
                   </>
                 ) : (
-                  <>
-                    <span>Saya Mengerti, Mulai Mengerjakan Ujian</span>
-                    <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M14 5l7 7m0 0l-7 7m7-7H3" />
-                    </svg>
-                  </>
+                  <span>Mulai Mengerjakan Ujian &rarr;</span>
                 )}
               </button>
             </div>
@@ -2930,15 +2904,15 @@ export default function CbtUjianSiswaPage() {
 
       {/* Top Bar Header Imersif */}
       <header className="bg-white border-b border-slate-200 px-3 sm:px-4 md:px-7 py-2.5 sm:py-3 sticky top-0 z-40 flex items-center justify-between gap-2 shadow-xs">
-        {/* Identitas Ujian (min-w-0 & truncate agar tidak mendorong elemen kanan) */}
+        {/* Identitas Ujian (Logo eBudiMulia) */}
         <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1 mr-1">
-          <div 
+          <img
+            src="/logo.png?v=1784818000"
+            alt="eBudiMulia"
             onClick={handleSecretTrigger}
-            title="CBT Budi Mulia"
-            className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center font-black text-xs sm:text-sm shadow-xs cursor-pointer select-none active:scale-95 transition-transform shrink-0"
-          >
-            CBT
-          </div>
+            title="eBudiMulia"
+            className="w-8 h-8 sm:w-9 sm:h-9 object-contain cursor-pointer select-none active:scale-95 transition-transform shrink-0"
+          />
           <div className="min-w-0 flex-1">
             <h1 className="text-xs md:text-sm font-bold text-slate-800 truncate leading-tight">
               {sesi?.judul || 'Ujian Digital'}
@@ -2951,33 +2925,28 @@ export default function CbtUjianSiswaPage() {
           </div>
         </div>
 
-        {/* Timer, Petunjuk (!), & Status (shrink-0 agar UTUH dan TIDAK TERPOTONG) */}
+        {/* Timer, Petunjuk (!), & Status (Solid Pekat) */}
         <div className="flex items-center gap-1.5 sm:gap-2 md:gap-3 shrink-0">
-          {/* Indikator Real-Time Sinkronisasi Jawaban (Tampil di HP & Laptop) */}
+          {/* Indikator Real-Time Sinkronisasi Jawaban */}
           <div
-            className={`flex items-center gap-1 px-2 py-1 rounded-xl border text-[10px] sm:text-[11px] font-bold transition ${
+            style={
               !isOnline || syncStatus === 'offline'
-                ? 'bg-amber-50 text-amber-800 border-amber-200'
+                ? isDark ? { backgroundColor: '#453314', color: '#FCD34D' } : { backgroundColor: '#FFD166', color: '#0F172A' }
                 : syncStatus === 'saving'
-                  ? 'bg-blue-50 text-blue-700 border-blue-200'
-                  : 'bg-emerald-50 text-emerald-700 border-emerald-200'
-            }`}
+                  ? isDark ? { backgroundColor: '#163447', color: '#7DD3FC' } : { backgroundColor: '#7CD4FD', color: '#0F172A' }
+                  : isDark ? { backgroundColor: '#163D3B', color: '#5EEAD4' } : { backgroundColor: '#7AE582', color: '#0F172A' }
+            }
+            className="flex items-center gap-1 px-2 py-1.5 rounded-xl text-[10px] sm:text-[11px] font-extrabold transition"
             title={
               !isOnline || syncStatus === 'offline'
                 ? 'Sinyal terputus sementara. Jawaban tetap aman tersimpan di memori HP dan otomatis terkirim saat sinyal kembali.'
                 : 'Seluruh jawaban Anda telah tersimpan aman di server.'
             }
           >
-            <span className={`w-2 h-2 rounded-full shrink-0 ${
-              !isOnline || syncStatus === 'offline'
-                ? 'bg-amber-500 animate-ping'
-                : syncStatus === 'saving'
-                  ? 'bg-blue-500 animate-pulse'
-                  : 'bg-emerald-500'
-            }`}></span>
+            <span className="w-2 h-2 rounded-full shrink-0 bg-current" />
             <span className="hidden sm:inline">
               {!isOnline || syncStatus === 'offline'
-                ? 'Offline (Aman di HP)'
+                ? 'Offline'
                 : syncStatus === 'saving'
                   ? 'Menyimpan...'
                   : 'Tersimpan'}
@@ -2985,18 +2954,26 @@ export default function CbtUjianSiswaPage() {
           </div>
 
           {/* Sisa Waktu Countdown */}
-          <div className="flex items-center gap-1 sm:gap-1.5 bg-slate-100 px-2 sm:px-3 py-1 sm:py-1.5 rounded-xl border border-slate-200 shrink-0">
-            <svg className="w-3.5 h-3.5 text-slate-500 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+          <div
+            style={
+              remainingSeconds !== null && remainingSeconds < 300
+                ? { backgroundColor: '#E94560', color: '#F9F7F7' }
+                : isDark
+                ? { backgroundColor: '#163447', color: '#7DD3FC' }
+                : { backgroundColor: '#7CD4FD', color: '#0F172A' }
+            }
+            className="flex items-center gap-1 sm:gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl shrink-0"
+          >
+            <svg className="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
             </svg>
-            <span className={`font-mono text-xs sm:text-sm font-bold shrink-0 ${
-              remainingSeconds !== null && remainingSeconds < 300 ? 'text-rose-500 animate-pulse' : 'text-indigo-600'
-            }`}>
+            <span className="font-mono text-xs sm:text-sm font-extrabold shrink-0">
               {formatTimer(remainingSeconds)}
             </span>
             {peserta?.extra_waktu_menit > 0 && (
-              <span 
-                className="text-[9px] bg-amber-100 text-amber-800 font-extrabold px-1 py-0.2 rounded-md border border-amber-300 shrink-0 animate-pulse" 
+              <span
+                style={{ backgroundColor: '#FFD166', color: '#0F172A' }}
+                className="text-[9px] font-extrabold px-1 py-0.2 rounded-md shrink-0"
                 title={`Mendapatkan tambahan waktu +${peserta.extra_waktu_menit} menit dari pengawas`}
               >
                 +{peserta.extra_waktu_menit}m
@@ -3004,24 +2981,26 @@ export default function CbtUjianSiswaPage() {
             )}
           </div>
 
-          {/* Tombol Floating / Header (!) Petunjuk Ujian (Fase 6) */}
+          {/* Tombol Petunjuk Ujian */}
           <button
             type="button"
             onClick={() => setShowInstructionModal(true)}
             title="Buka Petunjuk & Tata Tertib Ujian"
-            className="p-1.5 sm:p-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 transition-colors flex items-center gap-1 text-xs font-semibold shrink-0 cursor-pointer"
+            style={isDark ? { backgroundColor: '#453314', color: '#FCD34D' } : { backgroundColor: '#FFD166', color: '#0F172A' }}
+            className="p-1.5 sm:p-2 rounded-xl hover:opacity-90 transition-all flex items-center gap-1 text-xs font-extrabold shrink-0 cursor-pointer"
           >
             <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.4} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
             </svg>
             <span className="hidden lg:inline text-[11px]">Petunjuk</span>
           </button>
 
-          {/* Tombol Kumpulkan (Pasti tampil utuh tanpa terpotong) */}
+          {/* Tombol Kumpulkan */}
           <button
             type="button"
             onClick={() => setShowSubmitModal(true)}
-            className="py-1.5 px-3 sm:px-3.5 bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] text-white rounded-xl text-xs font-bold transition-all shadow-xs shrink-0 whitespace-nowrap cursor-pointer inline-flex items-center justify-center"
+            style={isDark ? { backgroundColor: '#163D3B', color: '#5EEAD4' } : { backgroundColor: '#7AE582', color: '#0F172A' }}
+            className="py-1.5 px-3 sm:px-3.5 hover:opacity-90 active:scale-[0.98] rounded-xl text-xs font-extrabold transition-all shrink-0 whitespace-nowrap cursor-pointer inline-flex items-center justify-center"
           >
             Kumpulkan
           </button>
@@ -3085,52 +3064,47 @@ export default function CbtUjianSiswaPage() {
       />
 
 
-      {/* MODAL PETUNJUK PENILAIAN (Fase 6 — Dibuka lewat tombol (!)) */}
+      {/* MODAL PETUNJUK PENILAIAN (Hanya Instruksi — Solid Pekat) */}
       {showInstructionModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/70 backdrop-blur-xs">
-          <div className="bg-white rounded-3xl max-w-2xl w-full max-h-[90vh] flex flex-col shadow-2xl border border-slate-200 animate-scale-up overflow-hidden">
-            <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-xl bg-amber-500/10 text-amber-600 flex items-center justify-center">
-                  <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60">
+          <div className="bg-white rounded-2xl max-w-lg w-full max-h-[88vh] flex flex-col shadow-2xl border border-slate-200 animate-scale-up overflow-hidden">
+            <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between bg-white">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div
+                  style={isDark ? { backgroundColor: '#453314', color: '#FCD34D' } : { backgroundColor: '#FFD166', color: '#0F172A' }}
+                  className="w-8 h-8 rounded-xl flex items-center justify-center shrink-0"
+                >
+                  <svg className="w-4.5 h-4.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
                   </svg>
                 </div>
-                <div>
-                  <h3 className="text-sm font-bold text-slate-800">Petunjuk & Tata Tertib Ujian</h3>
-                  <div className="text-[11px] text-slate-400">{sesi?.judul} • SMP Budi Mulia</div>
+                <div className="min-w-0">
+                  <h3 className="text-sm font-extrabold text-slate-900 truncate">Petunjuk &amp; Tata Tertib</h3>
+                  <div className="text-[11px] text-slate-500 truncate">{sesi?.judul}</div>
                 </div>
               </div>
               <button
                 onClick={() => setShowInstructionModal(false)}
-                className="p-1.5 rounded-xl hover:bg-slate-200 text-slate-400 hover:text-slate-600 transition-colors"
+                className="p-1.5 rounded-xl hover:bg-slate-100 text-slate-500 transition-colors cursor-pointer"
               >
                 <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.2} d="M6 18L18 6M6 6l12 12" />
                 </svg>
               </button>
             </div>
 
-            <div className="p-6 overflow-y-auto space-y-4">
-              <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200/70">
+            <div className="p-5 overflow-y-auto">
+              <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200">
                 {renderInstruksiKonten()}
               </div>
-
-              {sesi?.anti_curang !== false && (
-                <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-xs text-amber-800 flex items-start gap-2.5">
-                  <svg className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
-                  </svg>
-                  <span>Anti-Curang Aktif: Jangan berpindah tab atau aplikasi untuk menghindari pencatatan Strike pelanggaran.</span>
-                </div>
-              )}
             </div>
 
-            <div className="p-4 border-t border-slate-200 flex justify-end bg-slate-50/50">
+            <div className="p-4 border-t border-slate-200 flex justify-end bg-white">
               <button
                 type="button"
                 onClick={() => setShowInstructionModal(false)}
-                className="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold transition-all shadow-xs"
+                style={isDark ? { backgroundColor: '#163447', color: '#7DD3FC' } : { backgroundColor: '#7CD4FD', color: '#0F172A' }}
+                className="px-5 py-2.5 hover:opacity-90 rounded-xl text-xs font-extrabold transition-all cursor-pointer"
               >
                 Kembali ke Soal Ujian
               </button>
@@ -3214,48 +3188,61 @@ export default function CbtUjianSiswaPage() {
               </div>
             </div>
 
-            {/* Status Grid Badges */}
+            {/* Status Grid Badges (Solid Pekat — Zero Glossy) */}
             <div className="grid grid-cols-3 gap-2 py-1">
-              <div className="p-2.5 rounded-2xl bg-emerald-50 border border-emerald-200/80 text-center">
-                <div className="text-base font-extrabold text-emerald-700 font-mono">
+              <div
+                style={isDark ? { backgroundColor: '#163D3B', color: '#5EEAD4' } : { backgroundColor: '#7AE582', color: '#0F172A' }}
+                className="p-2.5 rounded-2xl text-center"
+              >
+                <div className="text-base font-extrabold font-mono">
                   {answeredList.length}
                 </div>
-                <div className="text-[10px] font-bold text-emerald-600 uppercase tracking-wide">
+                <div className="text-[10px] font-extrabold uppercase tracking-wide opacity-85">
                   Terjawab
                 </div>
               </div>
 
-              <div className={`p-2.5 rounded-2xl text-center border ${
-                raguList.length > 0 ? 'bg-amber-50 border-amber-300' : 'bg-slate-50 border-slate-200'
-              }`}>
-                <div className={`text-base font-extrabold font-mono ${raguList.length > 0 ? 'text-amber-700' : 'text-slate-400'}`}>
+              <div
+                style={
+                  raguList.length > 0
+                    ? isDark ? { backgroundColor: '#453314', color: '#FCD34D' } : { backgroundColor: '#FFD166', color: '#0F172A' }
+                    : undefined
+                }
+                className={`p-2.5 rounded-2xl text-center ${raguList.length > 0 ? '' : 'bg-slate-100 text-slate-500'}`}
+              >
+                <div className="text-base font-extrabold font-mono">
                   {raguList.length}
                 </div>
-                <div className={`text-[10px] font-bold uppercase tracking-wide ${raguList.length > 0 ? 'text-amber-600' : 'text-slate-400'}`}>
+                <div className="text-[10px] font-extrabold uppercase tracking-wide opacity-85">
                   Ragu-Ragu
                 </div>
               </div>
 
-              <div className={`p-2.5 rounded-2xl text-center border ${
-                unansweredList.length > 0 ? 'bg-rose-50 border-rose-300' : 'bg-slate-50 border-slate-200'
-              }`}>
-                <div className={`text-base font-extrabold font-mono ${unansweredList.length > 0 ? 'text-rose-700' : 'text-slate-400'}`}>
+              <div
+                style={
+                  unansweredList.length > 0
+                    ? { backgroundColor: '#E94560', color: '#F9F7F7' }
+                    : undefined
+                }
+                className={`p-2.5 rounded-2xl text-center ${unansweredList.length > 0 ? '' : 'bg-slate-100 text-slate-500'}`}
+              >
+                <div className="text-base font-extrabold font-mono">
                   {unansweredList.length}
                 </div>
-                <div className={`text-[10px] font-bold uppercase tracking-wide ${unansweredList.length > 0 ? 'text-rose-600' : 'text-slate-400'}`}>
+                <div className="text-[10px] font-extrabold uppercase tracking-wide opacity-90">
                   Belum Diisi
                 </div>
               </div>
             </div>
 
-            {/* Daftar Chip Nomor Soal Kosong / Ragu */}
+            {/* Daftar Chip Nomor Soal Kosong / Ragu (Solid Pekat) */}
             {(unansweredList.length > 0 || raguList.length > 0) && (
               <div className="space-y-2.5 overflow-y-auto max-h-48 pr-1">
                 {unansweredList.length > 0 && (
-                  <div className="p-3 bg-rose-50/70 rounded-2xl border border-rose-200/80 space-y-1.5">
-                    <div className="text-[11px] font-bold text-rose-800 flex items-center justify-between">
-                      <span>Nomor yang belum dijawab:</span>
-                      <span className="text-[10px] text-rose-600 font-normal">Klik untuk langsung ke nomor</span>
+                  <div className="p-3 bg-slate-50 rounded-2xl border border-slate-200 space-y-2">
+                    <div className="text-[11px] font-bold text-slate-800 flex items-center justify-between">
+                      <span>Nomor belum dijawab:</span>
+                      <span className="text-[10px] text-slate-500 font-medium">Ketuk untuk membuka</span>
                     </div>
                     <div className="flex flex-wrap gap-1.5">
                       {unansweredList.map(item => (
@@ -3266,7 +3253,8 @@ export default function CbtUjianSiswaPage() {
                             setCurrentIndex(item.idx)
                             setShowSubmitModal(false)
                           }}
-                          className="px-2.5 py-1 rounded-lg bg-white border border-rose-300 text-rose-700 text-xs font-bold hover:bg-rose-600 hover:text-white transition-all shadow-2xs cursor-pointer"
+                          style={{ backgroundColor: '#E94560', color: '#F9F7F7' }}
+                          className="px-2.5 py-1 rounded-lg text-[11px] font-extrabold hover:opacity-90 transition-all cursor-pointer"
                         >
                           No. {item.nomor}
                         </button>
@@ -3276,10 +3264,10 @@ export default function CbtUjianSiswaPage() {
                 )}
 
                 {raguList.length > 0 && (
-                  <div className="p-3 bg-amber-50/70 rounded-2xl border border-amber-200/80 space-y-1.5">
-                    <div className="text-[11px] font-bold text-amber-800 flex items-center justify-between">
-                      <span>Nomor yang masih ragu-ragu:</span>
-                      <span className="text-[10px] text-amber-600 font-normal">Klik untuk langsung ke nomor</span>
+                  <div className="p-3 bg-slate-50 rounded-2xl border border-slate-200 space-y-2">
+                    <div className="text-[11px] font-bold text-slate-800 flex items-center justify-between">
+                      <span>Nomor masih ragu-ragu:</span>
+                      <span className="text-[10px] text-slate-500 font-medium">Ketuk untuk membuka</span>
                     </div>
                     <div className="flex flex-wrap gap-1.5">
                       {raguList.map(item => (
@@ -3290,7 +3278,8 @@ export default function CbtUjianSiswaPage() {
                             setCurrentIndex(item.idx)
                             setShowSubmitModal(false)
                           }}
-                          className="px-2.5 py-1 rounded-lg bg-white border border-amber-300 text-amber-800 text-xs font-bold hover:bg-amber-500 hover:text-slate-900 transition-all shadow-2xs cursor-pointer"
+                          style={isDark ? { backgroundColor: '#453314', color: '#FCD34D' } : { backgroundColor: '#FFD166', color: '#0F172A' }}
+                          className="px-2.5 py-1 rounded-lg text-[11px] font-extrabold hover:opacity-90 transition-all cursor-pointer"
                         >
                           No. {item.nomor} ?
                         </button>
@@ -3301,8 +3290,8 @@ export default function CbtUjianSiswaPage() {
               </div>
             )}
 
-            {/* Tombol Aksi */}
-            <div className="flex flex-col sm:flex-row items-center justify-end gap-2.5 pt-2 border-t border-slate-100">
+            {/* Tombol Aksi (Solid Pekat) */}
+            <div className="flex flex-col sm:flex-row items-center justify-end gap-2 pt-2 border-t border-slate-100">
               <button
                 type="button"
                 onClick={() => {
@@ -3313,10 +3302,15 @@ export default function CbtUjianSiswaPage() {
                   }
                   setShowSubmitModal(false)
                 }}
-                className={`w-full sm:w-auto px-4 py-2.5 rounded-xl font-bold text-xs transition-all text-center cursor-pointer ${
+                style={
                   unansweredList.length > 0 || raguList.length > 0
-                    ? 'bg-indigo-600 hover:bg-indigo-700 text-white shadow-xs order-1 sm:order-2'
-                    : 'bg-white hover:bg-slate-100 text-slate-600 border border-slate-200'
+                    ? isDark ? { backgroundColor: '#163447', color: '#7DD3FC' } : { backgroundColor: '#7CD4FD', color: '#0F172A' }
+                    : undefined
+                }
+                className={`w-full sm:w-auto px-4 py-2.5 rounded-xl font-extrabold text-xs transition-all text-center cursor-pointer ${
+                  unansweredList.length > 0 || raguList.length > 0
+                    ? 'hover:opacity-90 order-1 sm:order-2'
+                    : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
                 }`}
               >
                 {unansweredList.length > 0
@@ -3330,10 +3324,13 @@ export default function CbtUjianSiswaPage() {
                 type="button"
                 onClick={handleFinalSubmit}
                 disabled={submitting}
-                className={`w-full sm:w-auto px-4 py-2.5 rounded-xl font-bold text-xs transition-all text-center cursor-pointer flex items-center justify-center gap-1.5 ${
+                style={
                   unansweredList.length > 0
-                    ? 'bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-300 order-2 sm:order-1'
-                    : 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs'
+                    ? { backgroundColor: '#E94560', color: '#F9F7F7' }
+                    : isDark ? { backgroundColor: '#163D3B', color: '#5EEAD4' } : { backgroundColor: '#7AE582', color: '#0F172A' }
+                }
+                className={`w-full sm:w-auto px-4 py-2.5 rounded-xl font-extrabold text-xs hover:opacity-90 transition-all text-center cursor-pointer flex items-center justify-center gap-1.5 ${
+                  unansweredList.length > 0 ? 'order-2 sm:order-1' : ''
                 }`}
               >
                 {submitting

@@ -1010,10 +1010,15 @@ export default function SiswaKartuPelajarSection({ studentData, photoUrls = [], 
 
       // 1. Coba simpan via RPC fn_simpan_biodata_kartu_pelajar
       try {
+        const rawAkunId = activeStudent?.akun_id ? String(activeStudent.akun_id).trim() : ''
+        const validAkunUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(rawAkunId)
+          ? rawAkunId
+          : null
+
         const { data: rpcRes, error: rpcErr } = await supabase.rpc('fn_simpan_biodata_kartu_pelajar', {
           p_nisn: String(activeStudent.nisn),
           p_payload: payload,
-          p_akun_id: activeStudent?.akun_id || null
+          p_akun_id: validAkunUuid
         })
         if (!rpcErr && rpcRes?.ok) {
           saveSuccess = true
@@ -1391,159 +1396,111 @@ export default function SiswaKartuPelajarSection({ studentData, photoUrls = [], 
   if (!audit.isComplete || isEditingData) {
     return (
       <div className="animate-slide-up space-y-6 w-full pb-12">
-        {/* Banner Status Kelengkapan Data / Terkunci */}
+        {/* Banner Status Kelengkapan Data / Terkunci — Solid Pekat & Ringkas */}
         {isLocked ? (
-          <div className="bg-gradient-to-r from-amber-50/90 via-orange-50/60 to-amber-50/90 rounded-2xl shadow-sm border border-amber-200 p-6 md:p-7 relative overflow-hidden">
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 relative z-10">
-              <div className="space-y-2">
-                <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-100 border border-amber-300 text-amber-900 text-xs font-bold shadow-2xs">
-                  <span>🔒</span>
-                  <span>Data Terkunci (Mode Hanya Dilihat)</span>
-                </div>
-                <h1 className="text-2xl md:text-3xl font-black text-slate-800 tracking-tight">
-                  Biodata Siswa Resmi
-                </h1>
-                <p className="text-sm text-slate-600 max-w-2xl leading-relaxed">
-                  Data biodata ini telah tersimpan dan <b>terkunci secara resmi</b> demi keabsahan kartu pelajar dan dokumen sekolah. Anda hanya dapat melihat data. Apabila terdapat perubahan data, Anda <b>harus menghubungi Admin / Tata Usaha Sekolah</b>.
+          <div style={{ backgroundColor: '#0F3460', color: '#F9F7F7' }} className="rounded-2xl p-4 sm:p-5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="space-y-1">
+                <span style={{ backgroundColor: '#1A1A2E', color: '#F9F7F7' }} className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold">
+                  Data Terkunci (Hanya Dilihat)
+                </span>
+                <h1 className="text-base sm:text-lg font-bold text-[#F9F7F7]">Biodata Siswa Resmi</h1>
+                <p className="text-xs text-[#F9F7F7]/80 leading-relaxed">
+                  Biodata telah terkunci resmi. Untuk perubahan data, hubungi Admin Sekolah.
                 </p>
               </div>
-
-              <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
                 <button
                   type="button"
                   onClick={() => setShowAdminContactModal(true)}
-                  className="px-4 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 active:scale-95 text-white font-bold text-xs flex items-center gap-1.5 shadow-sm transition-all cursor-pointer"
+                  style={{ backgroundColor: '#FF9248', color: '#0F172A' }}
+                  className="px-3.5 py-2 rounded-xl active:scale-95 font-bold text-xs transition-all cursor-pointer"
                 >
-                  <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5">
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
-                  </svg>
-                  <span>Hubungi Admin</span>
+                  Hubungi Admin
                 </button>
                 <button
                   type="button"
                   onClick={() => setIsEditingData(false)}
-                  className="px-4 py-2.5 rounded-xl bg-white hover:bg-slate-50 active:scale-95 text-slate-700 border border-slate-300 font-bold text-xs flex items-center gap-1.5 transition-all shadow-2xs cursor-pointer"
+                  style={{ backgroundColor: '#F9F7F7', color: '#1A1A2E' }}
+                  className="px-3.5 py-2 rounded-xl active:scale-95 font-bold text-xs transition-all cursor-pointer"
                 >
-                  <span>Kembali ke Kartu Pelajar</span>
+                  Kembali ke Kartu
                 </button>
               </div>
             </div>
           </div>
         ) : (
-          <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 md:p-7 relative overflow-hidden">
-            <div className="absolute -right-8 -top-8 w-44 h-44 bg-amber-50 rounded-full blur-2xl pointer-events-none" />
-
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 relative z-10">
+          <div style={{ backgroundColor: '#0F3460', color: '#F9F7F7' }} className="rounded-2xl p-4 sm:p-5 space-y-3.5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
-                <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-xs font-bold mb-3 shadow-2xs">
-                  <span className="w-2 h-2 rounded-full bg-amber-500 animate-ping" />
-                  Perhatian: Data Identitas Belum Lengkap
-                </div>
-                <h1 className="text-2xl md:text-3xl font-black text-slate-800 tracking-tight">
-                  Lengkapi Biodata untuk Menampilkan Kartu
+                <h1 className="text-base sm:text-lg font-bold text-[#F9F7F7] leading-snug">
+                  Lengkapi Biodata Kartu Pelajar
                 </h1>
-                <p className="text-sm text-slate-600 mt-2 max-w-2xl leading-relaxed">
-                  Sesuai dengan ketentuan resmi sekolah, Kartu Pelajar Digital hanya dapat diterbitkan dan diunduh setelah biodata diri, alamat domisili lengkap, kontak orang tua, dan status tempat tinggal telah terisi 100%.
+                <p className="text-xs text-[#F9F7F7]/80 mt-0.5">
+                  Isi {audit.missingList.length} data yang masih kosong untuk mengaktifkan kartu.
                 </p>
               </div>
 
-              {/* Progress Bar Widget */}
-              <div className="bg-slate-50 border border-slate-200/80 rounded-2xl p-4.5 min-w-[240px] shrink-0 shadow-xs">
-                <div className="flex items-center justify-between text-xs font-bold mb-2">
-                  <span className="text-slate-500 uppercase tracking-wider text-[11px]">Kelengkapan Data</span>
-                  <span className="text-sm text-amber-600">
-                    {audit.completedCount} / {audit.totalCount} ({audit.percent}%)
-                  </span>
+              <div style={{ backgroundColor: '#16213E' }} className="rounded-xl px-3.5 py-2.5 min-w-[180px] shrink-0">
+                <div className="flex items-center justify-between text-[11px] font-bold mb-1.5">
+                  <span className="text-[#F9F7F7]/75">Kelengkapan</span>
+                  <span style={{ color: '#7AE582' }}>{audit.completedCount}/{audit.totalCount} ({audit.percent}%)</span>
                 </div>
-                <div className="w-full bg-slate-200 h-2.5 rounded-full overflow-hidden">
-                  <div 
-                    className="h-full transition-all duration-500 rounded-full bg-gradient-to-r from-amber-500 to-orange-500"
-                    style={{ width: `${audit.percent}%` }}
+                <div className="w-full bg-white/15 h-2 rounded-full overflow-hidden">
+                  <div
+                    className="h-full transition-all duration-500 rounded-full"
+                    style={{ width: `${audit.percent}%`, backgroundColor: '#7AE582' }}
                   />
                 </div>
-                <p className="text-[11px] text-slate-400 mt-2">
-                  {audit.missingList.length} data masih perlu dilengkapi
-                </p>
               </div>
             </div>
 
-            {/* Checklist Tag List */}
-            <div className="mt-6 pt-6 border-t border-slate-100">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 mb-3">
-                <span className="text-xs font-bold text-slate-600 uppercase tracking-wider">
-                  Daftar Pengecekan Data Wajib:
-                </span>
-                <span className="text-[11px] text-slate-400 font-medium flex items-center gap-1">
-                  <span>💡</span> Klik item merah untuk langsung menuju kolom pengisian
-                </span>
+            {/* Hanya tampilkan data yang BELUM diisi (tap untuk langsung lompat ke kolom) */}
+            {audit.missingList.length > 0 && (
+              <div className="pt-3 border-t border-white/10">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-[#F9F7F7]/70 mb-2">
+                  Belum diisi (ketuk untuk langsung mengisi):
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {audit.missingList.map((item) => (
+                    <button
+                      type="button"
+                      key={item.key}
+                      onClick={() => scrollToField(item.key)}
+                      style={{ backgroundColor: '#E94560', color: '#F9F7F7' }}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold active:scale-95 transition-transform cursor-pointer"
+                    >
+                      <span>{item.label}</span>
+                      <span>&rarr;</span>
+                    </button>
+                  ))}
+                </div>
               </div>
-              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2">
-                {audit.checklist.map((item) => (
-                  <button
-                    type="button"
-                    key={item.key}
-                    onClick={() => scrollToField(item.key)}
-                    title={`Klik untuk menuju ke pengisian ${item.label}`}
-                    className={`group flex items-center justify-between gap-2 p-2.5 rounded-xl border text-xs text-left transition-all duration-200 cursor-pointer hover:shadow-md hover:scale-[1.02] active:scale-[0.98] ${
-                      item.isComplete
-                        ? 'bg-emerald-50/70 border-emerald-200 text-emerald-800 hover:bg-emerald-100/70 hover:border-emerald-300'
-                        : 'bg-rose-50 border-rose-300 text-rose-800 font-semibold hover:bg-rose-100 hover:border-rose-400 shadow-xs ring-1 ring-rose-200/60'
-                    }`}
-                  >
-                    <div className="flex items-center gap-2 min-w-0">
-                      {item.isComplete ? (
-                        <svg className="w-4 h-4 text-emerald-600 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5">
-                          <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-                        </svg>
-                      ) : (
-                        <svg className="w-4 h-4 text-rose-500 shrink-0 animate-pulse" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5">
-                          <path strokeLinecap="round" strokeLinejoin="round" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-                        </svg>
-                      )}
-                      <span className="truncate">{item.label}</span>
-                    </div>
-                    {!item.isComplete && (
-                      <svg className="w-3.5 h-3.5 text-rose-400 group-hover:translate-x-0.5 group-hover:text-rose-600 transition-all shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5">
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
-                      </svg>
-                    )}
-                  </button>
-                ))}
-              </div>
-            </div>
+            )}
           </div>
         )}
 
         {/* Form Lengkapi Biodata */}
-        <form onSubmit={handleSaveCompletenessForm} className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 md:p-8 space-y-8">
+        <form onSubmit={handleSaveCompletenessForm} className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-6 space-y-6">
           {formError && (
-            <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-semibold flex items-center gap-3 animate-shake">
-              <svg className="w-5 h-5 text-rose-600 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
-              </svg>
+            <div style={{ backgroundColor: '#E94560', color: '#F9F7F7' }} className="p-3.5 rounded-xl text-xs font-bold flex items-center gap-2.5 animate-shake">
               <span>{formError}</span>
             </div>
           )}
 
           {formSuccessMessage && (
-            <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold flex items-center gap-3 animate-fade-in">
-              <svg className="w-5 h-5 text-emerald-600 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-              </svg>
+            <div style={{ backgroundColor: '#7AE582', color: '#0F172A' }} className="p-3.5 rounded-xl text-xs font-bold flex items-center gap-2.5 animate-fade-in">
               <span>{formSuccessMessage}</span>
             </div>
           )}
 
           {/* Bagian 1: Identitas Pribadi Siswa */}
           <div>
-            <div className="flex items-center gap-2.5 pb-3 border-b border-slate-100 mb-5">
-              <div className="w-8 h-8 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center font-black text-sm">
+            <div className="flex items-center gap-2.5 pb-2.5 border-b border-slate-100 mb-4">
+              <div style={{ backgroundColor: '#0F3460', color: '#F9F7F7' }} className="w-7 h-7 rounded-lg flex items-center justify-center font-extrabold text-xs shrink-0">
                 1
               </div>
-              <div>
-                <h3 className="text-base font-bold text-slate-800">Identitas Pribadi Siswa</h3>
-                <p className="text-xs text-slate-400">Data identitas resmi sesuai akta kelahiran / ijazah.</p>
-              </div>
+              <h3 className="text-sm font-bold text-slate-900">Identitas Pribadi</h3>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
@@ -1634,12 +1591,13 @@ export default function SiswaKartuPelajarSection({ studentData, photoUrls = [], 
                   }`}
                 >
                   <label
-                    className={`flex items-center justify-center gap-2.5 p-3 rounded-xl border transition-all ${
+                    style={formData.jenis_kelamin === 'L' ? { backgroundColor: '#0F3460', color: '#F9F7F7', borderColor: '#0F3460' } : undefined}
+                    className={`flex items-center justify-center gap-2 p-2.5 rounded-xl border transition-all ${
                       isLocked ? 'cursor-not-allowed opacity-90' : 'cursor-pointer'
                     } ${
                       formData.jenis_kelamin === 'L'
-                        ? 'bg-indigo-50 border-indigo-500 text-indigo-900 font-bold shadow-xs'
-                        : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
+                        ? 'font-bold'
+                        : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100 font-semibold'
                     }`}
                   >
                     <input
@@ -1651,17 +1609,17 @@ export default function SiswaKartuPelajarSection({ studentData, photoUrls = [], 
                       onChange={() => !isLocked && handleFieldChange('jenis_kelamin', 'L')}
                       className="sr-only"
                     />
-                    <span className="text-base">👦</span>
                     <span className="text-xs">Laki-laki (L)</span>
                   </label>
 
                   <label
-                    className={`flex items-center justify-center gap-2.5 p-3 rounded-xl border transition-all ${
+                    style={formData.jenis_kelamin === 'P' ? { backgroundColor: '#E94560', color: '#F9F7F7', borderColor: '#E94560' } : undefined}
+                    className={`flex items-center justify-center gap-2 p-2.5 rounded-xl border transition-all ${
                       isLocked ? 'cursor-not-allowed opacity-90' : 'cursor-pointer'
                     } ${
                       formData.jenis_kelamin === 'P'
-                        ? 'bg-rose-50 border-rose-500 text-rose-900 font-bold shadow-xs'
-                        : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
+                        ? 'font-bold'
+                        : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100 font-semibold'
                     }`}
                   >
                     <input
@@ -1673,7 +1631,6 @@ export default function SiswaKartuPelajarSection({ studentData, photoUrls = [], 
                       onChange={() => !isLocked && handleFieldChange('jenis_kelamin', 'P')}
                       className="sr-only"
                     />
-                    <span className="text-base">👧</span>
                     <span className="text-xs">Perempuan (P)</span>
                   </label>
                 </div>
@@ -1683,14 +1640,11 @@ export default function SiswaKartuPelajarSection({ studentData, photoUrls = [], 
 
           {/* Bagian 2: Status Domisili & Tempat Tinggal */}
           <div>
-            <div className="flex items-center gap-2.5 pb-3 border-b border-slate-100 mb-5">
-              <div className="w-8 h-8 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center font-black text-sm">
+            <div className="flex items-center gap-2.5 pb-2.5 border-b border-slate-100 mb-4">
+              <div style={{ backgroundColor: '#0F3460', color: '#F9F7F7' }} className="w-7 h-7 rounded-lg flex items-center justify-center font-extrabold text-xs shrink-0">
                 2
               </div>
-              <div>
-                <h3 className="text-base font-bold text-slate-800">Status Tempat Tinggal & Domisili</h3>
-                <p className="text-xs text-slate-400">Informasi bersama siapa siswa tinggal dan alamat tempat tinggal saat ini.</p>
-              </div>
+              <h3 className="text-sm font-bold text-slate-900">Alamat &amp; Tempat Tinggal</h3>
             </div>
 
             <div className="space-y-5">
@@ -1883,29 +1837,26 @@ export default function SiswaKartuPelajarSection({ studentData, photoUrls = [], 
 
           {/* Bagian 3: Kontak Siswa & Orang Tua / Wali */}
           <div>
-            <div className="flex items-center gap-2.5 pb-3 border-b border-slate-100 mb-5">
-              <div className="w-8 h-8 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center font-black text-sm">
+            <div className="flex items-center gap-2.5 pb-2.5 border-b border-slate-100 mb-4">
+              <div style={{ backgroundColor: '#0F3460', color: '#F9F7F7' }} className="w-7 h-7 rounded-lg flex items-center justify-center font-extrabold text-xs shrink-0">
                 3
               </div>
-              <div>
-                <h3 className="text-base font-bold text-slate-800">Kontak Siswa & Orang Tua / Wali</h3>
-                <p className="text-xs text-slate-400">Nomor kontak aktif siswa dan minimal 1 kontak orang tua/wali untuk komunikasi darurat dan informasi sekolah.</p>
-              </div>
+              <h3 className="text-sm font-bold text-slate-900">Kontak Siswa &amp; Orang Tua</h3>
             </div>
 
-            <div className="space-y-5">
+            <div className="space-y-4">
               {/* Kontak Siswa */}
-              <div className="p-4.5 rounded-2xl bg-slate-50 border border-slate-200/80">
-                <div className="flex items-center justify-between mb-1">
+              <div className="p-4 rounded-xl bg-slate-50 border border-slate-200">
+                <div className="flex items-center justify-between mb-1.5">
                   <label className="block text-xs font-bold text-slate-800">
-                    Nomor WhatsApp / HP Siswa <span className="text-rose-500">*</span>
+                    Nomor WhatsApp / HP Siswa <span className="text-[#E94560]">*</span>
                   </label>
                   {(!formData.no_whatsapp || formData.no_whatsapp.replace(/\D/g, '').length < 7) ? (
-                    <span className="text-[10px] font-bold text-rose-600 bg-rose-50 px-2 py-0.5 rounded-full border border-rose-200 animate-pulse">
+                    <span style={{ backgroundColor: '#E94560', color: '#F9F7F7' }} className="text-[10px] font-bold px-2 py-0.5 rounded-full">
                       Belum Diisi
                     </span>
                   ) : (
-                    <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
+                    <span style={{ backgroundColor: '#7AE582', color: '#0F172A' }} className="text-[10px] font-extrabold px-2 py-0.5 rounded-full">
                       Terisi
                     </span>
                   )}
@@ -2042,12 +1993,13 @@ export default function SiswaKartuPelajarSection({ studentData, photoUrls = [], 
                 <button
                   type="submit"
                   disabled={isSavingForm}
-                  className="px-6 py-3 rounded-2xl bg-indigo-600 hover:bg-indigo-700 active:scale-95 text-white font-bold text-xs flex items-center justify-center gap-2 shadow-lg shadow-indigo-600/30 transition-all disabled:opacity-50 cursor-pointer"
+                  style={{ backgroundColor: '#1A1A2E', color: '#F9F7F7' }}
+                  className="w-full sm:w-auto px-6 py-3 rounded-xl hover:opacity-90 active:scale-95 font-bold text-xs flex items-center justify-center gap-2 transition-all disabled:opacity-50 cursor-pointer"
                 >
                   <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5">
                     <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
                   </svg>
-                  <span>Simpan & Tampilkan Kartu Pelajar</span>
+                  <span>Simpan &amp; Buka Kartu Pelajar</span>
                 </button>
               </>
             )}
@@ -2064,59 +2016,49 @@ export default function SiswaKartuPelajarSection({ studentData, photoUrls = [], 
   // =========================================================================
   return (
     <div className="animate-slide-up space-y-6 w-full pb-12">
-      {/* Container Utama Kartu Pelajar (Sesuai Tema Aplikasi) */}
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-7 space-y-6">
-        {/* Bar Status Aktif & Tombol Ubah Biodata */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-slate-100">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-indigo-50 border border-indigo-100 text-indigo-600 flex items-center justify-center text-lg shrink-0">
-              🪪
+      {/* Container Utama Kartu Pelajar (Solid Pekat Midnight Elegance) */}
+      <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden space-y-5 pb-6">
+        {/* Bar Status Aktif & Tombol Ubah Biodata (Solid Pekat Header) */}
+        <div style={{ backgroundColor: '#0F3460', color: '#F9F7F7' }} className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="min-w-0 space-y-1.5">
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <span style={{ backgroundColor: '#7AE582', color: '#0F172A' }} className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-extrabold">
+                Aktif Berlaku
+              </span>
+              <span style={{ backgroundColor: '#1A1A2E', color: '#F9F7F7' }} className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold">
+                Data Terkunci
+              </span>
+              <span className="text-[11px] font-bold text-[#F9F7F7]/85">
+                Kelas {activeStudent?.kelas || '-'} ({activeStudent?.tahun_ajaran || '-'})
+              </span>
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-bold">
-                  <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                  Status: Aktif Berlaku
-                </span>
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-100 border border-slate-200 text-slate-600 text-[11px] font-bold">
-                  🔒 Data Terkunci
-                </span>
-                <span className="text-xs font-bold text-slate-500">
-                  • Kelas {activeStudent?.kelas || '-'} ({activeStudent?.tahun_ajaran || '-'})
-                </span>
-              </div>
-              <p className="text-xs text-slate-400 mt-0.5 font-medium">
-                {activeStudent?.nama_lengkap || activeStudent?.nama || '-'} • NISN: {activeStudent?.nisn || '-'}
-              </p>
-            </div>
+            <p className="text-xs sm:text-sm font-bold text-[#F9F7F7] truncate">
+              {activeStudent?.nama_lengkap || activeStudent?.nama || '-'} <span className="font-mono font-semibold text-[#F9F7F7]/75 text-[11px]">&bull; NISN {activeStudent?.nisn || '-'}</span>
+            </p>
           </div>
 
-          <div className="flex items-center gap-2 self-end sm:self-center">
+          <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={() => setIsEditingData(true)}
-              className="px-3.5 py-2 rounded-xl bg-slate-50 hover:bg-slate-100 active:scale-95 text-slate-700 hover:text-slate-900 border border-slate-200 text-xs font-bold flex items-center gap-1.5 transition-all shadow-2xs cursor-pointer"
+              style={{ backgroundColor: '#F9F7F7', color: '#1A1A2E' }}
+              className="px-3 py-1.5 rounded-xl active:scale-95 text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer"
             >
-              <svg className="w-3.5 h-3.5 text-slate-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-                <path strokeLinecap="round" strokeLinejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
-              </svg>
               <span>Lihat Biodata</span>
             </button>
 
             <button
               type="button"
               onClick={() => setShowAdminContactModal(true)}
-              className="px-3.5 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 active:scale-95 text-amber-800 border border-amber-200 text-xs font-bold flex items-center gap-1.5 transition-all shadow-2xs cursor-pointer"
+              style={{ backgroundColor: '#FF9248', color: '#0F172A' }}
+              className="px-3 py-1.5 rounded-xl active:scale-95 text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer"
               title="Biodata terkunci. Hubungi admin untuk perubahan data"
             >
-              <svg className="w-3.5 h-3.5 text-amber-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
-              </svg>
               <span>Ubah Biodata</span>
             </button>
           </div>
         </div>
+        <div className="px-4 sm:px-6 space-y-5">
 
         {/* Card View Switcher & Display Area */}
         <div className="flex flex-col items-center justify-center space-y-6">
@@ -2216,7 +2158,7 @@ export default function SiswaKartuPelajarSection({ studentData, photoUrls = [], 
               type="button"
               onClick={handlePrint}
               disabled={!isSettingsLoaded}
-              className="px-5 py-2.5 rounded-xl bg-white hover:bg-slate-50 active:scale-95 text-slate-700 border border-slate-200 font-bold text-xs flex items-center gap-2 shadow-2xs transition-all disabled:opacity-50"
+              className="px-5 py-2.5 rounded-xl bg-white hover:bg-slate-50 active:scale-95 text-slate-700 border border-slate-200 font-bold text-xs flex items-center gap-2 transition-all disabled:opacity-50"
             >
               <svg className="w-4 h-4 text-slate-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5">
                 <path strokeLinecap="round" strokeLinejoin="round" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
@@ -2224,6 +2166,7 @@ export default function SiswaKartuPelajarSection({ studentData, photoUrls = [], 
               <span>Cetak Kartu (Print)</span>
             </button>
           </div>
+        </div>
         </div>
       </div>
 

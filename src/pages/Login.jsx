@@ -8,6 +8,7 @@ import { saveAccount, loadAccounts, removeAccount } from '../utils/credentialSto
 import { Capacitor } from '@capacitor/core'
 import { sendWhatsAppMessage } from '../utils/whatsappHelper'
 import { recordAdminAccessAttempt, detectMaliciousPayload } from '../utils/geoTracker'
+import ThemeModeToggle from '../components/ThemeModeToggle'
 // bcrypt diverifikasi server-side via fn_login RPC (tidak perlu di browser)
 
 
@@ -734,7 +735,12 @@ function Login() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center px-4 py-10 overflow-hidden relative">
+    <div className="min-h-screen cirrus-sky-hero cirrus-login-root flex flex-col items-center justify-center px-4 py-10 overflow-hidden relative">
+
+      {/* Toggle Dark / Light Mode di Pojok Kanan Atas */}
+      <div className="fixed z-50 right-4" style={{ top: 'calc(env(safe-area-inset-top, 0px) + 14px)' }}>
+        <ThemeModeToggle />
+      </div>
 
       {/* Tombol WhatsApp Support Melayang */}
       {waSupport.enabled && waSupport.number && (
@@ -753,18 +759,22 @@ function Login() {
 
       
       <div className="text-center w-full flex justify-center z-10 pointer-events-none mb-2 px-4">
-        <img src="/logo.png?v=1784818000" alt="Logo SMP Budi Mulia" className="w-full max-w-[340px] sm:max-w-[460px] md:max-w-[560px] h-auto object-contain drop-shadow-sm" style={{ maxHeight: '50vh' }} />
+        <img src="/logo.png?v=1784818000" alt="Logo SMP Budi Mulia" className="w-full max-w-[300px] sm:max-w-[400px] md:max-w-[460px] h-auto object-contain drop-shadow-md" style={{ maxHeight: '42vh' }} />
       </div>
 
       <div className="w-full max-w-md z-20 relative">
-        <div className="bg-white/95 backdrop-blur-sm border border-slate-200 rounded-xl p-8 shadow-xl">
+        <div className="bg-white/92 backdrop-blur-xl border border-white/80 rounded-[28px] p-7 sm:p-8 shadow-[0_24px_60px_-18px_rgba(15,23,42,0.16)]">
           
           <div className="text-center mb-6">
-            <h2 className="text-xl font-bold text-slate-800">Masuk untuk melanjutkan</h2>
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-100 text-slate-600 text-[11px] font-semibold mb-3">
+              <span className="w-1.5 h-1.5 rounded-full bg-sky-500" />
+              Portal Akademik Digital
+            </span>
+            <h2 className="font-cirrus-display text-2xl font-bold text-slate-900">Masuk untuk melanjutkan</h2>
           </div>
 
           {/* Role Toggle Tabs */}
-          <div className="flex p-1 bg-slate-100 rounded-xl mb-6 flex-wrap">
+          <div className="flex p-1.5 bg-slate-100/90 rounded-full mb-6 flex-wrap gap-1">
             {['Siswa', 'Orang Tua', 'Guru / Staff'].map((role) => (
               <button
                 key={role}
@@ -775,9 +785,9 @@ function Login() {
                   setPassword('')
                   setNotification(null)
                 }}
-                className={`flex-1 py-2 px-2 text-sm font-semibold rounded-lg transition-all duration-200 min-w-[30%] ${
+                className={`flex-1 py-2 px-2 text-xs sm:text-sm font-semibold rounded-full transition-all duration-200 min-w-[30%] ${
                   loginRole === role
-                    ? 'bg-white text-slate-900 shadow-sm border border-slate-200/50'
+                    ? 'bg-slate-900 text-white shadow-sm'
                     : 'text-slate-500 hover:text-slate-700'
                 }`}
               >
@@ -1173,19 +1183,21 @@ function Login() {
         </div>
       )}
 
-      {/* Floating Fullscreen Button */}
-      <button
-        type="button"
-        onClick={toggleAppFullScreen}
-        title={isNativeFullScreen ? 'Keluar Layar Penuh' : 'Layar Penuh'}
-        className="fixed bottom-6 right-6 z-[150] w-12 h-12 bg-indigo-600 hover:bg-indigo-700 text-white rounded-full shadow-2xl flex items-center justify-center transition-all duration-300 hover:scale-110 active:scale-95 group border border-indigo-400"
-      >
-        {isNativeFullScreen ? (
-          <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M9 9L4 4m0 0l5-5M4 4v5M15 9l5-5m0 0l-5-5m5 5v5M9 15l-5 5m0 0l5 5m-5-5v-5M15 15l5 5m0 0l-5 5m5-5v-5"/></svg>
-        ) : (
-          <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M4 8V4m0 0h4M4 4l5 5m11-5h-4m4 0v4m0-4l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5h-4m4 0v-4m0 4l-5-5"/></svg>
-        )}
-      </button>
+      {/* Floating Fullscreen Button (hidden on native Android/iOS apps) */}
+      {!Capacitor.isNativePlatform() && (
+        <button
+          type="button"
+          onClick={toggleAppFullScreen}
+          title={isNativeFullScreen ? 'Keluar Layar Penuh' : 'Layar Penuh'}
+          className="fixed bottom-6 right-6 z-[150] w-12 h-12 bg-indigo-600 hover:bg-indigo-700 text-white rounded-full shadow-2xl flex items-center justify-center transition-all duration-300 hover:scale-110 active:scale-95 group border border-indigo-400"
+        >
+          {isNativeFullScreen ? (
+            <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M9 9L4 4m0 0l5-5M4 4v5M15 9l5-5m0 0l-5-5m5 5v5M9 15l-5 5m0 0l5 5m-5-5v-5M15 15l5 5m0 0l-5 5m5-5v-5"/></svg>
+          ) : (
+            <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M4 8V4m0 0h4M4 4l5 5m11-5h-4m4 0v4m0-4l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5h-4m4 0v-4m0 4l-5-5"/></svg>
+          )}
+        </button>
+      )}
 
       {/* iOS Fullscreen Hint Modal */}
       {showIosFsHint && (

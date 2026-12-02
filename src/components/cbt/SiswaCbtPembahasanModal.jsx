@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react'
+import { createPortal } from 'react-dom'
 import { supabase } from '../../supabaseClient'
 import { renderFormattedMath } from './CbtSoalRenderer'
 
@@ -170,39 +171,39 @@ export default function SiswaCbtPembahasanModal({
   const isUraian = currentItem?.tipe_soal === 'uraian' || currentItem?.tipe_soal === 'essay'
   const isMenjodohkan = currentItem?.tipe_soal === 'menjodohkan'
 
-  return (
-    <div className="fixed inset-0 z-[200] flex items-center justify-center p-0 md:p-6 bg-slate-950/70 backdrop-blur-xs">
-      <div className="bg-white md:rounded-3xl w-full max-w-5xl h-full md:h-[92vh] flex flex-col shadow-2xl border-0 md:border border-slate-100 overflow-hidden animate-scale-up">
+  return createPortal(
+    <div className="fixed inset-0 z-[200] flex items-center justify-center p-0 md:p-4 bg-black/70">
+      <div className="bg-white md:rounded-3xl w-full max-w-4xl h-[100dvh] md:h-[94vh] flex flex-col shadow-2xl border-0 md:border border-slate-200 overflow-hidden">
         
         {/* HEADER MODAL PEMBAHASAN */}
-        <div className="px-4 py-3 md:px-6 md:py-4 border-b border-slate-100 bg-white flex items-center justify-between gap-3 shrink-0">
+        <div className="px-4 pb-3 pt-[calc(env(safe-area-inset-top,0px)+0.75rem)] md:px-6 md:py-4 border-b border-slate-200 bg-white flex items-center justify-between gap-3 shrink-0">
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2 flex-wrap mb-0.5">
-              <span className="text-[10px] md:text-[11px] font-extrabold text-indigo-600 bg-indigo-50 border border-indigo-200/80 px-2 py-0.5 rounded-full uppercase tracking-wider">
-                Pembahasan & Evaluasi Ujian
+              <span style={{ backgroundColor: '#7CD4FD', color: '#0F172A' }} className="text-[10px] font-extrabold px-2.5 py-0.5 rounded-full uppercase tracking-wider">
+                Pembahasan Ujian
               </span>
-              <span className="text-[10px] md:text-[11px] font-bold text-slate-500">
+              <span className="text-[11px] font-bold text-slate-500 truncate">
                 {sesi.mapel || 'Mata Pelajaran'}
               </span>
             </div>
-            <h3 className="text-sm md:text-base font-bold text-slate-900 truncate" title={sesi.judul}>
+            <h3 className="text-sm md:text-base font-extrabold text-slate-900 truncate" title={sesi.judul}>
               {sesi.judul}
             </h3>
           </div>
 
           {/* Quick Score Badge & Close Button */}
           <div className="flex items-center gap-2 shrink-0">
-            <div className="hidden sm:flex items-center gap-1.5 px-3 py-1 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold">
+            <div className="hidden sm:flex items-center gap-1.5 px-3 py-1 bg-slate-100 rounded-xl text-xs font-bold">
               <span className="text-emerald-600 font-extrabold">{countBenar} Benar</span>
               <span className="text-slate-300">•</span>
               <span className="text-rose-600 font-extrabold">{countSalah} Salah</span>
               <span className="text-slate-300">•</span>
-              <span className="text-indigo-600 font-extrabold">Nilai: {percentScore}</span>
+              <span className="text-slate-900 font-extrabold">Nilai: {percentScore}</span>
             </div>
 
             <button
               onClick={onClose}
-              className="w-8 h-8 md:w-9 md:h-9 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 hover:text-slate-700 flex items-center justify-center transition-all active:scale-95"
+              className="w-8 h-8 md:w-9 md:h-9 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center transition-all active:scale-95 cursor-pointer"
               title="Tutup Pembahasan (Esc)"
             >
               <svg className="w-4 h-4 md:w-5 md:h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -212,19 +213,22 @@ export default function SiswaCbtPembahasanModal({
           </div>
         </div>
 
-        {/* STRIP NOMOR SOAL KHUSUS HP (Horizontal Scroll - Menghemat Tinggi Layar!) */}
+        {/* STRIP PILIH NOMOR SOAL DI BAGIAN ATAS (Full-Width Horizontal Scroll) */}
         {!loading && reviewItems.length > 0 && (
-          <div className="md:hidden bg-slate-50 border-b border-slate-200 px-3 py-2 flex items-center justify-between gap-2 shrink-0">
+          <div className="bg-slate-50 border-b border-slate-200 px-3 sm:px-5 py-2.5 flex items-center justify-between gap-2 shrink-0">
             <div 
               ref={mobilePillRef}
               className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5 flex-1"
             >
               {reviewItems.map((item, idx) => {
+                let pillStyle = undefined
                 let badgeColor = 'bg-slate-200 text-slate-700'
                 if (item.is_correct === true) {
-                  badgeColor = 'bg-emerald-500 text-white'
+                  pillStyle = { backgroundColor: '#7AE582', color: '#0F172A' }
+                  badgeColor = ''
                 } else if (item.is_correct === false) {
-                  badgeColor = 'bg-rose-500 text-white'
+                  pillStyle = { backgroundColor: '#E94560', color: '#F9F7F7' }
+                  badgeColor = ''
                 }
 
                 const isActive = selectedNumber === idx
@@ -233,10 +237,11 @@ export default function SiswaCbtPembahasanModal({
                   <button
                     key={item.id || idx}
                     onClick={() => setSelectedNumber(idx)}
-                    className={`h-8 min-w-[32px] px-2 rounded-lg text-xs font-bold shrink-0 transition-all ${badgeColor} ${
+                    style={pillStyle}
+                    className={`h-8 min-w-[34px] px-2 rounded-lg text-xs font-extrabold shrink-0 transition-all cursor-pointer ${badgeColor} ${
                       isActive 
-                        ? 'ring-2 ring-indigo-600 ring-offset-2 scale-105 shadow-xs font-black' 
-                        : 'opacity-90 hover:opacity-100'
+                        ? 'ring-2 ring-slate-900 ring-offset-1 scale-105' 
+                        : 'opacity-85 hover:opacity-100'
                     }`}
                   >
                     {idx + 1}
@@ -245,94 +250,31 @@ export default function SiswaCbtPembahasanModal({
               })}
             </div>
 
-            {/* Tombol Grid Popup untuk HP jika ingin melompat jauh */}
+            {/* Tombol Grid Popup untuk lompat cepat */}
             <button
               onClick={() => setShowMobileGridModal(true)}
-              className="p-1.5 bg-white border border-slate-200 rounded-lg text-slate-600 hover:text-indigo-600 shrink-0 shadow-2xs text-xs font-bold flex items-center gap-1"
-              title="Buka Palet Semua Nomor"
+              style={{ backgroundColor: '#7CD4FD', color: '#0F172A' }}
+              className="px-2.5 py-1.5 rounded-lg shrink-0 text-xs font-extrabold flex items-center gap-1 cursor-pointer hover:opacity-90"
+              title="Buka Semua Nomor"
             >
               <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 6h16M4 12h16m-7 6h7" />
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.2" d="M4 6h16M4 12h16m-7 6h7" />
               </svg>
-              <span className="hidden xs:inline">Daftar</span>
+              <span className="hidden sm:inline">Semua</span>
             </button>
           </div>
         )}
 
-        {/* BODY UTAMA: SIDEBAR DESKTOP + KONTEN SOAL LAPANG */}
+        {/* BODY UTAMA: KONTEN SOAL & PEMBAHASAN FULL HEIGHT */}
         {loading ? (
           <div className="flex-1 flex flex-col items-center justify-center p-12 text-center text-slate-400">
-            <span className="animate-spin inline-block text-3xl mb-3 text-indigo-600">⟳</span>
-            <p className="text-sm font-semibold text-slate-600">Memuat lembar pembahasan & evaluasi...</p>
-            <p className="text-xs text-slate-400 mt-1">Mengambil kunci jawaban, penskoran, dan rubrik guru</p>
+            <span className="animate-spin inline-block text-3xl mb-3 text-slate-700">⟳</span>
+            <p className="text-sm font-semibold text-slate-600">Memuat lembar pembahasan &amp; evaluasi...</p>
           </div>
         ) : (
-          <div className="flex-1 overflow-hidden flex flex-col md:flex-row">
-            
-            {/* SIDEBAR PALET NOMOR KHUSUS DESKTOP */}
-            <div className="hidden md:flex md:w-60 flex-col border-r border-slate-100 bg-slate-50/60 p-4 overflow-y-auto shrink-0">
-              <div className="flex items-center justify-between mb-3">
-                <span className="text-xs font-bold text-slate-700">
-                  Daftar Soal ({reviewItems.length})
-                </span>
-                <span className="text-[11px] font-mono font-bold text-indigo-600">
-                  {selectedNumber + 1}/{reviewItems.length}
-                </span>
-              </div>
-
-              {/* Grid Nomor */}
-              <div className="grid grid-cols-4 gap-2 mb-4">
-                {reviewItems.map((item, idx) => {
-                  let badge = 'bg-slate-200 text-slate-700 hover:bg-slate-300'
-                  if (item.is_correct === true) {
-                    badge = 'bg-emerald-500 text-white hover:bg-emerald-600'
-                  } else if (item.is_correct === false) {
-                    badge = 'bg-rose-500 text-white hover:bg-rose-600'
-                  }
-
-                  const isActive = selectedNumber === idx
-
-                  return (
-                    <button
-                      key={item.id || idx}
-                      onClick={() => setSelectedNumber(idx)}
-                      className={`h-9 rounded-xl text-xs font-bold transition-all shadow-2xs ${badge} ${
-                        isActive 
-                          ? 'ring-2 ring-indigo-600 ring-offset-2 scale-105 font-black z-10' 
-                          : ''
-                      }`}
-                    >
-                      {idx + 1}
-                    </button>
-                  )
-                })}
-              </div>
-
-              {/* Legend Status Nilai */}
-              <div className="mt-auto pt-4 border-t border-slate-200 space-y-2 text-[11px] font-medium text-slate-600">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <span className="w-3 h-3 rounded-full bg-emerald-500"></span>
-                    <span>Jawaban Benar</span>
-                  </div>
-                  <span className="font-bold text-emerald-700">{countBenar}</span>
-                </div>
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <span className="w-3 h-3 rounded-full bg-rose-500"></span>
-                    <span>Jawaban Salah</span>
-                  </div>
-                  <span className="font-bold text-rose-700">{countSalah}</span>
-                </div>
-                <div className="pt-2 border-t border-slate-200 flex items-center justify-between font-bold text-slate-800">
-                  <span>Total Poin:</span>
-                  <span className="text-indigo-600 font-mono">{totalScore} / {totalBobot}</span>
-                </div>
-              </div>
-            </div>
-
-            {/* MAIN CONTENT STAGE: SOAL, OPSI, & PEMBAHASAN GURU */}
-            <div className="flex-1 overflow-y-auto p-4 md:p-8 flex flex-col justify-between">
+          <div className="flex-1 overflow-hidden flex flex-col">
+            {/* MAIN CONTENT STAGE: SOAL, OPSI, & PEMBAHASAN GURU (FULL) */}
+            <div className="flex-1 overflow-y-auto p-4 sm:p-6 flex flex-col justify-between">
               {currentItem ? (
                 <div className="max-w-3xl mx-auto w-full space-y-6">
                   
@@ -606,6 +548,7 @@ export default function SiswaCbtPembahasanModal({
         )}
 
       </div>
-    </div>
+    </div>,
+    document.body
   )
 }

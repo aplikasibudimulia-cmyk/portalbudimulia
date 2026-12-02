@@ -18,6 +18,49 @@ serve(async (req) => {
     const supabaseKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
     const supabase = createClient(supabaseUrl, supabaseKey)
 
+    // Verifikasi pemanggil (WAJIB sesi staf sah ATAU siswa/ortu untuk NISN dirinya sendiri)
+    let isStaff = false
+    let callerNisn: string | null = null
+    const clientInfo = req.headers.get('x-client-info') || ''
+    const tokenMatch = clientInfo.match(/ebm_token:([^;\s]+)/)
+    if (tokenMatch?.[1]) {
+      const { data: sess } = await supabase
+        .from('app_sessions')
+        .select('role, foreign_id')
+        .eq('session_token', tokenMatch[1])
+        .gt('expires_at', new Date().toISOString())
+        .maybeSingle()
+      const role = String(sess?.role || '').toLowerCase()
+      if (['guru', 'admin', 'staff', 'staf', 'piket'].includes(role)) isStaff = true
+      else if (['murid', 'siswa', 'orang_tua'].includes(role)) callerNisn = String(sess?.foreign_id || '').trim() || null
+    }
+    if (!isStaff && !callerNisn) {
+      const authHeader = req.headers.get('authorization') || ''
+      if (authHeader.toLowerCase().startsWith('bearer ')) {
+        const jwt = authHeader.slice(7).trim()
+        if (jwt && jwt.split('.').length === 3) {
+          const { data: userRes } = await supabase.auth.getUser(jwt)
+          const user = userRes?.user
+          if (user) {
+            if (String(user.email || '').toLowerCase() === 'aplikasibudimulia@gmail.com' || (user.app_metadata as Record<string, unknown>)?.role === 'admin') {
+              isStaff = true
+            } else {
+              const { data: akun } = await supabase.from('akun_pengguna').select('role, foreign_id').eq('id', user.id).eq('status', 'aktif').maybeSingle()
+              const role = String(akun?.role || '').toLowerCase()
+              if (['guru', 'admin', 'staff', 'staf', 'piket'].includes(role)) isStaff = true
+              else if (['murid', 'siswa', 'orang_tua'].includes(role)) callerNisn = String(akun?.foreign_id || '').trim() || null
+            }
+          }
+        }
+      }
+    }
+    if (!isStaff && (!callerNisn || String(nisn || '').trim() !== callerNisn)) {
+      return new Response(JSON.stringify({ ok: false, error: 'Unauthorized: Sesi tidak berwenang mengirim notifikasi Telegram ini.' }), {
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        status: 401
+      })
+    }
+
     // Ambil bot token dari pengaturan_sekolah
     const { data: botTokenRow } = await supabase
       .from('pengaturan_sekolah')

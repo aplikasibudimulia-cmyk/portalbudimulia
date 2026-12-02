@@ -2,7 +2,7 @@ import { useState, useEffect, useMemo } from 'react'
 import { createPortal } from 'react-dom'
 import { supabase } from '../supabaseClient'
 
-const ADMIN_EMAIL = (import.meta.env.VITE_ADMIN_EMAIL || 'aplikasibudimulia@gmail.com').toLowerCase()
+const ADMIN_EMAIL = (import.meta.env.VITE_ADMIN_EMAIL || '').toLowerCase()
 
 /**
  * Klasifikasi otomatis tingkat ancaman dari setiap baris log akses
@@ -105,24 +105,43 @@ export default function AdminActivityLogSection() {
   const [alertNotification, setAlertNotification] = useState(null)
   const [selectedPhoto, setSelectedPhoto] = useState(null)
 
-  // 🔒 Kunci Keamanan Khusus Menu Log Aktivitas
-  const LOG_SECURITY_PIN = 'Bm135531@@'
+  // 🔒 Kunci Keamanan Khusus Menu Log Aktivitas (verifikasi server-side via Supabase Auth, ZERO hardcoded PIN/password!)
   const [isUnlocked, setIsUnlocked] = useState(() => {
     return sessionStorage.getItem('ebm_log_unlocked') === 'true'
   })
   const [securityPinInput, setSecurityPinInput] = useState('')
   const [pinError, setPinError] = useState('')
+  const [verifyingPin, setVerifyingPin] = useState(false)
   const [showPin, setShowPin] = useState(false)
 
-  const handleVerifyPin = (e) => {
+  const handleVerifyPin = async (e) => {
     e.preventDefault()
-    if (securityPinInput === LOG_SECURITY_PIN) {
-      sessionStorage.setItem('ebm_log_unlocked', 'true')
-      setIsUnlocked(true)
-      setPinError('')
-      setSecurityPinInput('')
-    } else {
-      setPinError('Kode otorisasi salah. Akses Log Aktivitas ditolak!')
+    if (!securityPinInput.trim() || verifyingPin) return
+    setVerifyingPin(true)
+    setPinError('')
+    try {
+      const { data: { session } } = await supabase.auth.getSession()
+      const currentEmail = session?.user?.email
+      if (!currentEmail) {
+        setPinError('Sesi Administrator tidak ditemukan. Silakan login ulang.')
+        return
+      }
+      const { error } = await supabase.auth.signInWithPassword({
+        email: currentEmail,
+        password: securityPinInput
+      })
+      if (!error) {
+        sessionStorage.setItem('ebm_log_unlocked', 'true')
+        setIsUnlocked(true)
+        setPinError('')
+        setSecurityPinInput('')
+      } else {
+        setPinError('Kata sandi otorisasi salah. Akses Log Aktivitas ditolak!')
+      }
+    } catch {
+      setPinError('Gagal memverifikasi otorisasi ke server.')
+    } finally {
+      setVerifyingPin(false)
     }
   }
 
@@ -696,7 +715,7 @@ export default function AdminActivityLogSection() {
     })
   }, [logs, generalCategory, generalSearch, siswaMap])
 
-  // Jika menu belum dibuka dengan kode keamanan Bm135531@@, tampilkan layar gembok proteksi
+  // Jika menu belum dibuka dengan verifikasi sandi Administrator, tampilkan layar gembok proteksi
   if (!isUnlocked) {
     return (
       <div className="min-h-[460px] flex items-center justify-center p-4 animate-fade-in font-sans">

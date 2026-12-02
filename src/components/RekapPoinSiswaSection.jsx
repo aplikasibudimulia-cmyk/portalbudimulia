@@ -30,14 +30,21 @@ const assignTieRanks = (items, scoreFn) => {
   })
 }
 
-// Helper untuk mengambil seluruh baris data dari Supabase dengan paginasi (bypass limit 1000 bawaan)
+// Helper untuk mengambil seluruh baris data dari Supabase dengan paginasi (bypass limit 1000 bawaan) + anti-duplikat by id
 const fetchAllRows = async (queryBuilder, pageSize = 1000) => {
   let allRows = []
+  const seenIds = new Set()
   let from = 0
   while (true) {
     const { data, error } = await queryBuilder(from, from + pageSize - 1)
     if (error || !data || data.length === 0) break
-    allRows = allRows.concat(data)
+    for (const row of data) {
+      if (row && row.id !== undefined && row.id !== null) {
+        if (seenIds.has(row.id)) continue
+        seenIds.add(row.id)
+      }
+      allRows.push(row)
+    }
     if (data.length < pageSize) break
     from += pageSize
   }
@@ -777,11 +784,12 @@ export default function RekapPoinSiswaSection({ session, activeTa }) {
         }
       }
 
-      // 1. Query point_records (dengan paginasi penuh)
+      // 1. Query point_records (dengan paginasi penuh + order stabil agar tidak double-count antar halaman)
       const filteredRecords = await fetchAllRows((from, to) => {
         let query = supabase.from('point_records').select('*')
           .gte('tanggal', start)
           .lte('tanggal', end)
+          .order('id', { ascending: true })
           .range(from, to)
 
         if (activeTa?.id) {

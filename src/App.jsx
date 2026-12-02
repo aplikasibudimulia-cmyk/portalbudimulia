@@ -10,6 +10,7 @@ import { processPresensiQueue } from './utils/presensiQueue'
 import AppUpdateModal from './components/AppUpdateModal'
 import SecurityInterventionModal from './components/SecurityInterventionModal'
 import DevToolsWatcher from './components/DevToolsWatcher'
+import BrandLoadingScreen from './components/BrandLoadingScreen'
 import { AdminRoute, GuruRoute, StudentRoute, ParentRoute } from './components/ProtectedRoute'
 
 // Setelah tombol Keluar ditekan, blokir penulisan ulang sesi oleh proses async yang masih berjalan
@@ -613,13 +614,7 @@ function App() {
         <AppUpdateModal />
         <SecurityInterventionModal />
         <DevToolsWatcher />
-        <Suspense fallback={
-          <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', backgroundColor: '#f8fafc', gap: 12 }}>
-            <div style={{ width: '36px', height: '36px', border: '3px solid #e2e8f0', borderTopColor: '#059669', borderRadius: '50%', animation: 'spin 0.8s linear infinite' }} />
-            <span style={{ fontSize: '13px', color: '#64748b', fontWeight: 500 }}>Memuat halaman...</span>
-            <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
-          </div>
-        }>
+        <Suspense fallback={<BrandLoadingScreen message="Memuat halaman..." />}>
           <Routes>
             <Route path="/" element={<RootRouter />} />
             <Route path="/login" element={<Login />} />

@@ -279,39 +279,44 @@ export default function SiswaDashboardWidgets({ studentData, menuTypes, onNaviga
         const isWaktunyaPulang = !hasPulang && sesiPulangAktif
         const isBelumMasuk = !hasMasuk && !sesiPulangAktif
 
+        const cardBg = isBelumMasuk ? '#E94560' : isWaktunyaPulang ? '#0F3460' : '#16213E'
+
         return (
-          <div className={`p-6 rounded-2xl shadow-sm border ${isSelesaiHariIni ? 'bg-white border-slate-200' : isWaktunyaPulang ? 'bg-blue-50/70 border-blue-200' : hasMasuk ? 'bg-white border-slate-200' : 'bg-amber-50 border-amber-200'}`}>
-            <div className="flex items-center justify-between gap-4 flex-wrap sm:flex-nowrap">
-              <div>
-                <h3 className="font-bold text-slate-800 text-lg mb-1">
-                  {isSelesaiHariIni ? (
-                    `Sampai jumpa besok, ${studentData.nama_lengkap.split(' ')[0]}! 👋`
-                  ) : isWaktunyaPulang ? (
-                    'Sesi Presensi Pulang Dibuka! 🏠'
-                  ) : hasMasuk ? (
-                    `Selamat datang, ${studentData.nama_lengkap.split(' ')[0]}! 🎉`
-                  ) : (
-                    'Perhatian: Belum Presensi Masuk'
-                  )}
+          <div
+            style={{ backgroundColor: cardBg, color: '#F9F7F7' }}
+            className="p-4 sm:p-5 rounded-2xl"
+          >
+            <div className="flex items-center justify-between gap-3 flex-wrap sm:flex-nowrap">
+              <div className="min-w-0">
+                <h3 className="font-bold text-sm sm:text-base text-[#F9F7F7] leading-snug">
+                  {isWaktunyaPulang
+                    ? 'Sesi Presensi Pulang Dibuka'
+                    : isBelumMasuk
+                    ? 'Belum Presensi Masuk Hari Ini'
+                    : 'Catatan Presensi Harian'}
                 </h3>
                 {presensiHariIni && presensiHariIni.length > 0 ? (
-                  <div className="text-sm text-slate-500 flex flex-wrap gap-x-4 gap-y-1.5 mt-1">
+                  <div className="flex flex-wrap gap-2 mt-2">
                     {presensiHariIni.map(p => (
-                      <span key={p.id} className="flex items-center gap-1.5 bg-slate-50 px-2.5 py-1 rounded-xl border border-slate-100">
-                        <span className="font-extrabold capitalize text-xs text-slate-500">{p.tipe || 'masuk'}:</span>
-                        <span className="font-bold text-xs text-slate-700">{STATUS_LABELS[p.status] || p.status}</span>
-                        <span className="text-xs text-slate-400 font-mono">({p.waktu})</span>
+                      <span
+                        key={p.id}
+                        style={{ backgroundColor: '#7AE582', color: '#0F172A' }}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold"
+                      >
+                        <span className="capitalize">{p.tipe || 'masuk'}:</span>
+                        <span className="font-extrabold">{STATUS_LABELS[p.status] || p.status}</span>
+                        <span className="font-mono opacity-80">({p.waktu})</span>
                       </span>
                     ))}
                     {isWaktunyaPulang && (
-                      <span className="text-xs font-bold text-blue-700 self-center">
-                        • Silakan lakukan presensi pulang
+                      <span className="text-[11px] font-semibold text-[#F9F7F7]/85 self-center">
+                        Silakan lakukan presensi pulang
                       </span>
                     )}
                   </div>
                 ) : (
-                  <p className="text-sm text-amber-700">
-                    Anda belum melakukan presensi hari ini. Silakan klik tombol di samping.
+                  <p className="text-xs text-[#F9F7F7]/85 mt-1">
+                    Anda belum melakukan presensi hari ini. Silakan tekan tombol di samping.
                   </p>
                 )}
               </div>
@@ -320,14 +325,16 @@ export default function SiswaDashboardWidgets({ studentData, menuTypes, onNaviga
               {isWaktunyaPulang ? (
                 <button 
                   onClick={() => onNavigate('PRESENSI')}
-                  className="px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm rounded-xl transition-all whitespace-nowrap shadow-md shadow-blue-100 cursor-pointer"
+                  style={{ backgroundColor: '#F9F7F7', color: '#1A1A2E' }}
+                  className="px-4 py-2 font-bold text-xs rounded-xl transition-all active:scale-95 whitespace-nowrap cursor-pointer"
                 >
                   Presensi Pulang
                 </button>
               ) : isBelumMasuk ? (
                 <button 
                   onClick={() => onNavigate('PRESENSI')}
-                  className="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm rounded-xl transition-all whitespace-nowrap shadow-md shadow-indigo-100 cursor-pointer"
+                  style={{ backgroundColor: '#1A1A2E', color: '#F9F7F7' }}
+                  className="px-4 py-2 font-bold text-xs rounded-xl transition-all active:scale-95 whitespace-nowrap cursor-pointer"
                 >
                   Presensi Masuk
                 </button>
@@ -350,22 +357,23 @@ export default function SiswaDashboardWidgets({ studentData, menuTypes, onNaviga
               <svg className="w-5 h-5 text-slate-300 group-hover:text-indigo-400 transition-colors" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5l7 7-7 7"/></svg>
             </div>
             <div className="grid grid-cols-4 gap-2 mb-4 text-center">
-              <div className="bg-emerald-50 rounded-xl p-2 border border-emerald-100">
-                <p className="text-xl font-black text-emerald-600">{rekapBulan.H + rekapBulan.T}</p>
-                <p className="text-[10px] font-bold text-emerald-500 uppercase">Hadir</p>
-              </div>
-              <div className="bg-blue-50 rounded-xl p-2 border border-blue-100">
-                <p className="text-xl font-black text-blue-600">{rekapBulan.S}</p>
-                <p className="text-[10px] font-bold text-blue-500 uppercase">Sakit</p>
-              </div>
-              <div className="bg-purple-50 rounded-xl p-2 border border-purple-100">
-                <p className="text-xl font-black text-purple-600">{rekapBulan.I}</p>
-                <p className="text-[10px] font-bold text-purple-500 uppercase">Izin</p>
-              </div>
-              <div className="bg-rose-50 rounded-xl p-2 border border-rose-100">
-                <p className="text-xl font-black text-rose-600">{rekapBulan.A}</p>
-                <p className="text-[10px] font-bold text-rose-500 uppercase">Alpha</p>
-              </div>
+              {[
+                { label: 'Hadir', value: rekapBulan.H + rekapBulan.T, bg: '#7AE582', text: '#0F172A', sub: 'rgba(15,23,42,0.75)' },
+                { label: 'Sakit', value: rekapBulan.S, bg: '#7CD4FD', text: '#0F172A', sub: 'rgba(15,23,42,0.75)' },
+                { label: 'Izin', value: rekapBulan.I, bg: '#FF9248', text: '#0F172A', sub: 'rgba(15,23,42,0.75)' },
+                { label: 'Alpha', value: rekapBulan.A, bg: '#E94560', text: '#F9F7F7', sub: 'rgba(249,247,247,0.85)' },
+              ].map((st) => (
+                <div
+                  key={st.label}
+                  style={{ backgroundColor: st.bg, color: st.text }}
+                  className="rounded-xl p-2.5"
+                >
+                  <p className="font-cirrus-display text-xl font-extrabold" style={{ color: st.text }}>{st.value}</p>
+                  <p className="text-[10px] font-extrabold uppercase tracking-wide mt-0.5" style={{ color: st.sub }}>
+                    {st.label}
+                  </p>
+                </div>
+              ))}
             </div>
             <div className="w-full bg-slate-100 rounded-full h-2 mb-1.5 overflow-hidden">
               <div className={`h-2 rounded-full ${pbColor}`} style={{ width: `${persentaseHadir}%` }}></div>
@@ -393,7 +401,10 @@ export default function SiswaDashboardWidgets({ studentData, menuTypes, onNaviga
                       <p className="text-xs font-bold text-slate-400 uppercase tracking-wider">{n.nilai_komponen?.mata_pelajaran?.nama}</p>
                       <p className="text-sm font-bold text-slate-700 truncate">{n.nilai_komponen?.nama}</p>
                     </div>
-                    <div className="w-10 h-10 shrink-0 bg-indigo-100 text-indigo-700 font-black rounded-lg flex items-center justify-center">
+                    <div
+                      style={{ backgroundColor: '#0F3460', color: '#F9F7F7' }}
+                      className="w-10 h-10 shrink-0 font-black rounded-xl flex items-center justify-center"
+                    >
                       {n.nilai}
                     </div>
                   </div>
@@ -480,10 +491,10 @@ export default function SiswaDashboardWidgets({ studentData, menuTypes, onNaviga
 
       {/* WIDGET 6 & 7: Motivasi & Countdown */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        <div className="bg-gradient-to-br from-indigo-50 to-blue-50 p-6 rounded-2xl border border-indigo-100 flex items-start gap-4">
-          <svg className="w-8 h-8 text-indigo-400 shrink-0" fill="currentColor" viewBox="0 0 24 24"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
+        <div className="bg-white p-6 rounded-2xl border border-slate-200 flex items-start gap-4 shadow-xs">
+          <svg className="w-7 h-7 text-sky-500 shrink-0 mt-0.5" fill="currentColor" viewBox="0 0 24 24"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
           <div>
-            <p className="text-xs font-bold text-indigo-400 uppercase tracking-wider mb-2">Motivasi Hari Ini</p>
+            <p className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-1.5">Motivasi Hari Ini</p>
             <p className="text-sm font-medium text-slate-700 italic leading-relaxed">"{motivasi}"</p>
           </div>
         </div>

@@ -18,6 +18,25 @@ const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY
 // Diingat selama halaman terbuka agar tidak mengecek berulang bila fungsi belum ada
 let serverFunctionMissing = false
 
+function getAuthSessionToken() {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      const token = localStorage.getItem('ebm_session_token')
+      if (token) return token
+      for (const k of ['guru_session', 'siswa_session', 'orangtua_session']) {
+        const raw = localStorage.getItem(k)
+        if (raw) {
+          const parsed = JSON.parse(raw)
+          if (parsed && typeof parsed === 'object' && parsed.session_token) {
+            return parsed.session_token
+          }
+        }
+      }
+    }
+  } catch (_) {}
+  return ''
+}
+
 /**
  * Panggil Edge Function. Mengembalikan { fallback: true } HANYA jika fungsi belum
  * ter-deploy (404). Error lain (mis. 429 dibatasi, 500) tidak memicu jalur lama
@@ -28,14 +47,23 @@ async function callServer(payload) {
     return { fallback: true }
   }
 
+  const sessionToken = getAuthSessionToken()
+  const headers = {
+    'Content-Type': 'application/json',
+    Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
+    apikey: SUPABASE_ANON_KEY,
+  }
+  if (sessionToken) {
+    headers['x-session-token'] = sessionToken
+  }
+
   const res = await fetch(`${SUPABASE_URL}/functions/v1/fcm-send`, {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
-      apikey: SUPABASE_ANON_KEY,
-    },
-    body: JSON.stringify(payload),
+    headers,
+    body: JSON.stringify({
+      ...payload,
+      session_token: sessionToken || undefined,
+    }),
   })
 
   if (res.status === 404) {

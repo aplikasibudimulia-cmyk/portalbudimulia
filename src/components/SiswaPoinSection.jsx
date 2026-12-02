@@ -301,23 +301,26 @@ export default function SiswaPoinSection({
                     <p className="text-xs text-slate-400 mt-0.5">Daftar pencatatan poin resmi oleh pihak sekolah</p>
                   </div>
                   
-                  {/* Filter Sub-Tabs */}
-                  <div className="flex items-center gap-1.5 bg-slate-200/70 p-1 rounded-xl text-xs font-bold">
+                  {/* Filter Sub-Tabs Solid Pekat */}
+                  <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl text-[11px] font-bold">
                     <button
                       onClick={() => setHistoryFilter('all')}
-                      className={`px-3 py-1 rounded-lg transition-all ${historyFilter === 'all' ? 'bg-white text-slate-800 shadow-2xs' : 'text-slate-600 hover:text-slate-900'}`}
+                      style={historyFilter === 'all' ? { backgroundColor: '#1A1A2E', color: '#F9F7F7' } : undefined}
+                      className={`px-2.5 py-1.5 rounded-lg transition-all ${historyFilter === 'all' ? '' : 'text-slate-600 hover:text-slate-900'}`}
                     >
                       Semua ({displayedHistory.length})
                     </button>
                     <button
                       onClick={() => setHistoryFilter('positive')}
-                      className={`px-3 py-1 rounded-lg transition-all ${historyFilter === 'positive' ? 'bg-emerald-600 text-white shadow-2xs' : 'text-emerald-700 hover:text-emerald-900'}`}
+                      style={historyFilter === 'positive' ? { backgroundColor: '#7AE582', color: '#0F172A' } : undefined}
+                      className={`px-2.5 py-1.5 rounded-lg transition-all ${historyFilter === 'positive' ? '' : 'text-slate-600 hover:text-slate-900'}`}
                     >
                       Prestasi (+{positifCount})
                     </button>
                     <button
                       onClick={() => setHistoryFilter('negative')}
-                      className={`px-3 py-1 rounded-lg transition-all ${historyFilter === 'negative' ? 'bg-rose-600 text-white shadow-2xs' : 'text-rose-700 hover:text-rose-900'}`}
+                      style={historyFilter === 'negative' ? { backgroundColor: '#E94560', color: '#F9F7F7' } : undefined}
+                      className={`px-2.5 py-1.5 rounded-lg transition-all ${historyFilter === 'negative' ? '' : 'text-slate-600 hover:text-slate-900'}`}
                     >
                       Pelanggaran (-{negatifCount})
                     </button>
@@ -381,7 +384,14 @@ export default function SiswaPoinSection({
                                   {rec.keterangan || '-'}
                                 </td>
                                 <td className="py-3.5 px-5 text-center whitespace-nowrap">
-                                  <span className={`font-black ${isMinus ? 'text-rose-600' : 'text-emerald-600'}`}>
+                                  <span
+                                    style={
+                                      isMinus
+                                        ? { backgroundColor: '#E94560', color: '#F9F7F7' }
+                                        : { backgroundColor: '#7AE582', color: '#0F172A' }
+                                    }
+                                    className="inline-flex items-center justify-center min-w-[36px] px-2 py-0.5 rounded-lg font-extrabold text-xs"
+                                  >
                                     {isMinus ? '' : '+'}{pts}
                                   </span>
                                 </td>
@@ -416,25 +426,28 @@ export default function SiswaPoinSection({
                             }}
                           >
                             {/* Baris Atas: Jenis (Kiri), Poin (Kanan) */}
-                            <div className="flex items-start justify-between gap-3">
-                              <div className="flex items-center gap-1.5 min-w-0">
-                                <span className="font-semibold text-slate-800 text-xs truncate">{rec.jenis || 'Jenis Catatan'}</span>
+                            <div className="flex items-center justify-between gap-3">
+                              <div className="min-w-0 flex-1">
+                                <span className="font-bold text-slate-900 text-xs leading-snug block">{rec.jenis || 'Jenis Catatan'}</span>
+                                <span className="text-[10px] text-slate-400 font-semibold mt-0.5 block">{formattedDate}</span>
                               </div>
-                              <div className="shrink-0">
-                                <span className={`font-black text-sm ${isMinus ? 'text-rose-600' : 'text-emerald-600'}`}>
+                              <div className="shrink-0 flex items-center gap-2">
+                                <span
+                                  style={
+                                    isMinus
+                                      ? { backgroundColor: '#E94560', color: '#F9F7F7' }
+                                      : { backgroundColor: '#7AE582', color: '#0F172A' }
+                                  }
+                                  className="min-w-[36px] h-7 px-2 rounded-lg font-extrabold text-xs flex items-center justify-center leading-none"
+                                >
                                   {isMinus ? '' : '+'}{pts}
                                 </span>
+                                <span className="text-slate-400 transition-transform duration-200" style={{ transform: isExpanded ? 'rotate(180deg)' : 'rotate(0)' }}>
+                                  <svg xmlns="http://www.w3.org/2000/svg" className="w-4 h-4" viewBox="0 0 20 20" fill="currentColor">
+                                    <path fillRule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clipRule="evenodd" />
+                                  </svg>
+                                </span>
                               </div>
-                            </div>
-
-                            {/* Baris Bawah: Tanggal & Chevron Toggle */}
-                            <div className="flex items-center justify-between mt-1.5 text-[10px] text-slate-400 font-bold">
-                              <span>{formattedDate}</span>
-                              <span className="text-slate-300 transition-transform duration-200" style={{ transform: isExpanded ? 'rotate(180deg)' : 'rotate(0)' }}>
-                                <svg xmlns="http://www.w3.org/2000/svg" className="w-4 h-4" viewBox="0 0 20 20" fill="currentColor">
-                                  <path fillRule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clipRule="evenodd" />
-                                </svg>
-                              </span>
                             </div>
 
                             {/* Detail Panel ketika Diklik */}
@@ -659,20 +672,23 @@ export default function SiswaPoinSection({
                           <button
                             type="button"
                             onClick={() => setOpenSubKatalog(prev => ({ ...prev, [subKatKey]: !prev[subKatKey] }))}
-                            className="w-full bg-emerald-50/60 hover:bg-emerald-100/60 border-emerald-100/80 border-y px-4 sm:px-5 py-2.5 flex items-center justify-between transition-colors text-left select-none group"
+                            className="w-full bg-slate-100 hover:bg-slate-200/70 border-slate-200 border-y px-4 sm:px-5 py-2.5 flex items-center justify-between transition-colors text-left select-none group"
                           >
                             <div className="flex items-center gap-2 flex-wrap">
-                              <span className="font-mono text-xs font-black text-emerald-700 border-emerald-200/80 bg-white border px-2 py-0.5 rounded-lg shadow-2xs">
+                              <span className="font-mono text-xs font-black text-slate-800 border-slate-200 bg-white border px-2 py-0.5 rounded-lg">
                                 {group.articleNo || '•'}
                               </span>
-                              <span className="text-xs font-black text-slate-800 tracking-tight">
+                              <span className="text-xs font-black text-slate-900 tracking-tight">
                                 {group.title}
                               </span>
-                              <span className="text-[10px] font-bold text-emerald-700 bg-emerald-100/70 px-2 py-0.5 rounded-full">
+                              <span
+                                style={{ backgroundColor: '#7AE582', color: '#0F172A' }}
+                                className="text-[10px] font-extrabold px-2 py-0.5 rounded-full"
+                              >
                                 {group.items.length} butir
                               </span>
                             </div>
-                            <div className="flex items-center gap-1 shrink-0 text-emerald-600">
+                            <div className="flex items-center gap-1 shrink-0 text-slate-600">
                               <span className="text-[11px] font-bold hidden sm:inline">
                                 {isSubOpen ? 'Tutup' : 'Buka'}
                               </span>
@@ -724,8 +740,15 @@ export default function SiswaPoinSection({
                                     </p>
                                   )}
                                 </div>
-                                <div className={`px-2.5 py-1 rounded-xl font-bold text-xs shrink-0 border shadow-2xs ${item.tipe === 'positive' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-red-50 text-red-700 border-red-200'}`}>
-                                  {item.tipe === 'positive' ? `+${item.poin}` : `-${item.poin}`} Poin
+                                <div
+                                  style={
+                                    item.tipe === 'positive'
+                                      ? { backgroundColor: '#7AE582', color: '#0F172A' }
+                                      : { backgroundColor: '#E94560', color: '#F9F7F7' }
+                                  }
+                                  className="px-2.5 py-1 rounded-xl font-extrabold text-xs shrink-0"
+                                >
+                                  {item.tipe === 'positive' ? `+${Math.abs(item.poin)}` : `-${Math.abs(item.poin)}`} Poin
                                 </div>
                               </div>
                             ))}
@@ -753,8 +776,15 @@ export default function SiswaPoinSection({
                           </p>
                         )}
                       </div>
-                      <div className={`px-3 py-1.5 rounded-xl font-bold text-xs shrink-0 border shadow-2xs ${item.tipe === 'positive' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-red-50 text-red-700 border-red-200'}`}>
-                        {item.tipe === 'positive' ? `+${item.poin}` : `-${item.poin}`} Poin
+                      <div
+                        style={
+                          item.tipe === 'positive'
+                            ? { backgroundColor: '#7AE582', color: '#0F172A' }
+                            : { backgroundColor: '#E94560', color: '#F9F7F7' }
+                        }
+                        className="px-3 py-1.5 rounded-xl font-extrabold text-xs shrink-0"
+                      >
+                        {item.tipe === 'positive' ? `+${Math.abs(item.poin)}` : `-${Math.abs(item.poin)}`} Poin
                       </div>
                     </div>
                   )
