@@ -1,6 +1,7 @@
 import { get, set } from 'idb-keyval'
-import { supabase } from '../supabaseClient'
+import { supabase, forceRefreshServerSession } from '../supabaseClient'
 import { sendFCMPushNotification } from './fcmSender'
+import { getTodayWIB, getServerNow } from './dateUtils'
 
 const QUEUE_STORAGE_KEY = 'ebm_presensi_pending_queue'
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL
@@ -21,7 +22,46 @@ function friendlyError(err) {
   const msg = (err && (err.message || err.details || err.hint)) || String(err || '')
   if (msg === 'TIMEOUT_SERVER') return 'Server tidak merespons (timeout)'
   if (/failed to fetch|network|load failed/i.test(msg)) return 'Koneksi ke server gagal'
+  if (/sesi siswa tidak valid|row-level security|42501/i.test(msg)) {
+    return 'Sesi login perlu diperbarui. Silakan Keluar (Logout) lalu Login ulang 1 kali.'
+  }
   return msg || 'Kesalahan tidak diketahui'
+}
+
+function isAuthOrRlsError(err) {
+  const raw = (err && (err.message || err.code || err.details)) || String(err || '')
+  return /sesi siswa tidak valid|row-level security|42501/i.test(raw)
+}
+
+function isPastDateError(err) {
+  const raw = (err && (err.message || err.details)) || String(err || '')
+  return /tanggal hari ini/i.test(raw)
+}
+
+function pruneExpiredQueueItems(queue) {
+  const todayWib = getTodayWIB(getServerNow())
+  let removedCount = 0
+  const cleaned = queue.filter(q => {
+    const isStalePending = (q.syncStatus === 'pending' || q.syncStatus === 'failed') && q.tanggal && q.tanggal < todayWib
+    if (isStalePending) {
+      removedCount++
+      return false
+    }
+    return true
+  })
+  return { cleaned, removedCount }
+}
+
+async function upsertPresensiWithAutoRefresh(payload) {
+  let { error } = await supabase.from('presensi_harian').upsert(payload, { onConflict: 'tanggal,siswa_nisn,tipe' })
+  if (error && isAuthOrRlsError(error)) {
+    const refreshed = await forceRefreshServerSession().catch(() => '')
+    if (refreshed) {
+      const retry = await supabase.from('presensi_harian').upsert(payload, { onConflict: 'tanggal,siswa_nisn,tipe' })
+      error = retry.error
+    }
+  }
+  return { error }
 }
 
 /**
@@ -240,7 +280,7 @@ async function triggerNotifications(item, selfieUrl) {
  *   - Otomatis menyimpan ke antrean lokal IndexedDB (Optimistic Fallback)
  *   - Mengembalikan { success: true, isServerSynced: false, queueItem }
  */
-export async function submitPresensiDirectOrQueue(item, timeoutMs = 3500) {
+export async function submitPresensiDirectOrQueue(item, timeoutMs = 12000) {
   const queueItem = {
     id: item.id || `pq_${item.siswa_nisn}_${item.tanggal}_${item.tipe}_${Date.now()}`,
     tanggal: item.tanggal,
@@ -266,8 +306,8 @@ export async function submitPresensiDirectOrQueue(item, timeoutMs = 3500) {
   // Selalu coba kirim langsung (navigator.onLine tidak akurat di WebView HP)
   if (true) {
     try {
-      // 1. FAST DIRECT UPSERT KE SUPABASE DENGAN TIMEOUT
-      const upsertPromise = supabase.from('presensi_harian').upsert({
+      // 1. FAST DIRECT UPSERT KE SUPABASE DENGAN TIMEOUT + AUTO REFRESH TOKEN
+      const upsertPromise = upsertPresensiWithAutoRefresh({
         tanggal: queueItem.tanggal,
         tahun_ajaran_id: queueItem.tahun_ajaran_id || null,
         kelas: queueItem.kelas || '-',
@@ -279,7 +319,7 @@ export async function submitPresensiDirectOrQueue(item, timeoutMs = 3500) {
         selfie_url: queueItem.selfieUrl || null,
         keterangan: queueItem.keterangan || '',
         updated_at: new Date().toISOString()
-      }, { onConflict: 'tanggal,siswa_nisn,tipe' })
+      })
 
       const timeoutPromise = new Promise((_, reject) =>
         setTimeout(() => reject(new Error('TIMEOUT_SERVER')), timeoutMs)
@@ -328,8 +368,12 @@ export async function submitPresensiDirectOrQueue(item, timeoutMs = 3500) {
 
         return { success: true, isServerSynced: true, queueItem }
       } else {
-        queueItem.lastError = friendlyError(upsertErr)
+        const errMsg = friendlyError(upsertErr)
+        queueItem.lastError = errMsg
         console.warn('[PresensiQueue] Upsert langsung ditolak server:', upsertErr.message)
+        if (isAuthOrRlsError(upsertErr) || isPastDateError(upsertErr)) {
+          return { success: false, isServerSynced: false, error: errMsg, queueItem }
+        }
       }
     } catch (err) {
       queueItem.lastError = friendlyError(err)
@@ -369,6 +413,11 @@ export async function processPresensiQueue() {
 
   try {
     let queue = await getPresensiQueue()
+    const { cleaned, removedCount } = pruneExpiredQueueItems(queue)
+    if (removedCount > 0) {
+      await savePresensiQueue(cleaned)
+      queue = cleaned
+    }
     const pendingItems = queue.filter(q => q.syncStatus === 'pending' || q.syncStatus === 'failed')
 
     if (pendingItems.length === 0) {
@@ -382,7 +431,7 @@ export async function processPresensiQueue() {
       try {
         // 1. FAST UPSERT KE TABEL presensi_harian TERLEBIH DAHULU (Prioritas Utama: Data Kehadiran Teks Masuk Server)
         let finalSelfieUrl = item.selfieUrl || null
-        const { error: upsertErr } = await withTimeout(supabase.from('presensi_harian').upsert({
+        const { error: upsertErr } = await withTimeout(upsertPresensiWithAutoRefresh({
           tanggal: item.tanggal,
           tahun_ajaran_id: item.tahun_ajaran_id || null,
           kelas: item.kelas || '-',
@@ -394,7 +443,7 @@ export async function processPresensiQueue() {
           selfie_url: finalSelfieUrl,
           keterangan: item.keterangan || '',
           updated_at: new Date().toISOString()
-        }, { onConflict: 'tanggal,siswa_nisn,tipe' }), 15000)
+        }), 15000)
 
         if (upsertErr) throw upsertErr
 
@@ -457,13 +506,17 @@ export async function processPresensiQueue() {
       } catch (err) {
         console.warn(`[PresensiQueue] Gagal sinkronisasi item ${item.id}:`, err)
         queue = await getPresensiQueue()
-        const targetIndex = queue.findIndex(q => q.id === item.id)
-        if (targetIndex !== -1) {
-          queue[targetIndex].attempts = (queue[targetIndex].attempts || 0) + 1
-          queue[targetIndex].lastError = friendlyError(err)
-          queue[targetIndex].syncStatus = 'failed'
-          queue[targetIndex].updatedAt = new Date().toISOString()
-          await savePresensiQueue(queue)
+        if (isPastDateError(err)) {
+          await savePresensiQueue(queue.filter(q => q.id !== item.id))
+        } else {
+          const targetIndex = queue.findIndex(q => q.id === item.id)
+          if (targetIndex !== -1) {
+            queue[targetIndex].attempts = (queue[targetIndex].attempts || 0) + 1
+            queue[targetIndex].lastError = friendlyError(err)
+            queue[targetIndex].syncStatus = 'failed'
+            queue[targetIndex].updatedAt = new Date().toISOString()
+            await savePresensiQueue(queue)
+          }
         }
       }
     }

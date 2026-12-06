@@ -1184,8 +1184,9 @@ export default function SiswaPresensiSection({ studentData }) {
         }
       }
 
-      // Ambil waktu dari server resmi WIB (kebal manipulasi jam di HP)
+      // Ambil waktu & tanggal dari server resmi WIB (kebal manipulasi jam HP & aman saat ganti hari)
       const now = getServerNow();
+      const todayServer = getTodayWIB(now);
       const jamSekarang = getCurrentTimeWIB(now);
       const [bH, bM] = jamBatasHadir.split(':').map(Number);
       const [sH, sM] = jamSekarang.split(':').map(Number);
@@ -1219,10 +1220,10 @@ export default function SiswaPresensiSection({ studentData }) {
 
       setStep(STEP.SUBMITTING)
 
-      // Coba kirim langsung ke database Supabase (Online-first dengan timeout 3.5 detik)
+      // Coba kirim langsung ke database Supabase (Online-first dengan timeout 12 detik)
       // Jika internet putus/timeout, otomatis tersimpan ke IndexedDB antrean lokal sebagai fallback
       const submitResult = await submitPresensiDirectOrQueue({
-        tanggal: today,
+        tanggal: todayServer,
         tipe: targetTipe,
         siswa_nisn: studentData.nisn,
         nama_lengkap: studentData.nama_lengkap,
@@ -1235,7 +1236,13 @@ export default function SiswaPresensiSection({ studentData }) {
         selfieBlob: selfieB || null,
         selfiePreview: previewPhoto,
         selfieUrl: null
-      }, 5000)
+      }, 12000)
+
+      if (submitResult && submitResult.success === false) {
+        setStep(STEP.ERROR)
+        setErrorMsg(submitResult.error || 'Gagal menyimpan presensi ke server. Silakan coba lagi.')
+        return
+      }
 
       const queueItem = submitResult?.queueItem
       const isServerSynced = submitResult?.isServerSynced ?? false

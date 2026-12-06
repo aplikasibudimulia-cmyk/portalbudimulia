@@ -78,8 +78,9 @@ export function getActiveSessionContext() {
       return null
     }
 
-    if (pathname.startsWith('/guru')) return readGuru()
-    if (pathname.startsWith('/orangtua')) return readOrtu()
+    // Rute spesifik dicek lebih dulu: '/dashboard-orang-tua' & '/dashboard-guru' juga diawali '/dashboard'
+    if (pathname.startsWith('/dashboard-orang-tua') || pathname.startsWith('/orangtua')) return readOrtu()
+    if (pathname.startsWith('/dashboard-guru') || pathname.startsWith('/guru')) return readGuru()
     if (pathname.startsWith('/dashboard') || pathname.startsWith('/cbt')) return readSiswa() || readGuru()
 
     return readGuru() || readSiswa() || readOrtu()
@@ -92,6 +93,7 @@ export function getActiveSessionContext() {
  */
 export function persistServerSessionToken(token, sessionKeyHint = null) {
   if (!token || typeof localStorage === 'undefined') return
+  sessionRefreshedThisLoad = true
   try {
     localStorage.setItem('ebm_session_token', token)
     const keys = sessionKeyHint ? [sessionKeyHint] : ['guru_session', 'siswa_session', 'orangtua_session']
@@ -110,16 +112,19 @@ export function persistServerSessionToken(token, sessionKeyHint = null) {
 
 let inflightTokenPromise = null
 let lastTokenAttemptAt = 0
+let sessionRefreshedThisLoad = false
 
 /**
  * Memastikan sesi yang sudah login sebelum update otomatis memperoleh session_token
  * dari server tanpa memaksa pengguna login ulang.
+ * force = true: perbarui token walaupun sudah ada (memulihkan token lama yang kedaluwarsa di server).
  */
-async function ensureServerSessionToken(ctx) {
-  if (!ctx || ctx.token) return ctx?.token || ''
+async function ensureServerSessionToken(ctx, force = false) {
+  if (!ctx) return ''
+  if (ctx.token && !force) return ctx.token
   const now = Date.now()
   if (inflightTokenPromise) return inflightTokenPromise
-  if (now - lastTokenAttemptAt < 3000) return ''
+  if (!force && now - lastTokenAttemptAt < 3000) return ''
   lastTokenAttemptAt = now
 
   inflightTokenPromise = (async () => {
@@ -207,6 +212,16 @@ async function ensureServerSessionToken(ctx) {
 }
 
 /**
+ * Memaksa pembaruan session_token server (dipanggil otomatis saat request ditolak karena token basi/kedaluwarsa).
+ */
+export async function forceRefreshServerSession() {
+  const ctx = getActiveSessionContext()
+  if (!ctx) return ''
+  sessionRefreshedThisLoad = true
+  return ensureServerSessionToken(ctx, true)
+}
+
+/**
  * Custom fetch with auto-retry & exponential backoff.
  * Menangani error connection pool (PGRST003) & gateway timeout (504)
  * yang sering terjadi saat jam sibuk presensi pagi (06:30 - 07:00),
@@ -219,26 +234,21 @@ const fetchWithRetry = (url, options = {}) => {
   const attempt = async (retryCount) => {
     try {
       const urlStr = String(url || '')
-      const method = String(options.method || 'GET').toUpperCase()
       const isHandshakeRpc =
         urlStr.includes('/rpc/fn_login') ||
         urlStr.includes('/rpc/fn_verify_session') ||
         urlStr.includes('/rpc/fn_consume_impersonate_token') ||
         urlStr.includes('/auth/v1/')
 
-      const isReadRpc =
-        urlStr.includes('/rpc/fn_get_') ||
-        urlStr.includes('/rpc/fn_check_')
-
       let ctx = getActiveSessionContext()
-      if (ctx && !ctx.token && !isHandshakeRpc && urlStr.includes('/rest/v1/')) {
-        const isWriteOrProtectedRead =
-          (method !== 'GET' && !isReadRpc) || urlStr.includes('/rest/v1/akun_pengguna')
-        if (isWriteOrProtectedRead) {
-          const newToken = await ensureServerSessionToken(ctx)
+      if (ctx && !isHandshakeRpc && urlStr.includes('/rest/v1/')) {
+        // Sekali per buka aplikasi: perbarui token agar token lama yang kedaluwarsa di server pulih otomatis.
+        // Bila token belum ada sama sekali atau refresh sedang berjalan: tunggu token terbit dulu agar data pertama tidak tampil kosong.
+        const needRefresh = !sessionRefreshedThisLoad && !!ctx.akunId
+        if (inflightTokenPromise || !ctx.token || needRefresh) {
+          if (needRefresh) sessionRefreshedThisLoad = true
+          const newToken = await (inflightTokenPromise || ensureServerSessionToken(ctx, needRefresh))
           if (newToken) ctx = getActiveSessionContext() || { ...ctx, token: newToken }
-        } else {
-          ensureServerSessionToken(ctx).catch(() => {})
         }
       }
 
