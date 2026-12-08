@@ -53,3 +53,35 @@ export function getDefaultKelas(classes = [], session = null) {
 
   return classes[0] || '7A'
 }
+
+/**
+ * Mengambil Set nama kelas (UPPERCASE) yang ditandai is_demo = true di tabel master_kelas.
+ * Aman bila kolom is_demo belum dimigrasikan (mengembalikan Set kosong).
+ */
+export async function fetchDemoKelasSet(supabaseClient, tahunAjaranId = null) {
+  const demoSet = new Set()
+  if (!supabaseClient) return demoSet
+  try {
+    let q = supabaseClient
+      .from('master_kelas')
+      .select('nama_kelas, is_demo')
+      .eq('is_demo', true)
+    if (tahunAjaranId) q = q.eq('tahun_ajaran_id', tahunAjaranId)
+    const { data, error } = await q
+    if (!error && Array.isArray(data)) {
+      data.forEach(r => {
+        const name = String(r.nama_kelas || '').trim().toUpperCase()
+        if (name) demoSet.add(name)
+      })
+    }
+  } catch (_) {
+    // Abaikan jika kolom belum dimigrasikan
+  }
+  return demoSet
+}
+
+export function isDemoKelas(kelasName, demoSet) {
+  if (!kelasName || !demoSet || demoSet.size === 0) return false
+  return demoSet.has(String(kelasName).trim().toUpperCase())
+}
+

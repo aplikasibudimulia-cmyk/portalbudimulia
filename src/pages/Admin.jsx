@@ -57,6 +57,7 @@ const AdminCatatPoinSection = lazySection(() => import('../components/AdminCatat
 const AdminPengaturanPoinSection = lazySection(() => import('../components/AdminPengaturanPoinSection'))
 const AdminJadwalPelajaranSection = lazySection(() => import('../components/AdminJadwalPelajaranSection'))
 const LegerNilaiKurikulumSection = lazySection(() => import('../components/LegerNilaiKurikulumSection'))
+const MasterLegerSection = lazySection(() => import('../components/MasterLegerSection'))
 const RaporSiswaSection = lazySection(() => import('../components/RaporSiswaSection'))
 const AdminEkskulSection = lazySection(() => import('../components/AdminEkskulSection'))
 const ProgramSekolahSection = lazySection(() => import('../components/ProgramSekolahSection'))
@@ -2952,6 +2953,10 @@ function Admin() {
 
           {activeMenu === 'leger_nilai' && (
             <LegerNilaiKurikulumSection session={{ ...session, nama_guru: 'Administrator', role: 'admin', is_admin: true }} activeTa={activeTa} onNavigateToRapor={(m) => handleMenuNavigation(m)} />
+          )}
+
+          {activeMenu === 'master_leger' && (
+            <MasterLegerSection activeTa={activeTa} onClose={() => handleMenuNavigation('leger_nilai')} />
           )}
 
           {activeMenu === 'rapor_siswa' && (

@@ -3,6 +3,8 @@ import { createPortal } from 'react-dom'
 import * as XLSX from 'xlsx'
 import { supabase } from '../supabaseClient'
 import { getSemesterAktif } from '../utils/semesterUtils'
+import { useThemeMode } from './ThemeModeToggle'
+import { fetchDemoKelasSet, isDemoKelas } from '../utils/kelasHelper'
 import {
   getKriteriaEkskul,
   saveKriteriaEkskul,
@@ -58,7 +60,41 @@ const sortStudentsByClassAndName = (list) => {
   })
 }
 
+// ─── Tombol Pill 1-Klik Predikat (A / B / C / D) ──────────────────────────────
+function PredikatPills({ value, onChange, isDark = false, isWarning = false }) {
+  const opts = [
+    { v: 'A', active: 'bg-emerald-600 text-white border-emerald-600', title: 'A (Sangat Baik)' },
+    { v: 'B', active: 'bg-sky-600 text-white border-sky-600', title: 'B (Baik)' },
+    { v: 'C', active: 'bg-amber-500 text-slate-950 border-amber-500', title: 'C (Cukup)' },
+    { v: 'D', active: 'bg-rose-600 text-white border-rose-600', title: 'D (Kurang)' }
+  ]
+  const idleClass = isDark
+    ? 'bg-slate-800 text-slate-300 border-slate-600 hover:bg-slate-700'
+    : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-100'
+  return (
+    <div className={`inline-flex items-center gap-1 p-0.5 rounded-xl border ${isWarning ? 'border-amber-400 bg-amber-50/70 dark:bg-amber-950/40' : isDark ? 'border-slate-700 bg-slate-900' : 'border-slate-200 bg-slate-50'}`}>
+      {opts.map(o => {
+        const selected = String(value || '').toUpperCase() === o.v
+        return (
+          <button
+            key={o.v}
+            type="button"
+            title={`${o.title}${selected ? ' (Klik lagi untuk kosongkan)' : ''}`}
+            onClick={() => onChange(selected ? '' : o.v)}
+            className={`w-7 h-7 rounded-lg border text-xs font-black transition-all cursor-pointer active:scale-95 ${selected ? o.active : idleClass}`}
+          >
+            {o.v}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
 export default function AdminEkskulSection({ session, activeTa }) {
+  const { isDark } = useThemeMode()
+  const [autoSaveStatus, setAutoSaveStatus] = useState('') // '' | 'saving' | 'saved'
+  const autoSaveTimerRef = useRef(null)
   // ─── Tabs ──────────────────────────────────────────────────────────────────
   const [activeTab, setActiveTab] = useState('nilai') // 'nilai' | 'kriteria' | 'master'
 
@@ -192,12 +228,15 @@ export default function AdminEkskulSection({ session, activeTa }) {
         }
 
         if (classData && classData.length > 0) {
-          const unique = [...new Set(classData.map(c => (c.kelas || '').trim()).filter(Boolean))].sort((a, b) => {
-            const numA = parseInt(a.replace(/\D/g, '') || '0', 10)
-            const numB = parseInt(b.replace(/\D/g, '') || '0', 10)
-            if (numA !== numB) return numA - numB
-            return a.localeCompare(b)
-          })
+          const demoSet = await fetchDemoKelasSet(supabase, taId)
+          const unique = [...new Set(classData.map(c => (c.kelas || '').trim()).filter(Boolean))]
+            .filter(c => !isDemoKelas(c, demoSet))
+            .sort((a, b) => {
+              const numA = parseInt(a.replace(/\D/g, '') || '0', 10)
+              const numB = parseInt(b.replace(/\D/g, '') || '0', 10)
+              if (numA !== numB) return numA - numB
+              return a.localeCompare(b)
+            })
           setAllKelasList(unique)
           setExportSelectedClasses(unique)
           if (!selectedKelas && unique.length > 0) {
@@ -1964,59 +2003,84 @@ export default function AdminEkskulSection({ session, activeTa }) {
     })
   }
 
+  // ─── Auto-Save Otomatis (900ms debounce setelah perubahan nilai ekskul) ────
+  useEffect(() => {
+    if (!hasChanges || saving || loading || activeTab !== 'nilai') return
+    if (autoSaveTimerRef.current) clearTimeout(autoSaveTimerRef.current)
+    autoSaveTimerRef.current = setTimeout(async () => {
+      setAutoSaveStatus('saving')
+      try {
+        if (viewMode === 'ekskul') {
+          await handleSaveEkskulModeGrades()
+        } else {
+          await handleSaveAllGrades()
+        }
+        setAutoSaveStatus('saved')
+        setTimeout(() => setAutoSaveStatus(''), 2500)
+      } catch {
+        setAutoSaveStatus('')
+      }
+    }, 900)
+    return () => {
+      if (autoSaveTimerRef.current) clearTimeout(autoSaveTimerRef.current)
+    }
+  }, [hasChanges, nilaiMap, allNilaiMap, viewMode, activeTab])
+
   return (
-    <div className="space-y-5 animate-fade-in text-slate-800 pb-16">
-      {/* ─── Header Card ────────────────────────────────────────────────────── */}
-      <div className="bg-white p-5 sm:p-6 rounded-2xl shadow-sm border border-slate-200">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-[#004e85]/10 text-[#004e85]">
-                Koordinator Ekskul
-              </span>
-              <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-900">
-                Tahun Ajaran {activeTa?.nama || '2025/2026'}
-              </span>
-            </div>
-            <h1 className="text-xl sm:text-2xl font-black text-slate-900 mt-1.5 flex items-center gap-2">
-              Manajemen & Penilaian Ekstrakurikuler
+    <div className={`space-y-2.5 animate-fade-in pb-10 ${isDark ? 'text-slate-100' : 'text-slate-800'}`}>
+      {/* ─── Compact Header Bar (Solid Pekat Light/Dark) ────────────────────── */}
+      <div className={`px-4 py-3 rounded-xl border ${isDark ? 'bg-[#1E293B] border-slate-700' : 'bg-white border-slate-200'}`}>
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <h1 className={`text-base sm:text-lg font-black ${isDark ? 'text-white' : 'text-slate-900'}`}>
+              Penilaian Ekstrakurikuler
             </h1>
-            <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-              Input predikat Pramuka (Wajib) dan Ekstrakurikuler, kelola kriteria predikat (A, B, C, D), serta ekspor/impor Excel per kelas.
-            </p>
+            <span className="px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-[#0F3460] text-white">
+              {activeTa?.nama || '2026/2027'}
+            </span>
+            {autoSaveStatus === 'saving' && (
+              <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-sky-600 text-white">
+                Menyimpan...
+              </span>
+            )}
+            {autoSaveStatus === 'saved' && (
+              <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-600 text-white">
+                ✓ Tersimpan otomatis
+              </span>
+            )}
           </div>
 
           {/* Navigation Tabs */}
-          <div className="flex items-center gap-1.5 bg-slate-100 p-1.5 rounded-xl self-start lg:self-center">
+          <div className={`flex items-center gap-1 p-1 rounded-xl ${isDark ? 'bg-slate-900 border border-slate-700' : 'bg-slate-100'}`}>
             <button
               onClick={() => setActiveTab('nilai')}
-              className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all ${
+              className={`px-3 py-1 rounded-lg text-xs font-extrabold transition-all cursor-pointer ${
                 activeTab === 'nilai'
-                  ? 'bg-white text-[#004e85] shadow-sm'
-                  : 'text-slate-600 hover:text-slate-900'
+                  ? 'bg-[#0F3460] text-white'
+                  : isDark ? 'text-slate-300 hover:text-white' : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              Nilai Siswa Per Kelas
+              Nilai Siswa
             </button>
             <button
               onClick={() => setActiveTab('kriteria')}
-              className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all ${
+              className={`px-3 py-1 rounded-lg text-xs font-extrabold transition-all cursor-pointer ${
                 activeTab === 'kriteria'
-                  ? 'bg-white text-[#004e85] shadow-sm'
-                  : 'text-slate-600 hover:text-slate-900'
+                  ? 'bg-[#0F3460] text-white'
+                  : isDark ? 'text-slate-300 hover:text-white' : 'text-slate-600 hover:text-slate-900'
               }`}
             >
               Kriteria Predikat
             </button>
             <button
               onClick={() => setActiveTab('master')}
-              className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all ${
+              className={`px-3 py-1 rounded-lg text-xs font-extrabold transition-all cursor-pointer ${
                 activeTab === 'master'
-                  ? 'bg-white text-[#004e85] shadow-sm'
-                  : 'text-slate-600 hover:text-slate-900'
+                  ? 'bg-[#0F3460] text-white'
+                  : isDark ? 'text-slate-300 hover:text-white' : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              Master Kegiatan Ekskul
+              Master Ekskul
             </button>
           </div>
         </div>
@@ -2083,9 +2147,9 @@ export default function AdminEkskulSection({ session, activeTa }) {
           TAB 1: INPUT & KELOLA NILAI PER KELAS ATAU ROMBEL EKSKUL
       ══════════════════════════════════════════════════════════════════════════ */}
       {activeTab === 'nilai' && (
-        <div className="space-y-4">
-          {/* ─── Mode Tampilan Switcher (Kelas Biasa vs Kelas Ekskul) ───────────── */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-3 sm:p-4 rounded-2xl border border-slate-200 shadow-xs">
+        <div className="space-y-2.5">
+          {/* ─── Mode Tampilan Switcher (Compact Bar) ─────────────────────────── */}
+          <div className={`flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-3.5 py-2 rounded-xl border ${isDark ? 'bg-[#1E293B] border-slate-700' : 'bg-white border-slate-200'}`}>
             <div className="flex items-center gap-1.5 p-1 bg-slate-100 rounded-xl w-fit">
               <button
                 type="button"
@@ -2694,13 +2758,13 @@ export default function AdminEkskulSection({ session, activeTa }) {
             </div>
           )}
 
-          {/* ─── Table of Students and Grades ─────────────────────────────────── */}
-          <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+          {/* ─── Table of Students and Grades (Spreadsheet-Grade Sticky Header) ─ */}
+          <div className={`rounded-xl border overflow-hidden ${isDark ? 'bg-[#1E293B] border-slate-700' : 'bg-white border-slate-200'}`}>
             {viewMode === 'kelas' ? (
               /* TABEL TAMPILAN: KELAS REGULER */
               loading ? (
                 <div className="p-12 text-center text-slate-500">
-                  <div className="w-8 h-8 border-4 border-[#004e85]/20 border-t-[#004e85] rounded-full animate-spin mx-auto mb-2"></div>
+                  <div className="w-8 h-8 border-4 border-[#0F3460]/20 border-t-[#0F3460] rounded-full animate-spin mx-auto mb-2"></div>
                   <p className="text-xs font-bold">Memuat data nilai ekskul {selectedKelas === 'ALL' ? 'seluruh kelas' : `kelas ${selectedKelas}`}...</p>
                 </div>
               ) : filteredStudents.length === 0 ? (
@@ -2708,27 +2772,27 @@ export default function AdminEkskulSection({ session, activeTa }) {
                   <p className="text-sm font-bold">Tidak ada siswa ditemukan.</p>
                 </div>
               ) : (
-                <div className="overflow-x-auto">
+                <div className="overflow-auto max-h-[calc(100vh-250px)]">
                   <table className="w-full text-left text-xs border-collapse">
-                    <thead>
-                      <tr className="bg-slate-50 border-b border-slate-200 text-slate-700 font-bold text-[11px] uppercase tracking-wider">
-                        <th className="py-3 px-3 w-10 text-center">No</th>
-                        <th className="py-3 px-3 w-28">NISN</th>
-                        <th className="py-3 px-3 min-w-[180px]">Nama Siswa</th>
+                    <thead className="sticky top-0 z-20">
+                      <tr className="bg-[#0F3460] text-white font-extrabold text-[11px] uppercase tracking-wider">
+                        <th className="py-2.5 px-2.5 w-10 text-center border-r border-slate-600">No</th>
+                        <th className="py-2.5 px-3 w-28 border-r border-slate-600">NISN</th>
+                        <th className="py-2.5 px-3 min-w-[190px] border-r border-slate-600">Nama Siswa</th>
                         {selectedKelas === 'ALL' && (
-                          <th className="py-3 px-3 w-20 text-center bg-slate-100/70 border-x border-slate-200">
-                            Kelas
+                          <th className="py-2.5 px-2.5 w-16 text-center border-r border-slate-600">
+                            Kls
                           </th>
                         )}
-                        <th className="py-3 px-3 min-w-[170px] bg-amber-50/50 border-x border-slate-200">
+                        <th className="py-2.5 px-3 min-w-[230px] border-r border-slate-600 bg-indigo-900">
                           Pramuka (Wajib)
                         </th>
-                        <th className="py-3 px-3 min-w-[280px]">
-                          Ekstrakurikuler
+                        <th className="py-2.5 px-3 min-w-[340px] bg-teal-900">
+                          Ekstrakurikuler &amp; Predikat
                         </th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-100 text-slate-800">
+                    <tbody className={isDark ? 'divide-y divide-slate-800 text-slate-100' : 'divide-y divide-slate-200 text-slate-800'}>
                       {filteredStudents.map((s, idx) => {
                         const nisn = String(s.nisn)
                         const g = nilaiMap[nisn] || {}
@@ -2746,11 +2810,11 @@ export default function AdminEkskulSection({ session, activeTa }) {
                             key={nisn}
                             className={`transition-colors ${
                               isRowIncomplete
-                                ? 'bg-amber-50/25 hover:bg-amber-50/50'
-                                : 'hover:bg-slate-50/60'
+                                ? (isDark ? 'bg-amber-950/30 hover:bg-amber-950/50' : 'bg-amber-50/40 hover:bg-amber-50/80')
+                                : (isDark ? (idx % 2 === 1 ? 'bg-slate-800/40 hover:bg-slate-800' : 'hover:bg-slate-800/60') : (idx % 2 === 1 ? 'bg-slate-50/70 hover:bg-sky-50/50' : 'bg-white hover:bg-sky-50/50'))
                             }`}
                           >
-                            <td className="py-2.5 px-3 text-center font-bold text-slate-400">
+                            <td className="py-1.5 px-2.5 text-center font-bold text-slate-400 border-r border-slate-200 dark:border-slate-800">
                               {idx + 1}
                             </td>
                             <td className="py-2.5 px-3 font-mono text-[11px] text-slate-600">
@@ -2785,25 +2849,16 @@ export default function AdminEkskulSection({ session, activeTa }) {
                               </td>
                             )}
 
-                            {/* Pramuka Wajib */}
+                            {/* Pramuka Wajib (Tombol Pill 1-Klik A/B/C/D) */}
                             <td className="py-2.5 px-3 bg-amber-50/30 border-x border-slate-200">
-                              <div className="flex items-center gap-2">
-                                <select
+                              <div className="flex items-center gap-2.5">
+                                <PredikatPills
                                   value={pramukaNilai}
-                                  onChange={(e) => handleStudentFieldChange(nisn, 'pramuka_nilai', e.target.value)}
-                                  className={`px-2 py-1 rounded-lg font-bold text-slate-800 bg-white shadow-xs outline-none focus:ring-1 focus:ring-[#004e85] ${
-                                    !hasPramuka
-                                      ? 'border-amber-400 bg-amber-50/60 text-amber-900 ring-1 ring-amber-200'
-                                      : 'border-slate-200'
-                                  }`}
-                                >
-                                  <option value="">- Belum Diisi -</option>
-                                  <option value="A">A (Sangat Baik)</option>
-                                  <option value="B">B (Baik)</option>
-                                  <option value="C">C (Cukup)</option>
-                                  <option value="D">D (Kurang)</option>
-                                </select>
-                                <span className="text-[10px] text-slate-500 italic truncate max-w-[120px]" title={pramukaNilai ? (g.pramuka_keterangan || getDescForPredikat(pramukaNilai, 'pramuka')) : 'Belum dinilai'}>
+                                  onChange={(val) => handleStudentFieldChange(nisn, 'pramuka_nilai', val)}
+                                  isDark={isDark}
+                                  isWarning={!hasPramuka}
+                                />
+                                <span className="text-[10px] text-slate-500 italic truncate max-w-[130px]" title={pramukaNilai ? (g.pramuka_keterangan || getDescForPredikat(pramukaNilai, 'pramuka')) : 'Belum dinilai'}>
                                   {pramukaNilai ? (g.pramuka_keterangan || getDescForPredikat(pramukaNilai, 'pramuka')) : (
                                     <span className="text-amber-700 font-semibold not-italic">Belum dinilai</span>
                                   )}
@@ -2813,15 +2868,13 @@ export default function AdminEkskulSection({ session, activeTa }) {
 
                             {/* Ekstrakurikuler */}
                             <td className="py-2.5 px-3">
-                              <div className="flex items-center gap-2">
+                              <div className="flex items-center gap-2.5">
                                 <select
                                   value={utamaNama}
                                   onChange={(e) => handleStudentFieldChange(nisn, 'ekskul_utama_nama', e.target.value)}
-                                  className={`px-2 py-1 rounded-lg text-xs text-slate-800 bg-white shadow-xs outline-none focus:ring-1 focus:ring-[#004e85] min-w-[160px] max-w-[220px] ${
-                                    !hasEkskulNama
-                                      ? 'border-amber-300 bg-amber-50/40 text-amber-900'
-                                      : 'border-slate-200'
-                                  }`}
+                                  className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold outline-none focus:ring-1 focus:ring-[#0F3460] min-w-[155px] max-w-[210px] border ${
+                                    isDark ? 'bg-slate-800 text-white border-slate-600' : 'bg-white text-slate-800 border-slate-200'
+                                  } ${!hasEkskulNama ? 'border-amber-400' : ''}`}
                                 >
                                   <option value="">-- Pilih Ekskul --</option>
                                   {utamaNama && !ekskulOptions.some(opt => opt.nama?.toLowerCase() === utamaNama.toLowerCase()) && (
@@ -2834,22 +2887,13 @@ export default function AdminEkskulSection({ session, activeTa }) {
                                   ))}
                                 </select>
 
-                                <select
+                                <PredikatPills
                                   value={utamaNilai}
-                                  onChange={(e) => handleStudentFieldChange(nisn, 'ekskul_utama_nilai', e.target.value)}
-                                  className={`px-2 py-1 rounded-lg font-bold text-slate-800 bg-white shadow-xs outline-none focus:ring-1 focus:ring-[#004e85] ${
-                                    hasEkskulNama && !hasEkskulNilai
-                                      ? 'border-amber-400 bg-amber-50/60 text-amber-900 ring-1 ring-amber-200'
-                                      : 'border-slate-200'
-                                  }`}
-                                >
-                                  <option value="">-</option>
-                                  <option value="A">A</option>
-                                  <option value="B">B</option>
-                                  <option value="C">C</option>
-                                  <option value="D">D</option>
-                                </select>
-                                <span className="text-[10px] text-slate-500 italic truncate max-w-[160px]" title={utamaNilai ? (g.ekskul_utama_keterangan || getDescForPredikat(utamaNilai, 'umum')) : ''}>
+                                  onChange={(val) => handleStudentFieldChange(nisn, 'ekskul_utama_nilai', val)}
+                                  isDark={isDark}
+                                  isWarning={hasEkskulNama && !hasEkskulNilai}
+                                />
+                                <span className="text-[10px] text-slate-500 italic truncate max-w-[150px]" title={utamaNilai ? (g.ekskul_utama_keterangan || getDescForPredikat(utamaNilai, 'umum')) : ''}>
                                   {utamaNilai ? (g.ekskul_utama_keterangan || getDescForPredikat(utamaNilai, 'umum')) : (
                                     hasEkskulNama ? (
                                       <span className="text-amber-700 font-semibold not-italic">Belum dinilai</span>
@@ -2946,27 +2990,18 @@ export default function AdminEkskulSection({ session, activeTa }) {
                               </span>
                             </td>
 
-                            {/* Predikat Nilai Ekskul Ini */}
+                            {/* Predikat Nilai Ekskul Ini (Tombol Pill 1-Klik A/B/C/D) */}
                             <td className="py-2.5 px-3 text-center border-r border-slate-200 bg-sky-50/20">
-                              <select
+                              <PredikatPills
                                 value={nilai}
-                                onChange={(e) => handleEkskulStudentGradeChange(
+                                onChange={(val) => handleEkskulStudentGradeChange(
                                   nisn,
                                   isPilihan ? 'ekskul_pilihan_nilai' : 'ekskul_utama_nilai',
-                                  e.target.value
+                                  val
                                 )}
-                                className={`px-2.5 py-1 rounded-lg font-bold outline-none focus:ring-1 focus:ring-[#004e85] shadow-xs ${
-                                  isMissingGrade
-                                    ? 'border-amber-400 bg-amber-50/60 text-amber-900 ring-1 ring-amber-200'
-                                    : 'border-slate-200 text-slate-900 bg-white'
-                                }`}
-                              >
-                                <option value="">-</option>
-                                <option value="A">A (Sangat Baik)</option>
-                                <option value="B">B (Baik)</option>
-                                <option value="C">C (Cukup)</option>
-                                <option value="D">D (Kurang)</option>
-                              </select>
+                                isDark={isDark}
+                                isWarning={isMissingGrade}
+                              />
                             </td>
 
                             {/* Narasi Capaian */}

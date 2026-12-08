@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react'
 import { supabase } from '../supabaseClient'
 import { getSemesterAktif } from '../utils/semesterUtils'
+import { METODE_BOBOT_KOMPONEN, parseBobotKomponen, hitungBobotKomponen } from '../utils/nilaiAkhirKomponen'
 
 export default function SiswaNilaiSection({ studentData }) {
   const [semesters, setSemesters] = useState([])
@@ -10,6 +11,7 @@ export default function SiswaNilaiSection({ studentData }) {
   const [komponens, setKomponens] = useState([])
   const [grades, setGrades] = useState([])
   const [configs, setConfigs] = useState({})
+  const [masterNilaiAkhir, setMasterNilaiAkhir] = useState({ metode: 'rata_rata', bobot: parseBobotKomponen({}) })
   
   const [loading, setLoading] = useState(true)
   const [expandedMapels, setExpandedMapels] = useState({})
@@ -104,6 +106,18 @@ export default function SiswaNilaiSection({ studentData }) {
       configData.forEach(c => {
         configMap[c.mata_pelajaran_id] = c
       })
+    }
+
+    // 5. Standar metode nilai akhir sekolah (diatur Kurikulum)
+    try {
+      const { data: setts } = await supabase.from('pengaturan_sekolah')
+        .select('setting_key, setting_value')
+        .in('setting_key', ['metode_hitung_nilai_akhir', 'bobot_nilai_akhir_bab', 'bobot_nilai_akhir_psts', 'bobot_nilai_akhir_psas'])
+      const smap = {}
+      ;(setts || []).forEach(s => { smap[s.setting_key] = s.setting_value })
+      setMasterNilaiAkhir({ metode: smap.metode_hitung_nilai_akhir || 'rata_rata', bobot: parseBobotKomponen(smap) })
+    } catch (e) {
+      console.warn('Gagal memuat standar nilai akhir:', e)
     }
 
     setMapels(mapelsData || [])
@@ -245,7 +259,10 @@ export default function SiswaNilaiSection({ studentData }) {
               const babList = Object.keys(babAveragesMap)
               if (babList.length > 0) {
                 let finalVal = 0
-                if (config.metode_hitung === 'bobot_manual') {
+                if (config.metode_hitung !== 'bobot_manual' && masterNilaiAkhir.metode === METODE_BOBOT_KOMPONEN) {
+                  const babRata = babList.map(bab => ({ bab, rata: babAveragesMap[bab] }))
+                  finalVal = hitungBobotKomponen(babRata, masterNilaiAkhir.bobot).akhir || 0
+                } else if (config.metode_hitung === 'bobot_manual') {
                   let tNilai = 0, tBobot = 0
                   babList.forEach(bab => {
                     const bobot = Number(config.bobot_detail[bab] || 0)

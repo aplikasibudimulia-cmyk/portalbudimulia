@@ -95,12 +95,18 @@ export default function AdminManajemenAkunSection({
     const enrollmentClasses = students?.filter(s => s.tahun_ajaran_id === activeTa.id && s.kelas && s.kelas !== '-').map(s => s.kelas) || []
     const uniqueEnrollment = [...new Set(enrollmentClasses)].sort()
 
-    const listEnrollment = uniqueEnrollment.map(cls => ({
-      id: `enroll-${cls}`,
-      nama_kelas: cls,
-      source: 'siswa',
-      is_deletable: false
-    }))
+    const masterMap = new Map(masterKelasList.map(mk => [String(mk.nama_kelas || '').trim().toUpperCase(), mk]))
+
+    const listEnrollment = uniqueEnrollment.map(cls => {
+      const mk = masterMap.get(String(cls || '').trim().toUpperCase())
+      return {
+        id: mk?.id || `enroll-${cls}`,
+        nama_kelas: cls,
+        source: 'siswa',
+        is_deletable: false,
+        is_demo: Boolean(mk?.is_demo)
+      }
+    })
 
     const listMaster = masterKelasList
       .filter(mk => !uniqueEnrollment.includes(mk.nama_kelas))
@@ -108,7 +114,8 @@ export default function AdminManajemenAkunSection({
         id: mk.id,
         nama_kelas: mk.nama_kelas,
         source: 'master',
-        is_deletable: true
+        is_deletable: true,
+        is_demo: Boolean(mk.is_demo)
       }))
 
     return [...listEnrollment, ...listMaster].sort((a, b) => a.nama_kelas.localeCompare(b.nama_kelas))
@@ -120,6 +127,7 @@ export default function AdminManajemenAkunSection({
 
   const [masterKelasList, setMasterKelasList] = useState([])
   const [newClassNameInput, setNewClassNameInput] = useState('')
+  const [newClassIsDemo, setNewClassIsDemo] = useState(false)
   const [siswaPermanentMap, setSiswaPermanentMap] = useState(new Map())
 
   const fetchMasterKelas = async () => {
@@ -147,7 +155,8 @@ export default function AdminManajemenAkunSection({
         .from('master_kelas')
         .insert([{
           tahun_ajaran_id: activeTa.id,
-          nama_kelas: newClassNameInput.trim().toUpperCase()
+          nama_kelas: newClassNameInput.trim().toUpperCase(),
+          is_demo: Boolean(newClassIsDemo)
         }])
       if (error) {
         if (error.code === '23505') {
@@ -157,10 +166,33 @@ export default function AdminManajemenAkunSection({
         }
       } else {
         setNewClassNameInput('')
+        setNewClassIsDemo(false)
         await fetchMasterKelas()
       }
     } catch (err) {
       alert('Gagal menambah kelas: ' + err.message)
+    } finally {
+      setIsProcessing(false)
+      setProgressText('')
+    }
+  }
+
+  const handleToggleDemoKelas = async (clsItem) => {
+    if (!activeTa?.id || !clsItem?.nama_kelas) return
+    const nextDemo = !clsItem.is_demo
+    setIsProcessing(true)
+    setProgressText(nextDemo ? `Menandai ${clsItem.nama_kelas} sebagai Kelas Demo...` : `Mengembalikan ${clsItem.nama_kelas} ke Kelas Resmi...`)
+    try {
+      const { error } = await supabase
+        .from('master_kelas')
+        .upsert(
+          [{ tahun_ajaran_id: activeTa.id, nama_kelas: clsItem.nama_kelas.trim().toUpperCase(), is_demo: nextDemo }],
+          { onConflict: 'tahun_ajaran_id,nama_kelas' }
+        )
+      if (error) throw error
+      await fetchMasterKelas()
+    } catch (err) {
+      alert('Gagal mengubah status Kelas Demo (pastikan SQL ADD_IS_DEMO_MASTER_KELAS sudah dijalankan): ' + err.message)
     } finally {
       setIsProcessing(false)
       setProgressText('')
@@ -3432,21 +3464,35 @@ export default function AdminManajemenAkunSection({
           <div className="p-6 space-y-6 overflow-auto flex-1">
             <div className="bg-slate-50 border border-slate-200 rounded-2xl p-5 max-w-lg">
               <h3 className="font-bold text-slate-800 text-sm mb-3">➕ Tambah Rombel Kelas Baru (Tahun Ajaran: {activeTa?.nama})</h3>
-              <form onSubmit={handleAddMasterKelas} className="flex gap-2">
-                <input 
-                  type="text"
-                  required
-                  placeholder="Misal: 7A, 7B, 8C..."
-                  value={newClassNameInput}
-                  onChange={e => setNewClassNameInput(e.target.value)}
-                  className="flex-1 px-4 py-2 border rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 bg-white"
-                />
-                <button 
-                  type="submit" 
-                  className="px-5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-sm font-bold shadow-sm transition-all active:scale-95"
-                >
-                  Simpan Kelas
-                </button>
+              <form onSubmit={handleAddMasterKelas} className="space-y-3">
+                <div className="flex gap-2">
+                  <input 
+                    type="text"
+                    required
+                    placeholder="Misal: 7A, 7B, 8C, atau 10X..."
+                    value={newClassNameInput}
+                    onChange={e => setNewClassNameInput(e.target.value)}
+                    className="flex-1 px-4 py-2 border rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 bg-white"
+                  />
+                  <button 
+                    type="submit" 
+                    className="px-5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-sm font-bold shadow-sm transition-all active:scale-95"
+                  >
+                    Simpan Kelas
+                  </button>
+                </div>
+                <label className="flex items-start gap-2.5 p-2.5 rounded-xl border border-amber-200 bg-amber-50 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={newClassIsDemo}
+                    onChange={e => setNewClassIsDemo(e.target.checked)}
+                    className="mt-0.5 w-4 h-4 accent-amber-600 cursor-pointer"
+                  />
+                  <div>
+                    <span className="text-xs font-extrabold text-amber-900 block">Kelas Demo / Percobaan</span>
+                    <span className="text-[11px] text-amber-800 block">Tidak muncul di data resmi sekolah (Master Leger, Leger Nilai, Rapor &amp; Export Excel), tetapi tetap bisa digunakan untuk uji coba.</span>
+                  </div>
+                </label>
               </form>
             </div>
 
@@ -3469,21 +3515,44 @@ export default function AdminManajemenAkunSection({
                     getAllClassesList().map((clsItem, idx) => (
                       <tr key={clsItem.id} className="hover:bg-slate-50/50">
                         <td className="px-5 py-3 font-mono">{idx + 1}</td>
-                        <td className="px-5 py-3 font-bold text-slate-800">{clsItem.nama_kelas}</td>
+                        <td className="px-5 py-3 font-bold text-slate-800">
+                          <div className="flex items-center gap-2">
+                            <span>{clsItem.nama_kelas}</span>
+                            {clsItem.is_demo && (
+                              <span className="px-2 py-0.5 rounded bg-amber-100 border border-amber-300 text-amber-900 text-[10px] font-black uppercase">
+                                DEMO
+                              </span>
+                            )}
+                          </div>
+                        </td>
                         <td className="px-5 py-3 text-slate-600">{activeTa?.nama}</td>
                         <td className="px-5 py-3 text-center">
-                          {clsItem.is_deletable ? (
+                          <div className="flex items-center justify-center gap-2">
                             <button
-                              onClick={() => handleDeleteMasterKelas(clsItem.id)}
-                              className="px-3 py-1.5 bg-red-50 hover:bg-red-100 text-red-600 text-xs font-bold rounded-lg transition-all"
+                              type="button"
+                              onClick={() => handleToggleDemoKelas(clsItem)}
+                              className={`px-2.5 py-1.5 text-xs font-bold rounded-lg border transition-all cursor-pointer ${
+                                clsItem.is_demo
+                                  ? 'bg-amber-100 hover:bg-amber-200 text-amber-900 border-amber-300'
+                                  : 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-200'
+                              }`}
+                              title={clsItem.is_demo ? 'Kembalikan ke kelas resmi sekolah' : 'Tandai sebagai kelas demo agar tidak muncul di laporan resmi'}
                             >
-                              Hapus
+                              {clsItem.is_demo ? 'Jadikan Resmi' : 'Jadikan Demo'}
                             </button>
-                          ) : (
-                            <span className="px-2.5 py-1 bg-emerald-50 text-emerald-700 font-bold rounded-md border border-emerald-100 text-[10px] uppercase tracking-wide">
-                              🟢 Murid Aktif
-                            </span>
-                          )}
+                            {clsItem.is_deletable ? (
+                              <button
+                                onClick={() => handleDeleteMasterKelas(clsItem.id)}
+                                className="px-3 py-1.5 bg-red-50 hover:bg-red-100 text-red-600 text-xs font-bold rounded-lg transition-all cursor-pointer"
+                              >
+                                Hapus
+                              </button>
+                            ) : (
+                              <span className="px-2.5 py-1 bg-emerald-50 text-emerald-700 font-bold rounded-md border border-emerald-100 text-[10px] uppercase tracking-wide">
+                                🟢 Murid Aktif
+                              </span>
+                            )}
+                          </div>
                         </td>
                       </tr>
                     ))

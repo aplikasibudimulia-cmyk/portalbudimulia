@@ -5,6 +5,8 @@ import { getSemesterAktif } from '../utils/semesterUtils'
 import { getNilaiEkskulKelas } from '../utils/ekskulService'
 import { generateDeskripsiKurikulumMerdeka } from '../utils/deskripsiGenerator'
 import { getPortalBaseUrl } from '../utils/urlHelper'
+import { METODE_BOBOT_KOMPONEN, parseBobotKomponen, hitungBobotKomponen } from '../utils/nilaiAkhirKomponen'
+import { fetchDemoKelasSet, isDemoKelas } from '../utils/kelasHelper'
 
 // ─── Standard Canonical Order for SMP Budi Mulia Subjects ────────────────────
 const CANONICAL_MAPEL_ORDER = [
@@ -339,7 +341,10 @@ export default function RaporSiswaSection({ session, activeTa }) {
           'rapor_max_lingkup',
           'rapor_max_tp_per_lingkup',
           'metode_hitung_nilai_akhir',
-          'include_karakter_nilai_akhir'
+          'include_karakter_nilai_akhir',
+          'bobot_nilai_akhir_bab',
+          'bobot_nilai_akhir_psts',
+          'bobot_nilai_akhir_psas'
         ])
       if (data && data.length > 0) {
         const map = {}
@@ -350,7 +355,10 @@ export default function RaporSiswaSection({ session, activeTa }) {
           rapor_max_lingkup: map.rapor_max_lingkup ? parseInt(map.rapor_max_lingkup, 10) : 3,
           rapor_max_tp_per_lingkup: map.rapor_max_tp_per_lingkup ? parseInt(map.rapor_max_tp_per_lingkup, 10) : 3,
           metode_hitung_nilai_akhir: map.metode_hitung_nilai_akhir || 'rata_rata',
-          include_karakter_nilai_akhir: map.include_karakter_nilai_akhir || 'false'
+          include_karakter_nilai_akhir: map.include_karakter_nilai_akhir || 'false',
+          bobot_nilai_akhir_bab: map.bobot_nilai_akhir_bab,
+          bobot_nilai_akhir_psts: map.bobot_nilai_akhir_psts,
+          bobot_nilai_akhir_psas: map.bobot_nilai_akhir_psas
         })
       }
     } catch (err) {
@@ -414,7 +422,10 @@ export default function RaporSiswaSection({ session, activeTa }) {
         }
 
         if (classData && classData.length > 0) {
-          const unique = [...new Set(classData.map(c => (c.kelas || '').trim()).filter(Boolean))].sort((a, b) => {
+          const demoSet = await fetchDemoKelasSet(supabase, taId)
+          const unique = [...new Set(classData.map(c => (c.kelas || '').trim()).filter(Boolean))]
+            .filter(c => !isDemoKelas(c, demoSet))
+            .sort((a, b) => {
             const numA = parseInt(a.replace(/\D/g, '') || '0', 10)
             const numB = parseInt(b.replace(/\D/g, '') || '0', 10)
             if (numA !== numB) return numA - numB
@@ -1230,6 +1241,13 @@ export default function RaporSiswaSection({ session, activeTa }) {
         if (allIndividualScores.length > 0) {
           rerataNilai = Math.round(allIndividualScores.reduce((a, b) => a + b, 0) / allIndividualScores.length)
         }
+      } else if (metodeHitung === METODE_BOBOT_KOMPONEN) {
+        // METODE 4: Nilai Akhir Bab (rata-rata dari rata-rata BAB) + PSTS dengan bobot Kurikulum (PSAS belum ada di rapor PTS)
+        const bobotKomp = parseBobotKomponen(raporSettings)
+        const babRata = lingkupList.map(l => ({ bab: l.bName, rata: (l.avg !== '-' && !isNaN(l.avg)) ? Number(l.avg) : null }))
+        if (hasPsts) babRata.push({ bab: 'PSTS', rata: Number(pstsVal) })
+        const hasil = hitungBobotKomponen(babRata, bobotKomp)
+        if (hasil.akhir !== null) rerataNilai = Math.round(hasil.akhir)
       } else if (metodeHitung === 'bobot_manual') {
         // METODE 2: Bobot manual per BAB dan PSTS
         let totalNilaiBobot = 0
@@ -1922,6 +1940,8 @@ export default function RaporSiswaSection({ session, activeTa }) {
                     ? 'Rata-rata Langsung (Semua TP + PSTS)' 
                     : raporSettings.metode_hitung_nilai_akhir === 'bobot_manual' 
                     ? 'Bobot Manual' 
+                    : raporSettings.metode_hitung_nilai_akhir === METODE_BOBOT_KOMPONEN
+                    ? 'Rata-rata BAB + Bobot Komponen (Nilai Akhir Bab : PSTS : PSAS)'
                     : 'Rata-rata Bertingkat per BAB'
                 }`}
               >
@@ -1931,6 +1951,8 @@ export default function RaporSiswaSection({ session, activeTa }) {
                     ? 'Rata-rata Langsung' 
                     : raporSettings.metode_hitung_nilai_akhir === 'bobot_manual' 
                     ? 'Bobot Manual' 
+                    : raporSettings.metode_hitung_nilai_akhir === METODE_BOBOT_KOMPONEN
+                    ? 'Bab + Bobot Komponen'
                     : 'Rata-rata Bertingkat'}
                 </span>
                 {raporSettings.include_karakter_nilai_akhir === 'true' && (

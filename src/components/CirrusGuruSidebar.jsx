@@ -169,6 +169,11 @@ export default function CirrusGuruSidebar({
       label: 'Leger Nilai',
       icon: 'chart-bar',
     },
+    isKurikulumUser && {
+      id: 'master_leger',
+      label: 'Master Leger',
+      icon: 'chart-bar',
+    },
     canAccessRapor && {
       id: 'rapor_siswa',
       label: 'Rapor Siswa',

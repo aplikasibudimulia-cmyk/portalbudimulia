@@ -9,6 +9,7 @@ import { downloadFile } from '../utils/fileDownloader'
 import CbtBuatPenilaianModal from './cbt/CbtBuatPenilaianModal'
 import ModalKelolaNilaiKarakter from './ModalKelolaNilaiKarakter'
 import { useThemeMode } from './ThemeModeToggle'
+import { METODE_BOBOT_KOMPONEN, DEFAULT_BOBOT_KOMPONEN, parseBobotKomponen, bobotToBobotDetail, hitungBobotKomponen, describeBobotKomponen, isRegularBab, isPstsBab } from '../utils/nilaiAkhirKomponen'
 import { 
   getPredikatKarakter, 
   parseKarakterDeskripsi, 
@@ -526,6 +527,7 @@ export default function NilaiGuruSection({ session, activeTa }) {
 
   const [showConfigAkhirModal, setShowConfigAkhirModal] = useState(false)
   const [configAkhir, setConfigAkhir] = useState({ metode_hitung: 'rata_rata', bobot_detail: {}, is_visible: false })
+  const [showNabInfo, setShowNabInfo] = useState(false)
 
   const [showAddTp, setShowAddTp] = useState(false)
 
@@ -583,12 +585,12 @@ export default function NilaiGuruSection({ session, activeTa }) {
   }, [])
 
   // Current semester komponen filtered by active tab kelas and Kurikulum sumatif visibility
-  const classKomponen = useMemo(() => {
+  // Komponen kelas aktif SEBELUM deduplikasi PSTS/PSAS (tidak bergantung pada nilaiData).
+  // Dipakai fetchNilai agar nilai dari baris duplikat tetap ikut dimuat (anti PSTS hilang).
+  const classKomponenRaw = useMemo(() => {
     if (!activeTabKelas) return []
     const curClass = String(activeTabKelas).trim().toUpperCase()
-
-    // 1. Filter components that belong to activeTabKelas and selectedSemester (matching LegerNilaiKurikulumSection & Rapor)
-    const filtered = (komponen || []).filter(k => {
+    return (komponen || []).filter(k => {
       // Semester check: if component has semester_id, must match selectedSemesterId
       if (k.semester_id && selectedSemesterId && k.semester_id !== selectedSemesterId) {
         return false
@@ -616,6 +618,11 @@ export default function NilaiGuruSection({ session, activeTa }) {
       }
       return true
     })
+  }, [komponen, selectedSemesterId, activeTabKelas])
+
+  const classKomponen = useMemo(() => {
+    if (!activeTabKelas) return []
+    const filtered = classKomponenRaw
 
     // 2. Sumatif visibility from settings
     const hasPsts1Or2 = filtered.some(k => k.bab_nama === 'PSTS 1' || k.bab_nama === 'PSTS 2')
@@ -628,6 +635,9 @@ export default function NilaiGuruSection({ session, activeTa }) {
       if (aScores !== bScores) return bScores - aScores
       if (a.deskripsi && !b.deskripsi) return -1
       if (!a.deskripsi && b.deskripsi) return 1
+      const ca = a.created_at ? new Date(a.created_at).getTime() : 0
+      const cb = b.created_at ? new Date(b.created_at).getTime() : 0
+      if (ca !== cb) return ca - cb
       return (a.urutan || 0) - (b.urutan || 0)
     })
 
@@ -664,7 +674,7 @@ export default function NilaiGuruSection({ session, activeTa }) {
     })
 
     return deduped.sort((a, b) => (a.urutan || 0) - (b.urutan || 0))
-  }, [komponen, selectedSemesterId, activeTabKelas, raporSettings.show_kolom_psts, raporSettings.show_kolom_psas, nilaiData])
+  }, [classKomponenRaw, activeTabKelas, raporSettings.show_kolom_psts, raporSettings.show_kolom_psas, nilaiData])
 
   // List of BABs in current context that have NO semester assigned
   const unassignedSemesterBabs = useMemo(() => {
@@ -883,10 +893,10 @@ export default function NilaiGuruSection({ session, activeTa }) {
     }
   }, [activeTabKelas, selectedMapelId, selectedSemesterId])
 
-  const classKompIdsStr = classKomponen.map(k => k.id).sort().join(',')
+  const classKompIdsStr = classKomponenRaw.map(k => k.id).sort().join(',')
   const studentNisnsStr = students.map(s => String(s.nisn)).sort().join(',')
   useEffect(() => {
-    if (classKomponen.length > 0 && students.length > 0) fetchNilai()
+    if (classKomponenRaw.length > 0 && students.length > 0) fetchNilai()
   }, [classKompIdsStr, studentNisnsStr])
 
 
@@ -898,16 +908,18 @@ export default function NilaiGuruSection({ session, activeTa }) {
     // 1. Fetch Master Settings from Kurikulum / Admin (pengaturan_sekolah)
     let masterMetode = 'rata_rata'
     let masterIncludeKar = false
+    let masterBobotKomp = { ...DEFAULT_BOBOT_KOMPONEN }
     try {
       const { data: setts } = await supabase
         .from('pengaturan_sekolah')
         .select('setting_key, setting_value')
-        .in('setting_key', ['metode_hitung_nilai_akhir', 'include_karakter_nilai_akhir'])
+        .in('setting_key', ['metode_hitung_nilai_akhir', 'include_karakter_nilai_akhir', 'bobot_nilai_akhir_bab', 'bobot_nilai_akhir_psts', 'bobot_nilai_akhir_psas'])
       if (setts && setts.length > 0) {
         const smap = {}
         setts.forEach(s => { smap[s.setting_key] = s.setting_value })
         if (smap.metode_hitung_nilai_akhir) masterMetode = smap.metode_hitung_nilai_akhir
         if (smap.include_karakter_nilai_akhir === 'true') masterIncludeKar = true
+        masterBobotKomp = parseBobotKomponen(smap)
       }
     } catch (e) {
       console.warn('Gagal memuat pengaturan_sekolah untuk nilai akhir:', e)
@@ -951,6 +963,7 @@ export default function NilaiGuruSection({ session, activeTa }) {
 
     const mergedBobot = {
       ...(data?.bobot_detail || {}),
+      ...(masterMetode === METODE_BOBOT_KOMPONEN && data?.metode_hitung !== 'bobot_manual' ? bobotToBobotDetail(masterBobotKomp) : {}),
       ...(rombelPtsBabs ? { pts_selected_babs: rombelPtsBabs, pts_confirmed: rombelPtsConfirmed } : {})
     }
 
@@ -1122,7 +1135,7 @@ export default function NilaiGuruSection({ session, activeTa }) {
     }, 10)
   }
   const fetchNilai = async (isManual = false) => {
-    const ids = classKomponen.map(k => k.id)
+    const ids = classKomponenRaw.map(k => k.id)
     const nisnList = students.map(s => String(s.nisn))
     if (ids.length === 0 || nisnList.length === 0) return
     if (isManual) setRefreshingNilai(true)
@@ -2302,7 +2315,10 @@ export default function NilaiGuruSection({ session, activeTa }) {
       return +(totalNilai / totalBobot).toFixed(1)
     }
 
-    if (configAkhir.metode_hitung === 'rata_rata_langsung') {
+    if (configAkhir.metode_hitung === METODE_BOBOT_KOMPONEN) {
+      const babRata = babList.map(bab => ({ bab, rata: hitungRataBAB(bab) }))
+      return hitungBobotKomponen(babRata, parseBobotKomponen(configAkhir.bobot_detail)).akhir
+    } else if (configAkhir.metode_hitung === 'rata_rata_langsung') {
       let totalNilai = 0;
       let count = 0;
       const includeKar = configAkhir.include_karakter ?? false;
@@ -2336,6 +2352,26 @@ export default function NilaiGuruSection({ session, activeTa }) {
     }
   }
 
+
+  // Nilai Akhir Bab = rata-rata dari rata-rata tiap BAB reguler (tanpa PSTS/PSAS)
+  const hitungNilaiAkhirBab = (nisn) => {
+    const babList = [...new Set(classKomponen.map(k => k.bab_nama || 'Lainnya'))]
+    const babRata = babList.map(bab => {
+      const komp = classKomponen.filter(k => (k.bab_nama || 'Lainnya') === bab)
+      const metode = komp[0]?.metode_hitung || 'rata_rata'
+      let totalBobot = 0, totalNilai = 0
+      komp.forEach(k => {
+        if (!configAkhir.include_karakter && isKarakterKomponen(k.nama)) return
+        const val = nilaiData[k.id]?.[nisn]
+        if (val !== undefined && val !== null && val !== '') {
+          const w = metode === 'bobot_manual' ? (k.bobot || 1) : 1
+          totalNilai += Number(val) * w; totalBobot += w
+        }
+      })
+      return { bab, rata: totalBobot > 0 ? totalNilai / totalBobot : null }
+    })
+    return hitungBobotKomponen(babRata, parseBobotKomponen(configAkhir.bobot_detail)).nilaiAkhirBab
+  }
 
   const getPredikat = (nilai) => {
     if (nilai === null || isNaN(nilai)) return '-';
@@ -2457,6 +2493,10 @@ export default function NilaiGuruSection({ session, activeTa }) {
         babColStart[bab] = col
         col += (babKomponenMap[bab]?.length || 0) + (isSumatif(bab) ? 1 : 2)
       })
+      const isNabMode = classConfigAkhir.metode_hitung === METODE_BOBOT_KOMPONEN
+      const bobotKomp = parseBobotKomponen(classConfigAkhir.bobot_detail)
+      const nabCol = isNabMode ? col : -1
+      if (isNabMode) col += 1
       const nilaiAkhirCol = col
       const predikatCol  = col + 1
       const lingkupStartCol = col + 2
@@ -2539,6 +2579,12 @@ export default function NilaiGuruSection({ session, activeTa }) {
       })
       setCell(10, nilaiAkhirCol, 'Nilai Akhir', styleHeader)
       setCell(10, predikatCol, 'Predikat', styleHeader)
+      if (isNabMode) {
+        setCell(10, nabCol, 'Nilai Akhir Bab', styleHeader)
+        setCell(11, nabCol, '(rata-rata dari rata-rata setiap BAB)', styleHeader)
+        setCell(12, nabCol, `Bobot ${bobotKomp.bab}`, styleDataCenter)
+        setCell(11, nilaiAkhirCol, `Bab×${bobotKomp.bab} : PSTS×${bobotKomp.psts} : PSAS×${bobotKomp.psas}`, styleHeader)
+      }
 
       // Row 12 (idx 11): TP sub-headers
       babList.forEach(bab => {
@@ -2581,6 +2627,7 @@ export default function NilaiGuruSection({ session, activeTa }) {
       // Fill header borders for main table (idx 10 to 12)
       fillEmptyBorders(10, 12, 0, 2, styleHeader)
       fillEmptyBorders(10, 12, nilaiAkhirCol, predikatCol, styleHeader)
+      if (isNabMode) fillEmptyBorders(10, 12, nabCol, nabCol, styleHeader)
       babList.forEach(bab => {
         const komp = babKomponenMap[bab] || []
         const start = babColStart[bab]
@@ -2605,6 +2652,7 @@ export default function NilaiGuruSection({ session, activeTa }) {
         setCell(r, 2, s.nama_lengkap, styleDataLeft)
         
         const rataBabFormulaRefs = [];
+        const nabRegRefs = [], nabPstsRefs = [], nabPsasRefs = [];
 
         babList.forEach(bab => {
           const komp = babKomponenMap[bab] || []
@@ -2637,6 +2685,7 @@ export default function NilaiGuruSection({ session, activeTa }) {
             const rataColLetter = getColLetter(rataCol)
             if (formulaRata) {
                rataBabFormulaRefs.push(`${rataColLetter}${excelRow}`)
+               nabRegRefs.push(`${rataColLetter}${excelRow}`)
             }
             
             setCell(r, rataCol, null, styleDataCenter, 'n', formulaRata)
@@ -2652,6 +2701,8 @@ export default function NilaiGuruSection({ session, activeTa }) {
           } else {
             if (tpColLetters.length > 0) {
                rataBabFormulaRefs.push(`${tpColLetters[0]}${excelRow}`)
+               if (isPstsBab(bab)) nabPstsRefs.push(`${tpColLetters[0]}${excelRow}`)
+               else nabPsasRefs.push(`${tpColLetters[0]}${excelRow}`)
             }
             let formulaKeterangan = `""`
             if (tpColLetters.length > 0) {
@@ -2665,7 +2716,16 @@ export default function NilaiGuruSection({ session, activeTa }) {
         
         // Rata Rata Sumatif Formula
         let formulaRataSumatif = `""`
-        if (rataBabFormulaRefs.length > 0) {
+        if (isNabMode) {
+          const avgExpr = (refs) => refs.length ? `IFERROR(AVERAGE(${refs.join(',')}), "")` : `""`
+          const nabExpr = avgExpr(nabRegRefs)
+          const pstsExpr = avgExpr(nabPstsRefs)
+          const psasExpr = avgExpr(nabPsasRefs)
+          setCell(r, nabCol, null, styleDataCenter, 'n', `IFERROR(ROUND(${nabExpr}, 1), "")`)
+          const numE = `IF(ISNUMBER(${nabExpr}), ${nabExpr}*${bobotKomp.bab}, 0) + IF(ISNUMBER(${pstsExpr}), ${pstsExpr}*${bobotKomp.psts}, 0) + IF(ISNUMBER(${psasExpr}), ${psasExpr}*${bobotKomp.psas}, 0)`
+          const denE = `IF(ISNUMBER(${nabExpr}), ${bobotKomp.bab}, 0) + IF(ISNUMBER(${pstsExpr}), ${bobotKomp.psts}, 0) + IF(ISNUMBER(${psasExpr}), ${bobotKomp.psas}, 0)`
+          formulaRataSumatif = `IF((${denE})=0, "", IFERROR(ROUND((${numE}) / (${denE}), 1), ""))`
+        } else if (rataBabFormulaRefs.length > 0) {
            if (classConfigAkhir.metode_hitung === 'bobot_manual') {
               let numParts = []
               let denParts = []
@@ -3072,7 +3132,7 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
         // Fetch config akhir specific to this class (master method Kurikulum automatically applies)
         let classConfigAkhir = { 
           metode_hitung: configAkhir.metode_hitung || 'rata_rata', 
-          bobot_detail: {}, 
+          bobot_detail: { ...bobotToBobotDetail(parseBobotKomponen(configAkhir.bobot_detail)) }, 
           include_karakter: configAkhir.include_karakter ?? false,
           is_visible: false 
         };
@@ -3085,8 +3145,8 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
         const { data: configData } = await cfgQuery.maybeSingle();
         if (configData) {
            classConfigAkhir = { 
-             metode_hitung: configData.metode_hitung || configAkhir.metode_hitung || 'rata_rata', 
-             bobot_detail: configData.bobot_detail || {}, 
+             metode_hitung: configData.metode_hitung === 'bobot_manual' ? 'bobot_manual' : (configAkhir.metode_hitung || 'rata_rata'), 
+             bobot_detail: configData.metode_hitung === 'bobot_manual' ? (configData.bobot_detail || {}) : { ...(configData.bobot_detail || {}), ...bobotToBobotDetail(parseBobotKomponen(configAkhir.bobot_detail)) }, 
              include_karakter: configData.bobot_detail?.include_karakter ?? configAkhir.include_karakter ?? false,
              is_visible: configData.is_visible ?? false 
            };
@@ -3179,7 +3239,7 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
           // Fetch config akhir (master method Kurikulum automatically applies)
           let classConfigAkhir = { 
             metode_hitung: configAkhir.metode_hitung || 'rata_rata', 
-            bobot_detail: {}, 
+            bobot_detail: { ...bobotToBobotDetail(parseBobotKomponen(configAkhir.bobot_detail)) }, 
             include_karakter: configAkhir.include_karakter ?? false,
             is_visible: false 
           }
@@ -3193,8 +3253,8 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
             .maybeSingle()
           if (configData) {
             classConfigAkhir = { 
-              metode_hitung: configData.metode_hitung || configAkhir.metode_hitung || 'rata_rata', 
-              bobot_detail: configData.bobot_detail || {}, 
+              metode_hitung: configData.metode_hitung === 'bobot_manual' ? 'bobot_manual' : (configAkhir.metode_hitung || 'rata_rata'), 
+              bobot_detail: configData.metode_hitung === 'bobot_manual' ? (configData.bobot_detail || {}) : { ...(configData.bobot_detail || {}), ...bobotToBobotDetail(parseBobotKomponen(configAkhir.bobot_detail)) }, 
               include_karakter: configData.bobot_detail?.include_karakter ?? configAkhir.include_karakter ?? false,
               is_visible: configData.is_visible ?? false 
             }
@@ -3354,6 +3414,11 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
           })
           if (!hasVal || totalBobot === 0) return null
           return +(totalNilai / totalBobot).toFixed(1)
+        }
+
+        if (cfg.metode_hitung !== 'bobot_manual' && configAkhir.metode_hitung === METODE_BOBOT_KOMPONEN) {
+          const babRata = babs.map(b => ({ bab: b, rata: hitungRataBAB(b) }))
+          return hitungBobotKomponen(babRata, parseBobotKomponen(configAkhir.bobot_detail)).akhir
         }
 
         if (cfg.metode_hitung === 'bobot_manual') {
@@ -3760,8 +3825,8 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
 
           const cfg = configMap[`${mapel.id}_${kelas}`]
           const classConfigAkhir = {
-            metode_hitung: cfg?.metode_hitung || configAkhir.metode_hitung || 'rata_rata',
-            bobot_detail: cfg?.bobot_detail || {},
+            metode_hitung: cfg?.metode_hitung === 'bobot_manual' ? 'bobot_manual' : (configAkhir.metode_hitung || 'rata_rata'),
+            bobot_detail: cfg?.metode_hitung === 'bobot_manual' ? (cfg?.bobot_detail || {}) : { ...(cfg?.bobot_detail || {}), ...bobotToBobotDetail(parseBobotKomponen(configAkhir.bobot_detail)) },
             include_karakter: cfg?.bobot_detail?.include_karakter ?? configAkhir.include_karakter ?? false,
             is_visible: cfg?.is_visible ?? false
           }
@@ -4230,6 +4295,19 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
                   </th>
                 )
               })}
+              {configAkhir.metode_hitung === METODE_BOBOT_KOMPONEN && (
+                <th
+                  rowSpan={2}
+                  onClick={() => setShowNabInfo(true)}
+                  className="px-3 py-2 min-w-[105px] bg-teal-50 border-l border-teal-200 text-center text-teal-800 align-middle cursor-pointer hover:bg-teal-100 select-none"
+                  title="Klik untuk melihat penjelasan Nilai Akhir Bab"
+                >
+                  <div className="flex flex-col items-center justify-center gap-1">
+                    <div className="font-extrabold leading-snug">Nilai Akhir Bab</div>
+                    <span className="text-[9px] font-black px-1.5 py-0.5 rounded border border-teal-300 bg-teal-100 normal-case">ⓘ Bobot ×{parseBobotKomponen(configAkhir.bobot_detail).bab}</span>
+                  </div>
+                </th>
+              )}
               <th className={`px-3 py-2 min-w-[120px] bg-indigo-50 border-l border-indigo-200 text-center text-indigo-800 align-middle ${configAkhir.is_visible === false ? 'opacity-50' : ''}`} rowSpan={2}>
                 <div className="flex flex-col items-center justify-center gap-1.5 h-full">
                   <div className="flex items-center justify-center gap-1.5 w-full">
@@ -4265,6 +4343,8 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
                         ? 'RATA-RATA LANGSUNG' 
                         : configAkhir.metode_hitung === 'bobot_manual' 
                         ? 'BOBOT MANUAL' 
+                        : configAkhir.metode_hitung === METODE_BOBOT_KOMPONEN
+                        ? (() => { const b = parseBobotKomponen(configAkhir.bobot_detail); return `BAB×${b.bab} : PSTS×${b.psts} : PSAS×${b.psas}` })()
                         : 'RATA-RATA BAB'}
                     </span>
                   </div>
@@ -4357,6 +4437,7 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
           <tbody className="divide-y divide-slate-100">
             {displayStudents.map((s, idx) => {
               const rataRata = hitungRataRata(s.nisn)
+              const nabScore = configAkhir.metode_hitung === METODE_BOBOT_KOMPONEN ? hitungNilaiAkhirBab(s.nisn) : null
               const rataColor = rataRata === null ? 'text-slate-300' : Number(rataRata) >= kkm ? 'text-emerald-700' : 'text-rose-600'
               const orderedKomponen = uniqueBabsClass.flatMap(bab => classKomponen.filter(k => (k.bab_nama || 'Lainnya') === bab).sort(sortBabKomponen))
               const isRowActive = activeCellInfo?.student?.nisn === s.nisn
@@ -4606,6 +4687,13 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
                       </td>
                     )
                   })}
+                  {configAkhir.metode_hitung === METODE_BOBOT_KOMPONEN && (
+                    <td className={`text-center px-2 sm:px-3 ${isCompactMode ? 'py-0.5' : 'py-1'} border-l border-teal-100 bg-teal-50/40`}>
+                      {nabScore !== null
+                        ? <span className={`font-black text-sm ${Number(nabScore) >= kkm ? 'text-emerald-700' : 'text-rose-600'}`}>{nabScore}</span>
+                        : <span className="font-black text-sm text-slate-300">—</span>}
+                    </td>
+                  )}
                   <td className={`text-center px-2 sm:px-3 ${isCompactMode ? 'py-0.5' : 'py-1'} border-l border-indigo-100 bg-indigo-50/30 ${configAkhir.is_visible === false ? 'opacity-50' : ''}`}>
                     {rataRata !== null ? (
                       <div className="flex flex-col items-center justify-center gap-1">
@@ -4627,6 +4715,28 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
 
   return (
     <div className="animate-slide-up flex flex-col h-full flex-1 min-h-0">
+      {showNabInfo && (
+        <div className="fixed inset-0 z-[300] flex items-center justify-center bg-slate-900/50 p-4" onClick={() => setShowNabInfo(false)}>
+          <div className="bg-white rounded-2xl shadow-xl w-full max-w-md border border-slate-200 overflow-hidden" onClick={e => e.stopPropagation()}>
+            <div className="px-5 py-3 bg-teal-600 text-white font-extrabold text-sm">Apa itu Nilai Akhir Bab?</div>
+            <div className="p-5 space-y-3 text-sm text-slate-700">
+              <p><strong>Nilai Akhir Bab</strong> adalah <strong>rata-rata dari rata-rata setiap BAB</strong>.</p>
+              <ol className="list-decimal pl-5 space-y-1 text-xs">
+                <li>Hitung rata-rata tiap BAB dari TP-nya (Bab 1, Bab 2, Bab 3, dst.).</li>
+                <li>Rata-ratakan semua rata-rata BAB tersebut → <em>Nilai Akhir Bab</em> (PSTS &amp; PSAS tidak ikut).</li>
+                <li>Gabungkan dengan PSTS &amp; PSAS memakai bobot dari Kurikulum.</li>
+              </ol>
+              <div className="rounded-lg bg-teal-50 border border-teal-200 p-3 text-xs font-semibold text-teal-900">
+                {describeBobotKomponen(parseBobotKomponen(configAkhir.bobot_detail))}
+                <div className="mt-1 font-normal text-teal-800">Jika PSTS atau PSAS belum terisi, hanya komponen yang terisi yang dihitung.</div>
+              </div>
+            </div>
+            <div className="px-5 pb-4 flex justify-end">
+              <button type="button" onClick={() => setShowNabInfo(false)} className="px-4 py-1.5 rounded-lg bg-slate-800 text-white text-xs font-bold">Tutup</button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* ─── MODAL PILIH LINGKUP RAPOR PTS (ROMBEL) ─────────────────────── */}
       {showPtsSelectionModal && typeof document !== 'undefined' && createPortal(
@@ -4816,12 +4926,19 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
                   >
                     Bobot Manual
                   </div>
+                  <div
+                    className={`flex-1 py-1.5 text-xs font-bold rounded-lg text-center transition-colors ${configAkhir.metode_hitung === METODE_BOBOT_KOMPONEN ? 'bg-white text-teal-700 shadow-sm' : 'text-slate-500'}`}
+                  >
+                    Bab + Bobot
+                  </div>
                 </div>
                 <p className="mt-2 text-xs text-slate-500">
                   {configAkhir.metode_hitung === 'rata_rata'
                     ? 'Nilai akhir adalah rata-rata bertingkat dari setiap BAB, PSTS, dan PSAS.'
                     : configAkhir.metode_hitung === 'rata_rata_langsung'
                     ? 'Nilai akhir adalah rata-rata langsung seluruh komponen nilai yang terisi tanpa dirata per bab.'
+                    : configAkhir.metode_hitung === METODE_BOBOT_KOMPONEN
+                    ? `Nilai Akhir Bab (rata-rata dari rata-rata tiap BAB) digabung dengan PSTS & PSAS: ${describeBobotKomponen(parseBobotKomponen(configAkhir.bobot_detail))}. Bobot diatur terpusat oleh Kurikulum.`
                     : 'Bobot persentase masing-masing BAB, PSTS, dan PSAS diatur terpusat oleh Kurikulum.'}
                 </p>
               </div>
@@ -5122,7 +5239,7 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
               className="flex items-center gap-1.5 px-2.5 py-1.5 hover:opacity-90 text-xs font-bold rounded-lg transition-all cursor-pointer"
               title="Metode Nilai Akhir ditetapkan oleh Kurikulum / Admin. Klik untuk melihat status."
             >
-              <span>Nilai Akhir: <strong className="font-extrabold">{configAkhir.metode_hitung === 'rata_rata_langsung' ? 'Rata-rata Langsung' : configAkhir.metode_hitung === 'bobot_manual' ? 'Bobot Manual' : 'Rata-rata BAB'}</strong></span>
+              <span>Nilai Akhir: <strong className="font-extrabold">{configAkhir.metode_hitung === 'rata_rata_langsung' ? 'Rata-rata Langsung' : configAkhir.metode_hitung === 'bobot_manual' ? 'Bobot Manual' : configAkhir.metode_hitung === METODE_BOBOT_KOMPONEN ? 'Bab + Bobot Komponen' : 'Rata-rata BAB'}</strong></span>
             </button>
             <button
               type="button"

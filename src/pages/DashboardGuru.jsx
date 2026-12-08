@@ -39,6 +39,7 @@ const PresensiMatriksRekapSection = lazySection(() => import('../components/Pres
 const TabunganSiswaSection = lazySection(() => import('../components/TabunganSiswaSection'))
 const NilaiGuruSection = lazySection(() => import('../components/NilaiGuruSection'))
 const LegerNilaiKurikulumSection = lazySection(() => import('../components/LegerNilaiKurikulumSection'))
+const MasterLegerSection = lazySection(() => import('../components/MasterLegerSection'))
 const RaporSiswaSection = lazySection(() => import('../components/RaporSiswaSection'))
 const AdminEkskulSection = lazySection(() => import('../components/AdminEkskulSection'))
 const AdminTataTertibSection = lazySection(() => import('../components/AdminTataTertibSection'))
@@ -1203,7 +1204,7 @@ export default function DashboardGuru() {
       'manajemen_role', 'log_aktivitas', 'berita_sekolah', 'notifikasi', 
       'presensi_qr', 'konfigurasi',
       // Nilai, Rapor, & Ekskul Menus
-      'rapor_siswa', 'leger_nilai', 'ekskul_nilai'
+      'rapor_siswa', 'leger_nilai', 'master_leger', 'ekskul_nilai'
     ]
     if (!staticMenus.includes(activeMenu)) {
       const exists = menuTypes.find(t => t.id === activeMenu)
@@ -1446,7 +1447,7 @@ export default function DashboardGuru() {
     if (!isAdminUser && showTabunganWaliKelas === false && activeMenu === 'tabungan_siswa') {
       setActiveMenu('dashboard')
     }
-    if (activeMenu === 'leger_nilai' && !isKurikulumUser) {
+    if ((activeMenu === 'leger_nilai' || activeMenu === 'master_leger') && !isKurikulumUser) {
       setActiveMenu('dashboard')
     }
     if (activeMenu === 'ekskul_nilai' && !canAccessEkskul) {
@@ -3548,6 +3549,10 @@ export default function DashboardGuru() {
 
             {activeMenu === 'leger_nilai' && isKurikulumUser && (
               <LegerNilaiKurikulumSection session={session} activeTa={activeTa} onNavigateToRapor={(m) => setActiveMenu(m)} />
+            )}
+
+            {activeMenu === 'master_leger' && isKurikulumUser && (
+              <MasterLegerSection activeTa={activeTa} onClose={() => setActiveMenu('leger_nilai')} />
             )}
 
             {activeMenu === 'rapor_siswa' && canAccessRapor && (

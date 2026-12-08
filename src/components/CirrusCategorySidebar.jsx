@@ -182,6 +182,7 @@ export default function CirrusCategorySidebar({
       Icon: Book,
       items: [
         { id: 'leger_nilai', label: 'Leger Nilai', tag: 'Live', icon: 'chart-bar' },
+        { id: 'master_leger', label: 'Master Leger', tag: 'Full', icon: 'chart-bar' },
         { id: 'rapor_siswa', label: 'Rapor Siswa', tag: 'Cetak', icon: 'book-open' },
         { id: 'ekskul_nilai', label: 'Nilai Ekstrakurikuler', tag: 'Ekskul', icon: 'star' },
         { id: 'cbt_bank_soal', label: 'Bank Soal CBT', icon: 'database' },
