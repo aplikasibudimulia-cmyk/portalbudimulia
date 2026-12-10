@@ -9,6 +9,7 @@ import { downloadFile } from '../utils/fileDownloader'
 import CbtBuatPenilaianModal from './cbt/CbtBuatPenilaianModal'
 import ModalKelolaNilaiKarakter from './ModalKelolaNilaiKarakter'
 import KatrolNilaiModal from './KatrolNilaiModal'
+import EraporSmpModal from './EraporSmpModal'
 import { useThemeMode } from './ThemeModeToggle'
 import { METODE_BOBOT_KOMPONEN, DEFAULT_BOBOT_KOMPONEN, parseBobotKomponen, bobotToBobotDetail, hitungBobotKomponen, describeBobotKomponen, isRegularBab, isPstsBab } from '../utils/nilaiAkhirKomponen'
 import { 
@@ -364,6 +365,7 @@ export default function NilaiGuruSection({ session, activeTa }) {
   const [refreshingNilai, setRefreshingNilai]   = useState(false)
   const [katrolBackupMap, setKatrolBackupMap]   = useState({}) // { [komponen_id]: backupRow }
   const [katrolTargetKomponen, setKatrolTargetKomponen] = useState(null)
+  const [showEraporModal, setShowEraporModal]   = useState(false)
 
   // BAB/TP form
   const [showAddBab, setShowAddBab]         = useState(false)
@@ -1889,9 +1891,14 @@ export default function NilaiGuruSection({ session, activeTa }) {
 
   const handleSaveEditTp = async () => {
     if (!selectedTpToManage) return
+    const descTrimmed = String(editTpData.deskripsi || '').trim()
+    if (descTrimmed.length > 100) {
+      alert(`Deskripsi Rapor maksimal 100 karakter sesuai aturan e-Rapor SMP (saat ini ${descTrimmed.length} karakter). Mohon dipendekkan terlebih dahulu.`)
+      return
+    }
     const { error } = await supabase.from('nilai_komponen').update({
       nama: editTpData.nama,
-      deskripsi: editTpData.deskripsi,
+      deskripsi: descTrimmed || null,
       instruksi: editTpData.instruksi,
       lampiran_urls: editTpData.lampiran_urls,
       bobot: parseFloat(editTpData.bobot) || 1,
@@ -4768,6 +4775,27 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
 
   return (
     <div className="animate-slide-up flex flex-col h-full flex-1 min-h-0">
+      {showEraporModal && createPortal(
+        <EraporSmpModal
+          kelas={activeTabKelas}
+          mapelNama={selectedMapelNama}
+          mapelId={selectedMapelId}
+          semesterId={selectedSemesterId}
+          semesterNomor={selectedSemesterObj?.nomor || 1}
+          students={students}
+          tpKomponens={classKomponen.filter(k => !isSumatif(k.bab_nama || k.nama) && !isKarakterKomponen(k.nama))}
+          nilaiData={nilaiData}
+          hitungNilaiAkhir={hitungRataRata}
+          onTpUpdated={(updates) => {
+            if (!Array.isArray(updates) || updates.length === 0) return
+            const mapById = {}
+            updates.forEach(u => { mapById[u.id] = u.deskripsi })
+            setKomponen(prev => prev.map(k => mapById[k.id] !== undefined ? { ...k, deskripsi: mapById[k.id] } : k))
+          }}
+          onClose={() => setShowEraporModal(false)}
+        />,
+        document.body
+      )}
       {katrolTargetKomponen && createPortal(
         <KatrolNilaiModal
           komponen={katrolTargetKomponen}
@@ -5434,6 +5462,15 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
               title="Export Nilai ke Excel"
             >
               {isExporting ? <><div className="w-3.5 h-3.5 border-2 border-current border-t-transparent rounded-full animate-spin"/> <span className="max-w-[100px] truncate">{exportProgressText || 'Mengekspor...'}</span></> : <><IconDownload /> Export</>}
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowEraporModal(true)}
+              disabled={!activeTabKelas || students.length === 0}
+              className="flex items-center gap-1.5 px-2.5 py-1.5 bg-[#0F3460] hover:bg-[#16457A] text-white text-xs font-extrabold rounded-lg transition-all disabled:opacity-50 cursor-pointer"
+              title="Export TP & Auto-Isi Template Nilai Rapor siap impor ke e-Rapor SMP 2025.2"
+            >
+              <span>e-Rapor SMP</span>
             </button>
             <button 
               type="button"
@@ -6165,8 +6202,22 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
                       </div>
                     </div>
                     <div className="mb-4">
-                      <label className="text-[10px] font-bold text-slate-500 uppercase block mb-1">Deskripsi Rapor</label>
-                      <textarea value={newTpDeskripsi} onChange={e => setNewTpDeskripsi(e.target.value)} className="w-full px-4 py-3 rounded-xl border border-slate-300 text-sm outline-none focus:border-indigo-500 resize-none h-20" placeholder="Opsional..." />
+                      <div className="flex items-center justify-between gap-2 mb-1">
+                        <label className="text-[10px] font-bold text-slate-500 uppercase block">Deskripsi Rapor (Maks. 100 Karakter)</label>
+                        <span className={`text-[10.5px] font-extrabold ${(newTpDeskripsi || '').length >= 100 ? 'text-amber-600' : 'text-emerald-600'}`}>
+                          {(newTpDeskripsi || '').length}/100 karakter
+                        </span>
+                      </div>
+                      <textarea
+                        value={newTpDeskripsi}
+                        maxLength={100}
+                        onChange={e => setNewTpDeskripsi(e.target.value.slice(0, 100))}
+                        className="w-full px-4 py-3 rounded-xl border border-slate-300 text-sm outline-none focus:border-indigo-500 resize-none h-20"
+                        placeholder="Awali huruf kecil & kata kerja operasional, mis. memahami konsep bilangan berpangkat..."
+                      />
+                      <p className="text-[10.5px] text-slate-400 mt-1">
+                        Dibatasi maks. <strong>100 karakter</strong> agar langsung kompatibel dengan format e-Rapor SMP.
+                      </p>
                     </div>
                     <div className="flex justify-end gap-2 flex-wrap">
                       <button onClick={() => setAddingTpToBab(null)} className="px-5 py-2.5 text-sm font-bold text-slate-500 bg-white border border-slate-200 hover:bg-slate-50 rounded-xl transition-colors">Batal</button>
@@ -6396,8 +6447,44 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
               </div>
               
               <div>
-                <label className="text-[10px] font-bold text-slate-500 uppercase block mb-1.5">Deskripsi Rapor</label>
-                <textarea value={editTpData.deskripsi} onChange={e => setEditTpData({...editTpData, deskripsi: e.target.value})} className="w-full px-4 py-3 border border-slate-300 rounded-xl text-sm min-h-[100px] resize-none outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500" />
+                <div className="flex items-center justify-between gap-2 mb-1.5">
+                  <label className="text-[10px] font-bold text-slate-500 uppercase block">Deskripsi Rapor (Maks. 100 Karakter)</label>
+                  <span className={`text-[10.5px] font-extrabold ${
+                    (editTpData.deskripsi || '').length > 100
+                      ? 'text-rose-600'
+                      : (editTpData.deskripsi || '').length >= 95
+                        ? 'text-amber-600'
+                        : 'text-emerald-600'
+                  }`}>
+                    {(editTpData.deskripsi || '').length}/100 karakter
+                    {(editTpData.deskripsi || '').length > 100 ? ` (kelebihan ${(editTpData.deskripsi || '').length - 100})` : ''}
+                  </span>
+                </div>
+                <textarea
+                  value={editTpData.deskripsi || ''}
+                  maxLength={(editTpData.deskripsi || '').length > 100 ? undefined : 100}
+                  onChange={e => {
+                    const val = e.target.value
+                    const curLen = (editTpData.deskripsi || '').length
+                    // Jika sudah <= 100, batasi ketat di 100 karakter; jika TP lama > 100, izinkan menghapus/memendekkan
+                    if (curLen <= 100 && val.length > 100) {
+                      setEditTpData({ ...editTpData, deskripsi: val.slice(0, 100) })
+                    } else if (curLen > 100 && val.length > curLen) {
+                      return
+                    } else {
+                      setEditTpData({ ...editTpData, deskripsi: val })
+                    }
+                  }}
+                  placeholder="Awali huruf kecil & kata kerja operasional, mis. memahami konsep bilangan berpangkat..."
+                  className={`w-full px-4 py-3 border rounded-xl text-sm min-h-[100px] resize-none outline-none focus:ring-2 ${
+                    (editTpData.deskripsi || '').length > 100
+                      ? 'border-rose-500 bg-rose-50/60 focus:ring-rose-500 focus:border-rose-500'
+                      : 'border-slate-300 focus:ring-indigo-500 focus:border-indigo-500'
+                  }`}
+                />
+                <p className="text-[10.5px] text-slate-400 mt-1">
+                  Dibatasi maks. <strong>100 karakter</strong> sesuai aturan e-Rapor SMP.
+                </p>
               </div>
               
               <div>

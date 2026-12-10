@@ -226,6 +226,43 @@ export async function saveKoordinatorEkskulSetting({ guru_id = '', nama = '' }) 
   }
 }
 
+// ─── 1C. Mode Deskripsi Ekskul ('auto' | 'manual') per Ekskul ────────────────
+export async function getEkskulDeskripsiMode(ekskulId) {
+  if (!ekskulId) return 'auto'
+  const key = `ekskul_desc_mode_${String(ekskulId).trim()}`
+  let localVal = 'auto'
+  try {
+    const saved = localStorage.getItem(key)
+    if (saved === 'manual' || saved === 'auto') localVal = saved
+  } catch {}
+  try {
+    const { data, error } = await supabase
+      .from('pengaturan_sekolah')
+      .select('setting_value')
+      .eq('setting_key', key)
+      .maybeSingle()
+    if (!error && data?.setting_value && (data.setting_value === 'manual' || data.setting_value === 'auto')) {
+      try { localStorage.setItem(key, data.setting_value) } catch {}
+      return data.setting_value
+    }
+  } catch {}
+  return localVal
+}
+
+export async function saveEkskulDeskripsiMode(ekskulId, mode = 'auto') {
+  if (!ekskulId) return
+  const cleanMode = mode === 'manual' ? 'manual' : 'auto'
+  const key = `ekskul_desc_mode_${String(ekskulId).trim()}`
+  try { localStorage.setItem(key, cleanMode) } catch {}
+  try {
+    await supabase
+      .from('pengaturan_sekolah')
+      .upsert({ setting_key: key, setting_value: cleanMode }, { onConflict: 'setting_key' })
+  } catch (e) {
+    console.warn('[ekskulService] Skip simpan mode deskripsi ke cloud:', e?.message)
+  }
+}
+
 // ─── 2. Master Ekskul List Helpers ───────────────────────────────────────────
 export async function getMasterEkskul(tahunAjaranId = null) {
   let localExtra = {}
