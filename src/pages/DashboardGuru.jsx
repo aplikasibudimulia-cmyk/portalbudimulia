@@ -1426,15 +1426,62 @@ export default function DashboardGuru() {
     })
   }, [session])
 
-  // Check Ekskul Access (Kurikulum atau Koordinator Ekskul)
+  // Check Ekskul Access (Kurikulum, Koordinator Ekskul, atau Guru Pembina yang di-tag di Master Ekskul)
+  const [isAssignedEkskulGuru, setIsAssignedEkskulGuru] = useState(false)
+  const [ekskulAccessChecked, setEkskulAccessChecked] = useState(false)
+
+  useEffect(() => {
+    if (!session?.id) {
+      setIsAssignedEkskulGuru(false)
+      setEkskulAccessChecked(true)
+      return
+    }
+    let cancelled = false
+    const checkAssignedEkskul = async () => {
+      try {
+        const myId = String(session.id)
+        const myName = String(session.nama_guru || '').trim().toLowerCase()
+        const [{ data: eksRows }, { data: koordRows }] = await Promise.all([
+          supabase.from('ekskul').select('id, nama, pembina, guru_id'),
+          supabase
+            .from('pengaturan_sekolah')
+            .select('setting_key, setting_value')
+            .in('setting_key', ['koordinator_ekskul_guru_id', 'koordinator_ekskul_nama'])
+        ])
+        if (cancelled) return
+
+        const koordMap = {}
+        ;(koordRows || []).forEach(r => { koordMap[r.setting_key] = r.setting_value })
+        const isKoordSetting =
+          (koordMap.koordinator_ekskul_guru_id && String(koordMap.koordinator_ekskul_guru_id) === myId) ||
+          (koordMap.koordinator_ekskul_nama && myName && String(koordMap.koordinator_ekskul_nama).trim().toLowerCase() === myName) ||
+          myName.includes('gunnes')
+
+        const isPembina = (eksRows || []).some(e => {
+          if (e.guru_id && String(e.guru_id) === myId) return true
+          if (e.pembina && myName && String(e.pembina).trim().toLowerCase() === myName) return true
+          return false
+        })
+
+        setIsAssignedEkskulGuru(Boolean(isPembina || isKoordSetting))
+      } catch {
+        // Silent fallback
+      } finally {
+        if (!cancelled) setEkskulAccessChecked(true)
+      }
+    }
+    checkAssignedEkskul()
+    return () => { cancelled = true }
+  }, [session?.id, session?.nama_guru])
+
   const canAccessEkskul = useMemo(() => {
     if (!session) return false
-    if (isKurikulumUser) return true
+    if (isKurikulumUser || isAssignedEkskulGuru) return true
     return fitur.has('kelola_ekskul') || session?.roles?.some(r => {
       const n = String(r?.nama || r || '').toLowerCase()
       return n.includes('ekskul')
     })
-  }, [session, isKurikulumUser, fitur])
+  }, [session, isKurikulumUser, isAssignedEkskulGuru, fitur])
 
   // Check Rapor Siswa Access (Wali Kelas, Kurikulum, Kepala Sekolah, Admin)
   const canAccessRapor = useMemo(() => {
@@ -1450,13 +1497,13 @@ export default function DashboardGuru() {
     if ((activeMenu === 'leger_nilai' || activeMenu === 'master_leger') && !isKurikulumUser) {
       setActiveMenu('dashboard')
     }
-    if (activeMenu === 'ekskul_nilai' && !canAccessEkskul) {
+    if (activeMenu === 'ekskul_nilai' && ekskulAccessChecked && !canAccessEkskul) {
       setActiveMenu('dashboard')
     }
     if (activeMenu === 'rapor_siswa' && !canAccessRapor) {
       setActiveMenu('dashboard')
     }
-  }, [session, isAdminUser, showTabunganWaliKelas, activeMenu, isKurikulumUser, canAccessEkskul, canAccessRapor])
+  }, [session, isAdminUser, showTabunganWaliKelas, activeMenu, isKurikulumUser, canAccessEkskul, ekskulAccessChecked, canAccessRapor])
 
   // Pengecekan Hak Akses CBT Guru & Pengawas (Mode Rilis Publik vs Whitelist Tester)
   useEffect(() => {

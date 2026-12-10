@@ -252,7 +252,7 @@ export async function loadMasterLegerDataset({ semesterId, activeTa, kkm = 75, o
 
   let ekskulQuery = supabase
     .from('nilai_ekskul_siswa')
-    .select('siswa_nisn, pramuka_nilai, ekskul_utama_nama, ekskul_utama_nilai')
+    .select('siswa_nisn, pramuka_nilai, ekskul_utama_nama, ekskul_utama_nilai, periode')
     .eq('semester_id', semesterId)
   if (taId) ekskulQuery = ekskulQuery.eq('tahun_ajaran_id', taId)
 
@@ -325,17 +325,27 @@ export async function loadMasterLegerDataset({ semesterId, activeTa, kkm = 75, o
   const compareSemNomor = compareSemObj ? Number(compareSemObj.nomor) : null
 
   const ekskulMap = {}
-  ;(ekskulRes?.data || []).forEach(e => {
+  // Prioritaskan periode Akhir Semester ('sas') dibandingkan 'pts'
+  const sortedEkskulRows = [...(ekskulRes?.data || [])].sort((a, b) => {
+    const pa = a.periode === 'sas' ? 1 : 0
+    const pb = b.periode === 'sas' ? 1 : 0
+    return pa - pb
+  })
+  sortedEkskulRows.forEach(e => {
     const n = String(e.siswa_nisn || '').trim()
     if (!n) return
+    const prev = ekskulMap[n]
+    const prm = e.pramuka_nilai || prev?.pramuka || '-'
+    const utamaNama = e.ekskul_utama_nama || prev?.utamaNama || ''
+    const utamaNilai = e.ekskul_utama_nilai || prev?.utamaNilai || '-'
     const parts = []
-    if (e.pramuka_nilai) parts.push(`Prm:${e.pramuka_nilai}`)
-    if (e.ekskul_utama_nilai) parts.push(`${(e.ekskul_utama_nama || 'Eks').slice(0, 6)}:${e.ekskul_utama_nilai}`)
+    if (prm && prm !== '-') parts.push(`Prm:${prm}`)
+    if (utamaNilai && utamaNilai !== '-') parts.push(`${(utamaNama || 'Eks').slice(0, 6)}:${utamaNilai}`)
     ekskulMap[n] = {
       summary: parts.length > 0 ? parts.join(', ') : '-',
-      pramuka: e.pramuka_nilai || '-',
-      utamaNama: e.ekskul_utama_nama || '',
-      utamaNilai: e.ekskul_utama_nilai || '-'
+      pramuka: prm,
+      utamaNama,
+      utamaNilai
     }
   })
 
@@ -540,11 +550,9 @@ export async function loadMasterLegerDataset({ semesterId, activeTa, kkm = 75, o
     if (!entry || entry.all.length === 0) return { score: null, detail: null }
 
     const cfg = configMap[`${mapelId}_${kelas}`]
-    const isBobotManual = cfg?.metode_hitung === 'bobot_manual'
-    const metode = isBobotManual ? 'bobot_manual' : masterMetode
-    const incKar = isBobotManual && cfg?.bobot_detail?.include_karakter !== undefined
-      ? Boolean(cfg.bobot_detail.include_karakter)
-      : masterIncludeKar
+    // Pengaturan Kurikulum (pengaturan_sekolah) berlaku seragam untuk semua guru & mapel
+    const metode = masterMetode
+    const incKar = masterIncludeKar
 
     const hitungRataBAB = (bab) => {
       const bKomps = entry.byBab[bab] || []

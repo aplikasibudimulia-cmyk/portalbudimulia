@@ -5,9 +5,12 @@ import { supabase } from '../supabaseClient'
 import { getSemesterAktif } from '../utils/semesterUtils'
 import { useThemeMode } from './ThemeModeToggle'
 import { fetchDemoKelasSet, isDemoKelas } from '../utils/kelasHelper'
+import EkskulWorkspacePanel from './EkskulWorkspacePanel'
 import {
   getKriteriaEkskul,
   saveKriteriaEkskul,
+  getKoordinatorEkskulSetting,
+  saveKoordinatorEkskulSetting,
   getMasterEkskul,
   saveMasterEkskul,
   createMasterEkskulItem,
@@ -95,8 +98,37 @@ export default function AdminEkskulSection({ session, activeTa }) {
   const { isDark } = useThemeMode()
   const [autoSaveStatus, setAutoSaveStatus] = useState('') // '' | 'saving' | 'saved'
   const autoSaveTimerRef = useRef(null)
-  // ─── Tabs ──────────────────────────────────────────────────────────────────
-  const [activeTab, setActiveTab] = useState('nilai') // 'nilai' | 'kriteria' | 'master'
+  // ─── Tabs & Full Screen 1 Halaman ──────────────────────────────────────────
+  const [activeTab, setActiveTab] = useState('ruang_ekskul') // 'ruang_ekskul' | 'progres' | 'nilai' | 'master'
+  const [isPageFullscreen, setIsPageFullscreen] = useState(false)
+  const [hasUnsavedWorkspace, setHasUnsavedWorkspace] = useState(false)
+
+  const handleSwitchMainTab = (nextTab) => {
+    if (nextTab === activeTab) return
+    if (activeTab === 'ruang_ekskul' && hasUnsavedWorkspace) {
+      const ok = window.confirm('Perubahan Kriteria Predikat ekskul belum disimpan.\n\nTetap pindah tab tanpa menyimpan?')
+      if (!ok) return
+    }
+    setActiveTab(nextTab)
+  }
+  const [selectedPeriode, setSelectedPeriode] = useState('sas') // 'sas' (Akhir Semester) | 'pts' (PSTS)
+  const [jumpEkskulId, setJumpEkskulId] = useState('')
+  const [progresFilter, setProgresFilter] = useState('all') // 'all' | 'incomplete' | 'internal' | 'external'
+  const [kriteriaByEkskul, setKriteriaByEkskul] = useState({})
+  const [ptsReferenceMap, setPtsReferenceMap] = useState({})
+  const [koordinatorSetting, setKoordinatorSetting] = useState({ guru_id: '', nama: '' })
+  const [savingKoordinator, setSavingKoordinator] = useState(false)
+  const [showMissingRosterList, setShowMissingRosterList] = useState(false)
+  const [assigningSingleNisn, setAssigningSingleNisn] = useState('')
+
+  useEffect(() => {
+    if (!isPageFullscreen) return
+    const onKey = (e) => {
+      if (e.key === 'Escape') setIsPageFullscreen(false)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [isPageFullscreen])
 
   // ─── Filter States ─────────────────────────────────────────────────────────
   const [allKelasList, setAllKelasList] = useState([])
@@ -244,12 +276,13 @@ export default function AdminEkskulSection({ session, activeTa }) {
           }
         }
 
-        // Kriteria Predikat (Khusus Pramuka & Umum)
+        // Kriteria Predikat (Khusus Pramuka, Umum, & Per Ekskul)
         const loadedKriteria = await getKriteriaEkskul(taId)
         if (loadedKriteria) {
           if (loadedKriteria.pramuka && loadedKriteria.umum) {
             setKriteriaPramuka(loadedKriteria.pramuka)
             setKriteriaUmum(loadedKriteria.umum)
+            if (loadedKriteria.byEkskul) setKriteriaByEkskul(loadedKriteria.byEkskul)
           } else if (Array.isArray(loadedKriteria)) {
             const p = loadedKriteria.filter(k => k.kategori === 'pramuka')
             const u = loadedKriteria.filter(k => !k.kategori || k.kategori === 'umum')
@@ -257,6 +290,10 @@ export default function AdminEkskulSection({ session, activeTa }) {
             if (u.length > 0) setKriteriaUmum(u)
           }
         }
+
+        // Koordinator Ekskul Utama (pengampu ekskul pelatih luar)
+        const koord = await getKoordinatorEkskulSetting()
+        if (koord) setKoordinatorSetting(koord)
 
         // Master Ekskul
         const loadedMaster = await getMasterEkskul(taId)
@@ -310,7 +347,7 @@ export default function AdminEkskulSection({ session, activeTa }) {
           setStudents(sortStudentsByClassAndName(stdData || []))
 
           // Fetch all existing ekskul grades across all classes
-          const grades = await getAllNilaiEkskul(selectedSemesterId, taId)
+          const grades = await getAllNilaiEkskul(selectedSemesterId, taId, selectedPeriode)
           setNilaiMap(grades || {})
           setHasChanges(false)
         } else {
@@ -331,7 +368,7 @@ export default function AdminEkskulSection({ session, activeTa }) {
           setStudents(stdData || [])
 
           // Fetch existing ekskul grades for this class
-          const grades = await getNilaiEkskulKelas(selectedKelas, selectedSemesterId, taId)
+          const grades = await getNilaiEkskulKelas(selectedKelas, selectedSemesterId, taId, selectedPeriode)
           setNilaiMap(grades || {})
           setHasChanges(false)
         }
@@ -343,7 +380,7 @@ export default function AdminEkskulSection({ session, activeTa }) {
     }
 
     loadClassNilai()
-  }, [selectedKelas, selectedSemesterId, activeTa?.id])
+  }, [selectedKelas, selectedSemesterId, activeTa?.id, selectedPeriode])
 
   // ─── Audit Kelengkapan Nilai Siswa (Mode Kelas) ─────────────────────────────
   const auditStatsKelas = useMemo(() => {
@@ -507,7 +544,8 @@ export default function AdminEkskulSection({ session, activeTa }) {
     try {
       const taId = activeTa?.id
 
-      // 1. All Active Students
+      // 1. All Active Students (kecualikan kelas demo)
+      const demoSet = await fetchDemoKelasSet(supabase, taId)
       let stdQuery = supabase.from('siswa_lengkap')
         .select('nisn, nipd, nama_lengkap, kelas')
         .eq('is_aktif', true)
@@ -519,12 +557,19 @@ export default function AdminEkskulSection({ session, activeTa }) {
           .order('nama_lengkap', { ascending: true })
         allStds = fbStds || []
       }
-      setAllStudents(allStds || [])
+      const cleanStds = sortStudentsByClassAndName((allStds || []).filter(s => !isDemoKelas(s.kelas, demoSet)))
+      setAllStudents(cleanStds)
 
-      // 2. All Nilai for active semester
+      // 2. All Nilai for active semester & periode + referensi PSTS (untuk roster Semester 1)
       if (selectedSemesterId) {
-        const allGrades = await getAllNilaiEkskul(selectedSemesterId, taId)
+        const [allGrades, ptsGrades] = await Promise.all([
+          getAllNilaiEkskul(selectedSemesterId, taId, selectedPeriode),
+          selectedPeriode === 'pts'
+            ? Promise.resolve(null)
+            : getAllNilaiEkskul(selectedSemesterId, taId, 'pts')
+        ])
         setAllNilaiMap(allGrades || {})
+        setPtsReferenceMap(selectedPeriode === 'pts' ? (allGrades || {}) : (ptsGrades || {}))
       }
     } catch (err) {
       console.error('Error loading all students & nilai for ekskul mode:', err)
@@ -533,7 +578,174 @@ export default function AdminEkskulSection({ session, activeTa }) {
 
   useEffect(() => {
     loadAllStudentsAndNilai()
-  }, [activeTa?.id, selectedSemesterId])
+  }, [activeTa?.id, selectedSemesterId, selectedPeriode])
+
+  // Role flags untuk Ruang Penilaian Ekskul
+  const isAdminOrKurikulum = useMemo(() => {
+    if (!isTeacherSession) return true
+    return Boolean(activeSession?.roles?.some(r => {
+      const n = String(r?.nama || r || '').toLowerCase()
+      return n.includes('kurikulum') || n.includes('admin') || n.includes('kepala sekolah')
+    }))
+  }, [isTeacherSession, activeSession])
+
+  const isKoordinatorEkskul = useMemo(() => {
+    if (!activeSession) return false
+    const myId = String(activeSession.id || '')
+    const myName = String(activeSession.nama_guru || '').trim().toLowerCase()
+    const hasConfiguredKoord = Boolean(koordinatorSetting?.guru_id || koordinatorSetting?.nama)
+    if (hasConfiguredKoord) {
+      if (koordinatorSetting?.guru_id && myId && String(koordinatorSetting.guru_id) === myId) return true
+      if (koordinatorSetting?.nama && myName && String(koordinatorSetting.nama).trim().toLowerCase() === myName) return true
+      return false
+    }
+    // Default sebelum disetel di Master Ekskul: Gunnes G. Turnip
+    return myName.includes('gunnes')
+  }, [activeSession, koordinatorSetting])
+
+  const canManageAllEkskul = isAdminOrKurikulum || isKoordinatorEkskul
+
+  // ─── Verifikasi Kepesertaan Ekskul Seluruh Siswa Aktif (untuk Tab Master Ekskul) ───
+  const studentEkskulVerification = useMemo(() => {
+    const missing = []
+    const byClassMissing = {}
+    let assignedCount = 0
+
+    allStudents.forEach(s => {
+      const nisn = String(s.nisn)
+      const curRec = allNilaiMap[nisn] || null
+      const ptsRec = ptsReferenceMap[nisn] || null
+      const eksName = String(curRec?.ekskul_utama_nama || ptsRec?.ekskul_utama_nama || '').trim()
+      if (eksName && eksName !== '-') {
+        assignedCount++
+      } else {
+        missing.push(s)
+        const kls = s.kelas || '-'
+        byClassMissing[kls] = (byClassMissing[kls] || 0) + 1
+      }
+    })
+
+    const total = allStudents.length
+    const pct = total > 0 ? Math.round((assignedCount / total) * 100) : 0
+    return {
+      total,
+      assignedCount,
+      missingCount: missing.length,
+      pct,
+      missing,
+      byClassMissing
+    }
+  }, [allStudents, allNilaiMap, ptsReferenceMap])
+
+  const handleQuickAssignStudentEkskul = async (student, ekskulNama) => {
+    if (!student || !ekskulNama || !selectedSemesterId) return
+    const nisn = String(student.nisn)
+    setAssigningSingleNisn(nisn)
+    try {
+      const curRec = allNilaiMap[nisn] || {}
+      const rec = {
+        siswa_nisn: nisn,
+        kelas: student.kelas || curRec.kelas || '',
+        tahun_ajaran_id: activeTa?.id || null,
+        semester_id: selectedSemesterId,
+        periode: selectedPeriode,
+        pramuka_nilai: curRec.pramuka_nilai ?? null,
+        pramuka_keterangan: curRec.pramuka_keterangan ?? null,
+        ekskul_utama_nama: ekskulNama,
+        ekskul_utama_nilai: curRec.ekskul_utama_nilai ?? null,
+        ekskul_utama_keterangan: curRec.ekskul_utama_keterangan ?? null
+      }
+      await saveNilaiEkskulBatch([rec], rec.kelas, selectedSemesterId, activeTa?.id, selectedPeriode)
+      setAllNilaiMap(prev => ({ ...prev, [nisn]: rec }))
+      setNilaiMap(prev => ({ ...prev, [nisn]: rec }))
+      setAlertInfo({
+        type: 'success',
+        message: `${student.nama_lengkap} (${student.kelas}) berhasil didaftarkan ke ekskul ${ekskulNama}.`
+      })
+    } catch (err) {
+      setAlertInfo({
+        type: 'error',
+        message: 'Gagal mendaftarkan ekskul siswa: ' + (err?.message || 'Terjadi kesalahan')
+      })
+    } finally {
+      setAssigningSingleNisn('')
+    }
+  }
+
+  // ─── Progres Pengisian Semua Ekskul (untuk Tab Progres Admin & Koordinator Utama) ───
+  const progresSummaryList = useMemo(() => {
+    const list = (masterEkskul || []).filter(e => e && e.nama)
+    const statsById = {}
+    const idByLower = {}
+    list.forEach(e => {
+      const idStr = String(e.id)
+      const hasGuru = Boolean((e.guru_id && String(e.guru_id).trim()) || (e.pembina && String(e.pembina).trim() && String(e.pembina).trim() !== '-'))
+      const isPrm = e.jenis === 'wajib' || String(e.nama || '').toLowerCase().includes('pramuka')
+      statsById[idStr] = {
+        id: idStr,
+        nama: e.nama,
+        isPramuka: isPrm,
+        isExternal: !hasGuru,
+        pembina: hasGuru ? (e.guru_nama || e.pembina) : (koordinatorSetting?.nama || 'Gunnes G. Turnip'),
+        hasCustomKriteria: Boolean(kriteriaByEkskul[`ekskul:${idStr}`]?.length > 0),
+        total: 0,
+        filled: 0
+      }
+      idByLower[String(e.nama || '').trim().toLowerCase()] = idStr
+    })
+
+    allStudents.forEach(s => {
+      const nisn = String(s.nisn)
+      const curRec = allNilaiMap[nisn] || null
+      const ptsRec = ptsReferenceMap[nisn] || null
+
+      list.forEach(e => {
+        const isPrm = e.jenis === 'wajib' || String(e.nama || '').toLowerCase().includes('pramuka')
+        if (isPrm) {
+          const st = statsById[String(e.id)]
+          st.total++
+          if (curRec?.pramuka_nilai) st.filled++
+        }
+      })
+
+      const rawName = curRec?.ekskul_utama_nama || ptsRec?.ekskul_utama_nama || ''
+      if (!rawName) return
+      const matchRes = getBestEkskulMatch(rawName, masterEkskul)
+      const matched = (typeof matchRes === 'string' ? matchRes : matchRes?.target) || rawName
+      const tid = idByLower[String(matched).trim().toLowerCase()]
+      if (tid && statsById[tid]) {
+        statsById[tid].total++
+        if (curRec?.ekskul_utama_nilai) statsById[tid].filled++
+      }
+    })
+
+    return Object.values(statsById)
+      .map(st => ({
+        ...st,
+        pct: st.total > 0 ? Math.round((st.filled / st.total) * 100) : 0
+      }))
+      .sort((a, b) => a.pct - b.pct || a.nama.localeCompare(b.nama))
+  }, [masterEkskul, allStudents, allNilaiMap, ptsReferenceMap, kriteriaByEkskul, koordinatorSetting])
+
+  const handleSaveKoordinatorUtama = async (guruId) => {
+    setSavingKoordinator(true)
+    try {
+      const g = guruList.find(x => String(x.id) === String(guruId))
+      const payload = { guru_id: guruId || '', nama: g?.nama_guru || '' }
+      await saveKoordinatorEkskulSetting(payload)
+      setKoordinatorSetting(payload)
+      setAlertInfo({
+        type: 'success',
+        message: payload.nama
+          ? `Koordinator Ekskul Utama ditetapkan ke ${payload.nama} (otomatis mengampu semua ekskul pelatih luar).`
+          : 'Penetapan Koordinator Ekskul Utama dikosongkan.'
+      })
+    } catch (err) {
+      setAlertInfo({ type: 'error', message: 'Gagal menyimpan Koordinator Ekskul Utama: ' + (err?.message || '') })
+    } finally {
+      setSavingKoordinator(false)
+    }
+  }
 
   // ─── Available Ekskul List for "Kelas Ekskul" Selector ──────────────────────
   const availableEkskulOptions = useMemo(() => {
@@ -809,7 +1021,7 @@ export default function AdminEkskulSection({ session, activeTa }) {
       })
 
       for (const [k, recs] of Object.entries(grouped)) {
-        await saveNilaiEkskulBatch(recs, k, selectedSemesterId, activeTa?.id)
+        await saveNilaiEkskulBatch(recs, k, selectedSemesterId, activeTa?.id, selectedPeriode)
       }
 
       setAlertInfo({ type: 'success', message: 'Penugasan kegiatan ekskul siswa berhasil disimpan ke database!' })
@@ -971,11 +1183,11 @@ export default function AdminEkskulSection({ session, activeTa }) {
           grouped[k].push(rec)
         })
         for (const [k, recs] of Object.entries(grouped)) {
-          await saveNilaiEkskulBatch(recs, k, selectedSemesterId, activeTa?.id)
+          await saveNilaiEkskulBatch(recs, k, selectedSemesterId, activeTa?.id, selectedPeriode)
         }
         setAlertInfo({ type: 'success', message: `Nilai ekstrakurikuler seluruh kelas (${recordsToSave.length} siswa) berhasil disimpan!` })
       } else {
-        await saveNilaiEkskulBatch(recordsToSave, selectedKelas, selectedSemesterId, activeTa?.id)
+        await saveNilaiEkskulBatch(recordsToSave, selectedKelas, selectedSemesterId, activeTa?.id, selectedPeriode)
         setAlertInfo({ type: 'success', message: `Nilai ekstrakurikuler kelas ${selectedKelas} berhasil disimpan!` })
       }
       setHasChanges(false)
@@ -1025,7 +1237,7 @@ export default function AdminEkskulSection({ session, activeTa }) {
       })
 
       for (const k of Object.keys(grouped)) {
-        await saveNilaiEkskulBatch(grouped[k], k, selectedSemesterId, taId)
+        await saveNilaiEkskulBatch(grouped[k], k, selectedSemesterId, taId, selectedPeriode)
       }
 
       if (selectedKelas && grouped[selectedKelas]) {
@@ -1158,6 +1370,7 @@ export default function AdminEkskulSection({ session, activeTa }) {
                 })
               if (selectedSemesterId) qAll = qAll.eq('semester_id', selectedSemesterId)
               if (taId) qAll = qAll.eq('tahun_ajaran_id', taId)
+              qAll = qAll.eq('periode', selectedPeriode)
               const { error: errAll } = await qAll
               if (errAll) throw errAll
             } else {
@@ -1172,6 +1385,7 @@ export default function AdminEkskulSection({ session, activeTa }) {
                 .eq('ekskul_utama_nama', selectedEkskulFilter)
               if (selectedSemesterId) q1 = q1.eq('semester_id', selectedSemesterId)
               if (taId) q1 = q1.eq('tahun_ajaran_id', taId)
+              q1 = q1.eq('periode', selectedPeriode)
               const { error: err1 } = await q1
               if (err1) throw err1
 
@@ -1185,6 +1399,7 @@ export default function AdminEkskulSection({ session, activeTa }) {
                 .eq('ekskul_pilihan_nama', selectedEkskulFilter)
               if (selectedSemesterId) q2 = q2.eq('semester_id', selectedSemesterId)
               if (taId) q2 = q2.eq('tahun_ajaran_id', taId)
+              q2 = q2.eq('periode', selectedPeriode)
               const { error: err2 } = await q2
               if (err2) throw err2
             }
@@ -1211,6 +1426,7 @@ export default function AdminEkskulSection({ session, activeTa }) {
               if (selectedSemesterId) query = query.eq('semester_id', selectedSemesterId)
               if (taId) query = query.eq('tahun_ajaran_id', taId)
             }
+            query = query.eq('periode', selectedPeriode)
 
             const { error } = await query
             if (error) throw error
@@ -1854,7 +2070,7 @@ export default function AdminEkskulSection({ session, activeTa }) {
       for (let i = 0; i < classKeys.length; i++) {
         const k = classKeys[i]
         setImportProgress(`Menyimpan nilai Kelas ${k} (${i + 1}/${classKeys.length})...`)
-        await saveNilaiEkskulBatch(groupedByClass[k], k, selectedSemesterId, taId)
+        await saveNilaiEkskulBatch(groupedByClass[k], k, selectedSemesterId, taId, selectedPeriode)
       }
 
       // Update local state if active class is included
@@ -2026,12 +2242,16 @@ export default function AdminEkskulSection({ session, activeTa }) {
     }
   }, [hasChanges, nilaiMap, allNilaiMap, viewMode, activeTab])
 
-  return (
-    <div className={`space-y-2.5 animate-fade-in pb-10 ${isDark ? 'text-slate-100' : 'text-slate-800'}`}>
-      {/* ─── Compact Header Bar (Solid Pekat Light/Dark) ────────────────────── */}
-      <div className={`px-4 py-3 rounded-xl border ${isDark ? 'bg-[#1E293B] border-slate-700' : 'bg-white border-slate-200'}`}>
-        <div className="flex flex-wrap items-center justify-between gap-2.5">
-          <div className="flex items-center gap-2.5 flex-wrap">
+  const pageContent = (
+    <div className={
+      isPageFullscreen
+        ? `fixed inset-0 z-[9990] w-screen h-screen flex flex-col p-0 sm:p-3 overflow-hidden ${isDark ? 'bg-[#0F172A] text-slate-100' : 'bg-[#F8FAFC] text-slate-800'}`
+        : `space-y-2.5 animate-fade-in pb-10 ${isDark ? 'text-slate-100' : 'text-slate-800'}`
+    }>
+      {/* ─── Compact Header Bar (Ultra-slim di HP saat Full Screen) ─────────── */}
+      <div className={`shrink-0 ${isPageFullscreen ? 'px-2.5 py-1.5 sm:px-4 sm:py-2.5 rounded-none sm:rounded-xl border-b sm:border' : 'px-4 py-3 rounded-xl border'} ${isDark ? 'bg-[#1E293B] border-slate-700' : 'bg-white border-slate-200'}`}>
+        <div className="flex items-center justify-between gap-2">
+          <div className={`${isPageFullscreen ? 'hidden sm:flex' : 'flex'} items-center gap-2.5 flex-wrap`}>
             <h1 className={`text-base sm:text-lg font-black ${isDark ? 'text-white' : 'text-slate-900'}`}>
               Penilaian Ekstrakurikuler
             </h1>
@@ -2050,38 +2270,69 @@ export default function AdminEkskulSection({ session, activeTa }) {
             )}
           </div>
 
-          {/* Navigation Tabs */}
-          <div className={`flex items-center gap-1 p-1 rounded-xl ${isDark ? 'bg-slate-900 border border-slate-700' : 'bg-slate-100'}`}>
-            <button
-              onClick={() => setActiveTab('nilai')}
-              className={`px-3 py-1 rounded-lg text-xs font-extrabold transition-all cursor-pointer ${
-                activeTab === 'nilai'
-                  ? 'bg-[#0F3460] text-white'
-                  : isDark ? 'text-slate-300 hover:text-white' : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              Nilai Siswa
-            </button>
-            <button
-              onClick={() => setActiveTab('kriteria')}
-              className={`px-3 py-1 rounded-lg text-xs font-extrabold transition-all cursor-pointer ${
-                activeTab === 'kriteria'
-                  ? 'bg-[#0F3460] text-white'
-                  : isDark ? 'text-slate-300 hover:text-white' : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              Kriteria Predikat
-            </button>
-            <button
-              onClick={() => setActiveTab('master')}
-              className={`px-3 py-1 rounded-lg text-xs font-extrabold transition-all cursor-pointer ${
-                activeTab === 'master'
-                  ? 'bg-[#0F3460] text-white'
-                  : isDark ? 'text-slate-300 hover:text-white' : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              Master Ekskul
-            </button>
+          {/* Navigation Tabs + Tombol Layar Penuh 1 Halaman */}
+          <div className={`flex items-center justify-between gap-1.5 ${isPageFullscreen ? 'w-full sm:w-auto' : 'flex-wrap'}`}>
+            <div className={`flex items-center gap-1 p-0.5 sm:p-1 rounded-xl overflow-x-auto max-w-full ${isDark ? 'bg-slate-900 border border-slate-700' : 'bg-slate-100'}`}>
+              <button
+                onClick={() => handleSwitchMainTab('ruang_ekskul')}
+                className={`px-2.5 sm:px-3 py-1 rounded-lg text-[11px] sm:text-xs font-extrabold transition-all cursor-pointer whitespace-nowrap ${
+                  activeTab === 'ruang_ekskul'
+                    ? 'bg-[#0F3460] text-white'
+                    : isDark ? 'text-slate-300 hover:text-white' : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                Ruang Ekskul
+              </button>
+              {canManageAllEkskul && (
+                <>
+                  <button
+                    onClick={() => handleSwitchMainTab('progres')}
+                    className={`px-2.5 sm:px-3 py-1 rounded-lg text-[11px] sm:text-xs font-extrabold transition-all cursor-pointer whitespace-nowrap ${
+                      activeTab === 'progres'
+                        ? 'bg-[#0F3460] text-white'
+                        : isDark ? 'text-slate-300 hover:text-white' : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    <span className="sm:hidden">Progres</span>
+                    <span className="hidden sm:inline">Progres Pengisian</span>
+                  </button>
+                  <button
+                    onClick={() => handleSwitchMainTab('nilai')}
+                    className={`px-2.5 sm:px-3 py-1 rounded-lg text-[11px] sm:text-xs font-extrabold transition-all cursor-pointer whitespace-nowrap ${
+                      activeTab === 'nilai'
+                        ? 'bg-[#0F3460] text-white'
+                        : isDark ? 'text-slate-300 hover:text-white' : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    <span className="sm:hidden">Rekap</span>
+                    <span className="hidden sm:inline">Rekap Per Kelas</span>
+                  </button>
+                  <button
+                    onClick={() => handleSwitchMainTab('master')}
+                    className={`px-2.5 sm:px-3 py-1 rounded-lg text-[11px] sm:text-xs font-extrabold transition-all cursor-pointer whitespace-nowrap ${
+                      activeTab === 'master'
+                        ? 'bg-[#0F3460] text-white'
+                        : isDark ? 'text-slate-300 hover:text-white' : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    <span className="sm:hidden">Master</span>
+                    <span className="hidden sm:inline">Master Ekskul</span>
+                  </button>
+                </>
+              )}
+            </div>
+
+            {isPageFullscreen && (
+              <button
+                type="button"
+                onClick={() => setIsPageFullscreen(false)}
+                className="px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-lg sm:rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-[11px] sm:text-xs font-extrabold flex items-center gap-1 transition-colors cursor-pointer shrink-0"
+                title="Keluar dari mode Layar Penuh (Esc)"
+              >
+                <span>✕</span>
+                <span className="hidden sm:inline">Keluar Layar Penuh</span>
+              </button>
+            )}
           </div>
         </div>
 
@@ -2120,8 +2371,8 @@ export default function AdminEkskulSection({ session, activeTa }) {
           </div>
         )}
 
-        {/* Guru Penugasan Ekskul Khusus Notice */}
-        {isTeacherSession && teacherAssignedEkskuls.length > 0 && (
+        {/* Guru Penugasan Ekskul Khusus Notice (hanya di tab lama Rekap Per Kelas) */}
+        {activeTab !== 'ruang_ekskul' && isTeacherSession && teacherAssignedEkskuls.length > 0 && (
           <div className="mt-4 p-3.5 rounded-xl bg-blue-50/90 border border-blue-200 text-blue-900 text-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-xs">
             <div className="flex items-center gap-2.5">
               <span className="text-xl">👨‍🏫</span>
@@ -2143,21 +2394,248 @@ export default function AdminEkskulSection({ session, activeTa }) {
         )}
       </div>
 
+      {/* ─── ANIMATED TAB CONTENT WRAPPER (Smooth transition antar menu) ──── */}
+      <div
+        key={activeTab}
+        style={{ animation: 'mobilePageEnter 0.28s cubic-bezier(0.22, 1, 0.36, 1) both' }}
+        className={isPageFullscreen ? 'flex-1 min-h-0 overflow-y-auto mt-0 sm:mt-3 flex flex-col' : ''}
+      >
+      {/* ══════════════════════════════════════════════════════════════════════════
+          TAB 0: RUANG PENILAIAN TERFOKUS PER EKSKUL (DEFAULT UNTUK SEMUA GURU)
+      ══════════════════════════════════════════════════════════════════════════ */}
+      {activeTab === 'ruang_ekskul' && (
+        <EkskulWorkspacePanel
+          session={activeSession}
+          activeTa={activeTa}
+          selectedSemesterId={selectedSemesterId}
+          semesters={semesters}
+          onChangeSemester={setSelectedSemesterId}
+          periode={selectedPeriode}
+          onChangePeriode={setSelectedPeriode}
+          masterEkskul={masterEkskul}
+          allStudents={allStudents}
+          allNilaiMap={allNilaiMap}
+          ptsReferenceMap={ptsReferenceMap}
+          kriteriaPramuka={kriteriaPramuka}
+          kriteriaUmum={kriteriaUmum}
+          kriteriaByEkskul={kriteriaByEkskul}
+          onKriteriaUpdated={(key, list) => setKriteriaByEkskul(prev => ({ ...prev, [key]: list }))}
+          onNilaiUpdated={(patch) => {
+            setAllNilaiMap(prev => ({ ...prev, ...patch }))
+            setNilaiMap(prev => ({ ...prev, ...patch }))
+          }}
+          koordinatorSetting={koordinatorSetting}
+          isAdminOrKurikulum={isAdminOrKurikulum}
+          isKoordinatorEkskul={isKoordinatorEkskul}
+          initialEkskulId={jumpEkskulId}
+          isFullscreen={isPageFullscreen}
+          onToggleFullscreen={() => setIsPageFullscreen(prev => !prev)}
+          onUnsavedKriteriaChange={setHasUnsavedWorkspace}
+          onAlert={setAlertInfo}
+        />
+      )}
+
+      {/* ══════════════════════════════════════════════════════════════════════════
+          TAB 0B: PROGRES PENGISIAN EKSKUL (ADMIN & KOORDINATOR UTAMA)
+      ══════════════════════════════════════════════════════════════════════════ */}
+      {activeTab === 'progres' && canManageAllEkskul && (() => {
+        const totalEkskuls = progresSummaryList.length
+        const doneEkskuls = progresSummaryList.filter(e => e.total > 0 && e.filled === e.total).length
+        const totalSlots = progresSummaryList.reduce((acc, e) => acc + e.total, 0)
+        const totalFilled = progresSummaryList.reduce((acc, e) => acc + e.filled, 0)
+        const overallPct = totalSlots > 0 ? Math.round((totalFilled / totalSlots) * 100) : 0
+        const filteredProg = progresSummaryList.filter(e => {
+          if (progresFilter === 'incomplete') return e.total === 0 || e.filled < e.total
+          if (progresFilter === 'internal') return !e.isExternal
+          if (progresFilter === 'external') return e.isExternal
+          return true
+        })
+
+        return (
+          <div className="space-y-4">
+            {/* Header + KPI Strip */}
+            <div className={`rounded-2xl border overflow-hidden ${isDark ? 'bg-[#1E293B] border-slate-700' : 'bg-white border-slate-200'}`}>
+              <div className="px-5 py-3.5 bg-[#0F3460] text-white flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-sm sm:text-base font-black">Progres Pengisian Nilai Ekstrakurikuler</h2>
+                  <p className="text-[11px] text-sky-200 mt-0.5">
+                    Pantau kelengkapan input nilai pembina guru sekolah &amp; ekskul pelatih luar secara real-time.
+                  </p>
+                </div>
+                <div className="flex items-center gap-2 flex-wrap">
+                  {semesters.length > 0 && (
+                    <select
+                      value={selectedSemesterId}
+                      onChange={e => setSelectedSemesterId(e.target.value)}
+                      className="px-2.5 py-1.5 rounded-lg bg-white text-slate-900 text-xs font-extrabold outline-none cursor-pointer"
+                    >
+                      {semesters.map(s => (
+                        <option key={s.id} value={s.id}>Semester {s.nomor}</option>
+                      ))}
+                    </select>
+                  )}
+                  <div className="inline-flex items-center p-0.5 rounded-lg bg-slate-900/50 border border-white/15 text-xs font-extrabold">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedPeriode('pts')}
+                      className={`px-2.5 py-1 rounded-md cursor-pointer ${selectedPeriode === 'pts' ? 'bg-amber-400 text-slate-950' : 'text-sky-100 hover:bg-white/10'}`}
+                    >
+                      PSTS
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedPeriode('sas')}
+                      className={`px-2.5 py-1 rounded-md cursor-pointer ${selectedPeriode === 'sas' ? 'bg-emerald-400 text-slate-950' : 'text-sky-100 hover:bg-white/10'}`}
+                    >
+                      Akhir Semester
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <div className={`p-4 grid grid-cols-2 sm:grid-cols-4 gap-3 border-b ${isDark ? 'border-slate-700 bg-slate-900/40' : 'border-slate-200 bg-slate-50'}`}>
+                <div className={`p-3 rounded-xl border ${isDark ? 'bg-[#1E293B] border-slate-700' : 'bg-white border-slate-200'}`}>
+                  <div className="text-[10px] font-bold uppercase text-slate-400">Progres Total</div>
+                  <div className="text-lg font-black text-indigo-600 dark:text-indigo-400">{overallPct}%</div>
+                </div>
+                <div className={`p-3 rounded-xl border ${isDark ? 'bg-[#1E293B] border-slate-700' : 'bg-white border-slate-200'}`}>
+                  <div className="text-[10px] font-bold uppercase text-slate-400">Ekskul Tuntas 100%</div>
+                  <div className="text-lg font-black text-emerald-600 dark:text-emerald-400">{doneEkskuls} / {totalEkskuls}</div>
+                </div>
+                <div className={`p-3 rounded-xl border ${isDark ? 'bg-[#1E293B] border-slate-700' : 'bg-white border-slate-200'}`}>
+                  <div className="text-[10px] font-bold uppercase text-slate-400">Siswa Sudah Dinilai</div>
+                  <div className="text-lg font-black">{totalFilled} <span className="text-xs font-semibold text-slate-400">/ {totalSlots}</span></div>
+                </div>
+                <div className={`p-3 rounded-xl border ${isDark ? 'bg-[#1E293B] border-slate-700' : 'bg-white border-slate-200'}`}>
+                  <div className="text-[10px] font-bold uppercase text-slate-400">Belum Selesai</div>
+                  <div className={`text-lg font-black ${totalEkskuls - doneEkskuls > 0 ? 'text-rose-600' : 'text-emerald-600'}`}>
+                    {totalEkskuls - doneEkskuls} ekskul
+                  </div>
+                </div>
+              </div>
+
+              {/* Filter Chips */}
+              <div className={`px-4 py-2.5 border-b flex flex-wrap items-center gap-1.5 ${isDark ? 'border-slate-700' : 'border-slate-200'}`}>
+                {[
+                  { id: 'all', label: `Semua (${totalEkskuls})` },
+                  { id: 'incomplete', label: `Belum Selesai (${totalEkskuls - doneEkskuls})` },
+                  { id: 'internal', label: `Pembina Guru Sekolah (${progresSummaryList.filter(e => !e.isExternal).length})` },
+                  { id: 'external', label: `Pelatih Luar / Koordinator (${progresSummaryList.filter(e => e.isExternal).length})` }
+                ].map(f => (
+                  <button
+                    key={f.id}
+                    type="button"
+                    onClick={() => setProgresFilter(f.id)}
+                    className={`px-3 py-1 rounded-lg text-xs font-extrabold cursor-pointer transition-colors ${
+                      progresFilter === f.id
+                        ? 'bg-[#0F3460] text-white'
+                        : isDark ? 'bg-slate-800 text-slate-300 hover:bg-slate-700' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                    }`}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
+
+              {/* Tabel Progres per Ekskul */}
+              <div className="overflow-x-auto">
+                <table className="w-full text-xs border-collapse">
+                  <thead>
+                    <tr className="bg-[#0F3460] text-white text-[11px] uppercase font-extrabold">
+                      <th className="px-3 py-2.5 text-center w-10">No</th>
+                      <th className="px-3 py-2.5 text-left">Nama Ekskul</th>
+                      <th className="px-3 py-2.5 text-left">Penanggung Jawab Input</th>
+                      <th className="px-3 py-2.5 text-center w-24">Kriteria</th>
+                      <th className="px-3 py-2.5 text-left w-56">Progres Pengisian</th>
+                      <th className="px-3 py-2.5 text-center w-24">Status</th>
+                      <th className="px-3 py-2.5 text-center w-24">Aksi</th>
+                    </tr>
+                  </thead>
+                  <tbody className={isDark ? 'divide-y divide-slate-800' : 'divide-y divide-slate-200'}>
+                    {filteredProg.map((item, idx) => {
+                      const isDone = item.total > 0 && item.filled === item.total
+                      const isZero = item.filled === 0
+                      return (
+                        <tr key={item.id} className={isDark ? (idx % 2 === 1 ? 'bg-slate-800/45' : 'bg-[#1E293B]') : (idx % 2 === 1 ? 'bg-slate-50' : 'bg-white')}>
+                          <td className="px-3 py-2.5 text-center text-slate-400 font-semibold">{idx + 1}</td>
+                          <td className="px-3 py-2.5 font-extrabold">
+                            <div className="flex items-center gap-1.5">
+                              <span>{item.nama}</span>
+                              {item.isExternal && (
+                                <span className="px-1.5 py-0.2 rounded bg-amber-100 text-amber-900 text-[9px] font-black">Pelatih Luar</span>
+                              )}
+                            </div>
+                          </td>
+                          <td className="px-3 py-2.5 font-semibold text-slate-600 dark:text-slate-300">
+                            {item.pembina}
+                          </td>
+                          <td className="px-3 py-2.5 text-center">
+                            {item.hasCustomKriteria ? (
+                              <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[10px] font-extrabold">Khusus</span>
+                            ) : (
+                              <span className="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-500 text-[10px] font-bold">Default</span>
+                            )}
+                          </td>
+                          <td className="px-3 py-2.5">
+                            <div className="flex items-center gap-2">
+                              <div className="flex-1 h-2 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
+                                <div
+                                  className={`h-full ${isDone ? 'bg-emerald-500' : isZero ? 'bg-slate-300 dark:bg-slate-600' : 'bg-amber-500'}`}
+                                  style={{ width: `${item.pct}%` }}
+                                />
+                              </div>
+                              <span className="font-extrabold text-[11px] w-20 text-right">
+                                {item.filled}/{item.total} ({item.pct}%)
+                              </span>
+                            </div>
+                          </td>
+                          <td className="px-3 py-2.5 text-center">
+                            {isDone ? (
+                              <span className="px-2 py-0.5 rounded bg-emerald-600 text-white text-[10px] font-black">Selesai</span>
+                            ) : isZero ? (
+                              <span className="px-2 py-0.5 rounded bg-rose-600 text-white text-[10px] font-black">Belum</span>
+                            ) : (
+                              <span className="px-2 py-0.5 rounded bg-amber-500 text-slate-950 text-[10px] font-black">Sebagian</span>
+                            )}
+                          </td>
+                          <td className="px-3 py-2.5 text-center">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setJumpEkskulId(item.id)
+                                setActiveTab('ruang_ekskul')
+                              }}
+                              className="px-2.5 py-1 rounded-lg bg-[#0F3460] hover:bg-[#16457A] text-white text-[11px] font-extrabold cursor-pointer transition-colors"
+                            >
+                              Buka →
+                            </button>
+                          </td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        )
+      })()}
+
       {/* ══════════════════════════════════════════════════════════════════════════
           TAB 1: INPUT & KELOLA NILAI PER KELAS ATAU ROMBEL EKSKUL
       ══════════════════════════════════════════════════════════════════════════ */}
       {activeTab === 'nilai' && (
         <div className="space-y-2.5">
-          {/* ─── Mode Tampilan Switcher (Compact Bar) ─────────────────────────── */}
-          <div className={`flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-3.5 py-2 rounded-xl border ${isDark ? 'bg-[#1E293B] border-slate-700' : 'bg-white border-slate-200'}`}>
-            <div className="flex items-center gap-1.5 p-1 bg-slate-100 rounded-xl w-fit">
+          {/* ─── Mode Tampilan Switcher (Compact Bar, Solid Light/Dark) ──────── */}
+          <div className={`flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl border ${isDark ? 'bg-[#1E293B] border-slate-700' : 'bg-white border-slate-200'}`}>
+            <div className={`flex items-center gap-1.5 p-1 rounded-xl w-fit ${isDark ? 'bg-slate-900 border border-slate-700' : 'bg-slate-100'}`}>
               <button
                 type="button"
                 onClick={() => setViewMode('kelas')}
-                className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-2 ${
+                className={`px-3.5 py-1.5 rounded-lg text-xs font-extrabold transition-all flex items-center gap-2 cursor-pointer ${
                   viewMode === 'kelas'
-                    ? 'bg-white text-[#004e85] shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
+                    ? 'bg-[#0F3460] text-white'
+                    : isDark ? 'text-slate-300 hover:text-white' : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
                 <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -2171,10 +2649,10 @@ export default function AdminEkskulSection({ session, activeTa }) {
               <button
                 type="button"
                 onClick={() => setViewMode('ekskul')}
-                className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-2 ${
+                className={`px-3.5 py-1.5 rounded-lg text-xs font-extrabold transition-all flex items-center gap-2 cursor-pointer ${
                   viewMode === 'ekskul'
-                    ? 'bg-[#004e85] text-white shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
+                    ? 'bg-[#0F3460] text-white'
+                    : isDark ? 'text-slate-300 hover:text-white' : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
                 <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -2186,25 +2664,43 @@ export default function AdminEkskulSection({ session, activeTa }) {
               </button>
             </div>
 
-            <div className="text-xs text-slate-500 flex items-center gap-2">
-              <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
-              {viewMode === 'kelas'
-                ? `Tampilan per kelas reguler (${students.length} siswa${selectedKelas === 'ALL' ? ' seluruh kelas' : ` kelas ${selectedKelas}`})`
-                : `Tampilan per rombel ekskul (${ekskulStudentsList.length} siswa lintas kelas)`}
+            <div className="flex items-center gap-2.5 flex-wrap">
+              <div className={`inline-flex items-center p-0.5 rounded-lg border text-xs font-extrabold ${isDark ? 'bg-slate-900 border-slate-700' : 'bg-slate-100 border-slate-200'}`}>
+                <button
+                  type="button"
+                  onClick={() => setSelectedPeriode('pts')}
+                  className={`px-2.5 py-1 rounded-md cursor-pointer transition-colors ${selectedPeriode === 'pts' ? 'bg-amber-400 text-slate-950' : isDark ? 'text-slate-300' : 'text-slate-600'}`}
+                >
+                  PSTS
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSelectedPeriode('sas')}
+                  className={`px-2.5 py-1 rounded-md cursor-pointer transition-colors ${selectedPeriode === 'sas' ? 'bg-emerald-600 text-white' : isDark ? 'text-slate-300' : 'text-slate-600'}`}
+                >
+                  Akhir Semester
+                </button>
+              </div>
+              <div className="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-2">
+                <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
+                {viewMode === 'kelas'
+                  ? `${students.length} siswa${selectedKelas === 'ALL' ? ' seluruh kelas' : ` kelas ${selectedKelas}`}`
+                  : `${ekskulStudentsList.length} siswa lintas kelas`}
+              </div>
             </div>
           </div>
 
-          {/* ─── Controls & Filter Bar ────────────────────────────────────────── */}
-          <div className="bg-white p-4 sm:p-5 rounded-2xl shadow-sm border border-slate-200">
+          {/* ─── Controls & Filter Bar (Solid Light/Dark) ─────────────────────── */}
+          <div className={`p-4 sm:p-5 rounded-2xl border ${isDark ? 'bg-[#1E293B] border-slate-700' : 'bg-white border-slate-200'}`}>
             {viewMode === 'kelas' ? (
               /* Filter Mode: Kelas Biasa */
               <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3 mb-4">
                 <div>
-                  <label className="text-[10px] font-bold text-slate-500 uppercase block mb-1">Pilih Kelas</label>
+                  <label className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase block mb-1">Pilih Kelas</label>
                   <select
                     value={selectedKelas}
                     onChange={(e) => setSelectedKelas(e.target.value)}
-                    className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs font-bold text-slate-800 bg-slate-50 outline-none focus:ring-2 focus:ring-[#004e85]"
+                    className={`w-full px-3 py-2 border rounded-xl text-xs font-bold outline-none focus:ring-2 focus:ring-[#0F3460] ${isDark ? 'bg-slate-900 border-slate-700 text-white' : 'bg-slate-50 border-slate-200 text-slate-800'}`}
                   >
                     <option value="ALL">Semua Kelas ({allKelasList.length} Kelas)</option>
                     {allKelasList.map((k) => (
@@ -2216,11 +2712,11 @@ export default function AdminEkskulSection({ session, activeTa }) {
                 </div>
 
                 <div>
-                  <label className="text-[10px] font-bold text-slate-500 uppercase block mb-1">Semester</label>
+                  <label className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase block mb-1">Semester</label>
                   <select
                     value={selectedSemesterId}
                     onChange={(e) => setSelectedSemesterId(e.target.value)}
-                    className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs font-medium text-slate-800 bg-slate-50 outline-none focus:ring-2 focus:ring-[#004e85]"
+                    className={`w-full px-3 py-2 border rounded-xl text-xs font-medium outline-none focus:ring-2 focus:ring-[#0F3460] ${isDark ? 'bg-slate-900 border-slate-700 text-white' : 'bg-slate-50 border-slate-200 text-slate-800'}`}
                   >
                     {semesters.map((s) => (
                       <option key={s.id} value={s.id}>
@@ -2231,13 +2727,13 @@ export default function AdminEkskulSection({ session, activeTa }) {
                 </div>
 
                 <div className="sm:col-span-2">
-                  <label className="text-[10px] font-bold text-slate-500 uppercase block mb-1">Cari Siswa</label>
+                  <label className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase block mb-1">Cari Siswa</label>
                   <input
                     type="text"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder="Ketik nama atau NISN siswa..."
-                    className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs text-slate-800 bg-slate-50 outline-none focus:ring-2 focus:ring-[#004e85]"
+                    className={`w-full px-3 py-2 border rounded-xl text-xs outline-none focus:ring-2 focus:ring-[#0F3460] ${isDark ? 'bg-slate-900 border-slate-700 text-white placeholder-slate-400' : 'bg-slate-50 border-slate-200 text-slate-800'}`}
                   />
                 </div>
               </div>
@@ -3210,7 +3706,131 @@ export default function AdminEkskulSection({ session, activeTa }) {
           TAB 3: MASTER KEGIATAN EKSTRAKURIKULER
       ══════════════════════════════════════════════════════════════════════════ */}
       {activeTab === 'master' && (
-        <div className="bg-white p-5 sm:p-6 rounded-2xl shadow-sm border border-slate-200 space-y-4">
+        <div className="space-y-4">
+          {/* ─── Penetapan Koordinator Ekskul Utama (Pengampu Pelatih Luar) ─── */}
+          <div className={`p-4 sm:p-5 rounded-2xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${isDark ? 'bg-[#1E293B] border-slate-700' : 'bg-white border-slate-200'}`}>
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="px-2 py-0.5 rounded bg-amber-400 text-slate-950 text-[10px] font-black uppercase">
+                  Pelatih Luar Sekolah
+                </span>
+                <h3 className={`text-sm font-extrabold ${isDark ? 'text-white' : 'text-slate-900'}`}>
+                  Koordinator Ekskul Utama
+                </h3>
+              </div>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                Guru ini otomatis bertugas mengisi nilai untuk seluruh ekskul yang <strong>belum/tidak memiliki tag Pembina Guru Sekolah</strong> (pelatih dari luar sekolah).
+              </p>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <select
+                value={koordinatorSetting.guru_id || (guruList.find(g => String(g.nama_guru || '').toLowerCase().includes('gunnes'))?.id || '')}
+                onChange={e => handleSaveKoordinatorUtama(e.target.value)}
+                disabled={savingKoordinator || !isAdminOrKurikulum}
+                className={`px-3 py-2 rounded-xl border text-xs font-extrabold outline-none min-w-[220px] ${isDark ? 'bg-slate-900 border-slate-700 text-white' : 'bg-slate-50 border-slate-300 text-slate-900'}`}
+              >
+                <option value="">-- Pilih Koordinator Ekskul Utama --</option>
+                {guruList.map(g => (
+                  <option key={g.id} value={g.id}>{g.nama_guru}</option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          {/* ─── Verifikasi Kepesertaan Ekskul Seluruh Siswa ─── */}
+          <div className={`rounded-2xl border overflow-hidden ${isDark ? 'bg-[#1E293B] border-slate-700' : 'bg-white border-slate-200'}`}>
+            <div className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="space-y-1">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className={`px-2 py-0.5 rounded text-[10px] font-black uppercase ${
+                    studentEkskulVerification.missingCount === 0
+                      ? 'bg-emerald-600 text-white'
+                      : 'bg-rose-600 text-white'
+                  }`}>
+                    {studentEkskulVerification.missingCount === 0 ? '✓ 100% Terverifikasi' : `⚠ ${studentEkskulVerification.missingCount} Belum Terdaftar`}
+                  </span>
+                  <h3 className={`text-sm font-extrabold ${isDark ? 'text-white' : 'text-slate-900'}`}>
+                    Verifikasi Data Ekskul Siswa ({studentEkskulVerification.assignedCount}/{studentEkskulVerification.total} siswa • {studentEkskulVerification.pct}%)
+                  </h3>
+                </div>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  {studentEkskulVerification.missingCount === 0
+                    ? 'Seluruh siswa aktif sudah memiliki data kegiatan ekstrakurikuler yang diikuti.'
+                    : 'Masih ada siswa aktif yang belum memiliki data ekskul pilihan. Anda bisa langsung menetapkan ekskulnya di bawah ini.'}
+                </p>
+                {studentEkskulVerification.missingCount > 0 && (
+                  <div className="flex flex-wrap gap-1.5 pt-1">
+                    {Object.entries(studentEkskulVerification.byClassMissing)
+                      .sort(([a], [b]) => a.localeCompare(b))
+                      .map(([kls, cnt]) => (
+                        <span key={kls} className="px-2 py-0.5 rounded-md bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-200 text-[10.5px] font-extrabold">
+                          Kelas {kls}: {cnt} siswa
+                        </span>
+                      ))}
+                  </div>
+                )}
+              </div>
+
+              {studentEkskulVerification.missingCount > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setShowMissingRosterList(prev => !prev)}
+                  className="px-3.5 py-2 rounded-xl bg-[#0F3460] hover:bg-[#16457A] text-white text-xs font-extrabold cursor-pointer transition-colors shrink-0"
+                >
+                  {showMissingRosterList ? 'Tutup Daftar' : `Lihat & Tetapkan (${studentEkskulVerification.missingCount})`}
+                </button>
+              )}
+            </div>
+
+            {showMissingRosterList && studentEkskulVerification.missingCount > 0 && (
+              <div className={`border-t max-h-72 overflow-y-auto ${isDark ? 'border-slate-700' : 'border-slate-200'}`}>
+                <table className="w-full text-xs border-collapse">
+                  <thead className="sticky top-0 z-10">
+                    <tr className="bg-[#0F3460] text-white text-[11px] uppercase font-extrabold">
+                      <th className="px-3 py-2 text-center w-10">No</th>
+                      <th className="px-3 py-2 text-left">Nama Siswa</th>
+                      <th className="px-3 py-2 text-center w-20">Kelas</th>
+                      <th className="px-3 py-2 text-left w-60">Tetapkan Ekskul Langsung</th>
+                    </tr>
+                  </thead>
+                  <tbody className={isDark ? 'divide-y divide-slate-800' : 'divide-y divide-slate-200'}>
+                    {studentEkskulVerification.missing.map((s, idx) => {
+                      const nisn = String(s.nisn)
+                      const isSavingRow = assigningSingleNisn === nisn
+                      const nonPramukaList = masterEkskul.filter(e => e && e.nama && e.jenis !== 'wajib' && !String(e.nama).toLowerCase().includes('pramuka'))
+                      return (
+                        <tr key={nisn} className={isDark ? (idx % 2 === 1 ? 'bg-slate-800/45' : 'bg-[#1E293B]') : (idx % 2 === 1 ? 'bg-slate-50' : 'bg-white')}>
+                          <td className="px-3 py-2 text-center text-slate-400 font-semibold">{idx + 1}</td>
+                          <td className="px-3 py-2">
+                            <div className="font-extrabold">{s.nama_lengkap}</div>
+                            <div className="text-[10px] font-mono text-slate-400">{nisn}</div>
+                          </td>
+                          <td className="px-3 py-2 text-center font-extrabold">{s.kelas}</td>
+                          <td className="px-3 py-2">
+                            <select
+                              defaultValue=""
+                              disabled={isSavingRow}
+                              onChange={e => {
+                                if (e.target.value) handleQuickAssignStudentEkskul(s, e.target.value)
+                              }}
+                              className={`w-full px-2.5 py-1.5 rounded-lg border text-xs font-bold outline-none cursor-pointer ${isDark ? 'bg-slate-900 border-slate-700 text-white' : 'bg-white border-slate-300 text-slate-900'}`}
+                            >
+                              <option value="">{isSavingRow ? 'Menyimpan...' : '-- Pilih Ekskul --'}</option>
+                              {nonPramukaList.map(e => (
+                                <option key={e.id} value={e.nama}>{e.nama}</option>
+                              ))}
+                            </select>
+                          </td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+
+        <div className={`p-5 sm:p-6 rounded-2xl border space-y-4 ${isDark ? 'bg-[#1E293B] border-slate-700' : 'bg-white border-slate-200'}`}>
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100">
             <div>
               <h2 className="text-base font-bold text-slate-900">
@@ -3394,7 +4014,9 @@ export default function AdminEkskulSection({ session, activeTa }) {
             </table>
           </div>
         </div>
+        </div>
       )}
+      </div>
 
       {/* ══════════════════════════════════════════════════════════════════════════
           MODAL: TAMBAH / EDIT EKSKUL
@@ -4562,4 +5184,8 @@ export default function AdminEkskulSection({ session, activeTa }) {
       )}
     </div>
   )
+
+  return isPageFullscreen && typeof document !== 'undefined'
+    ? createPortal(pageContent, document.body)
+    : pageContent
 }

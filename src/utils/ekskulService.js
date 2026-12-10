@@ -100,10 +100,13 @@ export async function checkEkskulDatabaseStatus() {
   }
 }
 
-// ─── 1. Kriteria Nilai Helpers (Pramuka & Umum) ──────────────────────────────
+// ─── 1. Kriteria Nilai Helpers (Pramuka, Umum, dan Per Ekskul) ─────────────────
+export const getEkskulKriteriaKey = (ekskulId) => `ekskul:${String(ekskulId || '').trim()}`
+
 export async function getKriteriaEkskul(tahunAjaranId = null) {
   let pramukaResult = [...DEFAULT_KRITERIA_PRAMUKA]
   let umumResult = [...DEFAULT_KRITERIA_UMUM]
+  let byEkskul = {}
 
   try {
     let query = supabase.from('kriteria_nilai_ekskul').select('*').order('predikat')
@@ -111,16 +114,23 @@ export async function getKriteriaEkskul(tahunAjaranId = null) {
     if (!error && data && data.length > 0) {
       const dbPramuka = data.filter(k => k.kategori === 'pramuka')
       const dbUmum = data.filter(k => !k.kategori || k.kategori === 'umum')
+      const dbCustom = data.filter(k => k.kategori && String(k.kategori).startsWith('ekskul:'))
 
       if (dbPramuka.length > 0) pramukaResult = dbPramuka
       if (dbUmum.length > 0) umumResult = dbUmum
+      dbCustom.forEach(k => {
+        const key = String(k.kategori)
+        if (!byEkskul[key]) byEkskul[key] = []
+        byEkskul[key].push(k)
+      })
 
       try {
         localStorage.setItem(STORAGE_KEYS.KRITERIA_PRAMUKA, JSON.stringify(pramukaResult))
         localStorage.setItem(STORAGE_KEYS.KRITERIA_UMUM, JSON.stringify(umumResult))
+        localStorage.setItem('ebudimulia_ekskul_kriteria_custom', JSON.stringify(byEkskul))
       } catch (e) {}
 
-      return { pramuka: pramukaResult, umum: umumResult }
+      return { pramuka: pramukaResult, umum: umumResult, byEkskul }
     }
   } catch (err) {
     // Fallback to localStorage
@@ -138,18 +148,31 @@ export async function getKriteriaEkskul(tahunAjaranId = null) {
       const parsed = JSON.parse(rawUmum)
       if (Array.isArray(parsed) && parsed.length > 0) umumResult = parsed
     }
+    const rawCustom = localStorage.getItem('ebudimulia_ekskul_kriteria_custom')
+    if (rawCustom) {
+      const parsed = JSON.parse(rawCustom)
+      if (parsed && typeof parsed === 'object') byEkskul = parsed
+    }
   } catch (e) {}
 
-  return { pramuka: pramukaResult, umum: umumResult }
+  return { pramuka: pramukaResult, umum: umumResult, byEkskul }
 }
 
 export async function saveKriteriaEkskul(kriteriaList, kategori = 'umum', tahunAjaranId = null) {
-  const storageKey = kategori === 'pramuka' ? STORAGE_KEYS.KRITERIA_PRAMUKA : STORAGE_KEYS.KRITERIA_UMUM
+  const isCustomEkskul = String(kategori || '').startsWith('ekskul:')
   // Always save to localStorage as backup
   try {
-    localStorage.setItem(storageKey, JSON.stringify(kriteriaList))
-    if (kategori === 'umum') {
-      localStorage.setItem(STORAGE_KEYS.KRITERIA, JSON.stringify(kriteriaList))
+    if (isCustomEkskul) {
+      const rawCustom = localStorage.getItem('ebudimulia_ekskul_kriteria_custom')
+      const customMap = rawCustom ? JSON.parse(rawCustom) : {}
+      customMap[kategori] = kriteriaList.map(k => ({ ...k, kategori }))
+      localStorage.setItem('ebudimulia_ekskul_kriteria_custom', JSON.stringify(customMap))
+    } else {
+      const storageKey = kategori === 'pramuka' ? STORAGE_KEYS.KRITERIA_PRAMUKA : STORAGE_KEYS.KRITERIA_UMUM
+      localStorage.setItem(storageKey, JSON.stringify(kriteriaList))
+      if (kategori === 'umum') {
+        localStorage.setItem(STORAGE_KEYS.KRITERIA, JSON.stringify(kriteriaList))
+      }
     }
   } catch (e) {}
 
@@ -171,6 +194,35 @@ export async function saveKriteriaEkskul(kriteriaList, kategori = 'umum', tahunA
   } catch (err) {
     console.warn('Supabase kriteria_nilai_ekskul save fallback to localStorage:', err)
     throw err
+  }
+}
+
+// ─── 1B. Koordinator Ekskul Utama Setting (Pengampu Ekskul Pelatih Luar) ──────
+export async function getKoordinatorEkskulSetting() {
+  try {
+    const { data } = await supabase
+      .from('pengaturan_sekolah')
+      .select('setting_key, setting_value')
+      .in('setting_key', ['koordinator_ekskul_guru_id', 'koordinator_ekskul_nama'])
+    const map = {}
+    ;(data || []).forEach(r => { map[r.setting_key] = r.setting_value })
+    return {
+      guru_id: map.koordinator_ekskul_guru_id || '',
+      nama: map.koordinator_ekskul_nama || ''
+    }
+  } catch {
+    return { guru_id: '', nama: '' }
+  }
+}
+
+export async function saveKoordinatorEkskulSetting({ guru_id = '', nama = '' }) {
+  const rows = [
+    { setting_key: 'koordinator_ekskul_guru_id', setting_value: String(guru_id || '') },
+    { setting_key: 'koordinator_ekskul_nama', setting_value: String(nama || '') }
+  ]
+  for (const row of rows) {
+    const { error } = await supabase.from('pengaturan_sekolah').upsert(row, { onConflict: 'setting_key' })
+    if (error) throw error
   }
 }
 
@@ -218,6 +270,7 @@ export async function createMasterEkskulItem(item, tahunAjaranId = null) {
     nama: item.nama?.trim(),
     jenis: item.jenis || 'pilihan',
     pembina: item.pembina?.trim() || item.guru_nama?.trim() || '',
+    guru_id: item.guru_id || null,
     hari: item.hari?.trim() || '',
     waktu: item.waktu?.trim() || '',
     tahun_ajaran_id: tahunAjaranId || null
@@ -235,9 +288,15 @@ export async function createMasterEkskulItem(item, tahunAjaranId = null) {
     localStorage.setItem('ebudimulia_ekskul_guru_assignments', JSON.stringify(extraStore))
   } catch (e) {}
 
-  // Attempt Supabase insert
+  // Attempt Supabase insert (fallback tanpa guru_id jika kolom belum dimigrasi)
   try {
-    const { data, error } = await supabase.from('ekskul').insert([payload]).select().single()
+    let { data, error } = await supabase.from('ekskul').insert([payload]).select().single()
+    if (error && String(error.message || '').includes('guru_id')) {
+      const { guru_id: _skip, ...legacyPayload } = payload
+      const retry = await supabase.from('ekskul').insert([legacyPayload]).select().single()
+      data = retry.data
+      error = retry.error
+    }
     if (!error && data) {
       const enriched = {
         ...data,
@@ -281,6 +340,7 @@ export async function updateMasterEkskulItem(id, item, tahunAjaranId = null) {
     nama: item.nama?.trim(),
     jenis: item.jenis || 'pilihan',
     pembina: item.pembina?.trim() || item.guru_nama?.trim() || '',
+    guru_id: item.guru_id || null,
     hari: item.hari?.trim() || '',
     waktu: item.waktu?.trim() || ''
   }
@@ -304,7 +364,13 @@ export async function updateMasterEkskulItem(id, item, tahunAjaranId = null) {
 
   try {
     if (isUuid) {
-      const { data, error } = await supabase.from('ekskul').update(payload).eq('id', id).select().single()
+      let { data, error } = await supabase.from('ekskul').update(payload).eq('id', id).select().single()
+      if (error && String(error.message || '').includes('guru_id')) {
+        const { guru_id: _skip, ...legacyPayload } = payload
+        const retry = await supabase.from('ekskul').update(legacyPayload).eq('id', id).select().single()
+        data = retry.data
+        error = retry.error
+      }
       if (!error && data) {
         const enriched = {
           ...data,
@@ -451,14 +517,29 @@ export async function saveMasterEkskul(ekskulList, tahunAjaranId = null) {
   }
 }
 
-// ─── 3. Nilai Siswa Ekskul Helpers ───────────────────────────────────────────
-export async function getNilaiEkskulKelas(kelas, semesterId = null, tahunAjaranId = null) {
+// ─── 3. Nilai Siswa Ekskul Helpers (Mendukung periode 'pts' | 'sas') ─────────
+export async function getNilaiEkskulKelas(kelas, semesterId = null, tahunAjaranId = null, periode = 'sas') {
   let dbResults = []
   try {
     let query = supabase.from('nilai_ekskul_siswa').select('*').eq('kelas', kelas)
     if (semesterId) query = query.eq('semester_id', semesterId)
     if (tahunAjaranId) query = query.eq('tahun_ajaran_id', tahunAjaranId)
-    const { data, error } = await query
+    if (periode) query = query.eq('periode', periode)
+    let { data, error } = await query
+    // Fallback jika kolom periode belum dimigrasi di DB (perlakukan semua data lama sebagai 'pts')
+    if (error && String(error.message || '').includes('periode')) {
+      if (periode === 'pts') {
+        let fbQ = supabase.from('nilai_ekskul_siswa').select('*').eq('kelas', kelas)
+        if (semesterId) fbQ = fbQ.eq('semester_id', semesterId)
+        if (tahunAjaranId) fbQ = fbQ.eq('tahun_ajaran_id', tahunAjaranId)
+        const fb = await fbQ
+        data = fb.data
+        error = fb.error
+      } else {
+        data = []
+        error = null
+      }
+    }
     if (!error && data) {
       dbResults = data
     }
@@ -468,10 +549,9 @@ export async function getNilaiEkskulKelas(kelas, semesterId = null, tahunAjaranI
   try {
     const raw = localStorage.getItem(STORAGE_KEYS.NILAI)
     const localStore = raw ? JSON.parse(raw) : {}
-    const key = `${kelas}_${semesterId || 'default'}_${tahunAjaranId || 'default'}`
+    const key = `${kelas}_${semesterId || 'default'}_${tahunAjaranId || 'default'}_${periode || 'sas'}`
     const localKelasData = localStore[key] || {}
 
-    // Map by siswa_nisn
     const resultMap = {}
     dbResults.forEach(r => {
       resultMap[String(r.siswa_nisn)] = r
@@ -494,63 +574,53 @@ export async function getNilaiEkskulKelas(kelas, semesterId = null, tahunAjaranI
   }
 }
 
-export async function getAllNilaiEkskul(semesterId = null, tahunAjaranId = null) {
+export async function getAllNilaiEkskul(semesterId = null, tahunAjaranId = null, periode = 'sas') {
   let dbResults = []
   try {
     let query = supabase.from('nilai_ekskul_siswa').select('*')
     if (semesterId) query = query.eq('semester_id', semesterId)
     if (tahunAjaranId) query = query.eq('tahun_ajaran_id', tahunAjaranId)
-    const { data, error } = await query
+    if (periode) query = query.eq('periode', periode)
+    let { data, error } = await query
+    if (error && String(error.message || '').includes('periode')) {
+      if (periode === 'pts') {
+        let fbQ = supabase.from('nilai_ekskul_siswa').select('*')
+        if (semesterId) fbQ = fbQ.eq('semester_id', semesterId)
+        if (tahunAjaranId) fbQ = fbQ.eq('tahun_ajaran_id', tahunAjaranId)
+        const fb = await fbQ
+        data = fb.data
+        error = fb.error
+      } else {
+        data = []
+        error = null
+      }
+    }
     if (!error && data) {
       dbResults = data
     }
   } catch (err) {}
 
-  // Merge with localStorage
-  try {
-    const raw = localStorage.getItem(STORAGE_KEYS.NILAI)
-    const localStore = raw ? JSON.parse(raw) : {}
-    const resultMap = {}
-
-    dbResults.forEach(r => {
-      resultMap[String(r.siswa_nisn)] = r
-    })
-
-    // Search keys matching semester/ta
-    Object.entries(localStore).forEach(([k, records]) => {
-      if (typeof records === 'object' && records !== null) {
-        Object.entries(records).forEach(([nisn, r]) => {
-          if (!resultMap[nisn]) {
-            resultMap[nisn] = r
-          } else {
-            resultMap[nisn] = { ...resultMap[nisn], ...r }
-          }
-        })
-      }
-    })
-
-    return resultMap
-  } catch (e) {
-    const resultMap = {}
-    dbResults.forEach(r => {
-      resultMap[String(r.siswa_nisn)] = r
-    })
-    return resultMap
-  }
+  const resultMap = {}
+  dbResults.forEach(r => {
+    resultMap[String(r.siswa_nisn)] = r
+  })
+  return resultMap
 }
 
 export async function saveNilaiEkskulSingle(payload) {
   const { kelas, semester_id, tahun_ajaran_id, siswa_nisn } = payload
+  const periode = payload.periode || 'sas'
+  const enriched = { ...payload, periode }
 
   // Save to LocalStorage
   try {
     const raw = localStorage.getItem(STORAGE_KEYS.NILAI)
     const localStore = raw ? JSON.parse(raw) : {}
-    const key = `${kelas}_${semester_id || 'default'}_${tahun_ajaran_id || 'default'}`
+    const key = `${kelas}_${semester_id || 'default'}_${tahun_ajaran_id || 'default'}_${periode}`
     if (!localStore[key]) localStore[key] = {}
     localStore[key][String(siswa_nisn)] = {
       ...(localStore[key][String(siswa_nisn)] || {}),
-      ...payload,
+      ...enriched,
       updated_at: new Date().toISOString()
     }
     localStorage.setItem(STORAGE_KEYS.NILAI, JSON.stringify(localStore))
@@ -558,9 +628,16 @@ export async function saveNilaiEkskulSingle(payload) {
 
   // Attempt Supabase
   try {
-    const { error } = await supabase.from('nilai_ekskul_siswa').upsert(payload, {
-      onConflict: 'siswa_nisn,tahun_ajaran_id,semester_id'
+    let { error } = await supabase.from('nilai_ekskul_siswa').upsert(enriched, {
+      onConflict: 'siswa_nisn,tahun_ajaran_id,semester_id,periode'
     })
+    if (error && (String(error.message || '').includes('periode') || error.code === '42P10')) {
+      const { periode: _p, ...legacyPayload } = enriched
+      const fb = await supabase.from('nilai_ekskul_siswa').upsert(legacyPayload, {
+        onConflict: 'siswa_nisn,tahun_ajaran_id,semester_id'
+      })
+      error = fb.error
+    }
     if (error) throw error
   } catch (err) {
     console.warn('Supabase nilai_ekskul_siswa save fallback to localStorage')
@@ -568,15 +645,17 @@ export async function saveNilaiEkskulSingle(payload) {
   }
 }
 
-export async function saveNilaiEkskulBatch(records, kelas, semesterId = null, tahunAjaranId = null) {
+export async function saveNilaiEkskulBatch(records, kelas, semesterId = null, tahunAjaranId = null, periode = 'sas') {
+  const enrichedRecords = (records || []).map(rec => ({ ...rec, periode: rec.periode || periode || 'sas' }))
+
   // Save to LocalStorage
   try {
     const raw = localStorage.getItem(STORAGE_KEYS.NILAI)
     const localStore = raw ? JSON.parse(raw) : {}
-    const key = `${kelas}_${semesterId || 'default'}_${tahunAjaranId || 'default'}`
+    const key = `${kelas}_${semesterId || 'default'}_${tahunAjaranId || 'default'}_${periode || 'sas'}`
     if (!localStore[key]) localStore[key] = {}
 
-    records.forEach(rec => {
+    enrichedRecords.forEach(rec => {
       localStore[key][String(rec.siswa_nisn)] = {
         ...(localStore[key][String(rec.siswa_nisn)] || {}),
         ...rec,
@@ -588,9 +667,16 @@ export async function saveNilaiEkskulBatch(records, kelas, semesterId = null, ta
 
   // Attempt Supabase batch upsert
   try {
-    const { error } = await supabase.from('nilai_ekskul_siswa').upsert(records, {
-      onConflict: 'siswa_nisn,tahun_ajaran_id,semester_id'
+    let { error } = await supabase.from('nilai_ekskul_siswa').upsert(enrichedRecords, {
+      onConflict: 'siswa_nisn,tahun_ajaran_id,semester_id,periode'
     })
+    if (error && (String(error.message || '').includes('periode') || error.code === '42P10')) {
+      const legacyRecords = enrichedRecords.map(({ periode: _p, ...rest }) => rest)
+      const fb = await supabase.from('nilai_ekskul_siswa').upsert(legacyRecords, {
+        onConflict: 'siswa_nisn,tahun_ajaran_id,semester_id'
+      })
+      error = fb.error
+    }
     if (error) {
       console.warn('Supabase batch nilai_ekskul_siswa save error:', error.message)
       throw error

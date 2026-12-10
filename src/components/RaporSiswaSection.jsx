@@ -727,9 +727,25 @@ export default function RaporSiswaSection({ session, activeTa }) {
         setAttendanceMap({})
       }
 
-      // 8. Fetch Ekstrakurikuler Data for this Class
-      const ekskuls = await getNilaiEkskulKelas(selectedKelas, selectedSemesterId, taId)
-      setEkskulMap(ekskuls || {})
+      // 8. Fetch Ekstrakurikuler Data for this Class (prioritaskan Akhir Semester 'sas', fallback ke 'pts')
+      const [ekskulsPts, ekskulsSas] = await Promise.all([
+        getNilaiEkskulKelas(selectedKelas, selectedSemesterId, taId, 'pts'),
+        getNilaiEkskulKelas(selectedKelas, selectedSemesterId, taId, 'sas')
+      ])
+      const mergedEkskuls = { ...(ekskulsPts || {}) }
+      Object.entries(ekskulsSas || {}).forEach(([nisn, rec]) => {
+        const prev = mergedEkskuls[nisn] || {}
+        mergedEkskuls[nisn] = {
+          ...prev,
+          ...rec,
+          pramuka_nilai: rec.pramuka_nilai || prev.pramuka_nilai || null,
+          pramuka_keterangan: rec.pramuka_keterangan || prev.pramuka_keterangan || null,
+          ekskul_utama_nama: rec.ekskul_utama_nama || prev.ekskul_utama_nama || null,
+          ekskul_utama_nilai: rec.ekskul_utama_nilai || prev.ekskul_utama_nilai || null,
+          ekskul_utama_keterangan: rec.ekskul_utama_keterangan || prev.ekskul_utama_keterangan || null
+        }
+      })
+      setEkskulMap(mergedEkskuls)
 
       // 9. Fetch Nilai Akhir Config (PTS selection & bobot) for this Class & Rombel (per guru pengampu)
       const targetRombel = selectedKelas ? selectedKelas.replace(/\D/g, '') : ''
@@ -1064,13 +1080,10 @@ export default function RaporSiswaSection({ session, activeTa }) {
         }
       }
 
-      // Configuration for this subject (overridden per mapel/guru/class, or fallback to general raporSettings)
+      // Pengaturan Kurikulum (pengaturan_sekolah) berlaku seragam untuk semua guru & mapel
       const subjectConfig = configAkhirMap[m.id] || {}
-      const isBobotManual = subjectConfig.metode_hitung === 'bobot_manual'
-      const metodeHitung = isBobotManual ? 'bobot_manual' : (raporSettings.metode_hitung_nilai_akhir || subjectConfig.metode_hitung || 'rata_rata')
-      const includeKarakter = isBobotManual && subjectConfig.include_karakter !== undefined
-        ? Boolean(subjectConfig.include_karakter)
-        : (raporSettings.include_karakter_nilai_akhir === 'true')
+      const metodeHitung = raporSettings.metode_hitung_nilai_akhir || 'rata_rata'
+      const includeKarakter = raporSettings.include_karakter_nilai_akhir === 'true'
 
       // Collect all character/NK components for this mapel
       const allMapelKarakterKomps = mKomps

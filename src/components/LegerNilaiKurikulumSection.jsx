@@ -175,10 +175,10 @@ export default function LegerNilaiKurikulumSection({ session, activeTa, onNaviga
   const [tempSettings, setTempSettings] = useState({ ...raporSettings })
 
   // ─── Active Nilai Akhir Method & Include Karakter (Centralized School Standard) ──
+  // Pengaturan Kurikulum di pengaturan_sekolah selalu menjadi standar tunggal untuk SEMUA guru & mapel
   const effectiveMetode = useMemo(() => {
-    if (configAkhir.metode_hitung === 'bobot_manual') return 'bobot_manual'
-    return raporSettings.metode_hitung_nilai_akhir || configAkhir.metode_hitung || 'rata_rata'
-  }, [configAkhir.metode_hitung, raporSettings.metode_hitung_nilai_akhir])
+    return raporSettings.metode_hitung_nilai_akhir || 'rata_rata'
+  }, [raporSettings.metode_hitung_nilai_akhir])
 
   // Bobot komponen (Nilai Akhir Bab : PSTS : PSAS) — diatur Kurikulum di pengaturan_sekolah
   const bobotKomponen = useMemo(() => parseBobotKomponen(raporSettings), [
@@ -186,14 +186,8 @@ export default function LegerNilaiKurikulumSection({ session, activeTa, onNaviga
   ])
 
   const effectiveIncludeKar = useMemo(() => {
-    if (configAkhir.include_karakter !== undefined && configAkhir.metode_hitung === 'bobot_manual') {
-      return Boolean(configAkhir.include_karakter)
-    }
-    if (raporSettings.include_karakter_nilai_akhir !== undefined) {
-      return raporSettings.include_karakter_nilai_akhir === 'true'
-    }
-    return Boolean(configAkhir.include_karakter)
-  }, [configAkhir.include_karakter, configAkhir.metode_hitung, raporSettings.include_karakter_nilai_akhir])
+    return raporSettings.include_karakter_nilai_akhir === 'true'
+  }, [raporSettings.include_karakter_nilai_akhir])
 
   // ─── Export Modal States ───────────────────────────────────────────────────
   const [showExportModal, setShowExportModal] = useState(false)
@@ -339,14 +333,11 @@ export default function LegerNilaiKurikulumSection({ session, activeTa, onNaviga
         }
         setRaporSettings(loaded)
         setTempSettings(loaded)
-        setConfigAkhir(prev => {
-          if (prev.metode_hitung === 'bobot_manual') return prev
-          return {
-            ...prev,
-            metode_hitung: loaded.metode_hitung_nilai_akhir,
-            include_karakter: loaded.include_karakter_nilai_akhir === 'true'
-          }
-        })
+        setConfigAkhir(prev => ({
+          ...prev,
+          metode_hitung: loaded.metode_hitung_nilai_akhir,
+          include_karakter: loaded.include_karakter_nilai_akhir === 'true'
+        }))
       }
     } catch (err) {
       console.error('Error fetching rapor settings:', err)
@@ -483,25 +474,11 @@ export default function LegerNilaiKurikulumSection({ session, activeTa, onNaviga
       const masterMetode = raporSettings.metode_hitung_nilai_akhir || 'rata_rata'
       const masterIncKar = raporSettings.include_karakter_nilai_akhir === 'true'
 
-      if (cfgData && cfgData.metode_hitung === 'bobot_manual') {
-        setConfigAkhir({
-          metode_hitung: 'bobot_manual',
-          bobot_detail: cfgData.bobot_detail || {},
-          include_karakter: cfgData.bobot_detail?.include_karakter ?? masterIncKar
-        })
-      } else if (cfgData) {
-        setConfigAkhir({
-          metode_hitung: cfgData.metode_hitung || masterMetode,
-          bobot_detail: cfgData.bobot_detail || {},
-          include_karakter: cfgData.bobot_detail?.include_karakter ?? masterIncKar
-        })
-      } else {
-        setConfigAkhir({
-          metode_hitung: masterMetode,
-          bobot_detail: {},
-          include_karakter: masterIncKar
-        })
-      }
+      setConfigAkhir({
+        metode_hitung: masterMetode,
+        bobot_detail: cfgData?.bobot_detail || {},
+        include_karakter: masterIncKar
+      })
 
       // 5. Fetch Nilai Siswa (filtered to components of this assigned teacher)
       const curClass = String(activeTabKelas).trim().toUpperCase()
@@ -640,15 +617,15 @@ export default function LegerNilaiKurikulumSection({ session, activeTa, onNaviga
         include_karakter: newIncKar
       }))
 
-      if (newMetode !== 'bobot_manual' && selectedSemesterId) {
+      // Sinkronkan metode_hitung ke SEMUA baris nilai_akhir_config di semester aktif (termasuk yang dulu bobot_manual)
+      // tanpa menimpa bobot_detail agar pilihan lingkup PTS tiap guru tetap aman
+      if (selectedSemesterId) {
         await supabase.from('nilai_akhir_config')
           .update({
             metode_hitung: newMetode,
-            bobot_detail: { include_karakter: newIncKar },
             updated_at: new Date().toISOString()
           })
           .eq('semester_id', selectedSemesterId)
-          .neq('metode_hitung', 'bobot_manual')
       }
 
       setShowSettingsModal(false)
@@ -2093,7 +2070,7 @@ export default function LegerNilaiKurikulumSection({ session, activeTa, onNaviga
         const { data: cfgRow } = await cfgQuery.maybeSingle()
         if (cfgRow) {
           classConfigAkhir = {
-            metode_hitung: cfgRow.metode_hitung === 'bobot_manual' ? 'bobot_manual' : masterMetodeExp,
+            metode_hitung: masterMetodeExp,
             bobot_detail: cfgRow.bobot_detail || {},
             include_karakter: cfgRow.bobot_detail?.include_karakter ?? masterIncKarExp,
             is_visible: cfgRow.is_visible ?? false
@@ -2298,7 +2275,7 @@ export default function LegerNilaiKurikulumSection({ session, activeTa, onNaviga
 
           const cfg = configMap[`${mapel.id}_${kelas}`]
           const classConfigAkhir = {
-            metode_hitung: cfg?.metode_hitung === 'bobot_manual' ? 'bobot_manual' : (raporSettings.metode_hitung_nilai_akhir || cfg?.metode_hitung || 'rata_rata'),
+            metode_hitung: raporSettings.metode_hitung_nilai_akhir || 'rata_rata',
             bobot_detail: cfg?.bobot_detail || {},
             include_karakter: cfg?.bobot_detail?.include_karakter ?? (raporSettings.include_karakter_nilai_akhir === 'true'),
             is_visible: cfg?.is_visible ?? false

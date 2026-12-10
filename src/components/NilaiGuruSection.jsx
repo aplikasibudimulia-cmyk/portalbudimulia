@@ -8,6 +8,7 @@ import { useConfirm } from '../utils/useConfirm'
 import { downloadFile } from '../utils/fileDownloader'
 import CbtBuatPenilaianModal from './cbt/CbtBuatPenilaianModal'
 import ModalKelolaNilaiKarakter from './ModalKelolaNilaiKarakter'
+import KatrolNilaiModal from './KatrolNilaiModal'
 import { useThemeMode } from './ThemeModeToggle'
 import { METODE_BOBOT_KOMPONEN, DEFAULT_BOBOT_KOMPONEN, parseBobotKomponen, bobotToBobotDetail, hitungBobotKomponen, describeBobotKomponen, isRegularBab, isPstsBab } from '../utils/nilaiAkhirKomponen'
 import { 
@@ -361,6 +362,8 @@ export default function NilaiGuruSection({ session, activeTa }) {
   const [errorCells, setErrorCells]   = useState({})
   const [isSyncingPending, setIsSyncingPending] = useState(false)
   const [refreshingNilai, setRefreshingNilai]   = useState(false)
+  const [katrolBackupMap, setKatrolBackupMap]   = useState({}) // { [komponen_id]: backupRow }
+  const [katrolTargetKomponen, setKatrolTargetKomponen] = useState(null)
 
   // BAB/TP form
   const [showAddBab, setShowAddBab]         = useState(false)
@@ -963,17 +966,14 @@ export default function NilaiGuruSection({ session, activeTa }) {
 
     const mergedBobot = {
       ...(data?.bobot_detail || {}),
-      ...(masterMetode === METODE_BOBOT_KOMPONEN && data?.metode_hitung !== 'bobot_manual' ? bobotToBobotDetail(masterBobotKomp) : {}),
+      ...(masterMetode === METODE_BOBOT_KOMPONEN ? bobotToBobotDetail(masterBobotKomp) : {}),
       ...(rombelPtsBabs ? { pts_selected_babs: rombelPtsBabs, pts_confirmed: rombelPtsConfirmed } : {})
     }
 
-    // Metode hitung ditentukan terpusat oleh Kurikulum / Admin
-    // Prioritas: bobot manual per-mapel jika diset kurikulum di nilai_akhir_config, atau default master dari pengaturan_sekolah
-    const isBobotManual = data?.metode_hitung === 'bobot_manual'
-    const effectiveMetode = isBobotManual ? 'bobot_manual' : masterMetode
-    const effectiveIncludeKar = isBobotManual && data?.bobot_detail?.include_karakter !== undefined
-      ? Boolean(data.bobot_detail.include_karakter)
-      : masterIncludeKar
+    // Metode hitung & sertakan nilai karakter ditentukan TERPUSAT oleh Kurikulum / Admin (pengaturan_sekolah)
+    // Berlaku seragam untuk SEMUA guru & mapel (tidak di-override oleh sisa config lama per guru)
+    const effectiveMetode = masterMetode
+    const effectiveIncludeKar = masterIncludeKar
 
     setConfigAkhir({ 
       metode_hitung: effectiveMetode, 
@@ -1170,6 +1170,26 @@ export default function NilaiGuruSection({ session, activeTa }) {
         map[n.komponen_id][n.siswa_nisn] = n.nilai
       })
       setNilaiData(map)
+
+      // Fetch backup katrol untuk kolom-kolom aktif di kelas ini (silent jika tabel belum dibuat)
+      if (activeTabKelas && ids.length > 0) {
+        try {
+          const { data: bData, error: bErr } = await supabase
+            .from('nilai_katrol_backup')
+            .select('*')
+            .in('komponen_id', ids)
+            .eq('kelas', activeTabKelas)
+          if (!bErr && Array.isArray(bData)) {
+            const bMap = {}
+            bData.forEach(b => { bMap[b.komponen_id] = b })
+            setKatrolBackupMap(bMap)
+          } else {
+            setKatrolBackupMap({})
+          }
+        } catch {
+          setKatrolBackupMap({})
+        }
+      }
     } catch (err) {
       console.error('[NilaiGuru] Exception in fetchNilai:', err)
     } finally {
@@ -4419,7 +4439,40 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
                               </button>
                             </>
                           )}
+                          {!isKarakter && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setKatrolTargetKomponen(k);
+                              }}
+                              className={`p-0.5 rounded transition-colors shrink-0 cursor-pointer ${
+                                katrolBackupMap[k.id]
+                                  ? 'bg-amber-400 text-slate-950 hover:bg-amber-500'
+                                  : 'text-emerald-600 hover:text-emerald-800 hover:bg-emerald-100'
+                              }`}
+                              title={katrolBackupMap[k.id] ? 'Kolom ini sudah dikatrol — klik untuk ubah katrol atau Undo ke nilai asli' : 'Katrol nilai adil untuk kolom ini (bisa di-Undo kapan saja)'}
+                            >
+                              <svg className="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                                <polyline points="23 6 13.5 15.5 8.5 10.5 1 18" />
+                                <polyline points="17 6 23 6 23 12" />
+                              </svg>
+                            </button>
+                          )}
                         </div>
+                        {!isKarakter && katrolBackupMap[k.id] && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setKatrolTargetKomponen(k);
+                            }}
+                            className="mt-0.5 px-1.5 py-0.2 rounded bg-amber-100 text-amber-900 border border-amber-300 text-[8.5px] font-black uppercase tracking-tight cursor-pointer hover:bg-amber-200"
+                            title="Klik untuk melihat preview atau Undo katrol"
+                          >
+                            Terkatrol ↩
+                          </button>
+                        )}
                         {isKarakter && (parsedKar?.subIndikatorNama || parsedKar?.elemenNama) && (
                           <div className="flex flex-col items-center gap-0.5 mt-0.5">
                             <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 truncate max-w-[85px]" title={`${parsedKar?.elemenNama ? `[${parsedKar.elemenNama}] ` : ''}${parsedKar?.subIndikatorNama || ''}`}>
@@ -4715,6 +4768,35 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
 
   return (
     <div className="animate-slide-up flex flex-col h-full flex-1 min-h-0">
+      {katrolTargetKomponen && createPortal(
+        <KatrolNilaiModal
+          komponen={katrolTargetKomponen}
+          kelas={activeTabKelas}
+          students={students}
+          currentScores={nilaiData[katrolTargetKomponen.id] || {}}
+          existingBackup={katrolBackupMap[katrolTargetKomponen.id] || null}
+          kkm={kkm}
+          activeTaId={activeTa?.id || null}
+          semesterId={selectedSemesterId}
+          guruId={session?.id || null}
+          onClose={() => setKatrolTargetKomponen(null)}
+          onApplied={(kompId, newScoreMap, savedBackup) => {
+            setNilaiData(prev => ({ ...prev, [kompId]: newScoreMap }))
+            setKatrolBackupMap(prev => ({ ...prev, [kompId]: savedBackup }))
+            window.dispatchEvent(new CustomEvent('ebudimulia:nilai_updated'))
+          }}
+          onUndone={(kompId, restoredScoreMap) => {
+            setNilaiData(prev => ({ ...prev, [kompId]: restoredScoreMap }))
+            setKatrolBackupMap(prev => {
+              const next = { ...prev }
+              delete next[kompId]
+              return next
+            })
+            window.dispatchEvent(new CustomEvent('ebudimulia:nilai_updated'))
+          }}
+        />,
+        document.body
+      )}
       {showNabInfo && (
         <div className="fixed inset-0 z-[300] flex items-center justify-center bg-slate-900/50 p-4" onClick={() => setShowNabInfo(false)}>
           <div className="bg-white rounded-2xl shadow-xl w-full max-w-md border border-slate-200 overflow-hidden" onClick={e => e.stopPropagation()}>

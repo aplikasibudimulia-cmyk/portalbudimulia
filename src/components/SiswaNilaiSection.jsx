@@ -259,10 +259,10 @@ export default function SiswaNilaiSection({ studentData }) {
               const babList = Object.keys(babAveragesMap)
               if (babList.length > 0) {
                 let finalVal = 0
-                if (config.metode_hitung !== 'bobot_manual' && masterNilaiAkhir.metode === METODE_BOBOT_KOMPONEN) {
+                if (masterNilaiAkhir.metode === METODE_BOBOT_KOMPONEN) {
                   const babRata = babList.map(bab => ({ bab, rata: babAveragesMap[bab] }))
                   finalVal = hitungBobotKomponen(babRata, masterNilaiAkhir.bobot).akhir || 0
-                } else if (config.metode_hitung === 'bobot_manual') {
+                } else if (masterNilaiAkhir.metode === 'bobot_manual') {
                   let tNilai = 0, tBobot = 0
                   babList.forEach(bab => {
                     const bobot = Number(config.bobot_detail[bab] || 0)
