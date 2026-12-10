@@ -5,8 +5,6 @@ import {
   saveKriteriaEkskul,
   saveNilaiEkskulBatch,
   getBestEkskulMatch,
-  getEkskulDeskripsiMode,
-  saveEkskulDeskripsiMode,
   DEFAULT_KRITERIA_PRAMUKA,
   DEFAULT_KRITERIA_UMUM
 } from '../utils/ekskulService'
@@ -58,6 +56,8 @@ export default function EkskulWorkspacePanel({
   const [copyingPts, setCopyingPts] = useState(false)
   const [bulkSetting, setBulkSetting] = useState(false)
   const [showMobileFilters, setShowMobileFilters] = useState(false)
+  const [editingDescNisn, setEditingDescNisn] = useState(null)
+  const [editingDescValue, setEditingDescValue] = useState('')
   const saveTimerRef = useRef(null)
 
   const myId = String(session?.id || '')
@@ -143,36 +143,13 @@ export default function EkskulWorkspacePanel({
     setDraftKriteria(resolvedKriteria)
   }, [resolvedKriteria])
 
-  // Mode pengisian deskripsi per ekskul: 'auto' (otomatis dari kriteria predikat) | 'manual' (isi bebas per siswa)
-  const [savedDescMode, setSavedDescMode] = useState('auto')
-  const [draftDescMode, setDraftDescMode] = useState('auto')
-  const isManualMode = savedDescMode === 'manual'
-
-  useEffect(() => {
-    let cancelled = false
-    if (!activeEkskul?.id) {
-      setSavedDescMode('auto')
-      setDraftDescMode('auto')
-      return
-    }
-    getEkskulDeskripsiMode(activeEkskul.id).then(mode => {
-      if (!cancelled) {
-        setSavedDescMode(mode)
-        setDraftDescMode(mode)
-      }
-    })
-    return () => { cancelled = true }
-  }, [activeEkskul?.id])
-
-  // Deteksi perubahan kriteria / mode deskripsi yang belum disimpan
+  // Deteksi perubahan kriteria yang belum disimpan
   const hasUnsavedKriteria = useMemo(() => {
-    if (draftDescMode !== savedDescMode) return true
-    if (draftDescMode === 'manual') return false
     return draftKriteria.some((d, idx) => {
       const orig = resolvedKriteria[idx]
       return String(d?.keterangan ?? '') !== String(orig?.keterangan ?? '')
     })
-  }, [draftKriteria, resolvedKriteria, draftDescMode, savedDescMode])
+  }, [draftKriteria, resolvedKriteria])
 
   useEffect(() => {
     onUnsavedKriteriaChange?.(hasUnsavedKriteria)
@@ -270,6 +247,8 @@ export default function EkskulWorkspacePanel({
     setAutoSaveStatus('')
     setKelasFilter('ALL')
     setSearchQuery('')
+    setEditingDescNisn(null)
+    setEditingDescValue('')
   }, [selectedEkskulId, periode, selectedSemesterId])
 
   const activeRoster = useMemo(() => {
@@ -371,11 +350,47 @@ export default function EkskulWorkspacePanel({
     })
   }
 
+  const isStudentManualDesc = (student) => {
+    const desc = String(student?.deskripsi || '').trim()
+    if (!desc) return false
+    if (!student?.nilai) return true
+    const autoDesc = String(getDescForPredikat(student.nilai) || '').trim()
+    return desc !== autoDesc
+  }
+
+  const handleStartEditDesc = (student) => {
+    setEditingDescNisn(student.nisn)
+    setEditingDescValue(student.deskripsi || '')
+  }
+
+  const handleCancelEditDesc = () => {
+    setEditingDescNisn(null)
+    setEditingDescValue('')
+  }
+
+  const handleApplyEditDesc = (student) => {
+    handleUpdateStudent(student.nisn, student.nilai, editingDescValue.trim())
+    setEditingDescNisn(null)
+    setEditingDescValue('')
+  }
+
+  const handleResetDescToAuto = (student) => {
+    if (!student?.nilai) return
+    const autoDesc = getDescForPredikat(student.nilai)
+    handleUpdateStudent(student.nisn, student.nilai, autoDesc)
+    if (editingDescNisn === student.nisn) {
+      setEditingDescNisn(null)
+      setEditingDescValue('')
+    }
+  }
+
   const handleSelectPredikat = (student, pred) => {
     const nextPred = student.nilai === pred ? '' : pred
+    // Jika siswa sudah diedit manual, pertahankan teks manualnya; jika masih auto, ikuti kriteria otomatis
+    const wasManual = isStudentManualDesc(student)
     const nextDesc = nextPred
-      ? (isManualMode ? (student.deskripsi || '') : getDescForPredikat(nextPred))
-      : (isManualMode ? (student.deskripsi || '') : '')
+      ? (wasManual ? student.deskripsi : getDescForPredikat(nextPred))
+      : ''
     handleUpdateStudent(student.nisn, nextPred, nextDesc)
   }
 
@@ -394,9 +409,7 @@ export default function EkskulWorkspacePanel({
         const ptsDesc = s.ptsRec?.[isPramukaEkskul ? 'pramuka_keterangan' : 'ekskul_utama_keterangan'] || ''
         drafts[s.nisn] = {
           nilai: s.ptsNilai,
-          deskripsi: isManualMode
-            ? (s.deskripsi || ptsDesc)
-            : (getDescForPredikat(s.ptsNilai) || ptsDesc)
+          deskripsi: getDescForPredikat(s.ptsNilai) || ptsDesc
         }
       })
       setLocalDrafts(prev => ({ ...prev, ...drafts }))
@@ -432,8 +445,7 @@ export default function EkskulWorkspacePanel({
       filteredRoster.forEach(s => {
         drafts[s.nisn] = {
           nilai: isClear ? '' : pred,
-          // Pada Mode Manual, pertahankan deskripsi manual yang sudah diketik guru
-          deskripsi: isManualMode ? (s.deskripsi || '') : autoDesc
+          deskripsi: isClear ? '' : (isStudentManualDesc(s) ? s.deskripsi : autoDesc)
         }
       })
       setLocalDrafts(prev => ({ ...prev, ...drafts }))
@@ -454,34 +466,27 @@ export default function EkskulWorkspacePanel({
     if (saveTimerRef.current) clearTimeout(saveTimerRef.current)
     setSavingKriteria(true)
     try {
-      await saveEkskulDeskripsiMode(activeEkskul.id, draftDescMode)
-      setSavedDescMode(draftDescMode)
+      await saveKriteriaEkskul(draftKriteria, activeKriteriaKey, activeTa?.id)
+      onKriteriaUpdated?.(activeKriteriaKey, draftKriteria)
 
-      if (draftDescMode === 'auto') {
-        await saveKriteriaEkskul(draftKriteria, activeKriteriaKey, activeTa?.id)
-        onKriteriaUpdated?.(activeKriteriaKey, draftKriteria)
-
-        // Jika centang aktif, otomatis perbarui deskripsi siswa yang sudah dinilai di periode aktif
-        if (applyToFilled) {
-          const descByPred = {}
-          draftKriteria.forEach(k => { descByPred[k.predikat] = k.keterangan })
-          const filledStudents = activeRoster.filter(s => Boolean(s.nilai))
-          if (filledStudents.length > 0) {
-            const drafts = {}
-            filledStudents.forEach(s => {
-              drafts[s.nisn] = {
-                nilai: s.nilai,
-                deskripsi: descByPred[s.nilai] || s.deskripsi
-              }
-            })
-            setLocalDrafts(prev => ({ ...prev, ...drafts }))
-            await flushSaveDrafts(drafts)
-          }
+      // Jika centang aktif, perbarui siswa yang mengikuti deskripsi auto (deskripsi manual tetap aman)
+      if (applyToFilled) {
+        const descByPred = {}
+        draftKriteria.forEach(k => { descByPred[k.predikat] = k.keterangan })
+        const autoFilledStudents = activeRoster.filter(s => Boolean(s.nilai) && !isStudentManualDesc(s))
+        if (autoFilledStudents.length > 0) {
+          const drafts = {}
+          autoFilledStudents.forEach(s => {
+            drafts[s.nisn] = {
+              nilai: s.nilai,
+              deskripsi: descByPred[s.nilai] || s.deskripsi
+            }
+          })
+          setLocalDrafts(prev => ({ ...prev, ...drafts }))
+          await flushSaveDrafts(drafts)
         }
-        onAlert?.({ type: 'success', message: `Mode Auto-Isi & kriteria predikat ${activeEkskul.nama} berhasil disimpan.` })
-      } else {
-        onAlert?.({ type: 'success', message: `Mode Deskripsi Manual untuk ${activeEkskul.nama} berhasil diaktifkan. Guru dapat mengetik deskripsi masing-masing siswa di tab Nilai.` })
       }
+      onAlert?.({ type: 'success', message: `Kriteria predikat khusus ${activeEkskul.nama} berhasil disimpan.` })
     } catch (err) {
       onAlert?.({ type: 'error', message: 'Gagal menyimpan kriteria: ' + (err?.message || 'Pastikan SQL upgrade sudah dijalankan.') })
     } finally {
@@ -864,14 +869,70 @@ export default function EkskulWorkspacePanel({
                           </div>
                         </div>
 
-                        {(s.nilai || isManualMode) && (
-                          <input
-                            type="text"
-                            value={s.deskripsi || ''}
-                            placeholder={isManualMode ? 'Ketik deskripsi manual khusus siswa ini...' : 'Deskripsi capaian...'}
-                            onChange={e => handleUpdateStudent(s.nisn, s.nilai, e.target.value)}
-                            className={`w-full px-2 py-1 rounded-md border text-[11px] outline-none ${isDark ? 'bg-slate-900 border-slate-700 text-slate-200' : 'bg-white border-slate-200 text-slate-700'}`}
-                          />
+                        {(s.nilai || editingDescNisn === s.nisn) && (
+                          <div className="flex items-center gap-1.5">
+                            {editingDescNisn === s.nisn ? (
+                              <>
+                                <input
+                                  type="text"
+                                  autoFocus
+                                  value={editingDescValue}
+                                  placeholder="Ketik deskripsi manual khusus siswa ini..."
+                                  onChange={e => setEditingDescValue(e.target.value)}
+                                  onKeyDown={e => {
+                                    if (e.key === 'Enter') handleApplyEditDesc(s)
+                                    else if (e.key === 'Escape') handleCancelEditDesc()
+                                  }}
+                                  className={`flex-1 min-w-0 px-2 py-1 rounded-md border-2 border-indigo-500 text-[11px] outline-none ${isDark ? 'bg-slate-900 text-white' : 'bg-white text-slate-900'}`}
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => handleApplyEditDesc(s)}
+                                  className="px-2 py-1 rounded-md bg-emerald-600 text-white text-[10px] font-extrabold shrink-0 cursor-pointer"
+                                >
+                                  Apply
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={handleCancelEditDesc}
+                                  className={`px-1.5 py-1 rounded-md border text-[10px] font-bold shrink-0 cursor-pointer ${isDark ? 'border-slate-600 text-slate-300' : 'border-slate-300 text-slate-600'}`}
+                                >
+                                  ✕
+                                </button>
+                              </>
+                            ) : (
+                              <>
+                                <input
+                                  type="text"
+                                  readOnly
+                                  value={s.deskripsi || ''}
+                                  placeholder="Deskripsi otomatis (terkunci)..."
+                                  className={`flex-1 min-w-0 px-2 py-1 rounded-md border text-[11px] outline-none cursor-default ${
+                                    isStudentManualDesc(s)
+                                      ? (isDark ? 'bg-amber-950/30 border-amber-700/70 text-amber-100' : 'bg-amber-50/70 border-amber-300 text-slate-800')
+                                      : (isDark ? 'bg-slate-900/50 border-slate-700/80 text-slate-300' : 'bg-slate-100/90 border-slate-200 text-slate-600')
+                                  }`}
+                                />
+                                {isStudentManualDesc(s) && s.nilai && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleResetDescToAuto(s)}
+                                    className={`px-1.5 py-1 rounded-md border text-[10px] font-bold shrink-0 cursor-pointer ${isDark ? 'border-slate-600 text-sky-300' : 'border-slate-300 text-sky-700 bg-white'}`}
+                                    title="Kembalikan ke deskripsi otomatis kriteria"
+                                  >
+                                    ↺ Auto
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={() => handleStartEditDesc(s)}
+                                  className={`px-2 py-1 rounded-md border text-[10px] font-extrabold shrink-0 cursor-pointer ${isDark ? 'bg-slate-800 border-slate-600 text-slate-200' : 'bg-white border-slate-300 text-slate-700'}`}
+                                >
+                                  ✎ Edit
+                                </button>
+                              </>
+                            )}
+                          </div>
                         )}
                       </div>
                     ))
@@ -891,13 +952,11 @@ export default function EkskulWorkspacePanel({
                       <th className="px-3 py-2.5 text-center w-44">
                         Predikat ({periode === 'pts' ? 'PSTS' : 'Semester'})
                       </th>
-                      <th className="px-3 py-2.5 text-left min-w-[260px]">
+                      <th className="px-3 py-2.5 text-left min-w-[300px]">
                         <div className="flex items-center gap-2">
                           <span>Deskripsi Capaian ({activeEkskul.nama})</span>
-                          <span className={`px-1.5 py-0.5 rounded text-[9.5px] font-black uppercase ${
-                            isManualMode ? 'bg-amber-400 text-slate-950' : 'bg-emerald-400 text-slate-950'
-                          }`}>
-                            {isManualMode ? 'Isi Manual' : 'Auto-Isi'}
+                          <span className="px-1.5 py-0.5 rounded bg-emerald-400 text-slate-950 text-[9.5px] font-black uppercase">
+                            Auto / Edit Manual
                           </span>
                         </div>
                       </th>
@@ -964,23 +1023,72 @@ export default function EkskulWorkspacePanel({
                             </div>
                           </td>
                           <td className="px-3 py-2">
-                            <input
-                              type="text"
-                              value={s.deskripsi || ''}
-                              placeholder={
-                                isManualMode
-                                  ? 'Ketik deskripsi manual khusus siswa ini...'
-                                  : s.nilai
-                                    ? 'Deskripsi otomatis dari kriteria...'
-                                    : 'Pilih predikat A/B/C/D...'
-                              }
-                              onChange={e => handleUpdateStudent(s.nisn, s.nilai, e.target.value)}
-                              className={`w-full px-2.5 py-1.5 rounded-lg border text-xs outline-none focus:ring-2 focus:ring-indigo-500 ${
-                                isManualMode && s.nilai && !String(s.deskripsi || '').trim()
-                                  ? (isDark ? 'bg-slate-900 border-amber-500/80 text-slate-100' : 'bg-amber-50/40 border-amber-400 text-slate-800')
-                                  : (isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-800')
-                              }`}
-                            />
+                            {editingDescNisn === s.nisn ? (
+                              <div className="flex items-center gap-1.5">
+                                <input
+                                  type="text"
+                                  autoFocus
+                                  value={editingDescValue}
+                                  placeholder="Ketik deskripsi manual khusus siswa ini..."
+                                  onChange={e => setEditingDescValue(e.target.value)}
+                                  onKeyDown={e => {
+                                    if (e.key === 'Enter') handleApplyEditDesc(s)
+                                    else if (e.key === 'Escape') handleCancelEditDesc()
+                                  }}
+                                  className={`flex-1 min-w-0 px-2.5 py-1.5 rounded-lg border-2 border-indigo-500 text-xs outline-none ${isDark ? 'bg-slate-900 text-white' : 'bg-white text-slate-900'}`}
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => handleApplyEditDesc(s)}
+                                  className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-extrabold shrink-0 cursor-pointer transition-colors"
+                                >
+                                  Apply
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={handleCancelEditDesc}
+                                  className={`px-2 py-1.5 rounded-lg border text-[11px] font-bold shrink-0 cursor-pointer ${isDark ? 'border-slate-600 text-slate-300 hover:bg-slate-800' : 'border-slate-300 text-slate-600 hover:bg-slate-100'}`}
+                                  title="Batal edit manual"
+                                >
+                                  Batal
+                                </button>
+                              </div>
+                            ) : (
+                              <div className="flex items-center gap-1.5">
+                                <div className="relative flex-1 min-w-0">
+                                  <input
+                                    type="text"
+                                    readOnly
+                                    value={s.deskripsi || ''}
+                                    placeholder={s.nilai ? 'Deskripsi otomatis dari kriteria...' : 'Pilih predikat A/B/C/D...'}
+                                    title={s.deskripsi || 'Terkunci otomatis — klik tombol Edit di samping untuk mengubah manual'}
+                                    className={`w-full px-2.5 py-1.5 rounded-lg border text-xs outline-none cursor-default ${
+                                      isStudentManualDesc(s)
+                                        ? (isDark ? 'bg-amber-950/30 border-amber-700/70 text-amber-100' : 'bg-amber-50/70 border-amber-300 text-slate-800')
+                                        : (isDark ? 'bg-slate-900/50 border-slate-700/80 text-slate-300' : 'bg-slate-100/90 border-slate-200 text-slate-600')
+                                    }`}
+                                  />
+                                </div>
+                                {isStudentManualDesc(s) && s.nilai && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleResetDescToAuto(s)}
+                                    className={`px-2 py-1.5 rounded-lg border text-[11px] font-bold shrink-0 cursor-pointer transition-colors ${isDark ? 'bg-slate-800 border-slate-600 text-sky-300 hover:bg-slate-700' : 'bg-white border-slate-300 text-sky-700 hover:bg-sky-50'}`}
+                                    title="Kembalikan ke deskripsi otomatis dari kriteria predikat"
+                                  >
+                                    ↺ Auto
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={() => handleStartEditDesc(s)}
+                                  className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-extrabold shrink-0 cursor-pointer transition-colors ${isDark ? 'bg-slate-800 border-slate-600 text-slate-200 hover:bg-slate-700' : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-100'}`}
+                                  title="Buka kunci dan ubah deskripsi siswa ini secara manual"
+                                >
+                                  ✎ Edit
+                                </button>
+                              </div>
+                            )}
                           </td>
                         </tr>
                       ))
@@ -996,131 +1104,60 @@ export default function EkskulWorkspacePanel({
               style={{ animation: 'mobilePageEnter 0.25s cubic-bezier(0.22, 1, 0.36, 1) both' }}
               className={`p-5 space-y-4 ${isFullscreen ? 'flex-1 overflow-y-auto' : ''}`}
             >
-              {/* Pilihan Mode Pengisian Deskripsi: Auto-Isi vs Isi Manual */}
-              <div className="space-y-2">
-                <div className="text-xs font-extrabold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                  Pilih Mode Pengisian Deskripsi — {activeEkskul.nama}
+              <div className={`p-3.5 rounded-xl border ${isDark ? 'bg-indigo-950/40 border-indigo-800 text-indigo-200' : 'bg-indigo-50 border-indigo-200 text-indigo-900'}`}>
+                <div className="text-xs font-extrabold">
+                  Template Kriteria Predikat Khusus: {activeEkskul.nama}
                 </div>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                  <button
-                    type="button"
-                    onClick={() => setDraftDescMode('auto')}
-                    className={`p-3.5 rounded-xl border-2 text-left transition-all cursor-pointer ${
-                      draftDescMode === 'auto'
-                        ? (isDark ? 'bg-[#0F3460]/60 border-emerald-400 text-white' : 'bg-emerald-50 border-emerald-600 text-slate-900')
-                        : (isDark ? 'bg-slate-900 border-slate-700 text-slate-300 hover:border-slate-500' : 'bg-white border-slate-200 text-slate-700 hover:border-slate-400')
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-black">Auto-Isi dari Kriteria Predikat</span>
-                      <span className={`px-2 py-0.5 rounded text-[10px] font-black uppercase ${
-                        draftDescMode === 'auto' ? 'bg-emerald-600 text-white' : 'bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300'
-                      }`}>
-                        {draftDescMode === 'auto' ? '✓ Dipilih' : 'Otomatis'}
-                      </span>
-                    </div>
-                    <p className="text-[11px] mt-1 opacity-85 leading-snug">
-                      Semua siswa yang mendapat predikat sama (A / B / C / D) akan otomatis terisi deskripsi yang sama sesuai template kriteria di bawah.
-                    </p>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setDraftDescMode('manual')}
-                    className={`p-3.5 rounded-xl border-2 text-left transition-all cursor-pointer ${
-                      draftDescMode === 'manual'
-                        ? (isDark ? 'bg-[#0F3460]/60 border-amber-400 text-white' : 'bg-amber-50 border-amber-500 text-slate-900')
-                        : (isDark ? 'bg-slate-900 border-slate-700 text-slate-300 hover:border-slate-500' : 'bg-white border-slate-200 text-slate-700 hover:border-slate-400')
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-black">Isi Manual per Siswa</span>
-                      <span className={`px-2 py-0.5 rounded text-[10px] font-black uppercase ${
-                        draftDescMode === 'manual' ? 'bg-amber-500 text-slate-950' : 'bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300'
-                      }`}>
-                        {draftDescMode === 'manual' ? '✓ Dipilih' : 'Manual'}
-                      </span>
-                    </div>
-                    <p className="text-[11px] mt-1 opacity-85 leading-snug">
-                      Guru mengetik deskripsi khusus masing-masing siswa secara bebas di tab <strong>Nilai</strong>. Klik predikat A / B / C / D tidak akan menimpa deskripsi siswa.
-                    </p>
-                  </button>
-                </div>
+                <p className="text-[11px] mt-0.5 opacity-90">
+                  Deskripsi di bawah ini <strong>hanya berlaku untuk {activeEkskul.nama}</strong> dan akan terisi otomatis (terkunci) saat Anda memilih predikat A / B / C / D. Jika ingin menulis deskripsi manual untuk siswa tertentu, cukup klik tombol <strong>✎ Edit → Apply</strong> di sebelah deskripsi siswa pada tab <strong>Nilai</strong>.
+                </p>
               </div>
 
-              {draftDescMode === 'manual' ? (
-                <div className={`p-4 rounded-xl border ${isDark ? 'bg-amber-950/30 border-amber-700 text-amber-200' : 'bg-amber-50 border-amber-300 text-amber-950'}`}>
-                  <div className="text-xs font-extrabold">
-                    Mode Deskripsi Manual untuk {activeEkskul.nama}
-                  </div>
-                  <p className="text-[11.5px] mt-1 opacity-90 leading-relaxed">
-                    Saat mode ini disimpan, klik predikat <strong>A / B / C / D</strong> maupun <strong>Set Massal</strong> di tab <strong>Nilai</strong> hanya akan mengubah predikatnya saja tanpa menimpa deskripsi yang Anda ketik untuk tiap siswa. Anda tetap bisa beralih kembali ke <strong>Auto-Isi</strong> kapan saja.
-                  </p>
-                </div>
-              ) : (
-                <>
-                  <div className={`p-3.5 rounded-xl border ${isDark ? 'bg-indigo-950/40 border-indigo-800 text-indigo-200' : 'bg-indigo-50 border-indigo-200 text-indigo-900'}`}>
-                    <div className="text-xs font-extrabold">
-                      Template Kriteria Predikat Khusus: {activeEkskul.nama}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                {draftKriteria.map((item, idx) => {
+                  const badgeStyle =
+                    item.predikat === 'A' ? 'bg-emerald-600 text-white'
+                    : item.predikat === 'B' ? 'bg-sky-600 text-white'
+                    : item.predikat === 'C' ? 'bg-amber-500 text-slate-950'
+                    : 'bg-rose-600 text-white'
+                  const labelText =
+                    item.predikat === 'A' ? 'Sangat Baik'
+                    : item.predikat === 'B' ? 'Baik'
+                    : item.predikat === 'C' ? 'Cukup'
+                    : 'Kurang'
+                  return (
+                    <div key={item.predikat} className={`p-3.5 rounded-xl border ${bgSubtle}`}>
+                      <div className="flex items-center gap-2 mb-2">
+                        <span className={`w-7 h-7 rounded-lg flex items-center justify-center text-xs font-black ${badgeStyle}`}>
+                          {item.predikat}
+                        </span>
+                        <span className="text-xs font-extrabold">Predikat {item.predikat} ({labelText})</span>
+                      </div>
+                      <textarea
+                        rows={3}
+                        value={item.keterangan}
+                        onChange={e => {
+                          const val = e.target.value
+                          setDraftKriteria(prev => prev.map((k, i) => i === idx ? { ...k, keterangan: val } : k))
+                        }}
+                        placeholder={`Tulis deskripsi capaian predikat ${item.predikat} khusus ${activeEkskul.nama}...`}
+                        className={`w-full px-3 py-2 rounded-lg border text-xs outline-none focus:ring-2 focus:ring-indigo-500 ${isDark ? 'bg-slate-900 border-slate-700 text-white' : 'bg-white border-slate-300 text-slate-800'}`}
+                      />
                     </div>
-                    <p className="text-[11px] mt-0.5 opacity-90">
-                      Deskripsi di bawah ini <strong>hanya berlaku untuk {activeEkskul.nama}</strong> dan tidak mengubah kriteria ekskul milik guru lain.
-                    </p>
-                  </div>
-
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-                    {draftKriteria.map((item, idx) => {
-                      const badgeStyle =
-                        item.predikat === 'A' ? 'bg-emerald-600 text-white'
-                        : item.predikat === 'B' ? 'bg-sky-600 text-white'
-                        : item.predikat === 'C' ? 'bg-amber-500 text-slate-950'
-                        : 'bg-rose-600 text-white'
-                      const labelText =
-                        item.predikat === 'A' ? 'Sangat Baik'
-                        : item.predikat === 'B' ? 'Baik'
-                        : item.predikat === 'C' ? 'Cukup'
-                        : 'Kurang'
-                      return (
-                        <div key={item.predikat} className={`p-3.5 rounded-xl border ${bgSubtle}`}>
-                          <div className="flex items-center gap-2 mb-2">
-                            <span className={`w-7 h-7 rounded-lg flex items-center justify-center text-xs font-black ${badgeStyle}`}>
-                              {item.predikat}
-                            </span>
-                            <span className="text-xs font-extrabold">Predikat {item.predikat} ({labelText})</span>
-                          </div>
-                          <textarea
-                            rows={3}
-                            value={item.keterangan}
-                            onChange={e => {
-                              const val = e.target.value
-                              setDraftKriteria(prev => prev.map((k, i) => i === idx ? { ...k, keterangan: val } : k))
-                            }}
-                            placeholder={`Tulis deskripsi capaian predikat ${item.predikat} khusus ${activeEkskul.nama}...`}
-                            className={`w-full px-3 py-2 rounded-lg border text-xs outline-none focus:ring-2 focus:ring-indigo-500 ${isDark ? 'bg-slate-900 border-slate-700 text-white' : 'bg-white border-slate-300 text-slate-800'}`}
-                          />
-                        </div>
-                      )
-                    })}
-                  </div>
-                </>
-              )}
+                  )
+                })}
+              </div>
 
               <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-200 dark:border-slate-700">
-                {draftDescMode === 'auto' ? (
-                  <label className="flex items-center gap-2 text-xs font-bold cursor-pointer select-none">
-                    <input
-                      type="checkbox"
-                      checked={applyToFilled}
-                      onChange={e => setApplyToFilled(e.target.checked)}
-                      className="w-4 h-4 rounded accent-[#0F3460]"
-                    />
-                    <span>Sekaligus perbarui deskripsi siswa {activeEkskul.nama} yang sudah dinilai di periode ini</span>
-                  </label>
-                ) : (
-                  <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                    Deskripsi siswa yang sudah ada tidak akan diubah.
-                  </span>
-                )}
+                <label className="flex items-center gap-2 text-xs font-bold cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={applyToFilled}
+                    onChange={e => setApplyToFilled(e.target.checked)}
+                    className="w-4 h-4 rounded accent-[#0F3460]"
+                  />
+                  <span>Sekaligus perbarui siswa {activeEkskul.nama} yang memakai deskripsi otomatis (deskripsi manual tetap aman)</span>
+                </label>
 
                 <div className="flex items-center gap-2.5">
                   {hasUnsavedKriteria && (
@@ -1138,11 +1175,7 @@ export default function EkskulWorkspacePanel({
                         : 'bg-[#0F3460] hover:bg-[#16457A]'
                     }`}
                   >
-                    {savingKriteria
-                      ? 'Menyimpan...'
-                      : draftDescMode === 'manual'
-                        ? `Simpan Mode Manual (${activeEkskul.nama})`
-                        : `Simpan Kriteria ${activeEkskul.nama}`}
+                    {savingKriteria ? 'Menyimpan...' : `Simpan Kriteria ${activeEkskul.nama}`}
                   </button>
                 </div>
               </div>
