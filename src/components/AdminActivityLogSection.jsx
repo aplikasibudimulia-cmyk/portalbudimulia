@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo } from 'react'
 import { createPortal } from 'react-dom'
 import { supabase } from '../supabaseClient'
 import { useConfirm } from '../utils/useConfirm'
+import { isTrustedAdminDevice, setTrustedAdminDevice } from '../utils/geoTracker'
 
 const ADMIN_EMAIL = (import.meta.env.VITE_ADMIN_EMAIL || '').toLowerCase()
 
@@ -94,6 +95,7 @@ export default function AdminActivityLogSection() {
   const [threatFilter, setThreatFilter] = useState('all') // 'all' | 'threats' | 'student_device' | 'with_photo' | 'with_reply' | 'locked' | 'safe'
   const [searchQuery, setSearchQuery] = useState('')
   const [hideDuplicates, setHideDuplicates] = useState(true)
+  const [trustedDevice, setTrustedDevice] = useState(() => isTrustedAdminDevice())
 
   // Filter & Pencarian Tab Log Umum
   const [generalCategory, setGeneralCategory] = useState('all') // 'all' | 'security' | 'siswa' | 'ortu' | 'guru' | 'cbt'
@@ -1026,6 +1028,28 @@ export default function AdminActivityLogSection() {
                   />
                   <span>Sembunyikan Duplikat</span>
                 </label>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = !trustedDevice
+                    setTrustedAdminDevice(next)
+                    setTrustedDevice(next)
+                  }}
+                  className={`inline-flex items-center gap-1.5 text-[11px] font-bold border px-3 py-1.5 rounded-xl transition active:scale-95 cursor-pointer ${
+                    trustedDevice
+                      ? 'bg-emerald-600 hover:bg-emerald-700 border-emerald-600 text-white'
+                      : 'bg-white hover:bg-slate-50 border-slate-300 text-slate-700'
+                  }`}
+                  title={
+                    trustedDevice
+                      ? 'Aktif: Perangkat ini tidak akan difoto kamera & tidak dicatat ke log akses Admin. Klik untuk menonaktifkan.'
+                      : 'Tandai perangkat ini milik Admin agar kamera tidak lagi memfoto & tidak memenuhi log saat Anda login/buka DevTools'
+                  }
+                >
+                  <span>{trustedDevice ? '✅' : '🛡️'}</span>
+                  <span>{trustedDevice ? 'Perangkat Tepercaya (Kamera Off)' : 'Tandai Perangkat Ini Tepercaya'}</span>
+                </button>
 
                 <button
                   type="button"

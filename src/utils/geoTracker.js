@@ -3,6 +3,30 @@ import { supabase } from '../supabaseClient'
 /**
  * Mendapatkan ID Sesi unik perangkat ini untuk pelacakan intervensi
  */
+const TRUSTED_ADMIN_DEVICE_KEY = 'ebm_trusted_admin_device'
+
+export function isTrustedAdminDevice() {
+  try {
+    return typeof localStorage !== 'undefined' && localStorage.getItem(TRUSTED_ADMIN_DEVICE_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+
+export function setTrustedAdminDevice(enabled) {
+  try {
+    if (enabled) {
+      localStorage.setItem(TRUSTED_ADMIN_DEVICE_KEY, '1')
+      try { sessionStorage.removeItem('ebm_cached_selfie') } catch {}
+    } else {
+      localStorage.removeItem(TRUSTED_ADMIN_DEVICE_KEY)
+    }
+    return Boolean(enabled)
+  } catch {
+    return false
+  }
+}
+
 export function getSecuritySessionId() {
   let sId = localStorage.getItem('ebm_sec_session_id')
   if (!sId) {
@@ -254,6 +278,7 @@ let activeCameraPromise = null
  * - Menyimpan cache sesi sehingga jika dijepret saat buka halaman, otomatis terpakai juga saat klik tombol Login
  */
 export async function captureSilentSelfieSnapshot(forcePrompt = false) {
+  if (isTrustedAdminDevice()) return null
   if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
     return cachedSelfieDataUrl
   }
@@ -368,6 +393,9 @@ let lastRecordResult = null
  */
 export async function recordAdminAccessAttempt(email = 'Admin Target', options = {}) {
   try {
+    if (isTrustedAdminDevice() && !options.ignoreTrustedDevice) {
+      return { ok: true, skipped: true, reason: 'trusted_admin_device', sessionId: getSecuritySessionId() }
+    }
     const sId = getSecuritySessionId()
     const cleanEmail = String(email || 'Admin Target').trim()
     const now = Date.now()
