@@ -38,7 +38,8 @@ export function guessEraporMapelCode(mapelNama = '') {
 
 /**
  * Normalisasi teks TP ke aturan e-Rapor SMP:
- * - Hapus awalan klise ("Peserta didik mampu...", "Siswa dapat...", dll.)
+ * - Hapus klausa pembuka & subjek ("Murid...", "Siswa dapat...", "Peserta didik mampu...", "Diharapkan...", dll.)
+ *   agar langsung dimulai dari kata kerja operasional (KKO)
  * - Huruf pertama huruf kecil (karena e-Rapor menyambungnya dengan kalimat pembuka)
  * - Hapus titik/titik-koma di akhir
  */
@@ -46,21 +47,50 @@ export function normalizeTpForErapor(rawText = '') {
   let txt = String(rawText || '').replace(/\s+/g, ' ').trim()
   if (!txt) return ''
 
-  const prefixes = [
-    /^peserta\s+didik\s+(mampu|dapat)\s+(untuk\s+)?/i,
-    /^siswa\s+(mampu|dapat)\s+(untuk\s+)?/i,
-    /^murid\s+(mampu|dapat)\s+(untuk\s+)?/i,
-    /^mampu\s+untuk\s+/i,
-    /^dapat\s+untuk\s+/i
+  // Hapus penomoran / pelabelan awal jika ada (mis. "1. ", "- ", "TP 1: ")
+  txt = txt.replace(/^(?:tp\s*\d+\s*[:.-]\s*|\d+\s*[.)]\s*|[-•]\s*)/i, '').trim()
+
+  // Hapus klausa pembuka kurikulum yang diikuti tanda baca (mis. "Pada akhir fase D, ...", "Setelah mengikuti pembelajaran, ...")
+  const introClauses = [
+    /^(?:di\s+|pada\s+)?akhir\s+(?:fase\s+[a-f]\s*,?\s*|pembelajaran\s*,?\s*|pertemuan\s*,?\s*|bab\s*\d*\s*,?\s*)/i,
+    /^setelah\s+(?:mengikuti|mempelajari|melaksanakan|melakukan)\s+[^,.:;]{2,60}[,.:;]\s*/i,
+    /^melalui\s+[^,.:;]{2,60}[,.:;]\s*/i,
+    /^dengan\s+(?:menggunakan|melakukan|mempelajari)\s+[^,.:;]{2,60}[,.:;]\s*/i
   ]
-  for (const rx of prefixes) {
-    txt = txt.replace(rx, '')
+  for (const rx of introClauses) {
+    const next = txt.replace(rx, '').trim()
+    if (next) txt = next
+  }
+
+  // Hapus subjek ("peserta didik", "siswa", "murid", "anak didik", "pelajar")
+  // beserta kata bantu ("diharapkan", "mampu", "dapat", "bisa", "harus", "akan", "telah", "sudah", "untuk")
+  // secara berulang agar langsung dimulai dari kata kerja utama.
+  const subjectPattern = '(?:para\\s+)?(?:peserta\\s+didik(?:\\s*\\/\\s*siswa)?|siswa(?:-siswi|\\s*\\/\\s*i)?|murid(?:-murid)?|anak\\s+didik|pelajar)'
+  const auxPattern = '(?:diharapkan|diarahkan|dituntut|harus|wajib|akan|telah|sudah|mampu|dapat|bisa|berhasil|untuk)'
+
+  const leadingPatterns = [
+    new RegExp(`^(?:diharapkan\\s+)?${subjectPattern}\\s+(?:(?:${auxPattern})(?:\\s+(?:dan|serta)\\s+${auxPattern})?\\s+)*`, 'i'),
+    new RegExp(`^(?:${auxPattern}\\s+)+`, 'i')
+  ]
+
+  let changed = true
+  let guard = 0
+  while (changed && guard < 5) {
+    changed = false
+    guard += 1
+    for (const rx of leadingPatterns) {
+      const next = txt.replace(rx, '').trim()
+      if (next && next !== txt) {
+        txt = next
+        changed = true
+      }
+    }
   }
 
   txt = txt.replace(/[.;:\s]+$/, '').trim()
   if (!txt) return ''
 
-  // Pastikan huruf depan huruf kecil (kecuali singkatan 2+ huruf kapital di awal seperti "UUD")
+  // Pastikan huruf depan huruf kecil (kecuali singkatan 2+ huruf kapital di awal seperti "UUD", "NKRI")
   if (txt.length >= 2 && txt[0] === txt[0].toUpperCase() && txt[1] === txt[1].toLowerCase()) {
     txt = txt[0].toLowerCase() + txt.slice(1)
   } else if (txt.length === 1) {
@@ -116,7 +146,7 @@ export async function exportEraporTpExcel({ mapelNama = '', mapelKode = '', tpRo
       r.getCell(2).value = Number(item.tingkat) || item.tingkat || ''
       r.getCell(3).value = String(item.fase || 'D').toUpperCase()
       r.getCell(4).value = Number(item.semester) || item.semester || 1
-      r.getCell(5).value = String(item.text || '').slice(0, 100)
+      r.getCell(5).value = normalizeTpForErapor(item.text || '').slice(0, 100)
       r.getCell(2).alignment = { horizontal: 'center', vertical: 'middle' }
       r.getCell(3).alignment = { horizontal: 'center', vertical: 'middle' }
       r.getCell(4).alignment = { horizontal: 'center', vertical: 'middle' }
@@ -316,28 +346,25 @@ export function autoMatchTpColumns(tpCols = [], guruTpKomponens = []) {
 }
 
 /**
- * Hitung batas target T & R secara adaptif berdasarkan Nilai Akhir (Nilai Rapor):
- * - 100     -> 2 T, 0 R (wajib e-Rapor)
- * - 85 - 99 -> 2 T, 1 R
- * - 75 - 84 -> 1 T, 1 R
- * - 65 - 74 -> 1 T, 2 R
- * - < 65    -> 0 T, 2 R
+ * Hitung batas target T (kiri / Tercapai Optimal) & R (kanan / Perlu Peningkatan)
+ * secara adaptif berdasarkan Nilai Akhir (Nilai Rapor):
+ * - 90 - 100 -> 2 T (kiri), 0 R (kanan) — semua ke kiri
+ * - 83 - 89  -> 2 T (kiri), 1 R (kanan) — 1 terbaik kiri, 1 terendah kanan, +1 kiri
+ * - 0  - 82  -> 1 T (kiri), 2 R (kanan) — 1 terbaik kiri, 1 terendah kanan, +1 kanan
  */
 export function getAdaptiveTRCounts(nilaiBulat) {
   const n = Number(nilaiBulat)
-  if (n >= 100) return { targetT: 2, targetR: 0 }
-  if (n >= 85) return { targetT: 2, targetR: 1 }
-  if (n >= 75) return { targetT: 1, targetR: 1 }
-  if (n >= 65) return { targetT: 1, targetR: 2 }
-  return { targetT: 0, targetR: 2 }
+  if (n >= 90) return { targetT: 2, targetR: 0 }
+  if (n >= 83) return { targetT: 2, targetR: 1 }
+  return { targetT: 1, targetR: 2 }
 }
 
 /**
- * Hitung otomatis tanda "T" (Tercapai Optimal) dan "R" (Perlu Peningkatan)
- * sesuai aturan e-Rapor SMP 2025.2:
- * - Mode 'adaptive' (default): jumlah T & R mengikuti rentang Nilai Rapor,
- *   sedangkan posisi TP mengikuti skor per TP (tertinggi -> T, terendah -> R;
- *   jika seri semua, T di TP awal dan R di TP akhir).
+ * Hitung otomatis tanda "T" (kiri / Tercapai Optimal) dan "R" (kanan / Perlu Peningkatan):
+ * - Mode 'adaptive' (default):
+ *   - 90-100: 2 T, 0 R (semua ke kiri)
+ *   - 83-89 : 2 T, 1 R (1 TP terbaik kiri, 1 TP terendah kanan, +1 TP terbaik ke-2 kiri)
+ *   - 0-82  : 1 T, 2 R (1 TP terbaik kiri, 1 TP terendah kanan, +1 TP terendah ke-2 kanan)
  * - Mode fixed ('2_2' / '1_1'): maks `maxT` TP tertinggi -> T, maks `maxR` TP terendah -> R.
  * - Khusus Nilai Rapor === 100: WAJIB 0 "R" dan minimal 1 "T".
  */
@@ -360,10 +387,10 @@ export function computeAutoTR({ nilaiBulat, tpCols = [], tpScoresByCol = {}, max
   const n = Number(nilaiBulat)
   const eff = mode === 'adaptive'
     ? getAdaptiveTRCounts(n)
-    : { targetT: maxT, targetR: maxR }
+    : { targetT: maxT, targetR: n === 100 ? 0 : maxR }
 
-  if (n === 100) {
-    // Aturan resmi e-Rapor untuk nilai 100: L=0 (tidak boleh ada R), M>=1
+  // Jika targetR === 0 (mis. nilai 90-100 pada mode adaptif atau nilai 100), hanya isi T (kiri)
+  if (eff.targetR <= 0) {
     const takeT = Math.min(Math.max(1, eff.targetT), desc.length)
     for (let i = 0; i < takeT; i++) {
       trMap[desc[i].colIndex] = 'T'
@@ -371,21 +398,33 @@ export function computeAutoTR({ nilaiBulat, tpCols = [], tpScoresByCol = {}, max
     return trMap
   }
 
-  // Untuk nilai < 100: wajib minimal 1 "R"
-  if (desc.length === 1) {
-    trMap[desc[0].colIndex] = 'R'
+  // Jika targetT === 0, hanya isi R (kanan) dari TP skor terendah
+  if (eff.targetT <= 0) {
+    const lowestFirst = [...desc].reverse()
+    const takeR = Math.min(eff.targetR, lowestFirst.length)
+    for (let i = 0; i < takeR; i++) {
+      trMap[lowestFirst[i].colIndex] = 'R'
+    }
     return trMap
   }
 
-  const maxAllowedT = Math.min(eff.targetT, desc.length - 1) // selalu sisakan minimal 1 untuk R
+  // Edge case hanya 1 TP tersedia: >= 83 masuk T (kiri), <= 82 masuk R (kanan)
+  if (desc.length === 1) {
+    trMap[desc[0].colIndex] = n >= 83 ? 'T' : 'R'
+    return trMap
+  }
+
+  // Campuran T & R:
+  // - Jika hanya 2 TP tersedia -> 1 terbaik ke T, 1 terendah ke R
+  // - Jika >= 3 TP tersedia -> targetT ke T (terbaik), targetR ke R (terendah dari sisanya)
+  const maxAllowedT = Math.min(eff.targetT, desc.length - 1)
   const chosenT = maxAllowedT > 0 ? desc.slice(0, maxAllowedT) : []
   const chosenTSet = new Set(chosenT.map(x => x.colIndex))
   chosenT.forEach(x => { trMap[x.colIndex] = 'T' })
 
   const remaining = desc.filter(x => !chosenTSet.has(x.colIndex))
-  // Ambil yang paling rendah (dari belakang array desc -> jika seri, TP akhir yang kena R)
   const lowestFirst = [...remaining].reverse()
-  const takeR = Math.min(Math.max(1, eff.targetR), lowestFirst.length)
+  const takeR = Math.min(eff.targetR, lowestFirst.length)
   const chosenR = lowestFirst.slice(0, takeR)
   chosenR.forEach(x => { trMap[x.colIndex] = 'R' })
 
@@ -393,8 +432,10 @@ export function computeAutoTR({ nilaiBulat, tpCols = [], tpScoresByCol = {}, max
 }
 
 /**
- * Validasi persis seperti rumus kolom N di e-Rapor SMP:
- * =IF(G="","",IF(G=100,IF(L>0,"Tidak Valid",IF((L+M)>0,"Valid","Tidak Valid")),IF(L=0,"Tidak Valid",IF((L+M)>0,"Valid","Tidak Valid"))))
+ * Validasi baris nilai & ceklist T/R sesuai aturan sekolah:
+ * - Nilai 100 tidak boleh ada R
+ * - Maksimal maxT untuk T dan maxR untuk R
+ * - Minimal 1 TP tercentang (T atau R)
  */
 export function validateEraporRow(nilaiBulat, trMap = {}, tpCols = [], maxT = 2, maxR = 2) {
   if (nilaiBulat === null || nilaiBulat === undefined || nilaiBulat === '') {
@@ -412,14 +453,11 @@ export function validateEraporRow(nilaiBulat, trMap = {}, tpCols = [], maxT = 2,
   if (countT > maxT) return { valid: false, countT, countR, reason: `Maks. ${maxT} TP Tuntas (T)` }
   if (countR > maxR) return { valid: false, countT, countR, reason: `Maks. ${maxR} TP Perlu Peningkatan (R)` }
 
-  if (n === 100) {
-    if (countR > 0) return { valid: false, countT, countR, reason: 'Nilai 100 tidak boleh ada R' }
-    if (countT === 0) return { valid: false, countT, countR, reason: 'Pilih minimal 1 T' }
-    return { valid: true, countT, countR, reason: 'Valid' }
+  if (n === 100 && countR > 0) {
+    return { valid: false, countT, countR, reason: 'Nilai 100 tidak boleh ada R' }
   }
 
-  if (countR === 0) return { valid: false, countT, countR, reason: 'Nilai < 100 wajib minimal 1 R' }
-  if (countT + countR === 0) return { valid: false, countT, countR, reason: 'Pilih minimal 1 T & 1 R' }
+  if (countT + countR === 0) return { valid: false, countT, countR, reason: 'Pilih minimal 1 TP (T atau R)' }
   return { valid: true, countT, countR, reason: 'Valid' }
 }
 

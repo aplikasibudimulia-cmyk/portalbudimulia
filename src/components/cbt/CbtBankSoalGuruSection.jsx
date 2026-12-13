@@ -767,7 +767,7 @@ export default function CbtBankSoalGuruSection({ session }) {
                 )}
               </div>
               <p className="text-xs text-slate-500 mt-0.5">
-                {isAdmin 
+                {isAdmin
                   ? 'Unggah berkas Word (.docx), tinjau seluruh bank naskah soal mata pelajaran sekolah, dan kelola butir evaluasi.'
                   : 'Import naskah Word (.docx) secara otomatis, tinjau butir soal, dan siapkan bank soal sebelum diterbitkan ke jadwal ujian.'}
               </p>
@@ -954,7 +954,7 @@ export default function CbtBankSoalGuruSection({ session }) {
                   Sistem otomatis mendeteksi tag [PG], [PGK], [BS], [JODOH], [ISIAN], dan kunci jawaban.
                 </p>
               </div>
-              <button 
+              <button
                 onClick={() => setShowImportModal(false)}
                 className="w-7 h-7 rounded-lg flex items-center justify-center text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors"
               >
@@ -1101,11 +1101,10 @@ export default function CbtBankSoalGuruSection({ session }) {
                                 {q.opsi.map((op) => (
                                   <span
                                     key={op.key}
-                                    className={`px-2 py-0.5 rounded text-[11px] border inline-flex items-center gap-1 ${
-                                      op.is_kunci
+                                    className={`px-2 py-0.5 rounded text-[11px] border inline-flex items-center gap-1 ${op.is_kunci
                                         ? 'bg-emerald-50 border-emerald-300 text-emerald-900 font-bold'
                                         : 'bg-slate-50 border-slate-200 text-slate-700'
-                                    }`}
+                                      }`}
                                   >
                                     <strong>{op.key}.</strong>
                                     <span dangerouslySetInnerHTML={{ __html: renderFormattedMath(op.text) }} />
@@ -1160,7 +1159,7 @@ export default function CbtBankSoalGuruSection({ session }) {
       {showPreviewModal && selectedBank && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-slate-900/60 backdrop-blur-xs animate-fade-in font-sans">
           <div className="bg-slate-50/95 rounded-3xl max-w-4xl w-full max-h-[92vh] flex flex-col shadow-2xl border border-slate-200 overflow-hidden">
-            
+
             {/* Header Modal */}
             <div className="bg-white border-b border-slate-200/80 px-6 py-4 flex items-center justify-between gap-4 shrink-0">
               <div className="flex items-center gap-3.5 min-w-0">
@@ -1195,11 +1194,10 @@ export default function CbtBankSoalGuruSection({ session }) {
                 <button
                   type="button"
                   onClick={() => setShowAnswerKey(!showAnswerKey)}
-                  className={`hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-xl border text-xs font-bold transition-all cursor-pointer ${
-                    showAnswerKey
+                  className={`hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-xl border text-xs font-bold transition-all cursor-pointer ${showAnswerKey
                       ? 'bg-emerald-50 border-emerald-300 text-emerald-700 shadow-2xs'
                       : 'bg-white border-slate-200 text-slate-500 hover:bg-slate-100'
-                  }`}
+                    }`}
                   title={showAnswerKey ? 'Sembunyikan tanda kunci jawaban' : 'Tampilkan tanda kunci jawaban'}
                 >
                   <svg className={`w-4 h-4 ${showAnswerKey ? 'text-emerald-600' : 'text-slate-400'}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -1227,11 +1225,10 @@ export default function CbtBankSoalGuruSection({ session }) {
                 <button
                   type="button"
                   onClick={() => setPreviewFilterType('all')}
-                  className={`px-3 py-1 rounded-lg text-xs font-bold transition-all shrink-0 cursor-pointer ${
-                    previewFilterType === 'all'
+                  className={`px-3 py-1 rounded-lg text-xs font-bold transition-all shrink-0 cursor-pointer ${previewFilterType === 'all'
                       ? 'bg-indigo-600 text-white shadow-2xs'
                       : 'bg-slate-100 text-slate-600 hover:bg-slate-200/80'
-                  }`}
+                    }`}
                 >
                   Semua ({previewQuestions.length})
                 </button>
@@ -1243,11 +1240,10 @@ export default function CbtBankSoalGuruSection({ session }) {
                       key={key}
                       type="button"
                       onClick={() => setPreviewFilterType(key)}
-                      className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all shrink-0 cursor-pointer ${
-                        previewFilterType === key
+                      className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all shrink-0 cursor-pointer ${previewFilterType === key
                           ? 'bg-indigo-600 text-white shadow-2xs'
                           : 'bg-slate-100 text-slate-600 hover:bg-slate-200/80'
-                      }`}
+                        }`}
                     >
                       {meta.label} ({count})
                     </button>
@@ -1326,18 +1322,16 @@ export default function CbtBankSoalGuruSection({ session }) {
                             return (
                               <div
                                 key={op.key}
-                                className={`p-3 sm:p-3.5 rounded-xl border text-sm transition-all flex items-start gap-3 ${
-                                  highlightKey
+                                className={`p-3 sm:p-3.5 rounded-xl border text-sm transition-all flex items-start gap-3 ${highlightKey
                                     ? 'bg-emerald-50/80 border-emerald-400 text-emerald-950 ring-1 ring-emerald-400/50 shadow-xs'
                                     : 'bg-slate-50/70 border-slate-200/80 text-slate-800 hover:bg-slate-100/60'
-                                }`}
+                                  }`}
                               >
                                 <span
-                                  className={`w-7 h-7 rounded-lg flex items-center justify-center font-black text-xs shrink-0 transition-colors ${
-                                    highlightKey
+                                  className={`w-7 h-7 rounded-lg flex items-center justify-center font-black text-xs shrink-0 transition-colors ${highlightKey
                                       ? 'bg-emerald-600 text-white shadow-2xs'
                                       : 'bg-white border border-slate-200 text-slate-600'
-                                  }`}
+                                    }`}
                                 >
                                   {op.key}
                                 </span>
@@ -1368,11 +1362,10 @@ export default function CbtBankSoalGuruSection({ session }) {
                             return (
                               <div
                                 key={val}
-                                className={`p-3 rounded-xl border text-center font-bold text-xs transition-all ${
-                                  highlight
+                                className={`p-3 rounded-xl border text-center font-bold text-xs transition-all ${highlight
                                     ? 'bg-emerald-500 text-white border-emerald-600 ring-2 ring-emerald-400 shadow-xs'
                                     : 'bg-slate-50 border-slate-200 text-slate-600'
-                                }`}
+                                  }`}
                               >
                                 <span>{val.toUpperCase()}</span>
                                 {highlight && <span className="block text-[10px] font-normal opacity-90">✓ Kunci</span>}

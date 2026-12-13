@@ -3,7 +3,7 @@ import { supabase } from '../supabaseClient'
 // ExcelJS di-lazy-load saat export (hemat ~920KB dari initial load)
 import { downloadFile } from '../utils/fileDownloader'
 import { getSemesterAktif } from '../utils/semesterUtils'
-import { METODE_BOBOT_KOMPONEN, parseBobotKomponen, hitungBobotKomponen, describeBobotKomponen, isRegularBab, isPstsBab } from '../utils/nilaiAkhirKomponen'
+import { METODE_BOBOT_KOMPONEN, parseBobotKomponen, hitungBobotKomponen, describeBobotKomponen, isRegularBab, isPstsBab, roundNilaiAkhir } from '../utils/nilaiAkhirKomponen'
 import { loadMasterLegerDataset, exportMasterLegerExcel } from '../utils/masterLegerEngine'
 import { fetchDemoKelasSet, isDemoKelas } from '../utils/kelasHelper'
 
@@ -170,7 +170,8 @@ export default function LegerNilaiKurikulumSection({ session, activeTa, onNaviga
     include_karakter_nilai_akhir: 'false',
     bobot_nilai_akhir_bab: '2',
     bobot_nilai_akhir_psts: '1',
-    bobot_nilai_akhir_psas: '1'
+    bobot_nilai_akhir_psas: '1',
+    show_nilai_akhir_siswa_ortu: 'false'
   })
   const [tempSettings, setTempSettings] = useState({ ...raporSettings })
 
@@ -314,7 +315,8 @@ export default function LegerNilaiKurikulumSection({ session, activeTa, onNaviga
           'include_karakter_nilai_akhir',
           'bobot_nilai_akhir_bab',
           'bobot_nilai_akhir_psts',
-          'bobot_nilai_akhir_psas'
+          'bobot_nilai_akhir_psas',
+          'show_nilai_akhir_siswa_ortu'
         ])
       if (data && data.length > 0) {
         const map = {}
@@ -329,7 +331,8 @@ export default function LegerNilaiKurikulumSection({ session, activeTa, onNaviga
           include_karakter_nilai_akhir: map.include_karakter_nilai_akhir || 'false',
           bobot_nilai_akhir_bab: map.bobot_nilai_akhir_bab || '2',
           bobot_nilai_akhir_psts: map.bobot_nilai_akhir_psts || '1',
-          bobot_nilai_akhir_psas: map.bobot_nilai_akhir_psas || '1'
+          bobot_nilai_akhir_psas: map.bobot_nilai_akhir_psas || '1',
+          show_nilai_akhir_siswa_ortu: map.show_nilai_akhir_siswa_ortu === 'true' ? 'true' : 'false'
         }
         setRaporSettings(loaded)
         setTempSettings(loaded)
@@ -601,7 +604,8 @@ export default function LegerNilaiKurikulumSection({ session, activeTa, onNaviga
         { setting_key: 'include_karakter_nilai_akhir', setting_value: String(tempSettings.include_karakter_nilai_akhir || 'false') },
         { setting_key: 'bobot_nilai_akhir_bab', setting_value: String(tempSettings.bobot_nilai_akhir_bab ?? '2') },
         { setting_key: 'bobot_nilai_akhir_psts', setting_value: String(tempSettings.bobot_nilai_akhir_psts ?? '1') },
-        { setting_key: 'bobot_nilai_akhir_psas', setting_value: String(tempSettings.bobot_nilai_akhir_psas ?? '1') }
+        { setting_key: 'bobot_nilai_akhir_psas', setting_value: String(tempSettings.bobot_nilai_akhir_psas ?? '1') },
+        { setting_key: 'show_nilai_akhir_siswa_ortu', setting_value: tempSettings.show_nilai_akhir_siswa_ortu === 'true' ? 'true' : 'false' }
       ]
       for (const item of updates) {
         await supabase.from('pengaturan_sekolah').upsert(item, { onConflict: 'setting_key' })
@@ -697,6 +701,7 @@ export default function LegerNilaiKurikulumSection({ session, activeTa, onNaviga
         await supabase.from('pengaturan_sekolah').upsert([
           { setting_key: 'metode_hitung_nilai_akhir', setting_value: newConfig.metode_hitung },
           { setting_key: 'include_karakter_nilai_akhir', setting_value: String(Boolean(newConfig.include_karakter)) },
+          { setting_key: 'show_nilai_akhir_siswa_ortu', setting_value: tempSettings.show_nilai_akhir_siswa_ortu === 'true' ? 'true' : 'false' },
           ...kkRows
         ], { onConflict: 'setting_key' })
 
@@ -704,6 +709,7 @@ export default function LegerNilaiKurikulumSection({ session, activeTa, onNaviga
           ...prev,
           metode_hitung_nilai_akhir: newConfig.metode_hitung,
           include_karakter_nilai_akhir: String(Boolean(newConfig.include_karakter)),
+          show_nilai_akhir_siswa_ortu: tempSettings.show_nilai_akhir_siswa_ortu === 'true' ? 'true' : 'false',
           ...(kkRows.length ? { bobot_nilai_akhir_bab: String(kkBobot.bab), bobot_nilai_akhir_psts: String(kkBobot.psts), bobot_nilai_akhir_psas: String(kkBobot.psas) } : {})
         }))
       }
@@ -1195,13 +1201,13 @@ export default function LegerNilaiKurikulumSection({ session, activeTa, onNaviga
         }
       })
       if (count === 0) return null
-      return +(totalNilai / count).toFixed(1)
+      return roundNilaiAkhir(totalNilai / count)
     }
 
     // METODE 4: RATA-RATA BAB + BOBOT KOMPONEN (Nilai Akhir Bab : PSTS : PSAS)
     if (metode === METODE_BOBOT_KOMPONEN) {
       const babRata = uniqueBabsClass.map(bab => ({ bab, rata: hitungRataBAB(bab, nisn) }))
-      return hitungBobotKomponen(babRata, bobotKomponen).akhir
+      return roundNilaiAkhir(hitungBobotKomponen(babRata, bobotKomponen).akhirRaw)
     }
 
     // METODE 3: BOBOT MANUAL PER BAB
@@ -1217,13 +1223,13 @@ export default function LegerNilaiKurikulumSection({ session, activeTa, onNaviga
         }
       })
       if (totalBobot === 0) return null
-      return +(totalNilai / totalBobot).toFixed(1)
+      return roundNilaiAkhir(totalNilai / totalBobot)
     }
 
     // METODE 2: RATA-RATA BERTINGKAT PER BAB (DEFAULT)
     const vals = uniqueBabsClass.map(bab => hitungRataBAB(bab, nisn)).filter(v => v !== null)
     if (vals.length === 0) return null
-    return +(vals.reduce((a, b) => a + b, 0) / vals.length).toFixed(1)
+    return roundNilaiAkhir(vals.reduce((a, b) => a + b, 0) / vals.length)
   }, [uniqueBabsClass, effectiveMetode, effectiveIncludeKar, configAkhir.bobot_detail, hitungRataBAB, orderedKomponen, nilaiData, bobotKomponen])
 
   // Nilai Akhir Bab = rata-rata dari rata-rata tiap BAB reguler (tanpa PSTS/PSAS)
@@ -1589,7 +1595,7 @@ export default function LegerNilaiKurikulumSection({ session, activeTa, onNaviga
         }
       })
 
-      // Nilai Akhir Formula
+      // Nilai Akhir Formula (dibulatkan ke bilangan bulat, 0.5 ke atas)
       let formulaRataSumatif = `""`
       if (isNabMode) {
         const avgExpr = (refs) => refs.length ? `IFERROR(AVERAGE(${refs.join(',')}), "")` : `""`
@@ -1599,7 +1605,7 @@ export default function LegerNilaiKurikulumSection({ session, activeTa, onNaviga
         setCell(r, nabCol, null, styleDataCenter, 'n', `IFERROR(ROUND(${nabExpr}, 1), "")`)
         const num = `IF(ISNUMBER(${nabExpr}), ${nabExpr}*${bobotKomponen.bab}, 0) + IF(ISNUMBER(${pstsExpr}), ${pstsExpr}*${bobotKomponen.psts}, 0) + IF(ISNUMBER(${psasExpr}), ${psasExpr}*${bobotKomponen.psas}, 0)`
         const den = `IF(ISNUMBER(${nabExpr}), ${bobotKomponen.bab}, 0) + IF(ISNUMBER(${pstsExpr}), ${bobotKomponen.psts}, 0) + IF(ISNUMBER(${psasExpr}), ${bobotKomponen.psas}, 0)`
-        formulaRataSumatif = `IF((${den})=0, "", IFERROR(ROUND((${num}) / (${den}), 1), ""))`
+        formulaRataSumatif = `IF((${den})=0, "", IFERROR(ROUND((${num}) / (${den}), 0), ""))`
       } else if (rataBabFormulaRefs.length > 0) {
         if (classConfigAkhir.metode_hitung === 'bobot_manual') {
           let numParts = []
@@ -1612,7 +1618,7 @@ export default function LegerNilaiKurikulumSection({ session, activeTa, onNaviga
             }
           })
           if (numParts.length > 0) {
-            formulaRataSumatif = `IF((${denParts.join(' + ')})=0, "", IFERROR(ROUND((${numParts.join(' + ')}) / (${denParts.join(' + ')}), 1), ""))`
+            formulaRataSumatif = `IF((${denParts.join(' + ')})=0, "", IFERROR(ROUND((${numParts.join(' + ')}) / (${denParts.join(' + ')}), 0), ""))`
           }
         } else if (classConfigAkhir.metode_hitung === 'rata_rata_langsung') {
           const allCompRefs = []
@@ -1627,10 +1633,10 @@ export default function LegerNilaiKurikulumSection({ session, activeTa, onNaviga
             })
           })
           if (allCompRefs.length > 0) {
-            formulaRataSumatif = `IFERROR(ROUND(AVERAGE(${allCompRefs.join(',')}), 1), "")`
+            formulaRataSumatif = `IFERROR(ROUND(AVERAGE(${allCompRefs.join(',')}), 0), "")`
           }
         } else {
-          formulaRataSumatif = `IFERROR(ROUND(AVERAGE(${rataBabFormulaRefs.join(',')}), 1), "")`
+          formulaRataSumatif = `IFERROR(ROUND(AVERAGE(${rataBabFormulaRefs.join(',')}), 0), "")`
         }
       }
       setCell(r, nilaiAkhirCol, null, styleDataCenter, 'n', formulaRataSumatif)
@@ -2910,6 +2916,7 @@ export default function LegerNilaiKurikulumSection({ session, activeTa, onNaviga
                                 bobot_detail: { ...(configAkhir.bobot_detail || {}) },
                                 include_karakter: effectiveIncludeKar
                               })
+                              setTempSettings(prev => ({ ...prev, show_nilai_akhir_siswa_ortu: raporSettings.show_nilai_akhir_siswa_ortu }))
                               setShowConfigAkhirModal(true)
                             }}
                             className="p-1 rounded-md text-indigo-600 hover:text-indigo-800 hover:bg-indigo-100 transition-colors"
@@ -2941,6 +2948,7 @@ export default function LegerNilaiKurikulumSection({ session, activeTa, onNaviga
                               bobot_detail: { ...(configAkhir.bobot_detail || {}) },
                               include_karakter: effectiveIncludeKar
                             })
+                            setTempSettings(prev => ({ ...prev, show_nilai_akhir_siswa_ortu: raporSettings.show_nilai_akhir_siswa_ortu }))
                             setShowConfigAkhirModal(true)
                           }
                         }}
@@ -3775,6 +3783,32 @@ export default function LegerNilaiKurikulumSection({ session, activeTa, onNaviga
                   />
                   <span className="text-xs font-bold text-slate-700">Sertakan Nilai Karakter ke dalam Nilai Akhir Kognitif</span>
                 </label>
+
+                {/* Kunci Visibilitas Nilai Akhir untuk Orang Tua & Siswa */}
+                <div className={`mt-2 p-3 rounded-xl border ${tempSettings.show_nilai_akhir_siswa_ortu === 'true' ? 'border-emerald-300 bg-emerald-50' : 'border-amber-300 bg-amber-50'}`}>
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="text-xs font-extrabold text-slate-900">Tampilkan Nilai Akhir ke Orang Tua &amp; Siswa</span>
+                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${tempSettings.show_nilai_akhir_siswa_ortu === 'true' ? 'bg-emerald-600 text-white' : 'bg-amber-600 text-white'}`}>
+                          {tempSettings.show_nilai_akhir_siswa_ortu === 'true' ? 'Terbuka' : 'Terkunci'}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-slate-600 mt-0.5 leading-relaxed">
+                        {tempSettings.show_nilai_akhir_siswa_ortu === 'true'
+                          ? 'Orang Tua dan Siswa dapat melihat angka Nilai Akhir & Predikat di menu Nilai.'
+                          : 'Dikunci: Orang Tua dan Siswa hanya melihat nilai per TP dan rata-rata per Bab (Nilai Akhir disembunyikan).'}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setTempSettings(prev => ({ ...prev, show_nilai_akhir_siswa_ortu: prev.show_nilai_akhir_siswa_ortu === 'true' ? 'false' : 'true' }))}
+                      className={`shrink-0 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${tempSettings.show_nilai_akhir_siswa_ortu === 'true' ? 'bg-amber-600 hover:bg-amber-700 text-white' : 'bg-emerald-600 hover:bg-emerald-700 text-white'}`}
+                    >
+                      {tempSettings.show_nilai_akhir_siswa_ortu === 'true' ? 'Kunci' : 'Buka'}
+                    </button>
+                  </div>
+                </div>
               </div>
             </div>
 
@@ -4033,6 +4067,32 @@ export default function LegerNilaiKurikulumSection({ session, activeTa, onNaviga
                   </span>
                 </div>
               </label>
+
+              {/* Kunci Visibilitas Nilai Akhir untuk Orang Tua & Siswa */}
+              <div className={`p-3 rounded-xl border ${tempSettings.show_nilai_akhir_siswa_ortu === 'true' ? 'border-emerald-300 bg-emerald-50' : 'border-amber-300 bg-amber-50'}`}>
+                <div className="flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="font-extrabold text-slate-900 text-xs">Nilai Akhir di Portal Orang Tua &amp; Siswa</span>
+                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${tempSettings.show_nilai_akhir_siswa_ortu === 'true' ? 'bg-emerald-600 text-white' : 'bg-amber-600 text-white'}`}>
+                        {tempSettings.show_nilai_akhir_siswa_ortu === 'true' ? 'Terbuka' : 'Terkunci'}
+                      </span>
+                    </div>
+                    <span className="text-[11px] text-slate-600 block leading-relaxed mt-0.5">
+                      {tempSettings.show_nilai_akhir_siswa_ortu === 'true'
+                        ? 'Nilai Akhir & Predikat tampil di portal Orang Tua & Siswa.'
+                        : 'Dikunci dari Admin: Nilai Akhir disembunyikan dari Orang Tua & Siswa.'}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setTempSettings(prev => ({ ...prev, show_nilai_akhir_siswa_ortu: prev.show_nilai_akhir_siswa_ortu === 'true' ? 'false' : 'true' }))}
+                    className={`shrink-0 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${tempSettings.show_nilai_akhir_siswa_ortu === 'true' ? 'bg-amber-600 hover:bg-amber-700 text-white' : 'bg-emerald-600 hover:bg-emerald-700 text-white'}`}
+                  >
+                    {tempSettings.show_nilai_akhir_siswa_ortu === 'true' ? 'Kunci' : 'Buka'}
+                  </button>
+                </div>
+              </div>
 
               {/* Opsi Terapkan ke Kelas Paralel */}
               {parallelClasses.length > 1 && (

@@ -59,6 +59,7 @@ const AdminJadwalPelajaranSection = lazySection(() => import('../components/Admi
 const LegerNilaiKurikulumSection = lazySection(() => import('../components/LegerNilaiKurikulumSection'))
 const MasterLegerSection = lazySection(() => import('../components/MasterLegerSection'))
 const RaporSiswaSection = lazySection(() => import('../components/RaporSiswaSection'))
+const AdminEraporKonfirmasiSection = lazySection(() => import('../components/AdminEraporKonfirmasiSection'))
 const AdminEkskulSection = lazySection(() => import('../components/AdminEkskulSection'))
 const ProgramSekolahSection = lazySection(() => import('../components/ProgramSekolahSection'))
 const RekapPoinSiswaSection = lazySection(() => import('../components/RekapPoinSiswaSection'))
@@ -2961,6 +2962,10 @@ function Admin() {
 
           {activeMenu === 'rapor_siswa' && (
             <RaporSiswaSection session={{ ...session, nama_guru: 'Administrator', role: 'admin', is_admin: true }} activeTa={activeTa} />
+          )}
+
+          {activeMenu === 'erapor_konfirmasi' && (
+            <AdminEraporKonfirmasiSection session={{ ...session, nama_guru: 'Administrator', role: 'admin', is_admin: true }} activeTa={activeTa} />
           )}
 
           {activeMenu === 'ekskul_nilai' && (

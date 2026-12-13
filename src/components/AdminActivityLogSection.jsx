@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo } from 'react'
 import { createPortal } from 'react-dom'
 import { supabase } from '../supabaseClient'
+import { useConfirm } from '../utils/useConfirm'
 
 const ADMIN_EMAIL = (import.meta.env.VITE_ADMIN_EMAIL || '').toLowerCase()
 
@@ -81,10 +82,12 @@ function classifyAccessLog(item) {
 }
 
 export default function AdminActivityLogSection() {
+  const { requestConfirm, ConfirmModalComponent } = useConfirm()
   const [activeTab, setActiveTab] = useState('honeypot') // 'honeypot' | 'general'
   const [logs, setLogs] = useState([])
   const [accessLogs, setAccessLogs] = useState([])
   const [loading, setLoading] = useState(true)
+  const [deletingLogs, setDeletingLogs] = useState(false)
   const [siswaMap, setSiswaMap] = useState({})
 
   // Filter & Pencarian Tab Honeypot
@@ -513,7 +516,15 @@ export default function AdminActivityLogSection() {
   }
 
   const handleCleanAdminAndDuplicateLogs = async () => {
-    if (!window.confirm('Bersihkan log kunjungan Admin sendiri & baris duplikat agar daftar hanya menampilkan aktivitas penting/penyusup?')) return
+    const ok = await requestConfirm({
+      title: 'Bersihkan Log & Duplikat?',
+      message: 'Bersihkan log kunjungan Admin sendiri & baris duplikat agar daftar hanya menampilkan aktivitas penting / penyusup.',
+      confirmLabel: 'Ya, Bersihkan',
+      confirmColor: 'amber',
+      icon: 'warning',
+    })
+    if (!ok) return
+    setDeletingLogs(true)
     try {
       const idsToDelete = []
       const seenSessionKeys = new Set()
@@ -540,24 +551,35 @@ export default function AdminActivityLogSection() {
         return
       }
 
-      const { error } = await supabase
-        .from('admin_access_logs')
-        .delete()
-        .in('id', idsToDelete)
-
-      if (!error) {
-        setAccessLogs(prev => prev.filter(item => !idsToDelete.includes(item.id)))
-        setAlertNotification({ type: 'success', text: `🧹 Berhasil membersihkan ${idsToDelete.length} log duplikat / kunjungan Admin sendiri!` })
-      } else {
-        setAlertNotification({ type: 'error', text: 'Gagal membersihkan sebagian log: ' + error.message })
+      for (let i = 0; i < idsToDelete.length; i += 40) {
+        const chunk = idsToDelete.slice(i, i + 40)
+        const { error } = await supabase
+          .from('admin_access_logs')
+          .delete()
+          .in('id', chunk)
+        if (error) throw error
       }
+
+      const deletedSet = new Set(idsToDelete)
+      setAccessLogs(prev => prev.filter(item => !deletedSet.has(item.id)))
+      setAlertNotification({ type: 'success', text: `🧹 Berhasil membersihkan ${idsToDelete.length} log duplikat / kunjungan Admin sendiri!` })
     } catch (err) {
-      setAlertNotification({ type: 'error', text: err.message })
+      setAlertNotification({ type: 'error', text: 'Gagal membersihkan sebagian log: ' + (err?.message || 'Terjadi kesalahan') })
+    } finally {
+      setDeletingLogs(false)
     }
   }
 
   const handleClearAllLogs = async () => {
-    if (!window.confirm('Hapus seluruh riwayat log akses penyusup? Seluruh rekaman lokasi & komunikasi akan dibersihkan.')) return
+    const ok = await requestConfirm({
+      title: 'Reset Seluruh Log Akses?',
+      message: 'Hapus seluruh riwayat log akses penyusup? Seluruh rekaman lokasi & komunikasi pada daftar ini akan dibersihkan.',
+      confirmLabel: 'Ya, Reset Semua',
+      confirmColor: 'red',
+      icon: 'danger',
+    })
+    if (!ok) return
+    setDeletingLogs(true)
     try {
       const { error } = await supabase
         .from('admin_access_logs')
@@ -572,11 +594,21 @@ export default function AdminActivityLogSection() {
       }
     } catch (err) {
       setAlertNotification({ type: 'error', text: err.message })
+    } finally {
+      setDeletingLogs(false)
     }
   }
 
   const handleDeleteSingleLog = async (id) => {
-    if (!window.confirm('Hapus baris log ini?')) return
+    const ok = await requestConfirm({
+      title: 'Hapus Baris Log Ini?',
+      message: 'Baris log forensik yang dipilih akan dihapus permanen dari riwayat.',
+      confirmLabel: 'Hapus',
+      confirmColor: 'red',
+      icon: 'danger',
+    })
+    if (!ok) return
+    setDeletingLogs(true)
     try {
       const { error } = await supabase
         .from('admin_access_logs')
@@ -591,6 +623,8 @@ export default function AdminActivityLogSection() {
       }
     } catch (err) {
       setAlertNotification({ type: 'error', text: err.message })
+    } finally {
+      setDeletingLogs(false)
     }
   }
 
@@ -994,9 +1028,10 @@ export default function AdminActivityLogSection() {
                 </label>
 
                 <button
+                  type="button"
                   onClick={handleCleanAdminAndDuplicateLogs}
-                  disabled={accessLogs.length === 0}
-                  className="inline-flex items-center gap-1.5 text-[11px] font-bold bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-900 disabled:opacity-50 px-3 py-1.5 rounded-xl transition active:scale-95"
+                  disabled={accessLogs.length === 0 || deletingLogs}
+                  className="inline-flex items-center gap-1.5 text-[11px] font-bold bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-900 disabled:opacity-50 px-3 py-1.5 rounded-xl transition active:scale-95 cursor-pointer"
                   title="Hapus otomatis baris duplikat dan riwayat login Admin sendiri agar fokus pada penyusup"
                 >
                   <span>🧹</span>
@@ -1004,9 +1039,10 @@ export default function AdminActivityLogSection() {
                 </button>
 
                 <button
+                  type="button"
                   onClick={handleClearAllLogs}
-                  disabled={accessLogs.length === 0}
-                  className="inline-flex items-center gap-1 text-[11px] font-bold bg-white hover:bg-rose-50 border border-red-200 text-red-700 disabled:opacity-50 px-3 py-1.5 rounded-xl transition active:scale-95"
+                  disabled={accessLogs.length === 0 || deletingLogs}
+                  className="inline-flex items-center gap-1 text-[11px] font-bold bg-white hover:bg-rose-50 border border-red-200 text-red-700 disabled:opacity-50 px-3 py-1.5 rounded-xl transition active:scale-95 cursor-pointer"
                   title="Hapus seluruh riwayat log akses"
                 >
                   <span>🗑️</span>
@@ -1255,7 +1291,8 @@ export default function AdminActivityLogSection() {
                               <button
                                 type="button"
                                 onClick={() => handleDeleteSingleLog(item.id)}
-                                className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition"
+                                disabled={deletingLogs}
+                                className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition cursor-pointer disabled:opacity-50"
                                 title="Hapus baris log ini"
                               >
                                 🗑️
@@ -1746,6 +1783,7 @@ export default function AdminActivityLogSection() {
         document.body
       )}
 
+      {ConfirmModalComponent}
     </div>
   )
 }

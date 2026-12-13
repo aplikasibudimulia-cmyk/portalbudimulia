@@ -7,7 +7,8 @@ import {
   hitungBobotKomponen,
   describeBobotKomponen,
   isPstsBab,
-  isPsasBab
+  isPsasBab,
+  roundNilaiAkhir
 } from './nilaiAkhirKomponen'
 
 // Urutan resmi mata pelajaran rapor SMP Budi Mulia
@@ -570,13 +571,13 @@ export async function loadMasterLegerDataset({ semesterId, activeTa, kkm = 75, o
         }
       }
       if (!hasVal || totalBobot === 0) return null
-      return +(totalNilai / totalBobot).toFixed(1)
+      return totalNilai / totalBobot
     }
 
     if (metode === METODE_BOBOT_KOMPONEN) {
       const babRata = entry.babs.map(bab => ({ bab, rata: hitungRataBAB(bab) }))
       const res = hitungBobotKomponen(babRata, bobotKomponen)
-      return { score: res.akhir, detail: { babRata, ...res } }
+      return { score: roundNilaiAkhir(res.akhirRaw), detail: { babRata, ...res } }
     }
 
     if (metode === 'rata_rata_langsung') {
@@ -590,7 +591,7 @@ export async function loadMasterLegerDataset({ semesterId, activeTa, kkm = 75, o
           count++
         }
       }
-      return { score: count > 0 ? +(total / count).toFixed(1) : null, detail: null }
+      return { score: count > 0 ? roundNilaiAkhir(total / count) : null, detail: null }
     }
 
     if (metode === 'bobot_manual') {
@@ -603,13 +604,13 @@ export async function loadMasterLegerDataset({ semesterId, activeTa, kkm = 75, o
           totalBobot += b
         }
       }
-      return { score: totalBobot > 0 ? +(total / totalBobot).toFixed(1) : null, detail: null }
+      return { score: totalBobot > 0 ? roundNilaiAkhir(total / totalBobot) : null, detail: null }
     }
 
     // Default: rata_rata bertingkat per BAB
     const vals = entry.babs.map(hitungRataBAB).filter(v => v !== null)
     return {
-      score: vals.length > 0 ? +(vals.reduce((a, b) => a + b, 0) / vals.length).toFixed(1) : null,
+      score: vals.length > 0 ? roundNilaiAkhir(vals.reduce((a, b) => a + b, 0) / vals.length) : null,
       detail: null
     }
   }
@@ -641,7 +642,8 @@ export async function loadMasterLegerDataset({ semesterId, activeTa, kkm = 75, o
       }
     }
 
-    const avgScore = scoredCount > 0 ? +(totalScore / scoredCount).toFixed(2) : null
+    const rawAvgScore = scoredCount > 0 ? (totalScore / scoredCount) : null
+    const avgScore = rawAvgScore !== null ? +rawAvgScore.toFixed(2) : null
     const eks = ekskulMap[nisn] || { summary: '-', pramuka: '-', utamaNama: '', utamaNilai: '-' }
     const totalPoin = getStudentPoin(nisn)
     const prevSemAvg = prevSemAvgMap[nisn] ?? null
@@ -666,7 +668,9 @@ export async function loadMasterLegerDataset({ semesterId, activeTa, kkm = 75, o
       mapelScores,
       mapelDetails,
       totalScore: scoredCount > 0 ? +totalScore.toFixed(2) : null,
+      totalScoreRaw: scoredCount > 0 ? totalScore : null,
       avgScore,
+      avgScoreRaw: rawAvgScore,
       prevSemAvg,
       trendDelta,
       scoredCount,
@@ -837,8 +841,11 @@ export async function exportMasterLegerExcel({
   scope = 'all', // 'all' | 'grade' | 'kelas'
   selectedTingkat = 'ALL',
   selectedKelas = 'ALL',
+  decimalPlaces = 2,
   onProgress
 }) {
+  const safeDecimals = Math.max(0, Math.min(4, Number.isFinite(Number(decimalPlaces)) ? Number(decimalPlaces) : 2))
+  const excelDecFmt = safeDecimals === 0 ? '0' : `0.${'0'.repeat(safeDecimals)}`
   if (!dataset || !dataset.studentRows || dataset.studentRows.length === 0) {
     throw new Error('Data Master Leger belum tersedia.')
   }
@@ -1210,7 +1217,7 @@ export async function exportMasterLegerExcel({
         if (c >= firstMapelCol && c <= lastMapelCol) {
           const val = cell.value
           if (typeof val === 'number') {
-            cell.numFmt = '0.00'
+            cell.numFmt = '0'
             if (val < kkm) {
               cell.font = { name: 'Calibri', size: 9, bold: true, color: { argb: 'B91C1C' } }
               cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FEE2E2' } }
@@ -1221,10 +1228,10 @@ export async function exportMasterLegerExcel({
           }
         }
         if (c === totalCol) {
-          cell.numFmt = '0.00'
+          cell.numFmt = excelDecFmt
         }
         if (c === avgCol) {
-          cell.numFmt = '0.00'
+          cell.numFmt = excelDecFmt
           cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'EEF2FF' } }
         }
         if (c === remedialCol && s.belowKkmCount > 0) {
@@ -1367,7 +1374,8 @@ export async function exportRemedialExcel({ dataset, selectedTingkat = 'ALL', se
 /**
  * Cetak / Download PDF Master Leger Resmi Landscape A4 (pure jsPDF, nol dependency tambahan)
  */
-export async function exportMasterLegerPdf({ dataset, scope = 'kelas', selectedTingkat = 'ALL', selectedKelas = 'ALL' }) {
+export async function exportMasterLegerPdf({ dataset, scope = 'kelas', selectedTingkat = 'ALL', selectedKelas = 'ALL', decimalPlaces = 2 }) {
+  const safeDecimals = Math.max(0, Math.min(4, Number.isFinite(Number(decimalPlaces)) ? Number(decimalPlaces) : 2))
   const { jsPDF } = await import('jspdf')
   const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' })
   const semNo = dataset.semester?.nomor || '-'
@@ -1458,9 +1466,9 @@ export async function exportMasterLegerPdf({ dataset, scope = 'kelas', selectedT
           String(s.nisn),
           String(s.nama).slice(0, 26),
           String(s.jk),
-          ...dataset.mapels.map(m => (s.mapelScores[m.id] !== null && s.mapelScores[m.id] !== undefined ? Number(s.mapelScores[m.id]).toFixed(2) : '-')),
-          s.totalScore !== null ? Number(s.totalScore).toFixed(2) : '-',
-          s.avgScore !== null ? Number(s.avgScore).toFixed(2) : '-',
+          ...dataset.mapels.map(m => (s.mapelScores[m.id] !== null && s.mapelScores[m.id] !== undefined ? String(s.mapelScores[m.id]) : '-')),
+          s.totalScore !== null ? Number(s.totalScore).toFixed(safeDecimals) : '-',
+          s.avgScore !== null ? Number(s.avgScore).toFixed(safeDecimals) : '-',
           String(s.predikat),
           s.rankKelas ? String(s.rankKelas) : '-',
           `${s.sakit}/${s.izin}/${s.alpha}`,
@@ -1471,8 +1479,8 @@ export async function exportMasterLegerPdf({ dataset, scope = 'kelas', selectedT
         isSummary: true,
         cells: [
           '', '', 'RATA-RATA KELAS', '',
-          ...dataset.mapels.map(m => (cs?.mapelAvgs?.[m.id] !== null && cs?.mapelAvgs?.[m.id] !== undefined ? Number(cs.mapelAvgs[m.id]).toFixed(2) : '-')),
-          '', cs?.avgKelas !== null && cs?.avgKelas !== undefined ? Number(cs.avgKelas).toFixed(2) : '-', '', '', '', `${cs?.tuntasPercent ?? 0}%`
+          ...dataset.mapels.map(m => (cs?.mapelAvgs?.[m.id] !== null && cs?.mapelAvgs?.[m.id] !== undefined ? Number(cs.mapelAvgs[m.id]).toFixed(safeDecimals) : '-')),
+          '', cs?.avgKelas !== null && cs?.avgKelas !== undefined ? Number(cs.avgKelas).toFixed(safeDecimals) : '-', '', '', '', `${cs?.tuntasPercent ?? 0}%`
         ]
       }
     ]

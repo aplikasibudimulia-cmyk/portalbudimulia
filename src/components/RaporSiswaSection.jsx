@@ -76,7 +76,6 @@ const isKarakterKomponen = (nama, deskripsi = '') => {
     n.startsWith('NIK-') ||
     n.startsWith('NIK.') ||
     n.includes('INDIKATOR KARAKTER') ||
-    d.includes('KARAKTER') ||
     d.includes('INDIKATOR_KARAKTER')
   )
 }
@@ -329,6 +328,7 @@ export default function RaporSiswaSection({ session, activeTa }) {
     include_karakter_nilai_akhir: 'false'
   })
   const [configAkhirMap, setConfigAkhirMap] = useState({}) // { [mapel_id]: { metode_hitung, bobot_detail, include_karakter, pts_selected_babs } }
+  const [qrSigMap, setQrSigMap] = useState({}) // { [nisn]: hmacSignature24 }
 
   const fetchRaporSettings = useCallback(async () => {
     try {
@@ -498,6 +498,19 @@ export default function RaporSiswaSection({ session, activeTa }) {
         }
       })
       setStudents(fullStudents)
+
+      // 2b. Terbitkan signature HMAC kriptografis untuk QR Code Rapor (anti-scraping NISN)
+      if (nisnList.length > 0 && selectedSemesterId) {
+        supabase.rpc('fn_issue_rapor_qr_tokens', {
+          p_nisns: nisnList,
+          p_semester_id: selectedSemesterId,
+          p_tahun_ajaran_id: taId || null
+        }).then(({ data: sigData }) => {
+          if (sigData && typeof sigData === 'object') setQrSigMap(sigData)
+        }).catch(() => {})
+      } else {
+        setQrSigMap({})
+      }
 
       if (fullStudents.length > 0 && !selectedNisn) {
         setSelectedNisn(String(fullStudents[0].nisn))
@@ -1352,8 +1365,9 @@ export default function RaporSiswaSection({ session, activeTa }) {
     const studentBirthdate = student.tanggal_lahir ? formatTanggalIndo(student.tanggal_lahir) : '-'
     const studentBirthPlace = student.tempat_lahir || 'Jakarta'
 
-    // Direct URL encoded into QR Code for instant scanning
-    const qrUrl = `${getPortalBaseUrl()}/rapor/deskripsi-tp/${student.nisn}?sem=${selectedSemesterId}&ta=${activeTa?.id || ''}`
+    // Direct URL encoded into QR Code for instant scanning (protected with server HMAC signature)
+    const qrSig = qrSigMap[String(student.nisn)] || ''
+    const qrUrl = `${getPortalBaseUrl()}/rapor/deskripsi-tp/${student.nisn}?sem=${selectedSemesterId}&ta=${activeTa?.id || ''}${qrSig ? `&sig=${encodeURIComponent(qrSig)}` : ''}`
 
     return (
       <div

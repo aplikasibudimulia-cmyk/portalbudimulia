@@ -53,7 +53,7 @@ export function hitungBobotKomponen(babRata, bobot) {
   const akhir = bobotTotal > 0 ? total / bobotTotal : null
 
   const r1 = (v) => (v === null ? null : +v.toFixed(1))
-  return { nilaiAkhirBab: r1(nilaiAkhirBab), psts: r1(psts), psas: r1(psas), akhir: r1(akhir) }
+  return { nilaiAkhirBab: r1(nilaiAkhirBab), psts: r1(psts), psas: r1(psas), akhir: r1(akhir), akhirRaw: akhir }
 }
 
 export const NILAI_AKHIR_BAB_INFO =
@@ -61,3 +61,12 @@ export const NILAI_AKHIR_BAB_INFO =
 
 export const describeBobotKomponen = (b) =>
   `(Nilai Akhir Bab × ${b.bab} + PSTS × ${b.psts} + PSAS × ${b.psas}) ÷ total bobot komponen yang terisi`
+
+/**
+ * Pembulatan Nilai Akhir standar rapor: 0.5 dibulatkan ke atas (half-up), rentang 0..100.
+ * Menggunakan toFixed(6) terlebih dahulu untuk menghindari floating-point drift (mis. 74.49999999999999).
+ */
+export function roundNilaiAkhir(val) {
+  if (val === null || val === undefined || val === '' || Number.isNaN(Number(val))) return null
+  return Math.max(0, Math.min(100, Math.floor(Number(Number(val).toFixed(6)) + 0.5)))
+}

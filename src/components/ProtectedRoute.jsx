@@ -195,7 +195,7 @@ export function StudentRoute({ children }) {
       const raw = localStorage.getItem('siswa_session')
       if (!raw) return 'denied'
       const parsed = JSON.parse(raw)
-      return (parsed && (parsed.nisn || parsed.id)) ? 'allowed' : 'denied'
+      return (parsed && (parsed.nisn || parsed.id) && parsed.akun_id) ? 'allowed' : 'denied'
     } catch {
       return 'denied'
     }
@@ -223,8 +223,8 @@ export function StudentRoute({ children }) {
 
       const nisn = parsed.nisn || parsed.id
       if (!nisn || !parsed.akun_id) {
-        // Jika akun lama belum punya akun_id, tetap izinkan sementara
-        if (isMounted) setStatus('allowed')
+        localStorage.removeItem('siswa_session')
+        if (isMounted) setStatus('denied')
         return
       }
 
@@ -287,7 +287,7 @@ export function ParentRoute({ children }) {
       const raw = localStorage.getItem('orangtua_session')
       if (!raw) return 'denied'
       const parsed = JSON.parse(raw)
-      return (parsed && (parsed.nisn || parsed.id)) ? 'allowed' : 'denied'
+      return (parsed && (parsed.nisn || parsed.id) && parsed.akun_id) ? 'allowed' : 'denied'
     } catch {
       return 'denied'
     }
@@ -315,7 +315,8 @@ export function ParentRoute({ children }) {
 
       const nisn = parsed.nisn || parsed.id
       if (!nisn || !parsed.akun_id) {
-        if (isMounted) setStatus('allowed')
+        localStorage.removeItem('orangtua_session')
+        if (isMounted) setStatus('denied')
         return
       }
 

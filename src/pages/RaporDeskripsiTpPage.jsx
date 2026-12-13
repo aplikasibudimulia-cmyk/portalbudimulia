@@ -180,8 +180,10 @@ export default function RaporDeskripsiTpPage() {
 
   const semParam = searchParams.get('sem')
   const taParam = searchParams.get('ta')
+  const sigParam = searchParams.get('sig')
 
   const [loading, setLoading] = useState(true)
+  const [accessDeniedMsg, setAccessDeniedMsg] = useState('')
   const [student, setStudent] = useState(null)
   const [activeTa, setActiveTa] = useState(null)
   const [activeSemester, setActiveSemester] = useState(null)
@@ -191,6 +193,7 @@ export default function RaporDeskripsiTpPage() {
     const fetchData = async () => {
       if (!nisn) return
       setLoading(true)
+      setAccessDeniedMsg('')
 
       try {
         let stdData = null
@@ -201,203 +204,74 @@ export default function RaporDeskripsiTpPage() {
         let gradeMap = {}
         let configAkhirByMapel = {}
 
-        // ─── 0. TRY HIGH-PERFORMANCE RPC (Bypass RLS via SECURITY DEFINER) ───────
-        let rpcSuccess = false
-        try {
-          const { data: rpcRes, error: rpcErr } = await supabase.rpc('get_rapor_deskripsi_tp_public', {
-            p_nisn: nisn,
-            p_semester_id: semParam || null,
-            p_tahun_ajaran_id: taParam || null
-          })
+        // ─── SECURE RPC ONLY (Wajib lolos otorisasi sesi / QR signature HMAC) ──
+        const { data: rpcRes, error: rpcErr } = await supabase.rpc('get_rapor_deskripsi_tp_public', {
+          p_nisn: nisn,
+          p_semester_id: semParam || null,
+          p_tahun_ajaran_id: taParam || null,
+          p_qr_sig: sigParam || null
+        })
 
-          if (!rpcErr && rpcRes && rpcRes.success) {
-            rpcSuccess = true
-            stdData = rpcRes.student
-            taObj = rpcRes.tahun_ajaran
-            semObj = rpcRes.semester
-
-            const rawMapels = rpcRes.mata_pelajaran || []
-            if (rawMapels.length > 0) {
-              sortedMapels = [...rawMapels].sort((a, b) => {
-                const nameA = (a.nama || '').toLowerCase()
-                const nameB = (b.nama || '').toLowerCase()
-                let idxA = CANONICAL_MAPEL_ORDER.findIndex(k => nameA.includes(k))
-                let idxB = CANONICAL_MAPEL_ORDER.findIndex(k => nameB.includes(k))
-                if (idxA === -1) idxA = 999
-                if (idxB === -1) idxB = 999
-                if (idxA !== idxB) return idxA - idxB
-                return nameA.localeCompare(nameB)
-              }).filter(m => {
-                const name = (m.nama || '').toLowerCase()
-                return OFFICIAL_REPORT_MAPELS.some(k => name.includes(k))
-              })
-            }
-
-            const studentClass = String(stdData?.kelas || '').trim().toUpperCase()
-            const kData = rpcRes.nilai_komponen || []
-            validKomps = kData.filter(k => {
-              if (!studentClass) return true
-              return isClassMatch(k.target_kelas, studentClass) || isClassMatch(k.kelas, studentClass)
-            })
-
-            const nData = rpcRes.nilai_siswa || []
-            nData.forEach(n => {
-              gradeMap[n.komponen_id] = n.nilai
-            })
-
-            const cfgData = rpcRes.nilai_akhir_config || []
-            const targetRombel = studentClass.replace(/\D/g, '')
-            cfgData.forEach(c => {
-              if (c.kelas && targetRombel && c.kelas.replace(/\D/g, '') === targetRombel) {
-                if (!configAkhirByMapel[c.mata_pelajaran_id]) {
-                  configAkhirByMapel[c.mata_pelajaran_id] = c.bobot_detail || {}
-                }
-              }
-            })
-            cfgData.forEach(c => {
-              if (isClassMatch(c.kelas, studentClass)) {
-                configAkhirByMapel[c.mata_pelajaran_id] = {
-                  ...(configAkhirByMapel[c.mata_pelajaran_id] || {}),
-                  ...(c.bobot_detail || {})
-                }
-              }
-            })
-          }
-        } catch (rpcEx) {
-          console.warn('RPC get_rapor_deskripsi_tp_public not available, falling back to direct table queries:', rpcEx)
+        if (rpcErr || !rpcRes || !rpcRes.success) {
+          setAccessDeniedMsg(
+            rpcRes?.message ||
+            'Akses ditolak: Silakan login dengan akun resmi atau pindai QR Code asli pada dokumen Rapor.'
+          )
+          setStudent(null)
+          setSubjectsWithTp([])
+          return
         }
 
-        // ─── DIRECT TABLE QUERY FALLBACK (If RPC not available) ─────────────────
-        if (!rpcSuccess) {
-          // 1. Fetch Student Info
-          let stdQuery = supabase.from('siswa_lengkap')
-            .select('nisn, nipd, nama_lengkap, kelas, tahun_ajaran_id')
-            .eq('nisn', nisn)
-          if (taParam) stdQuery = stdQuery.eq('tahun_ajaran_id', taParam)
-          let { data: rawStd } = await stdQuery.maybeSingle()
+        stdData = rpcRes.student
+        taObj = rpcRes.tahun_ajaran
+        semObj = rpcRes.semester
 
-          if (!rawStd) {
-            const { data: fbData } = await supabase.from('siswa_lengkap')
-              .select('nisn, nipd, nama_lengkap, kelas, tahun_ajaran_id')
-              .eq('nisn', nisn)
-              .maybeSingle()
-            rawStd = fbData
-          }
-          stdData = rawStd
-
-          // 2. Fetch Tahun Ajaran
-          const targetTaId = taParam || stdData?.tahun_ajaran_id
-          if (targetTaId) {
-            const { data: taRes } = await supabase.from('tahun_ajaran').select('*').eq('id', targetTaId).maybeSingle()
-            taObj = taRes
-          }
-          if (!taObj) {
-            const { data: taDef } = await supabase.from('tahun_ajaran').select('*').eq('is_aktif', true).maybeSingle()
-            taObj = taDef
-          }
-
-          // 3. Fetch Semester
-          if (semParam) {
-            const { data: sRes } = await supabase.from('semester').select('*').eq('id', semParam).maybeSingle()
-            semObj = sRes
-          }
-          if (!semObj && taObj) {
-            const { data: sRes } = await supabase.from('semester').select('*').eq('tahun_ajaran_id', taObj.id).order('nomor').limit(1).maybeSingle()
-            semObj = sRes
-          }
-
-          // 4. Fetch Mata Pelajaran
-          const { data: mapelData } = await supabase.from('mata_pelajaran').select('id, nama, singkatan').order('nama')
-          const rawMapels = mapelData || []
-          if (rawMapels.length > 0) {
-            sortedMapels = [...rawMapels].sort((a, b) => {
-              const nameA = (a.nama || '').toLowerCase()
-              const nameB = (b.nama || '').toLowerCase()
-              let idxA = CANONICAL_MAPEL_ORDER.findIndex(k => nameA.includes(k))
-              let idxB = CANONICAL_MAPEL_ORDER.findIndex(k => nameB.includes(k))
-              if (idxA === -1) idxA = 999
-              if (idxB === -1) idxB = 999
-              if (idxA !== idxB) return idxA - idxB
-              return nameA.localeCompare(nameB)
-            }).filter(m => {
-              const name = (m.nama || '').toLowerCase()
-              return OFFICIAL_REPORT_MAPELS.some(k => name.includes(k))
-            })
-          }
-
-          // 5. Fetch Komponen Nilai & Deskripsi TP
-          let kompQuery = supabase.from('nilai_komponen').select('*').order('urutan', { ascending: true })
-          if (semObj) kompQuery = kompQuery.eq('semester_id', semObj.id)
-          if (taObj) kompQuery = kompQuery.or(`tahun_ajaran_id.eq.${taObj.id},tahun_ajaran_id.is.null`)
-          let { data: kData } = await kompQuery
-
-          if (!kData || kData.length === 0) {
-            let fbQuery = supabase.from('nilai_komponen').select('*').order('urutan', { ascending: true })
-            if (semObj) fbQuery = fbQuery.eq('semester_id', semObj.id)
-            const { data: fbData } = await fbQuery
-            if (fbData && fbData.length > 0) kData = fbData
-          }
-
-          if (!kData || kData.length === 0) {
-            const { data: allData } = await supabase.from('nilai_komponen').select('*').order('urutan', { ascending: true })
-            kData = allData || []
-          }
-
-          const studentClass = String(stdData?.kelas || '').trim().toUpperCase()
-          validKomps = (kData || []).filter(k => {
-            if (!studentClass) return true
-            return isClassMatch(k.target_kelas, studentClass) || isClassMatch(k.kelas, studentClass)
-          })
-
-          // 5b. Fetch Guru Pengampu & nilai_akhir_config
-          let gmQuery = supabase.from('guru_mapel').select('guru_id, kelas, mata_pelajaran_id')
-          if (taObj?.id) gmQuery = gmQuery.or(`tahun_ajaran_id.eq.${taObj.id},tahun_ajaran_id.is.null`)
-          const { data: gmData } = await gmQuery
-          const matchedGm = (gmData || []).filter(g => isClassMatch(g.kelas, studentClass))
-
-          const assignedGuruByMapel = {}
-          matchedGm.forEach(gm => {
-            if (gm.mata_pelajaran_id) {
-              assignedGuruByMapel[gm.mata_pelajaran_id] = gm.guru_id
-            }
-          })
-
-          let cfgQuery = supabase.from('nilai_akhir_config')
-            .select('mata_pelajaran_id, bobot_detail, kelas, guru_id, tahun_ajaran_id')
-          if (semObj?.id) cfgQuery = cfgQuery.eq('semester_id', semObj.id)
-          if (taObj?.id) cfgQuery = cfgQuery.or(`tahun_ajaran_id.eq.${taObj.id},tahun_ajaran_id.is.null`)
-          const { data: cfgData } = await cfgQuery
-
-          const targetRombel = studentClass.replace(/\D/g, '')
-          ;(cfgData || []).forEach(c => {
-            const assignedGuruId = assignedGuruByMapel[c.mata_pelajaran_id]
-            const isSameTeacher = !assignedGuruId || !c.guru_id || c.guru_id === assignedGuruId
-            if (isSameTeacher && c.kelas && targetRombel && c.kelas.replace(/\D/g, '') === targetRombel) {
-              if (!configAkhirByMapel[c.mata_pelajaran_id]) {
-                configAkhirByMapel[c.mata_pelajaran_id] = c.bobot_detail || {}
-              }
-            }
-          })
-
-          ;(cfgData || []).forEach(c => {
-            const assignedGuruId = assignedGuruByMapel[c.mata_pelajaran_id]
-            const isSameTeacher = !assignedGuruId || !c.guru_id || c.guru_id === assignedGuruId
-            if (isSameTeacher && isClassMatch(c.kelas, studentClass)) {
-              configAkhirByMapel[c.mata_pelajaran_id] = {
-                ...(configAkhirByMapel[c.mata_pelajaran_id] || {}),
-                ...(c.bobot_detail || {})
-              }
-            }
-          })
-
-          // 6. Fetch Student Scores directly for this student
-          const { data: nData } = await supabase.from('nilai_siswa')
-            .select('komponen_id, nilai')
-            .eq('siswa_nisn', nisn)
-          ;(nData || []).forEach(n => {
-            gradeMap[n.komponen_id] = n.nilai
+        const rawMapels = rpcRes.mata_pelajaran || []
+        if (rawMapels.length > 0) {
+          sortedMapels = [...rawMapels].sort((a, b) => {
+            const nameA = (a.nama || '').toLowerCase()
+            const nameB = (b.nama || '').toLowerCase()
+            let idxA = CANONICAL_MAPEL_ORDER.findIndex(k => nameA.includes(k))
+            let idxB = CANONICAL_MAPEL_ORDER.findIndex(k => nameB.includes(k))
+            if (idxA === -1) idxA = 999
+            if (idxB === -1) idxB = 999
+            if (idxA !== idxB) return idxA - idxB
+            return nameA.localeCompare(nameB)
+          }).filter(m => {
+            const name = (m.nama || '').toLowerCase()
+            return OFFICIAL_REPORT_MAPELS.some(k => name.includes(k))
           })
         }
+
+        const studentClass = String(stdData?.kelas || '').trim().toUpperCase()
+        const kData = rpcRes.nilai_komponen || []
+        validKomps = kData.filter(k => {
+          if (!studentClass) return true
+          return isClassMatch(k.target_kelas, studentClass) || isClassMatch(k.kelas, studentClass)
+        })
+
+        const nData = rpcRes.nilai_siswa || []
+        nData.forEach(n => {
+          gradeMap[n.komponen_id] = n.nilai
+        })
+
+        const cfgData = rpcRes.nilai_akhir_config || []
+        const targetRombel = studentClass.replace(/\D/g, '')
+        cfgData.forEach(c => {
+          if (c.kelas && targetRombel && c.kelas.replace(/\D/g, '') === targetRombel) {
+            if (!configAkhirByMapel[c.mata_pelajaran_id]) {
+              configAkhirByMapel[c.mata_pelajaran_id] = c.bobot_detail || {}
+            }
+          }
+        })
+        cfgData.forEach(c => {
+          if (isClassMatch(c.kelas, studentClass)) {
+            configAkhirByMapel[c.mata_pelajaran_id] = {
+              ...(configAkhirByMapel[c.mata_pelajaran_id] || {}),
+              ...(c.bobot_detail || {})
+            }
+          }
+        })
 
         setStudent(stdData)
         setActiveTa(taObj)
@@ -522,7 +396,7 @@ export default function RaporDeskripsiTpPage() {
     }
 
     fetchData()
-  }, [nisn, semParam, taParam])
+  }, [nisn, semParam, taParam, sigParam])
 
   const semesterText = activeSemester?.nomor % 2 !== 0 ? 'I (Satu) / Ganjil' : 'II (Dua) / Genap'
 
@@ -583,11 +457,17 @@ export default function RaporDeskripsiTpPage() {
         ) : !student ? (
           <div className="py-20 text-center relative z-10">
             <div className="w-14 h-14 bg-rose-50 text-rose-600 rounded-2xl flex items-center justify-center mx-auto mb-4 text-2xl font-bold border border-rose-200">
-              ✕
+              {accessDeniedMsg ? '🔒' : '✕'}
             </div>
-            <h2 className="text-lg font-black text-slate-900 uppercase">Data Siswa Tidak Ditemukan</h2>
-            <p className="text-xs text-slate-500 mt-1">
-              NISN: <span className="font-mono font-bold text-slate-800">{nisn}</span> tidak terdaftar pada sistem rapor.
+            <h2 className="text-lg font-black text-slate-900 uppercase">
+              {accessDeniedMsg ? 'Akses Terproteksi' : 'Data Siswa Tidak Ditemukan'}
+            </h2>
+            <p className="text-xs text-slate-500 mt-1 max-w-md mx-auto">
+              {accessDeniedMsg || (
+                <>
+                  NISN: <span className="font-mono font-bold text-slate-800">{nisn}</span> tidak terdaftar pada sistem rapor.
+                </>
+              )}
             </p>
           </div>
         ) : (

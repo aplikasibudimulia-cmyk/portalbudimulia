@@ -10,33 +10,34 @@ import CbtBuatPenilaianModal from './cbt/CbtBuatPenilaianModal'
 import ModalKelolaNilaiKarakter from './ModalKelolaNilaiKarakter'
 import KatrolNilaiModal from './KatrolNilaiModal'
 import EraporSmpModal from './EraporSmpModal'
+import ChatSiswaNilaiModal from './ChatSiswaNilaiModal'
 import { useThemeMode } from './ThemeModeToggle'
-import { METODE_BOBOT_KOMPONEN, DEFAULT_BOBOT_KOMPONEN, parseBobotKomponen, bobotToBobotDetail, hitungBobotKomponen, describeBobotKomponen, isRegularBab, isPstsBab } from '../utils/nilaiAkhirKomponen'
-import { 
-  getPredikatKarakter, 
-  parseKarakterDeskripsi, 
+import { METODE_BOBOT_KOMPONEN, DEFAULT_BOBOT_KOMPONEN, parseBobotKomponen, bobotToBobotDetail, hitungBobotKomponen, describeBobotKomponen, isRegularBab, isPstsBab, roundNilaiAkhir } from '../utils/nilaiAkhirKomponen'
+import {
+  getPredikatKarakter,
+  parseKarakterDeskripsi,
   RENTANG_NILAI_KARAKTER,
   ELEMEN_KARAKTER
 } from '../data/indikatorKarakter'
 
 // ─── Icons ───────────────────────────────────────────────────────────────────
-const IconPlus = () => <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-const IconTrash = () => <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>
-const IconDownload = () => <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-const IconUpload = () => <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+const IconPlus = () => <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" /></svg>
+const IconTrash = () => <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="3 6 5 6 21 6" /><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" /></svg>
+const IconDownload = () => <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><polyline points="7 10 12 15 17 10" /><line x1="12" y1="15" x2="12" y2="3" /></svg>
+const IconUpload = () => <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><polyline points="17 8 12 3 7 8" /><line x1="12" y1="3" x2="12" y2="15" /></svg>
 const IconEye = ({ on }) => on
-  ? <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
-  : <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
+  ? <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" /><circle cx="12" cy="12" r="3" /></svg>
+  : <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24" /><line x1="1" y1="1" x2="23" y2="23" /></svg>
 const IconClose = () => <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
 const IconPencil = () => <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" /></svg>
 const IconSettings = () => <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" /><path strokeLinecap="round" strokeLinejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
 
 // ─── BAB color palette ────────────────────────────────────────────────────────
-const BAB_BG      = ['bg-indigo-50/70','bg-emerald-50/70','bg-amber-50/70','bg-purple-50/70','bg-rose-50/70','bg-cyan-50/70']
-const BAB_TEXT    = ['text-indigo-800','text-emerald-800','text-amber-800','text-purple-800','text-rose-800','text-cyan-800']
-const BAB_HOVER   = ['hover:bg-indigo-100/70','hover:bg-emerald-100/70','hover:bg-amber-100/70','hover:bg-purple-100/70','hover:bg-rose-100/70','hover:bg-cyan-100/70']
-const BAB_BG_SUB  = ['bg-indigo-50/20','bg-emerald-50/20','bg-amber-50/20','bg-purple-50/20','bg-rose-50/20','bg-cyan-50/20']
-const BAB_HOV_SUB = ['hover:bg-indigo-50/50','hover:bg-emerald-50/50','hover:bg-amber-50/50','hover:bg-purple-50/50','hover:bg-rose-50/50','hover:bg-cyan-50/50']
+const BAB_BG = ['bg-indigo-50/70', 'bg-emerald-50/70', 'bg-amber-50/70', 'bg-purple-50/70', 'bg-rose-50/70', 'bg-cyan-50/70']
+const BAB_TEXT = ['text-indigo-800', 'text-emerald-800', 'text-amber-800', 'text-purple-800', 'text-rose-800', 'text-cyan-800']
+const BAB_HOVER = ['hover:bg-indigo-100/70', 'hover:bg-emerald-100/70', 'hover:bg-amber-100/70', 'hover:bg-purple-100/70', 'hover:bg-rose-100/70', 'hover:bg-cyan-100/70']
+const BAB_BG_SUB = ['bg-indigo-50/20', 'bg-emerald-50/20', 'bg-amber-50/20', 'bg-purple-50/20', 'bg-rose-50/20', 'bg-cyan-50/20']
+const BAB_HOV_SUB = ['hover:bg-indigo-50/50', 'hover:bg-emerald-50/50', 'hover:bg-amber-50/50', 'hover:bg-purple-50/50', 'hover:bg-rose-50/50', 'hover:bg-cyan-50/50']
 
 // ─── Local Storage Offline Queue Helpers ─────────────────────────────────────
 const PENDING_GRADES_KEY = 'ebudimulia_pending_grades'
@@ -86,7 +87,6 @@ const isKarakterKomponen = (nama, deskripsi = '') => {
     n.startsWith('NIK_') ||
     n.includes('N. INDIKATOR') ||
     n.includes('INDIKATOR KARAKTER') ||
-    d.includes('KARAKTER') ||
     d.includes('INDIKATOR_KARAKTER')
   );
 };
@@ -103,10 +103,14 @@ export default function NilaiGuruSection({ session, activeTa }) {
   // Step state: 1=Pilih Konteks, 2=Kelola BAB/TP, 3=Target Kelas, 4=Input Nilai
 
   // Context
-  const [selectedMapelId, setSelectedMapelId]     = useState('')
+  const [selectedMapelId, setSelectedMapelId] = useState('')
   const [selectedSemesterId, setSelectedSemesterId] = useState('')
-  const [targetKelasList, setTargetKelasList]     = useState([])
-  const [activeTabKelas, setActiveTabKelas]       = useState('')
+  const [targetKelasList, setTargetKelasList] = useState([])
+  const [activeTabKelas, setActiveTabKelas] = useState('')
+  const [loadedStudentsKelas, setLoadedStudentsKelas] = useState('')
+  const [loadedNilaiKelas, setLoadedNilaiKelas] = useState('')
+  const activeTabKelasRef = useRef('')
+  activeTabKelasRef.current = activeTabKelas
   const [slideDirection, setSlideDirection] = useState('right')
   const [isTransitioning, setIsTransitioning] = useState(false)
   const [animKey, setAnimKey] = useState(0)
@@ -143,6 +147,7 @@ export default function NilaiGuruSection({ session, activeTa }) {
   const [keypadSize, setKeypadSize] = useState("normal") // "compact" | "normal"
   const [disableNativeKeyboard, setDisableNativeKeyboard] = useState(false)
   const [activeCellInfo, setActiveCellInfo] = useState(null) // { row, col, student, komponen, value }
+  const [chatTargetStudent, setChatTargetStudent] = useState(null) // siswa yang sedang dibuka pop-up Chat WA
   const [keypadPos, setKeypadPos] = useState({ x: 16, y: 80 }) // offset from right and bottom
 
   // Deteksi HP (Mobile / Android APK / Touchscreen smartphone) vs Laptop/PC
@@ -355,46 +360,46 @@ export default function NilaiGuruSection({ session, activeTa }) {
   }, [activeTabKelas, selectedMapelId, selectedSemesterId])
 
   // Data
-  const [semesters, setSemesters]   = useState([])
-  const [komponen, setKomponen]     = useState([])
-  const [students, setStudents]     = useState([])
-  const [nilaiData, setNilaiData]   = useState({})
+  const [semesters, setSemesters] = useState([])
+  const [komponen, setKomponen] = useState([])
+  const [students, setStudents] = useState([])
+  const [nilaiData, setNilaiData] = useState({})
   const [savingCells, setSavingCells] = useState(new Set())
-  const [errorCells, setErrorCells]   = useState({})
+  const [errorCells, setErrorCells] = useState({})
   const [isSyncingPending, setIsSyncingPending] = useState(false)
-  const [refreshingNilai, setRefreshingNilai]   = useState(false)
-  const [katrolBackupMap, setKatrolBackupMap]   = useState({}) // { [komponen_id]: backupRow }
+  const [refreshingNilai, setRefreshingNilai] = useState(false)
+  const [katrolBackupMap, setKatrolBackupMap] = useState({}) // { [komponen_id]: backupRow }
   const [katrolTargetKomponen, setKatrolTargetKomponen] = useState(null)
-  const [showEraporModal, setShowEraporModal]   = useState(false)
+  const [showEraporModal, setShowEraporModal] = useState(false)
 
   // BAB/TP form
-  const [showAddBab, setShowAddBab]         = useState(false)
-  const [newBabNama, setNewBabNama]         = useState('')
-  const [newBabRombel, setNewBabRombel]     = useState('')
+  const [showAddBab, setShowAddBab] = useState(false)
+  const [newBabNama, setNewBabNama] = useState('')
+  const [newBabRombel, setNewBabRombel] = useState('')
   const [newBabSemesterId, setNewBabSemesterId] = useState('')
   const [newBabTargetKelas, setNewBabTargetKelas] = useState([])
-  const [addingTpToBab, setAddingTpToBab]   = useState(null)
-  const [newTpNama, setNewTpNama]           = useState('')
+  const [addingTpToBab, setAddingTpToBab] = useState(null)
+  const [newTpNama, setNewTpNama] = useState('')
   const [newTpDeskripsi, setNewTpDeskripsi] = useState('')
-  const [newTpBobot, setNewTpBobot]         = useState('1')
+  const [newTpBobot, setNewTpBobot] = useState('1')
   const [newTpTargetKelas, setNewTpTargetKelas] = useState([])
   const [addingKomponen, setAddingKomponen] = useState(false)
 
   // Manage BAB/TP panel
   const [selectedBabToManage, setSelectedBabToManage] = useState(null)
-  const [editBabName, setEditBabName]                 = useState('')
-  const [selectedTpToManage, setSelectedTpToManage]   = useState(null)
-  const [editTpData, setEditTpData]                   = useState({ nama: '', deskripsi: '', bobot: '1', target_kelas: [], instruksi: '', lampiran_urls: [] })
+  const [editBabName, setEditBabName] = useState('')
+  const [selectedTpToManage, setSelectedTpToManage] = useState(null)
+  const [editTpData, setEditTpData] = useState({ nama: '', deskripsi: '', bobot: '1', target_kelas: [], instruksi: '', lampiran_urls: [] })
   const [uploadingAttachment, setUploadingAttachment] = useState(false)
-  const [editingMetode, setEditingMetode]             = useState(null)
+  const [editingMetode, setEditingMetode] = useState(null)
 
   const [manualBobotPending, setManualBobotPending] = useState(false)
   const [manualBobotValues, setManualBobotValues] = useState({})
 
   // Upload Excel
   const [uploadProgress, setUploadProgress] = useState(null)
-  const [uploadResult, setUploadResult]     = useState(null)
-  
+  const [uploadResult, setUploadResult] = useState(null)
+
   // New injected states
   const [babOpen, setBabOpen] = useState({})
   const [kkm, setKkm] = useState(75)
@@ -433,7 +438,7 @@ export default function NilaiGuruSection({ session, activeTa }) {
 
 
   // Session data
-  const waliKelas  = session?.kelas?.filter(k => activeTa && k.tahun_ajaran_id == activeTa?.id).map(k => k.kelas) || []
+  const waliKelas = session?.kelas?.filter(k => activeTa && k.tahun_ajaran_id == activeTa?.id).map(k => k.kelas) || []
   const [localMapelRaw, setLocalMapelRaw] = useState(session?.guru_mapel_raw || [])
 
   useEffect(() => {
@@ -452,19 +457,19 @@ export default function NilaiGuruSection({ session, activeTa }) {
           setLocalMapelRaw(dGm)
           return
         }
-      } catch (e) {}
+      } catch (e) { }
 
       try {
         const { data: rpcGm } = await supabase.rpc('fn_get_guru_mapel', { p_guru_id: session.id })
         if (rpcGm && Array.isArray(rpcGm) && rpcGm.length > 0) {
           setLocalMapelRaw(rpcGm)
         }
-      } catch (e) {}
+      } catch (e) { }
     }
     fetchMapelFallback()
   }, [session?.id, session?.guru_mapel_raw])
 
-  const mapelRaw   = (localMapelRaw.length > 0 ? localMapelRaw : (session?.guru_mapel_raw || [])).filter(m => !m.tahun_ajaran_id || !activeTa || m.tahun_ajaran_id == activeTa?.id)
+  const mapelRaw = (localMapelRaw.length > 0 ? localMapelRaw : (session?.guru_mapel_raw || [])).filter(m => !m.tahun_ajaran_id || !activeTa || m.tahun_ajaran_id == activeTa?.id)
   const uniqueMapels = mapelRaw.reduce((acc, m) => {
     const id = m.mata_pelajaran_id
     const nama = m.mata_pelajaran?.nama
@@ -486,13 +491,13 @@ export default function NilaiGuruSection({ session, activeTa }) {
   useEffect(() => {
     if (!activeTargetKelas || activeTargetKelas.length === 0) return
     const fetchMaxName = async () => {
-       const { data } = await supabase.from('siswa_lengkap').select('nama_lengkap').in('kelas', activeTargetKelas)
-       if (data && data.length > 0) {
-          const maxLen = Math.max(...data.map(d => (d.nama_lengkap || '').length))
-          // 1 char ~ 7.5px in standard fonts. Add 40px for padding
-          const calculatedWidth = Math.max(200, Math.ceil(maxLen * 7.5 + 40))
-          setMaxNamaWidth(calculatedWidth)
-       }
+      const { data } = await supabase.from('siswa_lengkap').select('nama_lengkap').in('kelas', activeTargetKelas)
+      if (data && data.length > 0) {
+        const maxLen = Math.max(...data.map(d => (d.nama_lengkap || '').length))
+        // 1 char ~ 7.5px in standard fonts. Add 40px for padding
+        const calculatedWidth = Math.max(200, Math.ceil(maxLen * 7.5 + 40))
+        setMaxNamaWidth(calculatedWidth)
+      }
     }
     fetchMaxName()
   }, [activeTargetKelas])
@@ -615,7 +620,7 @@ export default function NilaiGuruSection({ session, activeTa }) {
           if (Array.isArray(parsed)) {
             return parsed.some(c => String(c || '').trim().toUpperCase() === curClass)
           }
-        } catch (_) {}
+        } catch (_) { }
         return k.target_kelas.toUpperCase().includes(curClass)
       }
       if (k.kelas) {
@@ -655,7 +660,7 @@ export default function NilaiGuruSection({ session, activeTa }) {
     const deduped = sortedFiltered.filter(k => {
       const isPsts = (k.bab_nama || '').toUpperCase().includes('PSTS') || (k.nama || '').toUpperCase().includes('PSTS')
       const isPsas = (k.bab_nama || '').toUpperCase().includes('PSAS') || (k.bab_nama || '').toUpperCase().includes('PSAT') ||
-                     (k.nama || '').toUpperCase().includes('PSAS') || (k.nama || '').toUpperCase().includes('PSAT')
+        (k.nama || '').toUpperCase().includes('PSAS') || (k.nama || '').toUpperCase().includes('PSAT')
       if (isPsts && raporSettings.show_kolom_psts === 'false') return false
       if (isPsas && raporSettings.show_kolom_psas === 'false') return false
 
@@ -683,8 +688,8 @@ export default function NilaiGuruSection({ session, activeTa }) {
 
   // List of BABs in current context that have NO semester assigned
   const unassignedSemesterBabs = useMemo(() => {
-    const unassigned = komponen.filter(k => 
-      !k.semester_id && 
+    const unassigned = komponen.filter(k =>
+      !k.semester_id &&
       !isPstsOrPsas(k.bab_nama || k.nama) &&
       (
         !currentRombel ||
@@ -706,7 +711,7 @@ export default function NilaiGuruSection({ session, activeTa }) {
         if (isPsas && raporSettings.show_kolom_psas === 'false') return false
         return true
       })
-      .sort((a,b) => {
+      .sort((a, b) => {
         const isPstsA = a.toUpperCase().includes('PSTS');
         const isPstsB = b.toUpperCase().includes('PSTS');
         const isPsasA = a.toUpperCase().includes('PSAS') || a.toUpperCase().includes('PSAT');
@@ -716,7 +721,7 @@ export default function NilaiGuruSection({ session, activeTa }) {
         if (isPstsB && !isPstsA) return isPsasA ? 1 : -1;
         if (isPsasA && !isPsasB) return 1;
         if (isPsasB && !isPsasA) return -1;
-        
+
         const matchA = a.match(/\d+/);
         const matchB = b.match(/\d+/);
         if (matchA && matchB) {
@@ -731,8 +736,8 @@ export default function NilaiGuruSection({ session, activeTa }) {
     if (!currentRombel) return uniqueBabsClass.filter(b => !isPstsOrPsas(b))
     const babs = [...new Set(
       komponen
-        .filter(k => 
-          k.semester_id === selectedSemesterId && 
+        .filter(k =>
+          k.semester_id === selectedSemesterId &&
           !isPstsOrPsas(k.bab_nama) &&
           (k.target_kelas || []).some(c => classesForRombel.includes(c))
         )
@@ -835,7 +840,7 @@ export default function NilaiGuruSection({ session, activeTa }) {
     if (!babName) return [];
     const currentRombel = activeTabKelas ? activeTabKelas.replace(/\D/g, '') : '';
     const babKomps = (komponen || []).filter(k => k.bab_nama === babName);
-    
+
     // If currently viewing a specific class/rombel, prioritize TPs of that rombel
     const rombelKomps = currentRombel
       ? babKomps.filter(k => (k.target_kelas || []).some(c => c.replace(/\D/g, '') === currentRombel))
@@ -888,8 +893,10 @@ export default function NilaiGuruSection({ session, activeTa }) {
   }, [selectedMapelId, selectedSemesterId])
 
   useEffect(() => {
+    setLoadedStudentsKelas('')
+    setLoadedNilaiKelas('')
     if (activeTabKelas && selectedMapelId && selectedSemesterId) {
-      fetchStudents()
+      fetchStudents(activeTabKelas)
       fetchConfigAkhir()
     } else {
       setStudents([])
@@ -901,8 +908,14 @@ export default function NilaiGuruSection({ session, activeTa }) {
   const classKompIdsStr = classKomponenRaw.map(k => k.id).sort().join(',')
   const studentNisnsStr = students.map(s => String(s.nisn)).sort().join(',')
   useEffect(() => {
-    if (classKomponenRaw.length > 0 && students.length > 0) fetchNilai()
-  }, [classKompIdsStr, studentNisnsStr])
+    if (!activeTabKelas || loadedStudentsKelas !== activeTabKelas) return
+    if (classKomponenRaw.length > 0 && students.length > 0) {
+      fetchNilai(false, activeTabKelas)
+    } else {
+      setNilaiData({})
+      setLoadedNilaiKelas(activeTabKelas)
+    }
+  }, [classKompIdsStr, studentNisnsStr, loadedStudentsKelas, activeTabKelas])
 
 
 
@@ -939,7 +952,7 @@ export default function NilaiGuruSection({ session, activeTa }) {
       .eq('mata_pelajaran_id', selectedMapelId)
       .eq('kelas', activeTabKelas)
       .maybeSingle()
-    
+
     // Check if current class already has PTS selection
     let rombelPtsBabs = data?.bobot_detail?.pts_selected_babs || null
     let rombelPtsConfirmed = data?.bobot_detail?.pts_confirmed ?? false
@@ -954,10 +967,10 @@ export default function NilaiGuruSection({ session, activeTa }) {
         .eq('semester_id', selectedSemesterId)
         .eq('mata_pelajaran_id', selectedMapelId)
 
-      const siblingMatch = (rombelConfigs || []).find(c => 
+      const siblingMatch = (rombelConfigs || []).find(c =>
         c.kelas && classesForRombel.includes(c.kelas) &&
-        c.bobot_detail?.pts_selected_babs && 
-        Array.isArray(c.bobot_detail.pts_selected_babs) && 
+        c.bobot_detail?.pts_selected_babs &&
+        Array.isArray(c.bobot_detail.pts_selected_babs) &&
         c.bobot_detail.pts_selected_babs.length > 0
       )
       if (siblingMatch) {
@@ -977,9 +990,9 @@ export default function NilaiGuruSection({ session, activeTa }) {
     const effectiveMetode = masterMetode
     const effectiveIncludeKar = masterIncludeKar
 
-    setConfigAkhir({ 
-      metode_hitung: effectiveMetode, 
-      bobot_detail: mergedBobot, 
+    setConfigAkhir({
+      metode_hitung: effectiveMetode,
+      bobot_detail: mergedBobot,
       include_karakter: effectiveIncludeKar,
       is_visible: data?.is_visible ?? false,
       is_locked: true
@@ -1018,24 +1031,24 @@ export default function NilaiGuruSection({ session, activeTa }) {
       data = fbData || []
     }
     let d = data || []
-    
+
     // Auto-heal corrupted target_kelas (e.g. from previous bugs where Kelas 9 was mixed with Kelas 8)
     const corruptedIds = d.filter(k => k.target_kelas && k.target_kelas.length > 0 && new Set(k.target_kelas.map(c => c.replace(/\D/g, ''))).size > 1)
     if (corruptedIds.length > 0) {
-       d = d.map(k => {
-           if (k.target_kelas && k.target_kelas.length > 0) {
-               const trueRombel = (k.kelas || k.target_kelas[0]).replace(/\D/g, '');
-               return { ...k, target_kelas: k.target_kelas.filter(c => c.replace(/\D/g, '') === trueRombel) }
-           }
-           return k;
-       })
-       corruptedIds.forEach(async (corrupted) => {
-           const trueRombel = (corrupted.kelas || corrupted.target_kelas[0]).replace(/\D/g, '');
-           const newTarget = corrupted.target_kelas.filter(c => c.replace(/\D/g, '') === trueRombel);
-           await supabase.from('nilai_komponen').update({ target_kelas: newTarget }).eq('id', corrupted.id);
-       })
+      d = d.map(k => {
+        if (k.target_kelas && k.target_kelas.length > 0) {
+          const trueRombel = (k.kelas || k.target_kelas[0]).replace(/\D/g, '');
+          return { ...k, target_kelas: k.target_kelas.filter(c => c.replace(/\D/g, '') === trueRombel) }
+        }
+        return k;
+      })
+      corruptedIds.forEach(async (corrupted) => {
+        const trueRombel = (corrupted.kelas || corrupted.target_kelas[0]).replace(/\D/g, '');
+        const newTarget = corrupted.target_kelas.filter(c => c.replace(/\D/g, '') === trueRombel);
+        await supabase.from('nilai_komponen').update({ target_kelas: newTarget }).eq('id', corrupted.id);
+      })
     }
-    
+
     // Auto-heal Penilaian Sumatif grouping to separate PSTS and PSAS
     const sumatifKomp = d.filter(k => k.bab_nama === 'Penilaian Sumatif' && (k.nama === 'PSTS 1' || k.nama === 'PSTS 2' || k.nama === 'PSAS' || k.nama === 'PSAT'));
     if (sumatifKomp.length > 0) {
@@ -1049,14 +1062,14 @@ export default function NilaiGuruSection({ session, activeTa }) {
         await supabase.from('nilai_komponen').update({ bab_nama: sk.nama, nama: 'Nilai' }).eq('id', sk.id);
       });
     }
-    
+
     // Auto-generate PSTS and PSAS components if they don't exist
     const currentSem = semesters.find(s => s.id === selectedSemesterId);
     if (currentSem && selectedMapelId) {
       const isSem1 = currentSem.nomor === 1;
       const t1Name = isSem1 ? 'PSTS 1' : 'PSTS 2';
       const t2Name = isSem1 ? 'PSAS' : 'PSAT';
-      
+
       const missingKomp = [];
       const toUpdateKomp = []; // existing PSTS/PSAS that need target_kelas expansion
 
@@ -1066,7 +1079,7 @@ export default function NilaiGuruSection({ session, activeTa }) {
 
         const hasT1 = d.find(k => k.semester_id === selectedSemesterId && (k.nama === t1Name || k.bab_nama === t1Name) && k.target_kelas?.some(c => c.replace(/\D/g, '') === rombel));
         if (!hasT1) {
-           missingKomp.push({ bab_nama: t1Name, nama: 'Nilai', bobot: 1, urutan: 998, target_kelas: classesForRombel, kelas: classesForRombel[0], metode_hitung: 'rata_rata', is_nilai_visible: false, guru_id: session.id, tahun_ajaran_id: activeTa.id, semester_id: selectedSemesterId, mata_pelajaran_id: selectedMapelId });
+          missingKomp.push({ bab_nama: t1Name, nama: 'Nilai', bobot: 1, urutan: 998, target_kelas: classesForRombel, kelas: classesForRombel[0], metode_hitung: 'rata_rata', is_nilai_visible: false, guru_id: session.id, tahun_ajaran_id: activeTa.id, semester_id: selectedSemesterId, mata_pelajaran_id: selectedMapelId });
         } else {
           // Heal: add any newly assigned classes missing from existing PSTS
           const missingClasses = classesForRombel.filter(c => !(hasT1.target_kelas || []).includes(c));
@@ -1079,7 +1092,7 @@ export default function NilaiGuruSection({ session, activeTa }) {
 
         const hasT2 = d.find(k => k.semester_id === selectedSemesterId && (k.nama === t2Name || k.bab_nama === t2Name) && k.target_kelas?.some(c => c.replace(/\D/g, '') === rombel));
         if (!hasT2) {
-           missingKomp.push({ bab_nama: t2Name, nama: 'Nilai', bobot: 1, urutan: 999, target_kelas: classesForRombel, kelas: classesForRombel[0], metode_hitung: 'rata_rata', is_nilai_visible: false, guru_id: session.id, tahun_ajaran_id: activeTa.id, semester_id: selectedSemesterId, mata_pelajaran_id: selectedMapelId });
+          missingKomp.push({ bab_nama: t2Name, nama: 'Nilai', bobot: 1, urutan: 999, target_kelas: classesForRombel, kelas: classesForRombel[0], metode_hitung: 'rata_rata', is_nilai_visible: false, guru_id: session.id, tahun_ajaran_id: activeTa.id, semester_id: selectedSemesterId, mata_pelajaran_id: selectedMapelId });
         } else {
           // Heal: add any newly assigned classes missing from existing PSAS
           const missingClasses = classesForRombel.filter(c => !(hasT2.target_kelas || []).includes(c));
@@ -1096,7 +1109,7 @@ export default function NilaiGuruSection({ session, activeTa }) {
         const { data: inserted } = await supabase.from('nilai_komponen').insert(missingKomp).select();
         if (inserted) {
           d = [...d, ...inserted];
-          d.sort((a,b) => a.urutan - b.urutan);
+          d.sort((a, b) => a.urutan - b.urutan);
         }
       }
 
@@ -1122,31 +1135,39 @@ export default function NilaiGuruSection({ session, activeTa }) {
     else if (activeTargetKelas.length > 0 && !activeTabKelas) setActiveTabKelas(activeTargetKelas[0])
   }
 
-  const fetchStudents = async () => {
+  const fetchStudents = async (targetKelasParam = activeTabKelas) => {
+    const targetKelas = targetKelasParam || activeTabKelas
+    if (!targetKelas) return
     const { data } = await supabase.from('siswa_lengkap')
       .select('nisn, nama_lengkap, kelas')
-      .eq('kelas', activeTabKelas)
+      .eq('kelas', targetKelas)
       .eq('tahun_ajaran_id', activeTa.id)
       .order('nama_lengkap')
+    if (activeTabKelasRef.current !== targetKelas) return
     setStudents(data || [])
-    
+    setLoadedStudentsKelas(targetKelas)
+
     // Slight delay to allow data to render before starting animation
     setTimeout(() => {
-        setIsTransitioning(false)
-        setAnimKey(prev => prev + 1)
+      setIsTransitioning(false)
+      setAnimKey(prev => prev + 1)
     }, 10)
   }
-  const fetchNilai = async (isManual = false) => {
+  const fetchNilai = async (isManual = false, targetKelasParam = activeTabKelas) => {
+    const targetKelas = targetKelasParam || activeTabKelas
     const ids = classKomponenRaw.map(k => k.id)
     const nisnList = students.map(s => String(s.nisn))
-    if (ids.length === 0 || nisnList.length === 0) return
+    if (ids.length === 0 || nisnList.length === 0) {
+      if (targetKelas && activeTabKelasRef.current === targetKelas) setLoadedNilaiKelas(targetKelas)
+      return
+    }
     if (isManual) setRefreshingNilai(true)
 
     try {
       // Auto-revalidate Supabase session in case JWT expired while tab was sleeping
       const { data: authData } = await supabase.auth.getSession()
       if (!authData?.session) {
-        await supabase.auth.refreshSession().catch(() => {})
+        await supabase.auth.refreshSession().catch(() => { })
       }
 
       let { data, error } = await supabase
@@ -1157,7 +1178,7 @@ export default function NilaiGuruSection({ session, activeTa }) {
 
       if (error) {
         console.warn('[NilaiGuru] Error fetching grades, attempting session refresh:', error)
-        await supabase.auth.refreshSession().catch(() => {})
+        await supabase.auth.refreshSession().catch(() => { })
         const { data: retryData } = await supabase
           .from('nilai_siswa')
           .select('*')
@@ -1166,21 +1187,25 @@ export default function NilaiGuruSection({ session, activeTa }) {
         if (retryData) data = retryData
       }
 
+      if (activeTabKelasRef.current !== targetKelas) return
+
       const map = {}
-      ;(data || []).forEach(n => {
-        if (!map[n.komponen_id]) map[n.komponen_id] = {}
-        map[n.komponen_id][n.siswa_nisn] = n.nilai
-      })
+        ; (data || []).forEach(n => {
+          if (!map[n.komponen_id]) map[n.komponen_id] = {}
+          map[n.komponen_id][n.siswa_nisn] = n.nilai
+        })
       setNilaiData(map)
+      if (targetKelas) setLoadedNilaiKelas(targetKelas)
 
       // Fetch backup katrol untuk kolom-kolom aktif di kelas ini (silent jika tabel belum dibuat)
-      if (activeTabKelas && ids.length > 0) {
+      if (targetKelas && ids.length > 0) {
         try {
           const { data: bData, error: bErr } = await supabase
             .from('nilai_katrol_backup')
             .select('*')
             .in('komponen_id', ids)
-            .eq('kelas', activeTabKelas)
+            .eq('kelas', targetKelas)
+          if (activeTabKelasRef.current !== targetKelas) return
           if (!bErr && Array.isArray(bData)) {
             const bMap = {}
             bData.forEach(b => { bMap[b.komponen_id] = b })
@@ -1341,7 +1366,7 @@ export default function NilaiGuruSection({ session, activeTa }) {
   // ─── Handlers ─────────────────────────────────────────────────────────────
   const handleAddBab = async () => {
     const classesForRombel = uniqueClassesForMapel.filter(c => c.replace(/\D/g, '') === newBabRombel)
-    
+
     if (!newBabNama.trim() || !newBabRombel || classesForRombel.length === 0) {
       alert('Nama BAB, tingkat kelas (rombel), dan target kelas harus diisi!');
       return;
@@ -1351,23 +1376,23 @@ export default function NilaiGuruSection({ session, activeTa }) {
       return;
     }
     let finalName = newBabNama.trim()
-    
+
     // Auto format "Bab X:"
     if (!finalName.toLowerCase().startsWith('bab') && !finalName.toUpperCase().includes('PSTS') && !finalName.toUpperCase().includes('PSAS') && !finalName.toUpperCase().includes('PSAT')) {
-       const classBabs = komponen.filter(k => k.target_kelas && k.target_kelas.some(c => c.replace(/\D/g, '') === newBabRombel))
-       const uniqueBabs = [...new Set(classBabs.filter(k => k.bab_nama?.toLowerCase().startsWith('bab')).map(k => k.bab_nama))]
-       const nextNum = uniqueBabs.length + 1
-       finalName = `Bab ${nextNum}: ${finalName}`
+      const classBabs = komponen.filter(k => k.target_kelas && k.target_kelas.some(c => c.replace(/\D/g, '') === newBabRombel))
+      const uniqueBabs = [...new Set(classBabs.filter(k => k.bab_nama?.toLowerCase().startsWith('bab')).map(k => k.bab_nama))]
+      const nextNum = uniqueBabs.length + 1
+      finalName = `Bab ${nextNum}: ${finalName}`
     }
-    
+
     // Check duplication for specific rombel
     if (!komponen.find(k => k.bab_nama === finalName && k.target_kelas && k.target_kelas.some(c => c.replace(/\D/g, '') === newBabRombel))) {
       setAddingKomponen(true)
       const maxUrutan = komponen.length > 0 ? Math.max(...komponen.map(k => k.urutan)) + 1 : 0
-      
+
       // Check if N. Karakter already exists for this BAB and this specific rombel
-      const hasKar = komponen.some(k => 
-        (k.bab_nama || '').trim().toUpperCase() === finalName.trim().toUpperCase() && 
+      const hasKar = komponen.some(k =>
+        (k.bab_nama || '').trim().toUpperCase() === finalName.trim().toUpperCase() &&
         isKarakterKomponen(k.nama, k.deskripsi) &&
         (k.target_kelas || []).some(c => c.replace(/\D/g, '') === newBabRombel)
       );
@@ -1410,22 +1435,22 @@ export default function NilaiGuruSection({ session, activeTa }) {
     } else {
       alert('BAB tersebut sudah ada di kelas ini.')
     }
-    
+
     // Do NOT close the modal, so user can rapidly add another bab
     setNewBabNama('')
   }
   const handleAddTp = async () => {
     if (!newTpNama.trim() || !addingTpToBab || newTpTargetKelas.length === 0) {
-       alert('Nama TP dan kelas target harus diisi!');
-       return;
+      alert('Nama TP dan kelas target harus diisi!');
+      return;
     }
     setAddingKomponen(true)
-    
+
     const maxUrutan = komponen.length > 0 ? Math.max(...komponen.map(k => k.urutan)) + 1 : 0
     const existingInBab = komponen.find(k => k.bab_nama === addingTpToBab)
     const metodeHitung = existingInBab ? (existingInBab.metode_hitung || 'rata_rata') : 'rata_rata'
     const semesterIdForTp = (existingInBab && existingInBab.semester_id) ? existingInBab.semester_id : (selectedSemesterId || null);
-    
+
     const { error } = await supabase.from('nilai_komponen').insert({
       guru_id: session.id,
       tahun_ajaran_id: activeTa.id,
@@ -1441,7 +1466,7 @@ export default function NilaiGuruSection({ session, activeTa }) {
       metode_hitung: metodeHitung,
       is_nilai_visible: false
     })
-    
+
     setAddingKomponen(false)
     if (error) {
       alert('Gagal: ' + error.message)
@@ -1460,8 +1485,8 @@ export default function NilaiGuruSection({ session, activeTa }) {
   const handleOpenAddKarakter = (babNama) => {
     if (!babNama) return
     const currentRombel = activeTabKelas ? activeTabKelas.replace(/\D/g, '') : ''
-    const existingKar = (komponen || []).find(k => 
-      k.bab_nama === babNama && 
+    const existingKar = (komponen || []).find(k =>
+      k.bab_nama === babNama &&
       isKarakterKomponen(k.nama, k.deskripsi) &&
       (!currentRombel || (k.target_kelas || []).some(c => c.replace(/\D/g, '') === currentRombel) || (k.kelas && k.kelas.replace(/\D/g, '') === currentRombel))
     )
@@ -1486,7 +1511,7 @@ export default function NilaiGuruSection({ session, activeTa }) {
     try {
       // Check if an N. Karakter already exists in this BAB specifically for current rombel
       const currentRombel = activeTabKelas ? activeTabKelas.replace(/\D/g, '') : ''
-      const existingKarInBab = (komponen || []).find(k => 
+      const existingKarInBab = (komponen || []).find(k =>
         k.bab_nama === karakterModalBab &&
         isKarakterKomponen(k.nama, k.deskripsi) &&
         (!currentRombel || (k.target_kelas || []).some(c => c.replace(/\D/g, '') === currentRombel) || (k.kelas && k.kelas.replace(/\D/g, '') === currentRombel))
@@ -1505,7 +1530,7 @@ export default function NilaiGuruSection({ session, activeTa }) {
       } else {
         const availableClasses = getAvailableClassesForBab(karakterModalBab)
         const finalClasses = targetClasses && targetClasses.length > 0 ? targetClasses : availableClasses
-        const existingInBab = (komponen || []).find(k => 
+        const existingInBab = (komponen || []).find(k =>
           k.bab_nama === karakterModalBab &&
           (!currentRombel || (k.target_kelas || []).some(c => c.replace(/\D/g, '') === currentRombel))
         ) || (komponen || []).find(k => k.bab_nama === karakterModalBab)
@@ -1814,7 +1839,7 @@ export default function NilaiGuruSection({ session, activeTa }) {
     }
   }
 
-  
+
   const handleDeleteKomponen = async (id) => {
     const targetKomp = komponen.find(k => k.id === id)
     if (targetKomp && isPstsOrPsas(targetKomp.bab_nama || targetKomp.nama)) {
@@ -1958,14 +1983,14 @@ export default function NilaiGuruSection({ session, activeTa }) {
       return
     }
     const confirmed = await requestConfirm({
-       title: "Hapus BAB / Penilaian",
-       message: `Yakin ingin menghapus "${babNama}" beserta seluruh TP di dalamnya secara permanen?`,
-       confirmText: "Hapus",
-       cancelText: "Batal",
-       confirmColor: "bg-rose-600 hover:bg-rose-700 text-white"
+      title: "Hapus BAB / Penilaian",
+      message: `Yakin ingin menghapus "${babNama}" beserta seluruh TP di dalamnya secara permanen?`,
+      confirmText: "Hapus",
+      cancelText: "Batal",
+      confirmColor: "bg-rose-600 hover:bg-rose-700 text-white"
     });
     if (!confirmed) return;
-    
+
     const ids = komponen.filter(k => k.bab_nama === babNama).map(k => k.id);
     const { error } = await supabase.from('nilai_komponen').delete().in('id', ids);
     if (error) {
@@ -1982,14 +2007,14 @@ export default function NilaiGuruSection({ session, activeTa }) {
       const komp = classKomponen.filter(k => k.bab_nama === babNama);
       const vals = {};
       komp.forEach(k => {
-         // Default if previously not set properly
-         vals[k.id] = (k.bobot !== undefined && k.bobot !== null) ? k.bobot : (100/komp.length);
+        // Default if previously not set properly
+        vals[k.id] = (k.bobot !== undefined && k.bobot !== null) ? k.bobot : (100 / komp.length);
       });
       setManualBobotValues(vals);
       setManualBobotPending(true);
       return;
     }
-    
+
     setManualBobotPending(false);
     const ids = komponen.filter(k => k.bab_nama === babNama).map(k => k.id)
     for (const id of ids) {
@@ -1998,21 +2023,21 @@ export default function NilaiGuruSection({ session, activeTa }) {
     setEditingMetode(null)
     fetchKomponen()
   }
-  
+
   const handleSaveManualBobot = async (babNama) => {
     let sum = 0;
     Object.values(manualBobotValues).forEach(v => sum += Number(v));
     if (Math.abs(sum - 100) > 0.01) {
-       alert(`Total bobot harus 100%. Saat ini: ${sum}%`);
-       return;
+      alert(`Total bobot harus 100%. Saat ini: ${sum}%`);
+      return;
     }
-    
+
     const ids = classKomponen.filter(k => k.bab_nama === babNama).map(k => k.id);
     for (const id of ids) {
-       await supabase.from('nilai_komponen').update({ 
-         metode_hitung: 'bobot_manual',
-         bobot: Number(manualBobotValues[id])
-       }).eq('id', id);
+      await supabase.from('nilai_komponen').update({
+        metode_hitung: 'bobot_manual',
+        bobot: Number(manualBobotValues[id])
+      }).eq('id', id);
     }
     setManualBobotPending(false);
     fetchKomponen();
@@ -2032,12 +2057,12 @@ export default function NilaiGuruSection({ session, activeTa }) {
         is_visible: newConfig.is_visible ?? false,
         updated_at: new Date().toISOString()
       }, { onConflict: 'guru_id,tahun_ajaran_id,semester_id,mata_pelajaran_id,kelas' });
-      
+
       if (error) {
         alert('Gagal menyimpan visibilitas: ' + error.message);
         return false;
       }
-      
+
       setConfigAkhir(prev => ({ ...prev, is_visible: newConfig.is_visible ?? false }));
       setShowConfigAkhirModal(false);
       return true;
@@ -2066,9 +2091,9 @@ export default function NilaiGuruSection({ session, activeTa }) {
         .in('kelas', targetClassesToUpdate)
 
       const existingByKelas = {}
-      ;(existingConfigs || []).forEach(cfg => {
-        existingByKelas[cfg.kelas] = cfg
-      })
+        ; (existingConfigs || []).forEach(cfg => {
+          existingByKelas[cfg.kelas] = cfg
+        })
 
       const upsertRows = targetClassesToUpdate.map(cls => {
         const existing = existingByKelas[cls]
@@ -2228,6 +2253,9 @@ export default function NilaiGuruSection({ session, activeTa }) {
 
     const upsertPayloads = []
     const newNilaiDataUpdates = {}
+    let ignoredBlankOverwrites = 0
+    let overwriteCount = 0
+    const affectedColNames = new Set()
 
     for (let r = 0; r < grid.length; r++) {
       const targetRow = startRowIdx + r
@@ -2251,6 +2279,24 @@ export default function NilaiGuruSection({ session, activeTa }) {
           numVal = Math.max(0, Math.min(100, numVal))
         }
 
+        const existingRaw = nilaiData[komponen.id]?.[student.nisn]
+        const hasExisting = existingRaw !== undefined && existingRaw !== null && existingRaw !== '' && String(existingRaw).trim() !== '-'
+
+        // SMART SKIP ANTI-HAPUS: Jangan pernah menimpa nilai lama dengan sel kosong (NULL) saat paste dari Excel!
+        if (numVal === null && hasExisting) {
+          ignoredBlankOverwrites++
+          continue
+        }
+
+        // Skip jika nilainya sama persis (atau sama-sama kosong)
+        if (numVal === null && !hasExisting) continue
+        if (hasExisting && Number(existingRaw) === numVal) continue
+
+        if (hasExisting) {
+          overwriteCount++
+          affectedColNames.add(komponen.bab_nama && komponen.bab_nama !== komponen.nama ? `${komponen.bab_nama} (${komponen.nama})` : komponen.nama)
+        }
+
         if (!newNilaiDataUpdates[komponen.id]) {
           newNilaiDataUpdates[komponen.id] = {}
         }
@@ -2263,10 +2309,40 @@ export default function NilaiGuruSection({ session, activeTa }) {
           diinput_oleh: session.id,
           updated_at: new Date().toISOString()
         })
+      }
+    }
 
-        const inputEl = document.querySelector(`input[data-grade-row="${targetRow}"][data-grade-col="${targetCol}"]`)
-        if (inputEl) {
-          inputEl.value = numVal !== null ? numVal : ''
+    if (upsertPayloads.length === 0) {
+      if (ignoredBlankOverwrites > 0) {
+        alert(`Paste dibatalkan: ${ignoredBlankOverwrites} sel kosong diabaikan agar tidak menghapus nilai yang sudah tersimpan.`)
+      }
+      return
+    }
+
+    // Konfirmasi pengaman jika paste akan menimpa banyak nilai yang sudah ada
+    if (overwriteCount >= 3) {
+      const colList = Array.from(affectedColNames).slice(0, 3).join(', ')
+      const ok = window.confirm(
+        `Paste ini akan menimpa ${overwriteCount} nilai yang sudah tersimpan di kolom ${colList} (Kelas ${activeTabKelas}).\n\nLanjutkan menimpa nilai lama?`
+      )
+      if (!ok) return
+    }
+
+    // Update nilai input DOM hanya setelah lolos konfirmasi
+    for (let r = 0; r < grid.length; r++) {
+      const targetRow = startRowIdx + r
+      if (targetRow >= students.length) break
+      const student = students[targetRow]
+      if (!student) continue
+      for (let c = 0; c < grid[r].length; c++) {
+        const targetCol = startColIdx + c
+        if (targetCol >= orderedKomponen.length) break
+        const komponen = orderedKomponen[targetCol]
+        if (!komponen) continue
+        const updatedVal = newNilaiDataUpdates[komponen.id]?.[student.nisn]
+        if (updatedVal !== undefined) {
+          const inputEl = document.querySelector(`input[data-grade-row="${targetRow}"][data-grade-col="${targetCol}"]`)
+          if (inputEl) inputEl.value = updatedVal !== null ? updatedVal : ''
         }
       }
     }
@@ -2309,9 +2385,9 @@ export default function NilaiGuruSection({ session, activeTa }) {
     }))
   }
 
-  // ─── Hitung Rata-rata ─────────────────────────────────────────────────────
-  const hitungRataRata = (nisn) => {
-    const babList = [...new Set(classKomponen.map(k => k.bab_nama || 'Lainnya'))].sort((a,b) => {
+  // ─── Hitung Nilai Akhir Mentah (desimal) & Bulat (0.5 ke atas) ────────────
+  const hitungRataRataRaw = (nisn) => {
+    const babList = [...new Set(classKomponen.map(k => k.bab_nama || 'Lainnya'))].sort((a, b) => {
       const isPstsA = a.toUpperCase().includes('PSTS');
       const isPstsB = b.toUpperCase().includes('PSTS');
       const isPsasA = a.toUpperCase().includes('PSAS') || a.toUpperCase().includes('PSAT');
@@ -2339,12 +2415,12 @@ export default function NilaiGuruSection({ session, activeTa }) {
         }
       })
       if (!hasVal || totalBobot === 0) return null
-      return +(totalNilai / totalBobot).toFixed(1)
+      return totalNilai / totalBobot
     }
 
     if (configAkhir.metode_hitung === METODE_BOBOT_KOMPONEN) {
       const babRata = babList.map(bab => ({ bab, rata: hitungRataBAB(bab) }))
-      return hitungBobotKomponen(babRata, parseBobotKomponen(configAkhir.bobot_detail)).akhir
+      return hitungBobotKomponen(babRata, parseBobotKomponen(configAkhir.bobot_detail)).akhirRaw
     } else if (configAkhir.metode_hitung === 'rata_rata_langsung') {
       let totalNilai = 0;
       let count = 0;
@@ -2358,26 +2434,28 @@ export default function NilaiGuruSection({ session, activeTa }) {
         }
       });
       if (count === 0) return null;
-      return +(totalNilai / count).toFixed(1);
+      return totalNilai / count;
     } else if (configAkhir.metode_hitung === 'bobot_manual') {
       let totalNilai = 0;
       let totalBobot = 0;
       babList.forEach(bab => {
         const rataBab = hitungRataBAB(bab);
         if (rataBab !== null) {
-           const bobot = Number(configAkhir.bobot_detail[bab] || 0);
-           totalNilai += rataBab * bobot;
-           totalBobot += bobot;
+          const bobot = Number(configAkhir.bobot_detail[bab] || 0);
+          totalNilai += rataBab * bobot;
+          totalBobot += bobot;
         }
       });
       if (totalBobot === 0) return null;
-      return (totalNilai / totalBobot).toFixed(1);
+      return totalNilai / totalBobot;
     } else {
       const vals = babList.map(bab => hitungRataBAB(bab)).filter(v => v !== null)
       if (vals.length === 0) return null
-      return +(vals.reduce((a, b) => a + b, 0) / vals.length).toFixed(1)
+      return vals.reduce((a, b) => a + b, 0) / vals.length
     }
   }
+
+  const hitungRataRata = (nisn) => roundNilaiAkhir(hitungRataRataRaw(nisn))
 
 
   // Nilai Akhir Bab = rata-rata dari rata-rata tiap BAB reguler (tanpa PSTS/PSAS)
@@ -2413,691 +2491,695 @@ export default function NilaiGuruSection({ session, activeTa }) {
 
   // ─── Export Excel (Rich Format) ───────────────────────────────────────────
   const generateClassSheet = async (kelas, classStudents, classKomp, classNilaiData, classConfigAkhir, wb, customMapelNama = null, customSheetName = null) => {
-      setIsExporting(true)
-      const sem = semesters.find(s => s.id === selectedSemesterId)
-      const mapelNama = customMapelNama || (uniqueMapels.find(m => m.id === selectedMapelId)?.nama || 'Mapel')
-      const sekolah = 'SMP BUDI MULIA'
-      const tahunAjaran = activeTa?.nama || ''
+    setIsExporting(true)
+    const sem = semesters.find(s => s.id === selectedSemesterId)
+    const mapelNama = customMapelNama || (uniqueMapels.find(m => m.id === selectedMapelId)?.nama || 'Mapel')
+    const sekolah = 'SMP BUDI MULIA'
+    const tahunAjaran = activeTa?.nama || ''
 
-      const babList = [...new Set(classKomp.map(k => k.bab_nama || 'Lainnya'))]
-        .filter(bab => {
-          const isPsts = bab.toUpperCase().includes('PSTS')
-          const isPsas = bab.toUpperCase().includes('PSAS') || bab.toUpperCase().includes('PSAT')
-          if (isPsts && raporSettings.show_kolom_psts === 'false') return false
-          if (isPsas && raporSettings.show_kolom_psas === 'false') return false
-          return true
-        })
-        .sort((a,b) => {
-          const isPstsA = a.toUpperCase().includes('PSTS');
-          const isPstsB = b.toUpperCase().includes('PSTS');
-          const isPsasA = a.toUpperCase().includes('PSAS') || a.toUpperCase().includes('PSAT');
-          const isPsasB = b.toUpperCase().includes('PSAS') || b.toUpperCase().includes('PSAT');
-          if (isPstsA && !isPstsB) return isPsasB ? -1 : 1;
-          if (isPstsB && !isPstsA) return isPsasA ? 1 : -1;
-          if (isPsasA && !isPsasB) return 1;
-          if (isPsasB && !isPsasA) return -1;
-          const matchA = a.match(/\d+/);
-          const matchB = b.match(/\d+/);
-          if (matchA && matchB) return parseInt(matchA[0]) - parseInt(matchB[0]);
-          return a.localeCompare(b);
-        })
-      const babKomponenMap = {}
-      babList.forEach(bab => {
-        babKomponenMap[bab] = classKomp.filter(k => (k.bab_nama || 'Lainnya') === bab).sort(sortBabKomponen)
+    const babList = [...new Set(classKomp.map(k => k.bab_nama || 'Lainnya'))]
+      .filter(bab => {
+        const isPsts = bab.toUpperCase().includes('PSTS')
+        const isPsas = bab.toUpperCase().includes('PSAS') || bab.toUpperCase().includes('PSAT')
+        if (isPsts && raporSettings.show_kolom_psts === 'false') return false
+        if (isPsas && raporSettings.show_kolom_psas === 'false') return false
+        return true
       })
+      .sort((a, b) => {
+        const isPstsA = a.toUpperCase().includes('PSTS');
+        const isPstsB = b.toUpperCase().includes('PSTS');
+        const isPsasA = a.toUpperCase().includes('PSAS') || a.toUpperCase().includes('PSAT');
+        const isPsasB = b.toUpperCase().includes('PSAS') || b.toUpperCase().includes('PSAT');
+        if (isPstsA && !isPstsB) return isPsasB ? -1 : 1;
+        if (isPstsB && !isPstsA) return isPsasA ? 1 : -1;
+        if (isPsasA && !isPsasB) return 1;
+        if (isPsasB && !isPsasA) return -1;
+        const matchA = a.match(/\d+/);
+        const matchB = b.match(/\d+/);
+        if (matchA && matchB) return parseInt(matchA[0]) - parseInt(matchB[0]);
+        return a.localeCompare(b);
+      })
+    const babKomponenMap = {}
+    babList.forEach(bab => {
+      babKomponenMap[bab] = classKomp.filter(k => (k.bab_nama || 'Lainnya') === bab).sort(sortBabKomponen)
+    })
 
-      const hitungRataAkhir = (nisn) => {
-        const hitungRataBAB = (nisn, bab) => {
-          const komp = (babKomponenMap[bab] || []).filter(k => !isKarakterKomponen(k.nama))
-          const metode = komp[0]?.metode_hitung || 'rata_rata'
-          let totalBobot = 0, totalNilai = 0, hasVal = false
-          komp.forEach(k => {
-            const val = classNilaiData[k.id]?.[nisn]
-            if (val !== undefined && val !== null && val !== '') {
-              if (metode === 'bobot_manual') { totalNilai += Number(val) * (k.bobot || 1); totalBobot += (k.bobot || 1) }
-              else { totalNilai += Number(val); totalBobot += 1 }
-              hasVal = true
-            }
-          })
-          if (!hasVal || totalBobot === 0) return null
-          return +(totalNilai / totalBobot).toFixed(1)
-        }
-
-        if (classConfigAkhir.metode_hitung === 'rata_rata_langsung') {
-          let totalNilai = 0;
-          let count = 0;
-          const includeKar = classConfigAkhir.include_karakter ?? false;
-          (classKomponen || []).forEach(k => {
-            if (!includeKar && isKarakterKomponen(k.nama)) return;
-            const val = classNilaiData[k.id]?.[nisn];
-            if (val !== undefined && val !== null && val !== '' && !isNaN(Number(val)) && String(val).trim() !== '-') {
-              totalNilai += Number(val);
-              count += 1;
-            }
-          });
-          if (count === 0) return null;
-          return +(totalNilai / count).toFixed(1);
-        } else if (classConfigAkhir.metode_hitung === 'bobot_manual') {
-          let totalNilai = 0;
-          let totalBobot = 0;
-          babList.forEach(bab => {
-            const rataBab = hitungRataBAB(nisn, bab);
-            if (rataBab !== null) {
-               const bobot = Number(classConfigAkhir.bobot_detail[bab] || 0);
-               totalNilai += rataBab * (bobot / 100);
-               totalBobot += bobot;
-            }
-          });
-          if (totalBobot === 0) return null;
-          return +(totalNilai).toFixed(1);
-        } else {
-          const vals = babList.map(bab => hitungRataBAB(nisn, bab)).filter(v => v !== null)
-          if (vals.length === 0) return null
-          return +(vals.reduce((a, b) => a + b, 0) / vals.length).toFixed(1)
-        }
-      }
-
-      const getKeterangan = (nisn, bab) => {
+    const hitungRataAkhir = (nisn) => {
+      const hitungRataBAB = (nisn, bab) => {
         const komp = (babKomponenMap[bab] || []).filter(k => !isKarakterKomponen(k.nama))
-        const belumDikerjakan = []
+        const metode = komp[0]?.metode_hitung || 'rata_rata'
+        let totalBobot = 0, totalNilai = 0, hasVal = false
         komp.forEach(k => {
           const val = classNilaiData[k.id]?.[nisn]
-          if (val !== undefined && val !== null && val !== '' && Number(val) === 0) {
-            belumDikerjakan.push(k.nama)
+          if (val !== undefined && val !== null && val !== '') {
+            if (metode === 'bobot_manual') { totalNilai += Number(val) * (k.bobot || 1); totalBobot += (k.bobot || 1) }
+            else { totalNilai += Number(val); totalBobot += 1 }
+            hasVal = true
           }
         })
-        const parts = []
-        if (belumDikerjakan.length > 0) parts.push(`${belumDikerjakan.join(', ')} belum dikerjakan`)
-        return parts.join(' | ')
+        if (!hasVal || totalBobot === 0) return null
+        return +(totalNilai / totalBobot).toFixed(1)
       }
 
-      const isSumatif = (bab) => ['PSTS 1', 'PSTS 2', 'PSAS', 'PSAT'].includes(bab);
-
-      const FIXED = 3
-      const babColStart = {}
-      let col = FIXED
-      babList.forEach(bab => {
-        babColStart[bab] = col
-        col += (babKomponenMap[bab]?.length || 0) + (isSumatif(bab) ? 1 : 2)
-      })
-      const isNabMode = classConfigAkhir.metode_hitung === METODE_BOBOT_KOMPONEN
-      const bobotKomp = parseBobotKomponen(classConfigAkhir.bobot_detail)
-      const nabCol = isNabMode ? col : -1
-      if (isNabMode) col += 1
-      const nilaiAkhirCol = col
-      const predikatCol  = col + 1
-      const lingkupStartCol = col + 2
-
-      let maxKomp = 0
-      babList.forEach(bab => {
-        if (babKomponenMap[bab]?.length > maxKomp) maxKomp = babKomponenMap[bab].length
-      })
-      
-      const totalCols = lingkupStartCol + (babList.length * 2)
-      const requiredLingkupRows = 15 + (maxKomp * 4)
-      const dataRows = 13 + classStudents.length // Data starts at idx 13 (Row 14)
-      const totalRows = Math.max(dataRows, requiredLingkupRows)
-
-      const colLetter = (n) => {
-        let s = ''
-        n += 1
-        while (n > 0) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26) }
-        return s
-      }
-
-      const BORDER = { top: {style:'thin'}, bottom: {style:'thin'}, left: {style:'thin'}, right: {style:'thin'} }
-      
-      const styleTitle = { font: { bold: true, sz: 22 }, alignment: { horizontal: 'center', vertical: 'center' } }
-      const styleInfo = { font: { sz: 12, bold: true } }
-      const styleHeader = { font: { bold: true, sz: 12 }, alignment: { horizontal: 'center', vertical: 'center', wrapText: true }, border: BORDER, fill: { fgColor: { rgb: "F2F2F2" } } }
-      const styleDataCenter = { font: { sz: 12 }, alignment: { horizontal: 'center', vertical: 'center' }, border: BORDER }
-      const styleDataLeft = { font: { sz: 12 }, alignment: { horizontal: 'left', vertical: 'center', wrapText: true }, border: BORDER }
-      const styleLingkupTitle = { font: { bold: true, sz: 12 } }
-      const styleLingkupItalic = { font: { italic: true, sz: 12 } }
-      const styleLingkupDesc = { font: { sz: 12 }, alignment: { horizontal: 'left', vertical: 'top', wrapText: true }, border: BORDER }
-
-      // Initialize with NULL
-      const aoa2 = Array.from({ length: totalRows }, () => Array.from({ length: totalCols }, () => null))
-
-      const getColLetter = (colIndex) => {
-         let letter = '';
-         let temp = colIndex;
-         while (temp >= 0) {
-            letter = String.fromCharCode((temp % 26) + 65) + letter;
-            temp = Math.floor(temp / 26) - 1;
-         }
-         return letter;
-      }
-
-      const setCell = (r, c, val, style, t = null, f = null) => {
-        if (aoa2[r]) {
-          const cellType = t ? t : (typeof val === 'number' ? 'n' : 's')
-          aoa2[r][c] = { v: val, t: cellType, s: JSON.parse(JSON.stringify(style || {})), f: f }
-        }
-      }
-
-      // Title
-      setCell(0, 0, 'DAFTAR NILAI PESERTA DIDIK', styleTitle)
-      setCell(1, 0, sekolah, styleTitle)
-      setCell(2, 0, `TAHUN AJARAN ${tahunAjaran}`, styleTitle)
-      
-      // Info
-      setCell(3, 0, 'Mata Pelajaran', styleInfo); setCell(3, 2, `: ${mapelNama}`, styleInfo)
-      setCell(4, 0, 'Kelas', styleInfo);          setCell(4, 2, `: ${kelas}`, styleInfo)
-      setCell(5, 0, 'Semester', styleInfo);       setCell(5, 2, `: ${sem?.nomor || '-'}`, styleInfo)
-      setCell(6, 0, 'Tahun Ajaran', styleInfo);   setCell(6, 2, `: ${tahunAjaran}`, styleInfo)
-      setCell(7, 0, 'KKM', styleInfo);            setCell(7, 2, `: ${kkm}`, styleInfo)
-      setCell(8, 0, 'Guru Pengampu', styleInfo);  setCell(8, 2, `: ${session?.nama || 'Guru'}`, styleInfo)
-
-      const fillEmptyBorders = (rStart, rEnd, cStart, cEnd, style) => {
-        for(let r=rStart; r<=rEnd; r++) {
-          for(let c=cStart; c<=cEnd; c++) {
-             if (!aoa2[r][c]) setCell(r, c, '', style, 's');
+      if (classConfigAkhir.metode_hitung === METODE_BOBOT_KOMPONEN) {
+        const babRata = babList.map(bab => ({ bab, rata: hitungRataBAB(nisn, bab) }))
+        return roundNilaiAkhir(hitungBobotKomponen(babRata, parseBobotKomponen(classConfigAkhir.bobot_detail)).akhirRaw)
+      } else if (classConfigAkhir.metode_hitung === 'rata_rata_langsung') {
+        let totalNilai = 0;
+        let count = 0;
+        const includeKar = classConfigAkhir.include_karakter ?? false;
+        (classKomponen || []).forEach(k => {
+          if (!includeKar && isKarakterKomponen(k.nama)) return;
+          const val = classNilaiData[k.id]?.[nisn];
+          if (val !== undefined && val !== null && val !== '' && !isNaN(Number(val)) && String(val).trim() !== '-') {
+            totalNilai += Number(val);
+            count += 1;
           }
-        }
-      }
-
-      // Row 11 (idx 10): Main Headers & Bab
-      setCell(10, 0, 'No', styleHeader)
-      setCell(10, 1, 'NISN', styleHeader)
-      setCell(10, 2, 'Nama Siswa', styleHeader)
-      babList.forEach(bab => { 
-        setCell(10, babColStart[bab], bab, styleHeader) 
-      })
-      setCell(10, nilaiAkhirCol, 'Nilai Akhir', styleHeader)
-      setCell(10, predikatCol, 'Predikat', styleHeader)
-      if (isNabMode) {
-        setCell(10, nabCol, 'Nilai Akhir Bab', styleHeader)
-        setCell(11, nabCol, '(rata-rata dari rata-rata setiap BAB)', styleHeader)
-        setCell(12, nabCol, `Bobot ${bobotKomp.bab}`, styleDataCenter)
-        setCell(11, nilaiAkhirCol, `Bab×${bobotKomp.bab} : PSTS×${bobotKomp.psts} : PSAS×${bobotKomp.psas}`, styleHeader)
-      }
-
-      // Row 12 (idx 11): TP sub-headers
-      babList.forEach(bab => {
-        const komp = babKomponenMap[bab] || []
-        const start = babColStart[bab]
-        const metode = komp[0]?.metode_hitung || 'rata_rata'
-        komp.forEach((k, ki) => { setCell(11, start + ki, k.nama, styleHeader) })
-        if (isSumatif(bab)) {
-          setCell(11, start + komp.length, 'Keterangan (Belum Tuntas)', styleHeader)
-          setCell(12, start + komp.length, '', styleDataCenter)
-        } else {
-          const rataHeaderName = (metode === 'bobot_manual') ? 'Nilai Akhir BAB' : 'Rata-rata BAB'
-          setCell(11, start + komp.length, rataHeaderName, styleHeader)
-          setCell(11, start + komp.length + 1, 'Keterangan (Belum Tuntas)', styleHeader)
-          // White cells below them
-          setCell(12, start + komp.length, '', styleDataCenter)
-          setCell(12, start + komp.length + 1, '', styleDataCenter)
-        }
-      })
-
-      // Row 13 (idx 12): Bobot
-      babList.forEach(bab => {
-        const komp = babKomponenMap[bab] || []
-        const start = babColStart[bab]
-        const metode = komp[0]?.metode_hitung || 'rata_rata'
-        
-        komp.forEach((k, ki) => { 
-          let bobot = ''
-          if (metode === 'bobot_sama') {
-             bobot = 100
-          } else if (metode === 'bobot_manual') {
-             bobot = (k.bobot !== undefined && k.bobot !== null) ? k.bobot : 100
-          } else {
-             bobot = '' // rata_rata dibiarkan kosong baris bobotnya
-          }
-          setCell(12, start + ki, bobot, styleDataCenter, 'n') 
-        })
-      })
-
-      // Fill header borders for main table (idx 10 to 12)
-      fillEmptyBorders(10, 12, 0, 2, styleHeader)
-      fillEmptyBorders(10, 12, nilaiAkhirCol, predikatCol, styleHeader)
-      if (isNabMode) fillEmptyBorders(10, 12, nabCol, nabCol, styleHeader)
-      babList.forEach(bab => {
-        const komp = babKomponenMap[bab] || []
-        const start = babColStart[bab]
-        const end = start + komp.length + (isSumatif(bab) ? 0 : 1)
-        fillEmptyBorders(10, 12, start, end, styleHeader)
-      })
-
-      // Lingkup Materi Headers
-      babList.forEach((bab, bi) => {
-        const startLCol = lingkupStartCol + bi * 2
-        setCell(10, startLCol, `Lingkup Materi ${bi + 1} :`, styleLingkupTitle)
-        setCell(11, startLCol, 'Materi yang diajarkan :', styleLingkupTitle)
-        setCell(12, startLCol, bab, styleLingkupItalic)
-      })
-
-      // Data Rows
-      classStudents.forEach((s, idx) => {
-        const r = 13 + idx
-        const excelRow = r + 1
-        setCell(r, 0, idx + 1, styleDataCenter)
-        setCell(r, 1, s.nisn, styleDataCenter, 's')
-        setCell(r, 2, s.nama_lengkap, styleDataLeft)
-        
-        const rataBabFormulaRefs = [];
-        const nabRegRefs = [], nabPstsRefs = [], nabPsasRefs = [];
-
+        });
+        if (count === 0) return null;
+        return roundNilaiAkhir(totalNilai / count);
+      } else if (classConfigAkhir.metode_hitung === 'bobot_manual') {
+        let totalNilai = 0;
+        let totalBobot = 0;
         babList.forEach(bab => {
-          const komp = babKomponenMap[bab] || []
-          const start = babColStart[bab]
-          
-          const tpKomp = komp.filter(k => !isKarakterKomponen(k.nama));
-          const tpColLetters = tpKomp.map((k) => getColLetter(start + komp.indexOf(k)))
-          
-          komp.forEach((k, ki) => {
-            const val = classNilaiData[k.id]?.[s.nisn]
-            setCell(r, start + ki, val !== undefined && val !== null && val !== '' ? Number(val) : '', styleDataCenter, 'n')
-          })
-          
-          const metode = komp[0]?.metode_hitung || 'rata_rata'
-          let formulaRata = ""
-          
-          if (!isSumatif(bab)) {
-            if (tpColLetters.length > 0) {
-               const rangeNilai = `${tpColLetters[0]}${excelRow}:${tpColLetters[tpColLetters.length-1]}${excelRow}`
-               const rangeBobot = `${tpColLetters[0]}13:${tpColLetters[tpColLetters.length-1]}13`
-               
-               if (metode === 'rata_rata') {
-                  formulaRata = `IF(COUNT(${rangeNilai})=0, "", IFERROR(ROUND(AVERAGE(${rangeNilai}), 2), ""))`
-               } else {
-                  formulaRata = `IF(COUNT(${rangeNilai})=0, "", IFERROR(ROUND(SUMPRODUCT(${rangeNilai}, ${rangeBobot}) / SUMIF(${rangeNilai}, ">=0", ${rangeBobot}), 2), ""))`
-               }
-            }
-            
-            const rataCol = start + komp.length
-            const rataColLetter = getColLetter(rataCol)
-            if (formulaRata) {
-               rataBabFormulaRefs.push(`${rataColLetter}${excelRow}`)
-               nabRegRefs.push(`${rataColLetter}${excelRow}`)
-            }
-            
-            setCell(r, rataCol, null, styleDataCenter, 'n', formulaRata)
-            
-            // Keterangan formula
-            let formulaKeterangan = `""`
-            if (tpColLetters.length > 0) {
-               const parts = tpKomp.map((k, ki) => `IF(AND(NOT(ISBLANK(${tpColLetters[ki]}${excelRow})), ${tpColLetters[ki]}${excelRow}=0), "${k.nama}, ", "")`)
-               const concatExpr = parts.join(' & ')
-               formulaKeterangan = `IF(${concatExpr}="", "", LEFT(${concatExpr}, LEN(${concatExpr})-2) & " belum dikerjakan")`
-            }
-            setCell(r, start + komp.length + 1, null, styleDataLeft, 's', formulaKeterangan)
-          } else {
-            if (tpColLetters.length > 0) {
-               rataBabFormulaRefs.push(`${tpColLetters[0]}${excelRow}`)
-               if (isPstsBab(bab)) nabPstsRefs.push(`${tpColLetters[0]}${excelRow}`)
-               else nabPsasRefs.push(`${tpColLetters[0]}${excelRow}`)
-            }
-            let formulaKeterangan = `""`
-            if (tpColLetters.length > 0) {
-               const parts = tpKomp.map((k, ki) => `IF(AND(NOT(ISBLANK(${tpColLetters[ki]}${excelRow})), ${tpColLetters[ki]}${excelRow}=0), "${k.nama}, ", "")`)
-               const concatExpr = parts.join(' & ')
-               formulaKeterangan = `IF(${concatExpr}="", "", LEFT(${concatExpr}, LEN(${concatExpr})-2) & " belum dikerjakan")`
-            }
-            setCell(r, start + komp.length, null, styleDataLeft, 's', formulaKeterangan)
+          const rataBab = hitungRataBAB(nisn, bab);
+          if (rataBab !== null) {
+            const bobot = Number(classConfigAkhir.bobot_detail[bab] || 0);
+            totalNilai += rataBab * (bobot / 100);
+            totalBobot += bobot;
           }
-        })
-        
-        // Rata Rata Sumatif Formula
-        let formulaRataSumatif = `""`
-        if (isNabMode) {
-          const avgExpr = (refs) => refs.length ? `IFERROR(AVERAGE(${refs.join(',')}), "")` : `""`
-          const nabExpr = avgExpr(nabRegRefs)
-          const pstsExpr = avgExpr(nabPstsRefs)
-          const psasExpr = avgExpr(nabPsasRefs)
-          setCell(r, nabCol, null, styleDataCenter, 'n', `IFERROR(ROUND(${nabExpr}, 1), "")`)
-          const numE = `IF(ISNUMBER(${nabExpr}), ${nabExpr}*${bobotKomp.bab}, 0) + IF(ISNUMBER(${pstsExpr}), ${pstsExpr}*${bobotKomp.psts}, 0) + IF(ISNUMBER(${psasExpr}), ${psasExpr}*${bobotKomp.psas}, 0)`
-          const denE = `IF(ISNUMBER(${nabExpr}), ${bobotKomp.bab}, 0) + IF(ISNUMBER(${pstsExpr}), ${bobotKomp.psts}, 0) + IF(ISNUMBER(${psasExpr}), ${bobotKomp.psas}, 0)`
-          formulaRataSumatif = `IF((${denE})=0, "", IFERROR(ROUND((${numE}) / (${denE}), 1), ""))`
-        } else if (rataBabFormulaRefs.length > 0) {
-           if (classConfigAkhir.metode_hitung === 'bobot_manual') {
-              let numParts = []
-              let denParts = []
-              babList.forEach((bab, idx) => {
-                 const bobot = Number(classConfigAkhir.bobot_detail[bab] || 0)
-                 if (bobot > 0) {
-                    numParts.push(`IF(ISNUMBER(${rataBabFormulaRefs[idx]}), ${rataBabFormulaRefs[idx]} * ${bobot}, 0)`)
-                    denParts.push(`IF(ISNUMBER(${rataBabFormulaRefs[idx]}), ${bobot}, 0)`)
-                 }
-              })
-              if (numParts.length > 0) {
-                 formulaRataSumatif = `IF((${denParts.join(' + ')})=0, "", IFERROR(ROUND((${numParts.join(' + ')}) / (${denParts.join(' + ')}), 1), ""))`
-              }
-           } else {
-              formulaRataSumatif = `IFERROR(ROUND(AVERAGE(${rataBabFormulaRefs.join(',')}), 1), "")`
-           }
+        });
+        if (totalBobot === 0) return null;
+        return roundNilaiAkhir(totalNilai);
+      } else {
+        const vals = babList.map(bab => hitungRataBAB(nisn, bab)).filter(v => v !== null)
+        if (vals.length === 0) return null
+        return roundNilaiAkhir(vals.reduce((a, b) => a + b, 0) / vals.length)
+      }
+    }
+
+    const getKeterangan = (nisn, bab) => {
+      const komp = (babKomponenMap[bab] || []).filter(k => !isKarakterKomponen(k.nama))
+      const belumDikerjakan = []
+      komp.forEach(k => {
+        const val = classNilaiData[k.id]?.[nisn]
+        if (val !== undefined && val !== null && val !== '' && Number(val) === 0) {
+          belumDikerjakan.push(k.nama)
         }
-        setCell(r, nilaiAkhirCol, null, styleDataCenter, 'n', formulaRataSumatif)
-        
-        // Predikat formula (A >= 90, B >= 80, C >= 70, D >= 60, E < 60)
-        const akhirColLetter = getColLetter(nilaiAkhirCol)
-        const formulaPredikat = `IF(OR(${akhirColLetter}${excelRow}="", ${akhirColLetter}${excelRow}=0), "", IF(${akhirColLetter}${excelRow}>=90, "A", IF(${akhirColLetter}${excelRow}>=80, "B", IF(${akhirColLetter}${excelRow}>=70, "C", IF(${akhirColLetter}${excelRow}>=60, "D", "E")))))`
-        setCell(r, predikatCol, null, styleDataCenter, 's', formulaPredikat)
       })
+      const parts = []
+      if (belumDikerjakan.length > 0) parts.push(`${belumDikerjakan.join(', ')} belum dikerjakan`)
+      return parts.join(' | ')
+    }
 
-      // Lingkup Materi Descriptions
-      babList.forEach((bab, bi) => {
-        const komp = babKomponenMap[bab] || []
-        const startLCol = lingkupStartCol + bi * 2
-        
-        komp.forEach((k, ki) => {
-           const rowStart = 13 + (ki * 4)
-           setCell(rowStart, startLCol, k.nama, styleDataCenter)
-           setCell(rowStart, startLCol + 1, k.deskripsi || '', styleLingkupDesc)
-           fillEmptyBorders(rowStart, rowStart+3, startLCol, startLCol, styleDataCenter)
-           fillEmptyBorders(rowStart, rowStart+3, startLCol+1, startLCol+1, styleLingkupDesc)
-        })
+    const isSumatif = (bab) => ['PSTS 1', 'PSTS 2', 'PSAS', 'PSAT'].includes(bab);
+
+    const FIXED = 3
+    const babColStart = {}
+    let col = FIXED
+    babList.forEach(bab => {
+      babColStart[bab] = col
+      col += (babKomponenMap[bab]?.length || 0) + (isSumatif(bab) ? 1 : 2)
+    })
+    const isNabMode = classConfigAkhir.metode_hitung === METODE_BOBOT_KOMPONEN
+    const bobotKomp = parseBobotKomponen(classConfigAkhir.bobot_detail)
+    const nabCol = isNabMode ? col : -1
+    if (isNabMode) col += 1
+    const nilaiAkhirCol = col
+    const predikatCol = col + 1
+    const lingkupStartCol = col + 2
+
+    let maxKomp = 0
+    babList.forEach(bab => {
+      if (babKomponenMap[bab]?.length > maxKomp) maxKomp = babKomponenMap[bab].length
+    })
+
+    const totalCols = lingkupStartCol + (babList.length * 2)
+    const requiredLingkupRows = 15 + (maxKomp * 4)
+    const dataRows = 13 + classStudents.length // Data starts at idx 13 (Row 14)
+    const totalRows = Math.max(dataRows, requiredLingkupRows)
+
+    const colLetter = (n) => {
+      let s = ''
+      n += 1
+      while (n > 0) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26) }
+      return s
+    }
+
+    const BORDER = { top: { style: 'thin' }, bottom: { style: 'thin' }, left: { style: 'thin' }, right: { style: 'thin' } }
+
+    const styleTitle = { font: { bold: true, sz: 22 }, alignment: { horizontal: 'center', vertical: 'center' } }
+    const styleInfo = { font: { sz: 12, bold: true } }
+    const styleHeader = { font: { bold: true, sz: 12 }, alignment: { horizontal: 'center', vertical: 'center', wrapText: true }, border: BORDER, fill: { fgColor: { rgb: "F2F2F2" } } }
+    const styleDataCenter = { font: { sz: 12 }, alignment: { horizontal: 'center', vertical: 'center' }, border: BORDER }
+    const styleDataLeft = { font: { sz: 12 }, alignment: { horizontal: 'left', vertical: 'center', wrapText: true }, border: BORDER }
+    const styleLingkupTitle = { font: { bold: true, sz: 12 } }
+    const styleLingkupItalic = { font: { italic: true, sz: 12 } }
+    const styleLingkupDesc = { font: { sz: 12 }, alignment: { horizontal: 'left', vertical: 'top', wrapText: true }, border: BORDER }
+
+    // Initialize with NULL
+    const aoa2 = Array.from({ length: totalRows }, () => Array.from({ length: totalCols }, () => null))
+
+    const getColLetter = (colIndex) => {
+      let letter = '';
+      let temp = colIndex;
+      while (temp >= 0) {
+        letter = String.fromCharCode((temp % 26) + 65) + letter;
+        temp = Math.floor(temp / 26) - 1;
+      }
+      return letter;
+    }
+
+    const setCell = (r, c, val, style, t = null, f = null) => {
+      if (aoa2[r]) {
+        const cellType = t ? t : (typeof val === 'number' ? 'n' : 's')
+        aoa2[r][c] = { v: val, t: cellType, s: JSON.parse(JSON.stringify(style || {})), f: f }
+      }
+    }
+
+    // Title
+    setCell(0, 0, 'DAFTAR NILAI PESERTA DIDIK', styleTitle)
+    setCell(1, 0, sekolah, styleTitle)
+    setCell(2, 0, `TAHUN AJARAN ${tahunAjaran}`, styleTitle)
+
+    // Info
+    setCell(3, 0, 'Mata Pelajaran', styleInfo); setCell(3, 2, `: ${mapelNama}`, styleInfo)
+    setCell(4, 0, 'Kelas', styleInfo); setCell(4, 2, `: ${kelas}`, styleInfo)
+    setCell(5, 0, 'Semester', styleInfo); setCell(5, 2, `: ${sem?.nomor || '-'}`, styleInfo)
+    setCell(6, 0, 'Tahun Ajaran', styleInfo); setCell(6, 2, `: ${tahunAjaran}`, styleInfo)
+    setCell(7, 0, 'KKM', styleInfo); setCell(7, 2, `: ${kkm}`, styleInfo)
+    setCell(8, 0, 'Guru Pengampu', styleInfo); setCell(8, 2, `: ${session?.nama || 'Guru'}`, styleInfo)
+
+    const fillEmptyBorders = (rStart, rEnd, cStart, cEnd, style) => {
+      for (let r = rStart; r <= rEnd; r++) {
+        for (let c = cStart; c <= cEnd; c++) {
+          if (!aoa2[r][c]) setCell(r, c, '', style, 's');
+        }
+      }
+    }
+
+    // Row 11 (idx 10): Main Headers & Bab
+    setCell(10, 0, 'No', styleHeader)
+    setCell(10, 1, 'NISN', styleHeader)
+    setCell(10, 2, 'Nama Siswa', styleHeader)
+    babList.forEach(bab => {
+      setCell(10, babColStart[bab], bab, styleHeader)
+    })
+    setCell(10, nilaiAkhirCol, 'Nilai Akhir', styleHeader)
+    setCell(10, predikatCol, 'Predikat', styleHeader)
+    if (isNabMode) {
+      setCell(10, nabCol, 'Nilai Akhir Bab', styleHeader)
+      setCell(11, nabCol, '(rata-rata dari rata-rata setiap BAB)', styleHeader)
+      setCell(12, nabCol, `Bobot ${bobotKomp.bab}`, styleDataCenter)
+      setCell(11, nilaiAkhirCol, `Bab×${bobotKomp.bab} : PSTS×${bobotKomp.psts} : PSAS×${bobotKomp.psas}`, styleHeader)
+    }
+
+    // Row 12 (idx 11): TP sub-headers
+    babList.forEach(bab => {
+      const komp = babKomponenMap[bab] || []
+      const start = babColStart[bab]
+      const metode = komp[0]?.metode_hitung || 'rata_rata'
+      komp.forEach((k, ki) => { setCell(11, start + ki, k.nama, styleHeader) })
+      if (isSumatif(bab)) {
+        setCell(11, start + komp.length, 'Keterangan (Belum Tuntas)', styleHeader)
+        setCell(12, start + komp.length, '', styleDataCenter)
+      } else {
+        const rataHeaderName = (metode === 'bobot_manual') ? 'Nilai Akhir BAB' : 'Rata-rata BAB'
+        setCell(11, start + komp.length, rataHeaderName, styleHeader)
+        setCell(11, start + komp.length + 1, 'Keterangan (Belum Tuntas)', styleHeader)
+        // White cells below them
+        setCell(12, start + komp.length, '', styleDataCenter)
+        setCell(12, start + komp.length + 1, '', styleDataCenter)
+      }
+    })
+
+    // Row 13 (idx 12): Bobot
+    babList.forEach(bab => {
+      const komp = babKomponenMap[bab] || []
+      const start = babColStart[bab]
+      const metode = komp[0]?.metode_hitung || 'rata_rata'
+
+      komp.forEach((k, ki) => {
+        let bobot = ''
+        if (metode === 'bobot_sama') {
+          bobot = 100
+        } else if (metode === 'bobot_manual') {
+          bobot = (k.bobot !== undefined && k.bobot !== null) ? k.bobot : 100
+        } else {
+          bobot = '' // rata_rata dibiarkan kosong baris bobotnya
+        }
+        setCell(12, start + ki, bobot, styleDataCenter, 'n')
       })
+    })
 
-      const rawSheetName = customSheetName || `Nilai ${kelas} Sem${sem?.nomor || '-'}`;
-      let cleanSheetName = rawSheetName.replace(/[\\/*?[\]:]/g, '_').substring(0, 31);
-      let sheetName = cleanSheetName;
-      let counter = 1;
-      while (wb.getWorksheet(sheetName)) {
-        const suffix = ` (${counter})`;
-        sheetName = `${cleanSheetName.slice(0, 31 - suffix.length)}${suffix}`;
-        counter++;
-      }
-      const ws = wb.addWorksheet(sheetName, {
-        views: [{ state: 'frozen', xSplit: 3, ySplit: 13, showGridLines: false }]
-      });
+    // Fill header borders for main table (idx 10 to 12)
+    fillEmptyBorders(10, 12, 0, 2, styleHeader)
+    fillEmptyBorders(10, 12, nilaiAkhirCol, predikatCol, styleHeader)
+    if (isNabMode) fillEmptyBorders(10, 12, nabCol, nabCol, styleHeader)
+    babList.forEach(bab => {
+      const komp = babKomponenMap[bab] || []
+      const start = babColStart[bab]
+      const end = start + komp.length + (isSumatif(bab) ? 0 : 1)
+      fillEmptyBorders(10, 12, start, end, styleHeader)
+    })
 
-      // Write values and styles
-      for(let r = 0; r < totalRows; r++) {
-         const row = ws.getRow(r + 1);
-         for(let c = 0; c < totalCols; c++) {
-            const cell = row.getCell(c + 1);
-            if (aoa2[r] && aoa2[r][c] !== null && aoa2[r][c] !== undefined) {
-               const val = aoa2[r][c].v;
-               const f = aoa2[r][c].f;
-               if (f) {
-                 cell.value = { formula: f };
-               } else {
-                 if (val !== undefined && val !== null) cell.value = val;
-               }
-               
-               // Translate style
-               const s = aoa2[r][c].s;
-               if (s) {
-                 if (s.font) {
-                    cell.font = {
-                       bold: s.font.bold,
-                       italic: s.font.italic,
-                       size: s.font.sz,
-                       name: 'Times New Roman'
-                    };
-                 }
-                 if (s.alignment) {
-                    cell.alignment = {
-                       horizontal: s.alignment.horizontal,
-                       vertical: s.alignment.vertical === 'center' ? 'middle' : s.alignment.vertical,
-                       wrapText: s.alignment.wrapText
-                    };
-                 }
-                 if (s.border) {
-                    const borderStyle = { style: 'thin', color: { argb: 'FF000000' } };
-                    const cellBorder = {};
-                    if (s.border.top) cellBorder.top = borderStyle;
-                    if (s.border.bottom) cellBorder.bottom = borderStyle;
-                    if (s.border.left) cellBorder.left = borderStyle;
-                    if (s.border.right) cellBorder.right = borderStyle;
-                    if (Object.keys(cellBorder).length > 0) cell.border = cellBorder;
-                 }
-                 if (s.fill && s.fill.fgColor && s.fill.fgColor.rgb) {
-                    cell.fill = {
-                       type: 'pattern',
-                       pattern: 'solid',
-                       fgColor: { argb: 'FF' + s.fill.fgColor.rgb }
-                    };
-                 }
-               }
-            }
-         }
-      }
+    // Lingkup Materi Headers
+    babList.forEach((bab, bi) => {
+      const startLCol = lingkupStartCol + bi * 2
+      setCell(10, startLCol, `Lingkup Materi ${bi + 1} :`, styleLingkupTitle)
+      setCell(11, startLCol, 'Materi yang diajarkan :', styleLingkupTitle)
+      setCell(12, startLCol, bab, styleLingkupItalic)
+    })
 
-const merges = [];
-      [0, 1, 2].forEach(r => {
-        if (predikatCol > 1) merges.push({ s: { r, c: 0 }, e: { r, c: predikatCol } })
-      });
-      [4, 5, 6, 7, 8].forEach(r => {
-        if (predikatCol > 2) merges.push({ s: { r, c: 2 }, e: { r, c: predikatCol } })
-      });
-      
-      // Merge Bab titles across their components horizontally
+    // Data Rows
+    classStudents.forEach((s, idx) => {
+      const r = 13 + idx
+      const excelRow = r + 1
+      setCell(r, 0, idx + 1, styleDataCenter)
+      setCell(r, 1, s.nisn, styleDataCenter, 's')
+      setCell(r, 2, s.nama_lengkap, styleDataLeft)
+
+      const rataBabFormulaRefs = [];
+      const nabRegRefs = [], nabPstsRefs = [], nabPsasRefs = [];
+
       babList.forEach(bab => {
         const komp = babKomponenMap[bab] || []
         const start = babColStart[bab]
-        const end = start + komp.length + (isSumatif(bab) ? 0 : 1)
-        if (end > start) merges.push({ s: { r: 10, c: start }, e: { r: 10, c: end } })
-        
-        // Merge Nilai Akhir BAB & Keterangan vertically from row 11 to 12
-        if (!isSumatif(bab)) {
-          const rataCol = start + komp.length;
-          const ketCol = start + komp.length + 1;
-          merges.push({ s: { r: 11, c: rataCol }, e: { r: 12, c: rataCol } });
-          merges.push({ s: { r: 11, c: ketCol }, e: { r: 12, c: ketCol } });
-        } else {
-          const ketCol = start + komp.length;
-          merges.push({ s: { r: 11, c: ketCol }, e: { r: 12, c: ketCol } });
-        }
-      });
 
-      // Merge No, NISN, Nama vertically
-      [0, 1, 2].forEach(c => merges.push({ s: { r: 10, c }, e: { r: 12, c } }));
-      // Merge End Columns vertically
-      [nilaiAkhirCol, predikatCol].forEach(c => {
-        merges.push({ s: { r: 10, c }, e: { r: 12, c } })
-      });
+        const tpKomp = komp.filter(k => !isKarakterKomponen(k.nama));
+        const tpColLetters = tpKomp.map((k) => getColLetter(start + komp.indexOf(k)))
 
-      // Lingkup Materi vertical merges
-      babList.forEach((bab, bi) => {
-         const startLCol = lingkupStartCol + bi * 2
-         const komp = babKomponenMap[bab] || []
-         komp.forEach((k, ki) => {
-            const rowStart = 13 + (ki * 4)
-            merges.push({ s: { r: rowStart, c: startLCol }, e: { r: rowStart + 3, c: startLCol } })
-            merges.push({ s: { r: rowStart, c: startLCol + 1 }, e: { r: rowStart + 3, c: startLCol + 1 } })
-         })
-      });
-
-      // Translate merges
-
-      for (const m of merges) {
-         ws.mergeCells(m.s.r + 1, m.s.c + 1, m.e.r + 1, m.e.c + 1);
-      }
-
-const colWidths = Array(totalCols).fill({ wch: 10 })
-      for (let c = 0; c < totalCols; c++) {
-        let maxLen = 5
-        for (let r = 0; r < totalRows; r++) {
-          if (aoa2[r] && aoa2[r][c] && aoa2[r][c].v !== undefined && aoa2[r][c].v !== null) {
-             // Ignore title rows for column width calculation (since they are merged and long)
-             if (c === 0 && r < 4) continue; 
-             // Ignore Bab group headers in row 10
-             if (r === 10 && c > 2 && c < nilaiAkhirCol) continue;
-             // Ignore Lingkup Materi Headers that span columns
-             if (c >= lingkupStartCol && r >= 10 && r <= 12) continue;
-             
-             let valStr = String(aoa2[r][c].v)
-             // Handle newline characters if any
-             let lines = valStr.split('\n')
-             for (let line of lines) {
-               if (line.length > maxLen) maxLen = line.length
-             }
-          }
-        }
-        
-        // Apply Caps and Padding
-        if (c === 0) maxLen = 3.71 // No
-        else if (c === 1) maxLen = 16.29 // NISN
-        else if (c === 2) {
-           const maxNamaLength = Math.max(...students.map(s => (s.nama_lengkap || '').length), 15);
-           maxLen = maxNamaLength + 2; // Nama Siswa full length across all classes
-        }
-        else if (c >= lingkupStartCol) {
-           // Lingkup Materi section
-           const isDesc = (c - lingkupStartCol) % 2 !== 0
-           if (isDesc) maxLen = 60 // Deskripsi always 60 to wrap nicely
-           else maxLen = 15 // TP Name always 15
-        }
-        else {
-           // TP columns, Rata-rata, Keterangan
-           maxLen = Math.min(Math.max(maxLen + 2, 8), 35) // Cap at 35 to force wrap
-        }
-
-        colWidths[c] = { wch: maxLen }
-      }
-
-      // Translate col widths
-
-      for (let c = 0; c < colWidths.length; c++) {
-         if (colWidths[c]) {
-            ws.getColumn(c + 1).width = colWidths[c].wch;
-         }
-      }
-
-      // Apply row heights (Title rows)
-      ws.getRow(1).height = 34.5;
-      ws.getRow(2).height = 34.5;
-      ws.getRow(3).height = 34.5;
-      
-      // Apply row heights (Lingkup Materi)
-      babList.forEach((bab, bi) => {
-        const komp = babKomponenMap[bab] || []
         komp.forEach((k, ki) => {
-           const rowStart = 13 + (ki * 4)
-           const descLen = (k.deskripsi || '').length
-           const lines = Math.ceil(descLen / 60)
-           if (lines > 4) {
-              const extraLines = lines - 4
-              const hpt = 15 + Math.ceil((extraLines * 15) / 4)
-              ws.getRow(rowStart).height = hpt
-              ws.getRow(rowStart+1).height = hpt
-              ws.getRow(rowStart+2).height = hpt
-              ws.getRow(rowStart+3).height = hpt
-           }
+          const val = classNilaiData[k.id]?.[s.nisn]
+          setCell(r, start + ki, val !== undefined && val !== null && val !== '' ? Number(val) : '', styleDataCenter, 'n')
         })
+
+        const metode = komp[0]?.metode_hitung || 'rata_rata'
+        let formulaRata = ""
+
+        if (!isSumatif(bab)) {
+          if (tpColLetters.length > 0) {
+            const rangeNilai = `${tpColLetters[0]}${excelRow}:${tpColLetters[tpColLetters.length - 1]}${excelRow}`
+            const rangeBobot = `${tpColLetters[0]}13:${tpColLetters[tpColLetters.length - 1]}13`
+
+            if (metode === 'rata_rata') {
+              formulaRata = `IF(COUNT(${rangeNilai})=0, "", IFERROR(ROUND(AVERAGE(${rangeNilai}), 2), ""))`
+            } else {
+              formulaRata = `IF(COUNT(${rangeNilai})=0, "", IFERROR(ROUND(SUMPRODUCT(${rangeNilai}, ${rangeBobot}) / SUMIF(${rangeNilai}, ">=0", ${rangeBobot}), 2), ""))`
+            }
+          }
+
+          const rataCol = start + komp.length
+          const rataColLetter = getColLetter(rataCol)
+          if (formulaRata) {
+            rataBabFormulaRefs.push(`${rataColLetter}${excelRow}`)
+            nabRegRefs.push(`${rataColLetter}${excelRow}`)
+          }
+
+          setCell(r, rataCol, null, styleDataCenter, 'n', formulaRata)
+
+          // Keterangan formula
+          let formulaKeterangan = `""`
+          if (tpColLetters.length > 0) {
+            const parts = tpKomp.map((k, ki) => `IF(AND(NOT(ISBLANK(${tpColLetters[ki]}${excelRow})), ${tpColLetters[ki]}${excelRow}=0), "${k.nama}, ", "")`)
+            const concatExpr = parts.join(' & ')
+            formulaKeterangan = `IF(${concatExpr}="", "", LEFT(${concatExpr}, LEN(${concatExpr})-2) & " belum dikerjakan")`
+          }
+          setCell(r, start + komp.length + 1, null, styleDataLeft, 's', formulaKeterangan)
+        } else {
+          if (tpColLetters.length > 0) {
+            rataBabFormulaRefs.push(`${tpColLetters[0]}${excelRow}`)
+            if (isPstsBab(bab)) nabPstsRefs.push(`${tpColLetters[0]}${excelRow}`)
+            else nabPsasRefs.push(`${tpColLetters[0]}${excelRow}`)
+          }
+          let formulaKeterangan = `""`
+          if (tpColLetters.length > 0) {
+            const parts = tpKomp.map((k, ki) => `IF(AND(NOT(ISBLANK(${tpColLetters[ki]}${excelRow})), ${tpColLetters[ki]}${excelRow}=0), "${k.nama}, ", "")`)
+            const concatExpr = parts.join(' & ')
+            formulaKeterangan = `IF(${concatExpr}="", "", LEFT(${concatExpr}, LEN(${concatExpr})-2) & " belum dikerjakan")`
+          }
+          setCell(r, start + komp.length, null, styleDataLeft, 's', formulaKeterangan)
+        }
       })
 
-      // Custom BAB Colors
-      const babHexColors = ['FFEEF2FF', 'FFECFDF5', 'FFFFFBEB', 'FFFAF5FF', 'FFFFF1F2', 'FFECFEFF'];
-      babList.forEach((bab, bi) => {
-         const start = babColStart[bab];
-         const komp = babKomponenMap[bab] || [];
-         const end = start + komp.length + (isSumatif(bab) ? 0 : 1); 
-         const color = babHexColors[bi % babHexColors.length];
-         
-         // Apply to headers (Row 11 and Row 12)
-         for (let r = 10; r <= 11; r++) {
-            for (let c = start; c <= end; c++) {
-               const cell = ws.getRow(r + 1).getCell(c + 1);
-               // Ensure there is a border on these headers
-               cell.border = { top: {style:'thin'}, bottom: {style:'thin'}, left: {style:'thin'}, right: {style:'thin'} };
-               cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: color } };
+      // Rata Rata Sumatif Formula (dibulatkan ke bilangan bulat, 0.5 ke atas, sesuai Nilai Akhir)
+      let formulaRataSumatif = `""`
+      if (isNabMode) {
+        const avgExpr = (refs) => refs.length ? `IFERROR(AVERAGE(${refs.join(',')}), "")` : `""`
+        const nabExpr = avgExpr(nabRegRefs)
+        const pstsExpr = avgExpr(nabPstsRefs)
+        const psasExpr = avgExpr(nabPsasRefs)
+        setCell(r, nabCol, null, styleDataCenter, 'n', `IFERROR(ROUND(${nabExpr}, 1), "")`)
+        const numE = `IF(ISNUMBER(${nabExpr}), ${nabExpr}*${bobotKomp.bab}, 0) + IF(ISNUMBER(${pstsExpr}), ${pstsExpr}*${bobotKomp.psts}, 0) + IF(ISNUMBER(${psasExpr}), ${psasExpr}*${bobotKomp.psas}, 0)`
+        const denE = `IF(ISNUMBER(${nabExpr}), ${bobotKomp.bab}, 0) + IF(ISNUMBER(${pstsExpr}), ${bobotKomp.psts}, 0) + IF(ISNUMBER(${psasExpr}), ${bobotKomp.psas}, 0)`
+        formulaRataSumatif = `IF((${denE})=0, "", IFERROR(ROUND((${numE}) / (${denE}), 0), ""))`
+      } else if (rataBabFormulaRefs.length > 0) {
+        if (classConfigAkhir.metode_hitung === 'bobot_manual') {
+          let numParts = []
+          let denParts = []
+          babList.forEach((bab, idx) => {
+            const bobot = Number(classConfigAkhir.bobot_detail[bab] || 0)
+            if (bobot > 0) {
+              numParts.push(`IF(ISNUMBER(${rataBabFormulaRefs[idx]}), ${rataBabFormulaRefs[idx]} * ${bobot}, 0)`)
+              denParts.push(`IF(ISNUMBER(${rataBabFormulaRefs[idx]}), ${bobot}, 0)`)
             }
-         }
+          })
+          if (numParts.length > 0) {
+            formulaRataSumatif = `IF((${denParts.join(' + ')})=0, "", IFERROR(ROUND((${numParts.join(' + ')}) / (${denParts.join(' + ')}), 0), ""))`
+          }
+        } else {
+          formulaRataSumatif = `IFERROR(ROUND(AVERAGE(${rataBabFormulaRefs.join(',')}), 0), "")`
+        }
+      }
+      setCell(r, nilaiAkhirCol, null, styleDataCenter, 'n', formulaRataSumatif)
 
-         // Apply color to Bobot row (Row 13 / idx 12) only for cells that have values
-         for (let c = start; c <= end; c++) {
-            const cell = ws.getRow(13).getCell(c + 1);
-            if (aoa2[12] && aoa2[12][c] && aoa2[12][c].v !== undefined && aoa2[12][c].v !== null && aoa2[12][c].v !== '') {
-               cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: color } };
+      // Predikat formula (A >= 90, B >= 80, C >= 70, D >= 60, E < 60)
+      const akhirColLetter = getColLetter(nilaiAkhirCol)
+      const formulaPredikat = `IF(OR(${akhirColLetter}${excelRow}="", ${akhirColLetter}${excelRow}=0), "", IF(${akhirColLetter}${excelRow}>=90, "A", IF(${akhirColLetter}${excelRow}>=80, "B", IF(${akhirColLetter}${excelRow}>=70, "C", IF(${akhirColLetter}${excelRow}>=60, "D", "E")))))`
+      setCell(r, predikatCol, null, styleDataCenter, 's', formulaPredikat)
+    })
+
+    // Lingkup Materi Descriptions
+    babList.forEach((bab, bi) => {
+      const komp = babKomponenMap[bab] || []
+      const startLCol = lingkupStartCol + bi * 2
+
+      komp.forEach((k, ki) => {
+        const rowStart = 13 + (ki * 4)
+        setCell(rowStart, startLCol, k.nama, styleDataCenter)
+        setCell(rowStart, startLCol + 1, k.deskripsi || '', styleLingkupDesc)
+        fillEmptyBorders(rowStart, rowStart + 3, startLCol, startLCol, styleDataCenter)
+        fillEmptyBorders(rowStart, rowStart + 3, startLCol + 1, startLCol + 1, styleLingkupDesc)
+      })
+    })
+
+    const rawSheetName = customSheetName || `Nilai ${kelas} Sem${sem?.nomor || '-'}`;
+    let cleanSheetName = rawSheetName.replace(/[\\/*?[\]:]/g, '_').substring(0, 31);
+    let sheetName = cleanSheetName;
+    let counter = 1;
+    while (wb.getWorksheet(sheetName)) {
+      const suffix = ` (${counter})`;
+      sheetName = `${cleanSheetName.slice(0, 31 - suffix.length)}${suffix}`;
+      counter++;
+    }
+    const ws = wb.addWorksheet(sheetName, {
+      views: [{ state: 'frozen', xSplit: 3, ySplit: 13, showGridLines: false }]
+    });
+
+    // Write values and styles
+    for (let r = 0; r < totalRows; r++) {
+      const row = ws.getRow(r + 1);
+      for (let c = 0; c < totalCols; c++) {
+        const cell = row.getCell(c + 1);
+        if (aoa2[r] && aoa2[r][c] !== null && aoa2[r][c] !== undefined) {
+          const val = aoa2[r][c].v;
+          const f = aoa2[r][c].f;
+          if (f) {
+            cell.value = { formula: f };
+          } else {
+            if (val !== undefined && val !== null) cell.value = val;
+          }
+
+          // Translate style
+          const s = aoa2[r][c].s;
+          if (s) {
+            if (s.font) {
+              cell.font = {
+                bold: s.font.bold,
+                italic: s.font.italic,
+                size: s.font.sz,
+                name: 'Times New Roman'
+              };
             }
-         }
-      });
-      
-      // Apply Student Row Colors (Odd/Even)
-      classStudents.forEach((s, idx) => {
-         const r = 13 + idx;
-         // Visual Ganjil (idx 0, 2, 4) = Putih, Visual Genap (idx 1, 3, 5) = Biru muda FFF0F9FF
-         const isGanjilVisual = (idx % 2 === 0);
-         const rowColor = isGanjilVisual ? 'FFFFFFFF' : 'FFF0F9FF';
-         for(let c = 0; c < totalCols; c++) {
-            // Only color up to Predikat col, ignore Lingkup on the right for now
-            if (c > predikatCol) break; 
-            
-            const cell = ws.getRow(r + 1).getCell(c + 1);
-            if (aoa2[r] && aoa2[r][c] && aoa2[r][c].s && aoa2[r][c].s.border) {
-               cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: rowColor } };
+            if (s.alignment) {
+              cell.alignment = {
+                horizontal: s.alignment.horizontal,
+                vertical: s.alignment.vertical === 'center' ? 'middle' : s.alignment.vertical,
+                wrapText: s.alignment.wrapText
+              };
             }
-         }
-      });
+            if (s.border) {
+              const borderStyle = { style: 'thin', color: { argb: 'FF000000' } };
+              const cellBorder = {};
+              if (s.border.top) cellBorder.top = borderStyle;
+              if (s.border.bottom) cellBorder.bottom = borderStyle;
+              if (s.border.left) cellBorder.left = borderStyle;
+              if (s.border.right) cellBorder.right = borderStyle;
+              if (Object.keys(cellBorder).length > 0) cell.border = cellBorder;
+            }
+            if (s.fill && s.fill.fgColor && s.fill.fgColor.rgb) {
+              cell.fill = {
+                type: 'pattern',
+                pattern: 'solid',
+                fgColor: { argb: 'FF' + s.fill.fgColor.rgb }
+              };
+            }
+          }
+        }
+      }
+    }
 
-            // Worksheet Protection
-      await ws.protect(session?.id?.substring(0, 8) || 'sklbm123', {
-         selectLockedCells: true,
-         selectUnlockedCells: true,
-         formatCells: false,
-         formatColumns: false,
-         formatRows: false,
-      });
+    const merges = [];
+    [0, 1, 2].forEach(r => {
+      if (predikatCol > 1) merges.push({ s: { r, c: 0 }, e: { r, c: predikatCol } })
+    });
+    [4, 5, 6, 7, 8].forEach(r => {
+      if (predikatCol > 2) merges.push({ s: { r, c: 2 }, e: { r, c: predikatCol } })
+    });
 
-      // Unlock TP and N. Karakter input cells, and apply Conditional Formatting
-      for(let r = 13; r < totalRows; r++) {
-         const excelRow = r + 1;
-         babList.forEach(bab => {
-            const start = babColStart[bab];
-            const komp = babKomponenMap[bab] || [];
-            komp.forEach((k, ki) => {
-               const cell = ws.getRow(excelRow).getCell(start + ki + 1);
-               cell.protection = { locked: false };
-               
-               // Conditional Formatting for TP cells
-               ws.addConditionalFormatting({
-                  ref: cell.address,
-                  rules: [
-                     {
-                        type: 'expression', formulae: [`AND(ISNUMBER(${cell.address}), ${cell.address}<${kkm})`],
-                        style: { fill: { type: 'pattern', pattern: 'solid', bgColor: { argb: 'FFFFC7CE' } }, font: { color: { argb: 'FF9C0006' } } }
-                     },
-                     {
-                        type: 'expression', formulae: [`AND(ISNUMBER(${cell.address}), ${cell.address}>=${kkm})`],
-                        style: { fill: { type: 'pattern', pattern: 'solid', bgColor: { argb: 'FFC6EFCE' } }, font: { color: { argb: 'FF006100' } } }
-                     }
-                  ]
-               });
-            });
-            
-            // Conditional formatting for Rata-rata BAB
-            const rataCell = ws.getRow(excelRow).getCell(start + komp.length + 1);
-            ws.addConditionalFormatting({
-               ref: rataCell.address,
-               rules: [
-                  {
-                     type: 'expression', formulae: [`AND(ISNUMBER(${rataCell.address}), ${rataCell.address}<${kkm})`],
-                     style: { fill: { type: 'pattern', pattern: 'solid', bgColor: { argb: 'FFFFC7CE' } }, font: { color: { argb: 'FF9C0006' } } }
-                  },
-                  {
-                     type: 'expression', formulae: [`AND(ISNUMBER(${rataCell.address}), ${rataCell.address}>=${kkm})`],
-                     style: { fill: { type: 'pattern', pattern: 'solid', bgColor: { argb: 'FFC6EFCE' } }, font: { color: { argb: 'FF006100' } } }
-                  }
-               ]
-            });
-         });
-         
-         // Conditional formatting for Nilai Akhir
-         const nilaiAkhirColCell = ws.getRow(excelRow).getCell(nilaiAkhirCol + 1);
-         [nilaiAkhirColCell].forEach(cell => {
-            ws.addConditionalFormatting({
-               ref: cell.address,
-               rules: [
-                  {
-                     type: 'expression', formulae: [`AND(ISNUMBER(${cell.address}), ${cell.address}<${kkm})`],
-                     style: { fill: { type: 'pattern', pattern: 'solid', bgColor: { argb: 'FFFFC7CE' } }, font: { color: { argb: 'FF9C0006' } } }
-                  },
-                  {
-                     type: 'expression', formulae: [`AND(ISNUMBER(${cell.address}), ${cell.address}>=${kkm})`],
-                     style: { fill: { type: 'pattern', pattern: 'solid', bgColor: { argb: 'FFC6EFCE' } }, font: { color: { argb: 'FF006100' } } }
-                  }
-               ]
-            });
-         });
+    // Merge Bab titles across their components horizontally
+    babList.forEach(bab => {
+      const komp = babKomponenMap[bab] || []
+      const start = babColStart[bab]
+      const end = start + komp.length + (isSumatif(bab) ? 0 : 1)
+      if (end > start) merges.push({ s: { r: 10, c: start }, e: { r: 10, c: end } })
+
+      // Merge Nilai Akhir BAB & Keterangan vertically from row 11 to 12
+      if (!isSumatif(bab)) {
+        const rataCol = start + komp.length;
+        const ketCol = start + komp.length + 1;
+        merges.push({ s: { r: 11, c: rataCol }, e: { r: 12, c: rataCol } });
+        merges.push({ s: { r: 11, c: ketCol }, e: { r: 12, c: ketCol } });
+      } else {
+        const ketCol = start + komp.length;
+        merges.push({ s: { r: 11, c: ketCol }, e: { r: 12, c: ketCol } });
+      }
+    });
+
+    // Merge No, NISN, Nama vertically
+    [0, 1, 2].forEach(c => merges.push({ s: { r: 10, c }, e: { r: 12, c } }));
+    // Merge End Columns vertically
+    if (isNabMode) merges.push({ s: { r: 10, c: nabCol }, e: { r: 12, c: nabCol } });
+    [nilaiAkhirCol, predikatCol].forEach(c => {
+      merges.push({ s: { r: 10, c }, e: { r: 12, c } })
+    });
+
+    // Lingkup Materi vertical merges
+    babList.forEach((bab, bi) => {
+      const startLCol = lingkupStartCol + bi * 2
+      const komp = babKomponenMap[bab] || []
+      komp.forEach((k, ki) => {
+        const rowStart = 13 + (ki * 4)
+        merges.push({ s: { r: rowStart, c: startLCol }, e: { r: rowStart + 3, c: startLCol } })
+        merges.push({ s: { r: rowStart, c: startLCol + 1 }, e: { r: rowStart + 3, c: startLCol + 1 } })
+      })
+    });
+
+    // Translate merges
+
+    for (const m of merges) {
+      ws.mergeCells(m.s.r + 1, m.s.c + 1, m.e.r + 1, m.e.c + 1);
+    }
+
+    const colWidths = Array(totalCols).fill({ wch: 10 })
+    for (let c = 0; c < totalCols; c++) {
+      let maxLen = 5
+      for (let r = 0; r < totalRows; r++) {
+        if (aoa2[r] && aoa2[r][c] && aoa2[r][c].v !== undefined && aoa2[r][c].v !== null) {
+          // Ignore title rows for column width calculation (since they are merged and long)
+          if (c === 0 && r < 4) continue;
+          // Ignore Bab group headers in row 10
+          if (r === 10 && c > 2 && c < nilaiAkhirCol) continue;
+          // Ignore Lingkup Materi Headers that span columns
+          if (c >= lingkupStartCol && r >= 10 && r <= 12) continue;
+
+          let valStr = String(aoa2[r][c].v)
+          // Handle newline characters if any
+          let lines = valStr.split('\n')
+          for (let line of lines) {
+            if (line.length > maxLen) maxLen = line.length
+          }
+        }
       }
 
-      
+      // Apply Caps and Padding
+      if (c === 0) maxLen = 3.71 // No
+      else if (c === 1) maxLen = 16.29 // NISN
+      else if (c === 2) {
+        const maxNamaLength = Math.max(...students.map(s => (s.nama_lengkap || '').length), 15);
+        maxLen = maxNamaLength + 2; // Nama Siswa full length across all classes
+      }
+      else if (c >= lingkupStartCol) {
+        // Lingkup Materi section
+        const isDesc = (c - lingkupStartCol) % 2 !== 0
+        if (isDesc) maxLen = 60 // Deskripsi always 60 to wrap nicely
+        else maxLen = 15 // TP Name always 15
+      }
+      else {
+        // TP columns, Rata-rata, Keterangan
+        maxLen = Math.min(Math.max(maxLen + 2, 8), 35) // Cap at 35 to force wrap
+      }
+
+      colWidths[c] = { wch: maxLen }
+    }
+
+    // Translate col widths
+
+    for (let c = 0; c < colWidths.length; c++) {
+      if (colWidths[c]) {
+        ws.getColumn(c + 1).width = colWidths[c].wch;
+      }
+    }
+
+    // Apply row heights (Title rows)
+    ws.getRow(1).height = 34.5;
+    ws.getRow(2).height = 34.5;
+    ws.getRow(3).height = 34.5;
+
+    // Apply row heights (Lingkup Materi)
+    babList.forEach((bab, bi) => {
+      const komp = babKomponenMap[bab] || []
+      komp.forEach((k, ki) => {
+        const rowStart = 13 + (ki * 4)
+        const descLen = (k.deskripsi || '').length
+        const lines = Math.ceil(descLen / 60)
+        if (lines > 4) {
+          const extraLines = lines - 4
+          const hpt = 15 + Math.ceil((extraLines * 15) / 4)
+          ws.getRow(rowStart).height = hpt
+          ws.getRow(rowStart + 1).height = hpt
+          ws.getRow(rowStart + 2).height = hpt
+          ws.getRow(rowStart + 3).height = hpt
+        }
+      })
+    })
+
+    // Custom BAB Colors
+    const babHexColors = ['FFEEF2FF', 'FFECFDF5', 'FFFFFBEB', 'FFFAF5FF', 'FFFFF1F2', 'FFECFEFF'];
+    babList.forEach((bab, bi) => {
+      const start = babColStart[bab];
+      const komp = babKomponenMap[bab] || [];
+      const end = start + komp.length + (isSumatif(bab) ? 0 : 1);
+      const color = babHexColors[bi % babHexColors.length];
+
+      // Apply to headers (Row 11 and Row 12)
+      for (let r = 10; r <= 11; r++) {
+        for (let c = start; c <= end; c++) {
+          const cell = ws.getRow(r + 1).getCell(c + 1);
+          // Ensure there is a border on these headers
+          cell.border = { top: { style: 'thin' }, bottom: { style: 'thin' }, left: { style: 'thin' }, right: { style: 'thin' } };
+          cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: color } };
+        }
+      }
+
+      // Apply color to Bobot row (Row 13 / idx 12) only for cells that have values
+      for (let c = start; c <= end; c++) {
+        const cell = ws.getRow(13).getCell(c + 1);
+        if (aoa2[12] && aoa2[12][c] && aoa2[12][c].v !== undefined && aoa2[12][c].v !== null && aoa2[12][c].v !== '') {
+          cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: color } };
+        }
+      }
+    });
+
+    // Apply Student Row Colors (Odd/Even)
+    classStudents.forEach((s, idx) => {
+      const r = 13 + idx;
+      // Visual Ganjil (idx 0, 2, 4) = Putih, Visual Genap (idx 1, 3, 5) = Biru muda FFF0F9FF
+      const isGanjilVisual = (idx % 2 === 0);
+      const rowColor = isGanjilVisual ? 'FFFFFFFF' : 'FFF0F9FF';
+      for (let c = 0; c < totalCols; c++) {
+        // Only color up to Predikat col, ignore Lingkup on the right for now
+        if (c > predikatCol) break;
+
+        const cell = ws.getRow(r + 1).getCell(c + 1);
+        if (aoa2[r] && aoa2[r][c] && aoa2[r][c].s && aoa2[r][c].s.border) {
+          cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: rowColor } };
+        }
+      }
+    });
+
+    // Worksheet Protection
+    await ws.protect(session?.id?.substring(0, 8) || 'sklbm123', {
+      selectLockedCells: true,
+      selectUnlockedCells: true,
+      formatCells: false,
+      formatColumns: false,
+      formatRows: false,
+    });
+
+    // Unlock TP and N. Karakter input cells, and apply Conditional Formatting
+    for (let r = 13; r < totalRows; r++) {
+      const excelRow = r + 1;
+      babList.forEach(bab => {
+        const start = babColStart[bab];
+        const komp = babKomponenMap[bab] || [];
+        komp.forEach((k, ki) => {
+          const cell = ws.getRow(excelRow).getCell(start + ki + 1);
+          cell.protection = { locked: false };
+
+          // Conditional Formatting for TP cells
+          ws.addConditionalFormatting({
+            ref: cell.address,
+            rules: [
+              {
+                type: 'expression', formulae: [`AND(ISNUMBER(${cell.address}), ${cell.address}<${kkm})`],
+                style: { fill: { type: 'pattern', pattern: 'solid', bgColor: { argb: 'FFFFC7CE' } }, font: { color: { argb: 'FF9C0006' } } }
+              },
+              {
+                type: 'expression', formulae: [`AND(ISNUMBER(${cell.address}), ${cell.address}>=${kkm})`],
+                style: { fill: { type: 'pattern', pattern: 'solid', bgColor: { argb: 'FFC6EFCE' } }, font: { color: { argb: 'FF006100' } } }
+              }
+            ]
+          });
+        });
+
+        // Conditional formatting for Rata-rata BAB
+        const rataCell = ws.getRow(excelRow).getCell(start + komp.length + 1);
+        ws.addConditionalFormatting({
+          ref: rataCell.address,
+          rules: [
+            {
+              type: 'expression', formulae: [`AND(ISNUMBER(${rataCell.address}), ${rataCell.address}<${kkm})`],
+              style: { fill: { type: 'pattern', pattern: 'solid', bgColor: { argb: 'FFFFC7CE' } }, font: { color: { argb: 'FF9C0006' } } }
+            },
+            {
+              type: 'expression', formulae: [`AND(ISNUMBER(${rataCell.address}), ${rataCell.address}>=${kkm})`],
+              style: { fill: { type: 'pattern', pattern: 'solid', bgColor: { argb: 'FFC6EFCE' } }, font: { color: { argb: 'FF006100' } } }
+            }
+          ]
+        });
+      });
+
+      // Conditional formatting for Nilai Akhir
+      const nilaiAkhirColCell = ws.getRow(excelRow).getCell(nilaiAkhirCol + 1);
+      [nilaiAkhirColCell].forEach(cell => {
+        ws.addConditionalFormatting({
+          ref: cell.address,
+          rules: [
+            {
+              type: 'expression', formulae: [`AND(ISNUMBER(${cell.address}), ${cell.address}<${kkm})`],
+              style: { fill: { type: 'pattern', pattern: 'solid', bgColor: { argb: 'FFFFC7CE' } }, font: { color: { argb: 'FF9C0006' } } }
+            },
+            {
+              type: 'expression', formulae: [`AND(ISNUMBER(${cell.address}), ${cell.address}>=${kkm})`],
+              style: { fill: { type: 'pattern', pattern: 'solid', bgColor: { argb: 'FFC6EFCE' } }, font: { color: { argb: 'FF006100' } } }
+            }
+          ]
+        });
+      });
+    }
+
+
   }
 
   const handleDownloadExcel = async () => {
@@ -3106,12 +3188,12 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
       setIsExporting(true)
       setShowExportModal(false)
       setExportProgressText('Mempersiapkan data...')
-      
+
       const sem = semesters.find(s => s.id === selectedSemesterId)
       const mapelNama = uniqueMapels.find(m => m.id === selectedMapelId)?.nama || 'Mapel'
       const sekolah = 'SMP BUDI MULIA'
       const tahunAjaran = activeTa?.nama || ''
-      
+
       const ExcelJS = await import('exceljs')
       const wb = new ExcelJS.Workbook();
       wb.creator = session?.user?.user_metadata?.full_name || session?.nama || 'Guru';
@@ -3123,9 +3205,9 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
         // Fetch specific class data
         const { data: studentsData } = await supabase.from('siswa_lengkap').select('nisn, nama_lengkap, kelas').eq('kelas', kelas).eq('tahun_ajaran_id', activeTa.id).order('nama_lengkap', { ascending: true })
         const classStudents = studentsData || []
-        
-        let classKomp = komponen.filter(k => 
-          k.semester_id === selectedSemesterId && 
+
+        let classKomp = komponen.filter(k =>
+          k.semester_id === selectedSemesterId &&
           (!k.target_kelas || k.target_kelas.length === 0 || k.target_kelas.includes(kelas))
         )
         // If not found in current teacher components, fetch from database for this mapel & class
@@ -3137,31 +3219,31 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
           if (activeTa?.id) dbKompQuery = dbKompQuery.eq('tahun_ajaran_id', activeTa.id)
           const { data: dbKomp } = await dbKompQuery.order('urutan')
           if (dbKomp) {
-            classKomp = dbKomp.filter(k => 
+            classKomp = dbKomp.filter(k =>
               (!k.target_kelas || k.target_kelas.length === 0 || k.target_kelas.includes(kelas))
             )
           }
         }
-        
+
         let classNilaiData = {}
         const kompIds = classKomp.map(k => k.id)
         const nisnList = classStudents.map(s => String(s.nisn))
         if (kompIds.length > 0 && nisnList.length > 0) {
-           const { data: nData } = await supabase.from('nilai_siswa').select('*').in('komponen_id', kompIds).in('siswa_nisn', nisnList)
-           if (nData) {
-              nData.forEach(n => {
-                 if (!classNilaiData[n.komponen_id]) classNilaiData[n.komponen_id] = {}
-                 classNilaiData[n.komponen_id][n.siswa_nisn] = n.nilai
-              })
-           }
+          const { data: nData } = await supabase.from('nilai_siswa').select('*').in('komponen_id', kompIds).in('siswa_nisn', nisnList)
+          if (nData) {
+            nData.forEach(n => {
+              if (!classNilaiData[n.komponen_id]) classNilaiData[n.komponen_id] = {}
+              classNilaiData[n.komponen_id][n.siswa_nisn] = n.nilai
+            })
+          }
         }
-        
+
         // Fetch config akhir specific to this class (master method Kurikulum automatically applies)
-        let classConfigAkhir = { 
-          metode_hitung: configAkhir.metode_hitung || 'rata_rata', 
-          bobot_detail: { ...bobotToBobotDetail(parseBobotKomponen(configAkhir.bobot_detail)) }, 
+        let classConfigAkhir = {
+          metode_hitung: configAkhir.metode_hitung || 'rata_rata',
+          bobot_detail: { ...bobotToBobotDetail(parseBobotKomponen(configAkhir.bobot_detail)) },
           include_karakter: configAkhir.include_karakter ?? false,
-          is_visible: false 
+          is_visible: false
         };
         let cfgQuery = supabase.from('nilai_akhir_config')
           .select('*')
@@ -3171,14 +3253,14 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
         if (activeTa?.id) cfgQuery = cfgQuery.eq('tahun_ajaran_id', activeTa.id)
         const { data: configData } = await cfgQuery.maybeSingle();
         if (configData) {
-           classConfigAkhir = { 
-             metode_hitung: configData.metode_hitung === 'bobot_manual' ? 'bobot_manual' : (configAkhir.metode_hitung || 'rata_rata'), 
-             bobot_detail: configData.metode_hitung === 'bobot_manual' ? (configData.bobot_detail || {}) : { ...(configData.bobot_detail || {}), ...bobotToBobotDetail(parseBobotKomponen(configAkhir.bobot_detail)) }, 
-             include_karakter: configData.bobot_detail?.include_karakter ?? configAkhir.include_karakter ?? false,
-             is_visible: configData.is_visible ?? false 
-           };
+          classConfigAkhir = {
+            metode_hitung: configData.metode_hitung === 'bobot_manual' ? 'bobot_manual' : (configAkhir.metode_hitung || 'rata_rata'),
+            bobot_detail: configData.metode_hitung === 'bobot_manual' ? (configData.bobot_detail || {}) : { ...(configData.bobot_detail || {}), ...bobotToBobotDetail(parseBobotKomponen(configAkhir.bobot_detail)) },
+            include_karakter: configData.bobot_detail?.include_karakter ?? configAkhir.include_karakter ?? false,
+            is_visible: configData.is_visible ?? false
+          };
         }
-        
+
         await generateClassSheet(kelas, classStudents, classKomp, classNilaiData, classConfigAkhir, wb, mapelNama, `Nilai ${kelas} Sem${sem?.nomor || '-'}`);
       }
 
@@ -3242,7 +3324,7 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
           const classStudents = studentsData || []
 
           // Filter komponen for this mapel & kelas
-          const classKomp = allKomp.filter(k => 
+          const classKomp = allKomp.filter(k =>
             k.mata_pelajaran_id === mapel.id &&
             (!k.target_kelas || k.target_kelas.length === 0 || k.target_kelas.includes(kelas))
           )
@@ -3264,11 +3346,11 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
           }
 
           // Fetch config akhir (master method Kurikulum automatically applies)
-          let classConfigAkhir = { 
-            metode_hitung: configAkhir.metode_hitung || 'rata_rata', 
-            bobot_detail: { ...bobotToBobotDetail(parseBobotKomponen(configAkhir.bobot_detail)) }, 
+          let classConfigAkhir = {
+            metode_hitung: configAkhir.metode_hitung || 'rata_rata',
+            bobot_detail: { ...bobotToBobotDetail(parseBobotKomponen(configAkhir.bobot_detail)) },
             include_karakter: configAkhir.include_karakter ?? false,
-            is_visible: false 
+            is_visible: false
           }
           const { data: configData } = await supabase.from('nilai_akhir_config')
             .select('*')
@@ -3279,11 +3361,11 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
             .eq('kelas', kelas)
             .maybeSingle()
           if (configData) {
-            classConfigAkhir = { 
-              metode_hitung: configData.metode_hitung === 'bobot_manual' ? 'bobot_manual' : (configAkhir.metode_hitung || 'rata_rata'), 
-              bobot_detail: configData.metode_hitung === 'bobot_manual' ? (configData.bobot_detail || {}) : { ...(configData.bobot_detail || {}), ...bobotToBobotDetail(parseBobotKomponen(configAkhir.bobot_detail)) }, 
+            classConfigAkhir = {
+              metode_hitung: configData.metode_hitung === 'bobot_manual' ? 'bobot_manual' : (configAkhir.metode_hitung || 'rata_rata'),
+              bobot_detail: configData.metode_hitung === 'bobot_manual' ? (configData.bobot_detail || {}) : { ...(configData.bobot_detail || {}), ...bobotToBobotDetail(parseBobotKomponen(configAkhir.bobot_detail)) },
               include_karakter: configData.bobot_detail?.include_karakter ?? configAkhir.include_karakter ?? false,
-              is_visible: configData.is_visible ?? false 
+              is_visible: configData.is_visible ?? false
             }
           }
 
@@ -3396,9 +3478,9 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
       if (taId) cfgQuery = cfgQuery.eq('tahun_ajaran_id', taId)
       const { data: rawConfigs } = await cfgQuery
       const configMap = {}
-      ;(rawConfigs || []).forEach(c => {
-        configMap[`${c.mata_pelajaran_id}_${c.kelas}`] = c
-      })
+        ; (rawConfigs || []).forEach(c => {
+          configMap[`${c.mata_pelajaran_id}_${c.kelas}`] = c
+        })
 
       // Helper to calculate student's final score in a subject
       const calcStudentSubjectScore = (studentNisn, kelas, mapelId) => {
@@ -3440,12 +3522,12 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
             }
           })
           if (!hasVal || totalBobot === 0) return null
-          return +(totalNilai / totalBobot).toFixed(1)
+          return totalNilai / totalBobot
         }
 
         if (cfg.metode_hitung !== 'bobot_manual' && configAkhir.metode_hitung === METODE_BOBOT_KOMPONEN) {
           const babRata = babs.map(b => ({ bab: b, rata: hitungRataBAB(b) }))
-          return hitungBobotKomponen(babRata, parseBobotKomponen(configAkhir.bobot_detail)).akhir
+          return roundNilaiAkhir(hitungBobotKomponen(babRata, parseBobotKomponen(configAkhir.bobot_detail)).akhirRaw)
         }
 
         if (cfg.metode_hitung === 'bobot_manual') {
@@ -3459,11 +3541,11 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
             }
           })
           if (totalBobot === 0) return null
-          return +(totalNilai / totalBobot).toFixed(1)
+          return roundNilaiAkhir(totalNilai / totalBobot)
         } else {
           const vals = babs.map(b => hitungRataBAB(b)).filter(v => v !== null)
           if (vals.length === 0) return null
-          return +(vals.reduce((a, b) => a + b, 0) / vals.length).toFixed(1)
+          return roundNilaiAkhir(vals.reduce((a, b) => a + b, 0) / vals.length)
         }
       }
 
@@ -3822,9 +3904,9 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
       if (taId) cfgQuery = cfgQuery.eq('tahun_ajaran_id', taId)
       const { data: rawConfigs } = await cfgQuery
       const configMap = {}
-      ;(rawConfigs || []).forEach(c => {
-        configMap[`${c.mata_pelajaran_id}_${c.kelas}`] = c
-      })
+        ; (rawConfigs || []).forEach(c => {
+          configMap[`${c.mata_pelajaran_id}_${c.kelas}`] = c
+        })
 
       let totalSheets = 0
       for (let mIdx = 0; mIdx < allSchoolMapels.length; mIdx++) {
@@ -3894,149 +3976,149 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
       const XLSX = await import('xlsx')
       const buffer = await file.arrayBuffer()
       const wb = XLSX.read(buffer)
-      
+
       let success = 0, failed = 0, skipped = 0, ignoredBlanks = 0
       const upserts = []
 
       // If it's a single sheet (old format) or the sheet name doesn't match our classes, we process it against activeTabKelas.
       // We will loop through all sheets.
       for (const sheetName of wb.SheetNames) {
-          let kelas = activeTabKelas;
-          // Try to guess class from sheetName (e.g. "Nilai 8A Sem1")
-          const matchedClass = activeTargetKelas.find(c => sheetName.includes(c));
-          if (matchedClass) {
-              kelas = matchedClass;
-          }
-          
-          const ws = wb.Sheets[sheetName];
-          const raw = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
-          if (!raw || raw.length < 2) continue;
+        let kelas = activeTabKelas;
+        // Try to guess class from sheetName (e.g. "Nilai 8A Sem1")
+        const matchedClass = activeTargetKelas.find(c => sheetName.includes(c));
+        if (matchedClass) {
+          kelas = matchedClass;
+        }
 
-          let headerIdx = -1;
-          for (let i = 0; i < raw.length; i++) {
-            const row = raw[i];
-            if (row && row.some(cell => String(cell).trim().toUpperCase() === 'NISN')) {
-              headerIdx = i;
-              break;
+        const ws = wb.Sheets[sheetName];
+        const raw = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
+        if (!raw || raw.length < 2) continue;
+
+        let headerIdx = -1;
+        for (let i = 0; i < raw.length; i++) {
+          const row = raw[i];
+          if (row && row.some(cell => String(cell).trim().toUpperCase() === 'NISN')) {
+            headerIdx = i;
+            break;
+          }
+        }
+        if (headerIdx === -1) continue;
+
+        let tpRowIdx = headerIdx;
+        let maxMatchCount = 0;
+
+        // Use sheet specific components
+        const sheetKomp = komponen.filter(k => k.semester_id === selectedSemesterId && (!k.target_kelas || k.target_kelas.length === 0 || k.target_kelas.some(c => kelas && c.replace(/\D/g, '') === kelas.replace(/\D/g, ''))));
+
+        for (let i = headerIdx; i <= Math.min(headerIdx + 5, raw.length - 1); i++) {
+          const row = raw[i];
+          if (!row) continue;
+          let matchCount = 0;
+          sheetKomp.forEach(k => {
+            if (row.some(cell => String(cell).trim() === k.nama)) matchCount++;
+          });
+          if (matchCount > maxMatchCount) {
+            maxMatchCount = matchCount;
+            tpRowIdx = i;
+          }
+        }
+
+        const tpRow = raw[tpRowIdx].map(h => String(h).trim())
+        const nisnIdx = raw[headerIdx].findIndex(h => String(h).trim().toUpperCase() === 'NISN')
+
+        let actualDataStart = tpRowIdx + 1;
+        for (let i = tpRowIdx + 1; i < raw.length; i++) {
+          if (raw[i] && String(raw[i][nisnIdx]).trim() !== '' && !isNaN(Number(raw[i][0]))) {
+            actualDataStart = i;
+            break;
+          }
+        }
+
+        const babRowIdx = tpRowIdx - 1;
+        const babRow = babRowIdx >= 0 ? raw[babRowIdx].map(h => String(h).trim()) : [];
+        const komponenCols = [];
+        let currentBab = null;
+        for (let c = 0; c < tpRow.length; c++) {
+          const babVal = babRow[c];
+          if (babVal && babVal !== '') {
+            const matchedBab = sheetKomp.find(k => babVal.includes(k.bab_nama));
+            if (matchedBab) currentBab = matchedBab.bab_nama;
+          }
+          const tpName = tpRow[c];
+          if (tpName && currentBab) {
+            const k = sheetKomp.find(x => x.bab_nama === currentBab && x.nama === tpName);
+            if (k) {
+              komponenCols.push({ colIdx: c, komponen: k });
             }
           }
-          if (headerIdx === -1) continue;
+        }
 
-          let tpRowIdx = headerIdx;
-          let maxMatchCount = 0;
-          
-          // Use sheet specific components
-          const sheetKomp = komponen.filter(k => k.semester_id === selectedSemesterId && (!k.target_kelas || k.target_kelas.length === 0 || k.target_kelas.some(c => kelas && c.replace(/\D/g, '') === kelas.replace(/\D/g, ''))));
+        if (komponenCols.length === 0) continue;
 
-          for (let i = headerIdx; i <= Math.min(headerIdx + 5, raw.length - 1); i++) {
-            const row = raw[i];
-            if (!row) continue;
-            let matchCount = 0;
-            sheetKomp.forEach(k => {
-              if (row.some(cell => String(cell).trim() === k.nama)) matchCount++;
+        // Fetch students for this sheet's class
+        const { data: sheetStudentsData } = await supabase.from('siswa_lengkap').select('nisn').eq('kelas', kelas).eq('tahun_ajaran_id', activeTa.id);
+        const sheetStudents = sheetStudentsData || [];
+        const sMap = Object.fromEntries(sheetStudents.map(s => [String(s.nisn).trim(), true]));
+
+        const nisnKeys = Object.keys(sMap);
+        const kompIds = sheetKomp.map(k => k.id);
+
+        let existingDataMap = {};
+        if (nisnKeys.length > 0 && kompIds.length > 0) {
+          const { data: existingData } = await supabase.from('nilai_siswa').select('komponen_id, siswa_nisn, nilai').in('komponen_id', kompIds).in('siswa_nisn', nisnKeys);
+          if (existingData) {
+            existingData.forEach(ed => {
+              existingDataMap[`${ed.komponen_id}_${ed.siswa_nisn}`] = ed.nilai;
             });
-            if (matchCount > maxMatchCount) {
-              maxMatchCount = matchCount;
-              tpRowIdx = i;
+          }
+        }
+
+        for (let i = actualDataStart; i < raw.length; i++) {
+          const row = raw[i]; const nisn = String(row[nisnIdx] || '').trim()
+          if (!nisn) continue
+          if (!sMap[nisn]) { skipped++; continue }
+          komponenCols.forEach(({ komponen: k, colIdx }) => {
+            const rawVal = row[colIdx]; const val = rawVal === '' ? null : Number(rawVal)
+            if (rawVal !== '' && isNaN(val)) { failed++; return }
+
+            const key = `${k.id}_${nisn}`;
+            const existingVal = existingDataMap[key] !== undefined ? existingDataMap[key] : null;
+
+            // Smart Skip: Jika di Excel selnya kosong (val === null) tapi di sistem sudah ada nilai lama (existingVal !== null),
+            // jangan timpa nilai lama! Abaikan sel kosong ini demi menjaga nilai yang sudah ada.
+            if (val === null && existingVal !== null) {
+              ignoredBlanks++;
+              return;
             }
-          }
-          
-          const tpRow = raw[tpRowIdx].map(h => String(h).trim())
-          const nisnIdx = raw[headerIdx].findIndex(h => String(h).trim().toUpperCase() === 'NISN')
-          
-          let actualDataStart = tpRowIdx + 1;
-          for(let i = tpRowIdx + 1; i < raw.length; i++) {
-              if (raw[i] && String(raw[i][nisnIdx]).trim() !== '' && !isNaN(Number(raw[i][0]))) {
-                  actualDataStart = i;
-                  break;
-              }
-          }
 
-          const babRowIdx = tpRowIdx - 1;
-          const babRow = babRowIdx >= 0 ? raw[babRowIdx].map(h => String(h).trim()) : [];
-          const komponenCols = [];
-          let currentBab = null;
-          for (let c = 0; c < tpRow.length; c++) {
-             const babVal = babRow[c];
-             if (babVal && babVal !== '') {
-                const matchedBab = sheetKomp.find(k => babVal.includes(k.bab_nama));
-                if (matchedBab) currentBab = matchedBab.bab_nama;
-             }
-             const tpName = tpRow[c];
-             if (tpName && currentBab) {
-                const k = sheetKomp.find(x => x.bab_nama === currentBab && x.nama === tpName);
-                if (k) {
-                   komponenCols.push({ colIdx: c, komponen: k });
-                }
-             }
-          }
-
-          if (komponenCols.length === 0) continue;
-
-          // Fetch students for this sheet's class
-          const { data: sheetStudentsData } = await supabase.from('siswa_lengkap').select('nisn').eq('kelas', kelas).eq('tahun_ajaran_id', activeTa.id);
-          const sheetStudents = sheetStudentsData || [];
-          const sMap = Object.fromEntries(sheetStudents.map(s => [String(s.nisn).trim(), true]));
-          
-          const nisnKeys = Object.keys(sMap);
-          const kompIds = sheetKomp.map(k => k.id);
-          
-          let existingDataMap = {};
-          if (nisnKeys.length > 0 && kompIds.length > 0) {
-             const { data: existingData } = await supabase.from('nilai_siswa').select('komponen_id, siswa_nisn, nilai').in('komponen_id', kompIds).in('siswa_nisn', nisnKeys);
-             if (existingData) {
-                existingData.forEach(ed => {
-                   existingDataMap[`${ed.komponen_id}_${ed.siswa_nisn}`] = ed.nilai;
-                });
-             }
-          }
-
-          for (let i = actualDataStart; i < raw.length; i++) {
-            const row = raw[i]; const nisn = String(row[nisnIdx]||'').trim()
-            if (!nisn) continue
-            if (!sMap[nisn]) { skipped++; continue }
-            komponenCols.forEach(({ komponen: k, colIdx }) => {
-              const rawVal = row[colIdx]; const val = rawVal === '' ? null : Number(rawVal)
-              if (rawVal !== '' && isNaN(val)) { failed++; return }
-              
-              const key = `${k.id}_${nisn}`;
-              const existingVal = existingDataMap[key] !== undefined ? existingDataMap[key] : null;
-
-              // Smart Skip: Jika di Excel selnya kosong (val === null) tapi di sistem sudah ada nilai lama (existingVal !== null),
-              // jangan timpa nilai lama! Abaikan sel kosong ini demi menjaga nilai yang sudah ada.
-              if (val === null && existingVal !== null) {
-                ignoredBlanks++;
-                return;
-              }
-              
-              // Only push if the value has actually changed
-              if (val !== existingVal) {
-                 upserts.push({ komponen_id: k.id, siswa_nisn: nisn, nilai: val, diinput_oleh: session.id, updated_at: new Date().toISOString() })
-              }
-            })
-          }
+            // Only push if the value has actually changed
+            if (val !== existingVal) {
+              upserts.push({ komponen_id: k.id, siswa_nisn: nisn, nilai: val, diinput_oleh: session.id, updated_at: new Date().toISOString() })
+            }
+          })
+        }
       }
 
 
       // Deduplicate upserts to prevent PostgreSQL 500 error on ON CONFLICT DO UPDATE
       const uniqueUpsertsMap = {};
       for (const u of upserts) {
-          uniqueUpsertsMap[`${u.komponen_id}_${u.siswa_nisn}`] = u;
+        uniqueUpsertsMap[`${u.komponen_id}_${u.siswa_nisn}`] = u;
       }
       const finalUpserts = Object.values(uniqueUpsertsMap);
 
-      if (finalUpserts.length === 0 && failed === 0 && skipped > 0 && false) { 
-          // Kept false just in case skipped logic causes weirdness, but we handle it generally below
-      } 
-      
+      if (finalUpserts.length === 0 && failed === 0 && skipped > 0 && false) {
+        // Kept false just in case skipped logic causes weirdness, but we handle it generally below
+      }
+
       if (finalUpserts.length === 0) {
-          if (ignoredBlanks > 0) {
-            setUploadResult({ success: 0, filled: 0, failed, skipped, ignoredBlanks, message: `Tidak ada nilai baru. Sebanyak ${ignoredBlanks} sel kosong diabaikan sehingga nilai lama di sistem tetap aman.` });
-          } else {
-            setUploadResult({ error: 'Data sama persis dengan sistem. Tidak ada perubahan baru yang perlu disimpan.' });
-          }
-          setUploadProgress(null);
-          return;
+        if (ignoredBlanks > 0) {
+          setUploadResult({ success: 0, filled: 0, failed, skipped, ignoredBlanks, message: `Tidak ada nilai baru. Sebanyak ${ignoredBlanks} sel kosong diabaikan sehingga nilai lama di sistem tetap aman.` });
+        } else {
+          setUploadResult({ error: 'Data sama persis dengan sistem. Tidak ada perubahan baru yang perlu disimpan.' });
+        }
+        setUploadProgress(null);
+        return;
       }
 
       setUploadProgress({ status: 'saving', total: finalUpserts.length })
@@ -4101,7 +4183,7 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
       icon: 'danger'
     });
     if (!confirmed) return;
-    
+
     try {
       const nisnList = students.map(s => String(s.nisn).trim());
       if (nisnList.length === 0) return;
@@ -4258,11 +4340,11 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
     }
 
     return (
-      <div 
+      <div
         className="overflow-auto flex-1 custom-scrollbar touch-auto overscroll-contain select-none sm:select-auto"
         style={{ WebkitOverflowScrolling: 'touch' }}
       >
-        <table 
+        <table
           className="w-full min-w-max text-xs whitespace-nowrap"
           style={{ zoom: `${tableZoom}%` }}
         >
@@ -4292,9 +4374,8 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
                       setEditBabName(bab)
                       setSelectedBabToManage(bab)
                     }}
-                    className={`text-center px-2 py-1.5 border-r border-slate-200 transition-colors whitespace-normal break-words leading-snug align-middle ${
-                      isSumatif ? 'cursor-default' : 'cursor-pointer'
-                    } ${BAB_BG[bIdx % BAB_BG.length]} ${BAB_TEXT[bIdx % BAB_TEXT.length]} ${BAB_HOVER[bIdx % BAB_HOVER.length]} ${isAllBabHidden ? 'opacity-50' : ''}`}
+                    className={`text-center px-2 py-1.5 border-r border-slate-200 transition-colors whitespace-normal break-words leading-snug align-middle ${isSumatif ? 'cursor-default' : 'cursor-pointer'
+                      } ${BAB_BG[bIdx % BAB_BG.length]} ${BAB_TEXT[bIdx % BAB_TEXT.length]} ${BAB_HOVER[bIdx % BAB_HOVER.length]} ${isAllBabHidden ? 'opacity-50' : ''}`}
                     title={isSumatif ? 'Kolom Sumatif dikontrol oleh Kurikulum' : 'Klik untuk kelola BAB (Ubah nama, Metode Hitung, Tambah TP)'}>
                     <div className="flex items-center justify-center gap-1 text-center whitespace-normal break-words max-w-full mx-auto">
                       <span className="text-center">{cleanBabName}</span>
@@ -4339,25 +4420,25 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
                 <div className="flex flex-col items-center justify-center gap-1.5 h-full">
                   <div className="flex items-center justify-center gap-1.5 w-full">
                     <div className="font-extrabold leading-snug">Nilai Akhir</div>
-                    <button onClick={async (e) => { 
-                       e.stopPropagation(); 
-                       const willShow = configAkhir.is_visible === false ? true : false;
-                       if (willShow) {
-                         const confirmed = await requestConfirm({
-                           title: 'Tampilkan Nilai Akhir ke Siswa?',
-                           message: 'Nilai Akhir akan ditampilkan di akun siswa. Apakah Anda yakin?',
-                           confirmLabel: 'Ya, Tampilkan',
-                           confirmColor: 'indigo',
-                           icon: 'info',
-                         });
-                         if (!confirmed) return;
-                       }
-                       handleSaveConfigAkhir({...configAkhir, is_visible: willShow}) 
+                    <button onClick={async (e) => {
+                      e.stopPropagation();
+                      const willShow = configAkhir.is_visible === false ? true : false;
+                      if (willShow) {
+                        const confirmed = await requestConfirm({
+                          title: 'Tampilkan Nilai Akhir ke Siswa?',
+                          message: 'Nilai Akhir akan ditampilkan di akun siswa. Apakah Anda yakin?',
+                          confirmLabel: 'Ya, Tampilkan',
+                          confirmColor: 'indigo',
+                          icon: 'info',
+                        });
+                        if (!confirmed) return;
+                      }
+                      handleSaveConfigAkhir({ ...configAkhir, is_visible: willShow })
                     }} className={`p-0.5 rounded transition-colors ${configAkhir.is_visible !== false ? 'text-indigo-400 hover:text-indigo-600' : 'text-slate-400 hover:text-slate-600'}`} title={configAkhir.is_visible !== false ? 'Sembunyikan dari siswa' : 'Tampilkan ke siswa'}>
                       <IconEye on={configAkhir.is_visible !== false} />
                     </button>
                   </div>
-                  <div 
+                  <div
                     onClick={() => setShowConfigAkhirModal(true)}
                     className="w-full bg-white/80 hover:bg-white border border-indigo-200 text-indigo-900 font-extrabold text-[9.5px] tracking-wider rounded-lg px-2 py-1.5 flex items-center justify-center gap-1.5 shadow-2xs cursor-pointer transition-all select-none"
                     title="Metode perhitungan nilai akhir terkunci dan ditetapkan oleh Kurikulum / Admin. Klik untuk melihat detail status."
@@ -4366,13 +4447,13 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
                       <path fillRule="evenodd" d="M5 9V7a5 5 0 0110 0v2a2 2 0 012 2v5a2 2 0 01-2 2H5a2 2 0 01-2-2v-5a2 2 0 012-2zm8-2v2H7V7a3 3 0 016 0z" clipRule="evenodd" />
                     </svg>
                     <span className="truncate">
-                      {configAkhir.metode_hitung === 'rata_rata_langsung' 
-                        ? 'RATA-RATA LANGSUNG' 
-                        : configAkhir.metode_hitung === 'bobot_manual' 
-                        ? 'BOBOT MANUAL' 
-                        : configAkhir.metode_hitung === METODE_BOBOT_KOMPONEN
-                        ? (() => { const b = parseBobotKomponen(configAkhir.bobot_detail); return `BAB×${b.bab} : PSTS×${b.psts} : PSAS×${b.psas}` })()
-                        : 'RATA-RATA BAB'}
+                      {configAkhir.metode_hitung === 'rata_rata_langsung'
+                        ? 'RATA-RATA LANGSUNG'
+                        : configAkhir.metode_hitung === 'bobot_manual'
+                          ? 'BOBOT MANUAL'
+                          : configAkhir.metode_hitung === METODE_BOBOT_KOMPONEN
+                            ? (() => { const b = parseBobotKomponen(configAkhir.bobot_detail); return `BAB×${b.bab} : PSTS×${b.psts} : PSAS×${b.psas}` })()
+                            : 'RATA-RATA BAB'}
                     </span>
                   </div>
                 </div>
@@ -4384,27 +4465,27 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
                 return classKomponen.filter(k => (k.bab_nama || 'Lainnya') === bab).sort(sortBabKomponen).map(k => {
                   const isKarakter = isKarakterKomponen(k.nama)
                   const parsedKar = isKarakter ? parseKarakterDeskripsi(k.deskripsi) : null
-                  const tooltipText = isSumatif 
-                    ? "Kolom Sumatif dikontrol oleh Kurikulum" 
-                    : isKarakter 
+                  const tooltipText = isSumatif
+                    ? "Kolom Sumatif dikontrol oleh Kurikulum"
+                    : isKarakter
                       ? `Nilai Karakter (NIK): ${parsedKar?.elemenNama ? `[${parsedKar.elemenNama}] ` : ''}${parsedKar?.subIndikatorNama || ''}\n${parsedKar?.catatan || k.deskripsi || ''}\n(Klik untuk kelola elemen & indikator)`
                       : k.deskripsi ? "Klik untuk kelola TP" : "Deskripsi belum diisi! Klik untuk mengisi."
 
                   return (
-                    <th key={k.id} 
-                      className={`text-center px-1.5 py-1.5 min-w-[65px] sm:min-w-[75px] max-w-[100px] whitespace-normal break-words border-r border-slate-200 font-bold align-middle ${!k.is_nilai_visible ? 'opacity-50' : ''} ${isSumatif ? 'cursor-default' : 'cursor-pointer'} transition-colors ${isKarakter ? 'bg-indigo-50/50 text-indigo-900 hover:bg-indigo-100/50' : `${BAB_BG[bIdx % BAB_BG.length]} ${BAB_TEXT[bIdx % BAB_TEXT.length]} ${BAB_HOVER[bIdx % BAB_HOVER.length]}`}`} 
+                    <th key={k.id}
+                      className={`text-center px-1.5 py-1.5 min-w-[65px] sm:min-w-[75px] max-w-[100px] whitespace-normal break-words border-r border-slate-200 font-bold align-middle ${!k.is_nilai_visible ? 'opacity-50' : ''} ${isSumatif ? 'cursor-default' : 'cursor-pointer'} transition-colors ${isKarakter ? 'bg-indigo-50/50 text-indigo-900 hover:bg-indigo-100/50' : `${BAB_BG[bIdx % BAB_BG.length]} ${BAB_TEXT[bIdx % BAB_TEXT.length]} ${BAB_HOVER[bIdx % BAB_HOVER.length]}`}`}
                       title={tooltipText}
                       onClick={(e) => {
-                          if (isSumatif) return;
-                          if (e.target.closest('button')) return;
-                          if (isKarakter) {
-                            setEditingKarakterKomponen(k)
-                            setKarakterModalBab(k.bab_nama || selectedBabToManage)
-                            setShowKarakterModal(true)
-                            return
-                          }
-                          setEditTpData({ nama: k.nama, deskripsi: k.deskripsi || '', bobot: k.bobot, target_kelas: k.target_kelas || [], instruksi: k.instruksi || '', lampiran_urls: k.lampiran_urls || [] })
-                          setSelectedTpToManage(k.id)
+                        if (isSumatif) return;
+                        if (e.target.closest('button')) return;
+                        if (isKarakter) {
+                          setEditingKarakterKomponen(k)
+                          setKarakterModalBab(k.bab_nama || selectedBabToManage)
+                          setShowKarakterModal(true)
+                          return
+                        }
+                        setEditTpData({ nama: k.nama, deskripsi: k.deskripsi || '', bobot: k.bobot, target_kelas: k.target_kelas || [], instruksi: k.instruksi || '', lampiran_urls: k.lampiran_urls || [] })
+                        setSelectedTpToManage(k.id)
                       }}
                     >
                       <div className="flex flex-col items-center justify-center gap-0.5 h-full">
@@ -4422,11 +4503,10 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
                                   e.stopPropagation();
                                   handleToggleVisible(k);
                                 }}
-                                className={`p-0.5 rounded transition-colors shrink-0 ${
-                                  k.is_nilai_visible
-                                    ? 'text-indigo-600 hover:text-indigo-800 opacity-80 hover:opacity-100'
-                                    : 'text-slate-400 hover:text-slate-600 opacity-40 hover:opacity-100'
-                                }`}
+                                className={`p-0.5 rounded transition-colors shrink-0 ${k.is_nilai_visible
+                                  ? 'text-indigo-600 hover:text-indigo-800 opacity-80 hover:opacity-100'
+                                  : 'text-slate-400 hover:text-slate-600 opacity-40 hover:opacity-100'
+                                  }`}
                                 title={k.is_nilai_visible ? 'Nilai TP ini tampil ke siswa (Klik untuk sembunyikan)' : 'Nilai TP ini tersembunyi dari siswa (Klik untuk tampilkan)'}
                               >
                                 <IconEye on={k.is_nilai_visible} />
@@ -4453,11 +4533,10 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
                                 e.stopPropagation();
                                 setKatrolTargetKomponen(k);
                               }}
-                              className={`p-0.5 rounded transition-colors shrink-0 cursor-pointer ${
-                                katrolBackupMap[k.id]
-                                  ? 'bg-amber-400 text-slate-950 hover:bg-amber-500'
-                                  : 'text-emerald-600 hover:text-emerald-800 hover:bg-emerald-100'
-                              }`}
+                              className={`p-0.5 rounded transition-colors shrink-0 cursor-pointer ${katrolBackupMap[k.id]
+                                ? 'bg-amber-400 text-slate-950 hover:bg-amber-500'
+                                : 'text-emerald-600 hover:text-emerald-800 hover:bg-emerald-100'
+                                }`}
                               title={katrolBackupMap[k.id] ? 'Kolom ini sudah dikatrol — klik untuk ubah katrol atau Undo ke nilai asli' : 'Katrol nilai adil untuk kolom ini (bisa di-Undo kapan saja)'}
                             >
                               <svg className="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
@@ -4496,7 +4575,8 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
           </thead>
           <tbody className="divide-y divide-slate-100">
             {displayStudents.map((s, idx) => {
-              const rataRata = hitungRataRata(s.nisn)
+              const rataRataRaw = hitungRataRataRaw(s.nisn)
+              const rataRata = roundNilaiAkhir(rataRataRaw)
               const nabScore = configAkhir.metode_hitung === METODE_BOBOT_KOMPONEN ? hitungNilaiAkhirBab(s.nisn) : null
               const rataColor = rataRata === null ? 'text-slate-300' : Number(rataRata) >= kkm ? 'text-emerald-700' : 'text-rose-600'
               const orderedKomponen = uniqueBabsClass.flatMap(bab => classKomponen.filter(k => (k.bab_nama || 'Lainnya') === bab).sort(sortBabKomponen))
@@ -4519,12 +4599,53 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
                 : isDark
                   ? `${idx % 2 === 1 ? 'bg-[#1f1f1f]' : 'bg-[#181818]'} text-slate-400 group-hover:bg-[#163447] group-hover:text-[#7DD3FC]`
                   : `${idx % 2 === 1 ? 'bg-slate-50' : 'bg-white'} text-slate-500 group-hover:bg-[#BAE6FD] group-hover:text-[#0F172A]`
-              
+
               return (
                 <tr key={s.nisn} className={`transition-colors duration-150 group ${rowBgClass}`}>
                   <td className={`text-center px-1.5 ${isCompactMode ? 'py-1 text-[11px]' : 'py-1.5 text-xs'} border-r ${isDark ? 'border-slate-800' : 'border-slate-100'} ${isRowActive ? 'font-black' : 'font-semibold'} ${stickyNoNamaBgClass} transition-colors duration-150`} style={{ position: "sticky", left: 0, zIndex: 10, minWidth: 36, maxWidth: 36, width: 36 }}>{idx + 1}</td>
                   <td className={`px-2.5 sm:px-3 ${isCompactMode ? 'py-1 text-xs' : 'py-1.5 text-xs sm:text-[13px]'} ${isRowActive ? 'font-black' : 'font-bold'} leading-tight border-r ${isDark ? 'border-slate-800' : 'border-slate-100'} mobile-nama-col shadow-[2px_0_5px_-1px_rgba(0,0,0,0.12)] ${showNisnMobile ? 'sm:shadow-none' : ''} ${stickyNoNamaBgClass} transition-colors duration-150`} style={{ position: "sticky", left: 36, zIndex: 10, minWidth: maxNamaWidth, maxWidth: maxNamaWidth, width: maxNamaWidth }}>
-                    <div className="truncate w-full h-full" title={s.nama_lengkap}>{s.nama_lengkap}</div>
+                    {(() => {
+                      let zeroCnt = 0
+                      let belowCnt = 0
+                      orderedKomponen.forEach(k => {
+                        if (isKarakterKomponen(k.nama)) return
+                        const v = nilaiData[k.id]?.[s.nisn]
+                        if (v === undefined || v === null || v === '' || String(v).trim() === '-') return
+                        const num = Number(v)
+                        if (Number.isNaN(num)) return
+                        if (num === 0) zeroCnt++
+                        if (num < kkm) belowCnt++
+                      })
+                      const hasIssue = belowCnt > 0
+                      const waTitle = hasIssue
+                        ? `Chat WA ${s.nama_lengkap} (${zeroCnt > 0 ? `${zeroCnt} nilai 0 • ` : ''}${belowCnt} nilai < KKM ${kkm})`
+                        : `Chat WA ${s.nama_lengkap}`
+                      return (
+                        <div className="flex items-center justify-between gap-1.5 w-full h-full">
+                          <span className="truncate flex-1 min-w-0" title={s.nama_lengkap}>{s.nama_lengkap}</span>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              setChatTargetStudent(s)
+                            }}
+                            title={waTitle}
+                            aria-label={waTitle}
+                            className={`shrink-0 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md transition-colors cursor-pointer ${hasIssue
+                              ? (isDark ? 'bg-emerald-900/70 text-emerald-300 hover:bg-emerald-700 hover:text-white' : 'bg-emerald-100 text-emerald-700 hover:bg-emerald-600 hover:text-white')
+                              : (isDark ? 'text-slate-500 hover:bg-emerald-900/60 hover:text-emerald-300 opacity-60 group-hover:opacity-100' : 'text-slate-400 hover:bg-emerald-100 hover:text-emerald-700 opacity-60 group-hover:opacity-100')
+                              }`}
+                          >
+                            <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor">
+                              <path d="M20.52 3.48A11.86 11.86 0 0012.06 0C5.49 0 .16 5.33.16 11.9c0 2.1.55 4.15 1.6 5.95L0 24l6.33-1.66a11.84 11.84 0 005.73 1.46h.01c6.57 0 11.9-5.33 11.9-11.9 0-3.18-1.24-6.17-3.45-8.42zM12.07 21.8h-.01a9.87 9.87 0 01-5.04-1.38l-.36-.21-3.76.99 1-3.66-.24-.38a9.86 9.86 0 01-1.51-5.26c0-5.46 4.44-9.9 9.91-9.9 2.65 0 5.14 1.03 7.01 2.91a9.84 9.84 0 012.9 7.01c0 5.46-4.44 9.88-9.9 9.88zm5.43-7.42c-.3-.15-1.76-.87-2.03-.97-.27-.1-.47-.15-.67.15-.2.3-.77.97-.94 1.17-.17.2-.35.22-.65.07-.3-.15-1.26-.46-2.4-1.48-.89-.79-1.49-1.77-1.66-2.07-.17-.3-.02-.46.13-.61.13-.13.3-.35.45-.52.15-.17.2-.3.3-.5.1-.2.05-.37-.02-.52-.07-.15-.67-1.62-.92-2.22-.24-.58-.49-.5-.67-.51h-.57c-.2 0-.52.07-.79.37-.27.3-1.04 1.02-1.04 2.48 0 1.46 1.07 2.88 1.22 3.08.15.2 2.1 3.21 5.09 4.5.71.31 1.27.49 1.7.63.71.23 1.36.2 1.87.12.57-.09 1.76-.72 2.01-1.41.25-.69.25-1.29.17-1.41-.07-.12-.27-.2-.57-.35z" />
+                            </svg>
+                            {hasIssue && (
+                              <span className="text-[10px] font-black leading-none">{belowCnt}</span>
+                            )}
+                          </button>
+                        </div>
+                      )
+                    })()}
                   </td>
                   <td className={`px-2 ${isCompactMode ? 'py-1 text-[11px]' : 'py-1.5 text-xs'} font-mono leading-none border-r ${isDark ? 'border-slate-800' : 'border-slate-100'} mobile-unsticky sm:shadow-[2px_0_5px_-1px_rgba(0,0,0,0.12)] ${showNisnMobile ? 'table-cell' : 'hidden'} ${stickyNisnBgClass} transition-colors duration-150`} style={{ position: "sticky", left: 36 + maxNamaWidth, zIndex: 10, minWidth: 85, maxWidth: 85, width: 85 }}>{s.nisn}</td>
                   {orderedKomponen.map((k, kIdx) => {
@@ -4562,7 +4683,7 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
                     const activeCellRing = isCellActive
                       ? (isDark ? 'ring-2 ring-[#7DD3FC] ring-offset-1 ring-offset-[#163447] scale-[1.04] shadow-md z-10' : 'ring-2 ring-[#0F172A] ring-offset-1 scale-[1.04] shadow-md z-10')
                       : 'focus:ring-2 focus:ring-[#0F172A] focus:ring-offset-1'
-                    
+
                     return (
                       <td key={k.id} className={`text-center px-1.5 ${isCompactMode ? 'py-0.5' : 'py-1'} border-r ${isDark ? 'border-slate-800' : 'border-slate-100'}`}>
                         <div className="relative flex flex-col items-center justify-center">
@@ -4735,7 +4856,7 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
                           </div>
                           {karPred && (
                             <div className="mt-1 flex items-center justify-center">
-                              <span 
+                              <span
                                 className={`text-[9px] font-black px-1.5 py-0.5 rounded border leading-none tracking-tight shadow-2xs ${karPred.bgBadge}`}
                                 title={`${karPred.kriteria} (${karPred.rentang}): ${karPred.deskripsiKriteria}`}
                               >
@@ -4754,11 +4875,14 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
                         : <span className="font-black text-sm text-slate-300">—</span>}
                     </td>
                   )}
-                  <td className={`text-center px-2 sm:px-3 ${isCompactMode ? 'py-0.5' : 'py-1'} border-l border-indigo-100 bg-indigo-50/30 ${configAkhir.is_visible === false ? 'opacity-50' : ''}`}>
+                  <td
+                    className={`text-center px-2 sm:px-3 ${isCompactMode ? 'py-0.5' : 'py-1'} border-l border-indigo-100 bg-indigo-50/30 ${configAkhir.is_visible === false ? 'opacity-50' : ''}`}
+                    title={rataRataRaw !== null ? `Nilai asli: ${Number(rataRataRaw).toFixed(2)} → Dibulatkan: ${rataRata}` : undefined}
+                  >
                     {rataRata !== null ? (
                       <div className="flex flex-col items-center justify-center gap-1">
-                         <span className={`font-black text-sm ${rataColor}`}>{rataRata}</span>
-                         <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded uppercase ${getPredikat(rataRata) === 'A' || getPredikat(rataRata) === 'B' ? 'bg-emerald-100 text-emerald-700' : getPredikat(rataRata) === 'C' ? 'bg-amber-100 text-amber-700' : 'bg-rose-100 text-rose-700'}`}>{getPredikat(rataRata)}</span>
+                        <span className={`font-black text-sm ${rataColor}`}>{rataRata}</span>
+                        <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded uppercase ${getPredikat(rataRata) === 'A' || getPredikat(rataRata) === 'B' ? 'bg-emerald-100 text-emerald-700' : getPredikat(rataRata) === 'C' ? 'bg-amber-100 text-amber-700' : 'bg-rose-100 text-rose-700'}`}>{getPredikat(rataRata)}</span>
                       </div>
                     ) : (
                       <span className="font-black text-sm text-slate-300">—</span>
@@ -4778,6 +4902,8 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
       {showEraporModal && createPortal(
         <EraporSmpModal
           kelas={activeTabKelas}
+          availableKelas={activeTargetKelas.length > 0 ? activeTargetKelas : targetKelasList}
+          onChangeKelas={(nextKelas) => setActiveTabKelas(nextKelas)}
           mapelNama={selectedMapelNama}
           mapelId={selectedMapelId}
           semesterId={selectedSemesterId}
@@ -4786,6 +4912,9 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
           tpKomponens={classKomponen.filter(k => !isSumatif(k.bab_nama || k.nama) && !isKarakterKomponen(k.nama))}
           nilaiData={nilaiData}
           hitungNilaiAkhir={hitungRataRata}
+          kelasDataReady={Boolean(activeTabKelas && loadedStudentsKelas === activeTabKelas && (classKomponenRaw.length === 0 || students.length === 0 || loadedNilaiKelas === activeTabKelas))}
+          guruId={session?.id || ''}
+          guruNama={session?.nama || session?.nama_guru || ''}
           onTpUpdated={(updates) => {
             if (!Array.isArray(updates) || updates.length === 0) return
             const mapById = {}
@@ -4822,6 +4951,19 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
             })
             window.dispatchEvent(new CustomEvent('ebudimulia:nilai_updated'))
           }}
+        />,
+        document.body
+      )}
+      {chatTargetStudent && createPortal(
+        <ChatSiswaNilaiModal
+          student={chatTargetStudent}
+          mapelNama={selectedMapelNama}
+          semesterNomor={selectedSemesterObj?.nomor || 1}
+          guruNama={session?.nama || session?.nama_guru || ''}
+          kkm={kkm}
+          komponens={uniqueBabsClass.flatMap(bab => classKomponen.filter(k => (k.bab_nama || 'Lainnya') === bab).sort(sortBabKomponen))}
+          nilaiData={nilaiData}
+          onClose={() => setChatTargetStudent(null)}
         />,
         document.body
       )}
@@ -4883,11 +5025,10 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
                     <div className="p-3.5 rounded-xl bg-indigo-50 border border-indigo-200/70 text-indigo-900 space-y-1.5">
                       <div className="font-bold text-xs flex items-center justify-between">
                         <span>Batas Maksimal Rapor: {maxLimit} BAB</span>
-                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
-                          tempSelectedPtsBabs.length === maxLimit
-                            ? 'bg-amber-100 text-amber-800 border border-amber-300'
-                            : 'bg-indigo-100 text-indigo-800'
-                        }`}>
+                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${tempSelectedPtsBabs.length === maxLimit
+                          ? 'bg-amber-100 text-amber-800 border border-amber-300'
+                          : 'bg-indigo-100 text-indigo-800'
+                          }`}>
                           Terpilih: {tempSelectedPtsBabs.length} / {maxLimit}
                         </span>
                       </div>
@@ -4924,13 +5065,12 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
                           return (
                             <label
                               key={bab}
-                              className={`flex items-center justify-between p-3 rounded-xl border transition-all cursor-pointer ${
-                                isChecked
-                                  ? 'bg-indigo-50/70 border-indigo-300 text-indigo-950 font-bold'
-                                  : disabled
+                              className={`flex items-center justify-between p-3 rounded-xl border transition-all cursor-pointer ${isChecked
+                                ? 'bg-indigo-50/70 border-indigo-300 text-indigo-950 font-bold'
+                                : disabled
                                   ? 'bg-slate-50 border-slate-200 text-slate-400 opacity-60 cursor-not-allowed'
                                   : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
-                              }`}
+                                }`}
                             >
                               <div className="flex items-center gap-2.5">
                                 <input
@@ -5046,10 +5186,10 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
                   {configAkhir.metode_hitung === 'rata_rata'
                     ? 'Nilai akhir adalah rata-rata bertingkat dari setiap BAB, PSTS, dan PSAS.'
                     : configAkhir.metode_hitung === 'rata_rata_langsung'
-                    ? 'Nilai akhir adalah rata-rata langsung seluruh komponen nilai yang terisi tanpa dirata per bab.'
-                    : configAkhir.metode_hitung === METODE_BOBOT_KOMPONEN
-                    ? `Nilai Akhir Bab (rata-rata dari rata-rata tiap BAB) digabung dengan PSTS & PSAS: ${describeBobotKomponen(parseBobotKomponen(configAkhir.bobot_detail))}. Bobot diatur terpusat oleh Kurikulum.`
-                    : 'Bobot persentase masing-masing BAB, PSTS, dan PSAS diatur terpusat oleh Kurikulum.'}
+                      ? 'Nilai akhir adalah rata-rata langsung seluruh komponen nilai yang terisi tanpa dirata per bab.'
+                      : configAkhir.metode_hitung === METODE_BOBOT_KOMPONEN
+                        ? `Nilai Akhir Bab (rata-rata dari rata-rata tiap BAB) digabung dengan PSTS & PSAS: ${describeBobotKomponen(parseBobotKomponen(configAkhir.bobot_detail))}. Bobot diatur terpusat oleh Kurikulum.`
+                        : 'Bobot persentase masing-masing BAB, PSTS, dan PSAS diatur terpusat oleh Kurikulum.'}
                 </p>
               </div>
 
@@ -5059,8 +5199,8 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
                     <div key={bab} className="flex items-center justify-between gap-3">
                       <span className="text-sm font-medium text-slate-700 flex-1 truncate">{bab}</span>
                       <div className="relative w-24">
-                        <input 
-                          type="number" 
+                        <input
+                          type="number"
                           disabled
                           className="w-full pl-3 pr-8 py-1.5 text-sm font-bold text-slate-700 bg-slate-100 border border-slate-200 rounded-lg text-right cursor-not-allowed"
                           value={configAkhir.bobot_detail[bab] || ''}
@@ -5069,7 +5209,7 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
                       </div>
                     </div>
                   ))}
-                  
+
                   {(() => {
                     const sum = Object.values(configAkhir.bobot_detail).reduce((a, b) => a + Number(b || 0), 0)
                     return (
@@ -5083,8 +5223,8 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
               )}
             </div>
             <div className="p-4 border-t border-slate-100 bg-slate-50 flex justify-end gap-2 shrink-0">
-              <button 
-                onClick={() => setShowConfigAkhirModal(false)} 
+              <button
+                onClick={() => setShowConfigAkhirModal(false)}
                 className="px-4 py-2 text-xs font-bold text-slate-700 bg-white border border-slate-300 hover:bg-slate-100 rounded-xl transition-colors shadow-2xs"
               >
                 Tutup
@@ -5117,11 +5257,10 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
               <button
                 type="button"
                 onClick={() => setExportScope('current')}
-                className={`flex-1 py-3 px-2 text-center border-b-2 transition-all cursor-pointer ${
-                  exportScope === 'current'
-                    ? 'border-indigo-600 text-indigo-700 bg-white shadow-2xs font-extrabold'
-                    : 'border-transparent text-slate-500 hover:text-slate-800'
-                }`}
+                className={`flex-1 py-3 px-2 text-center border-b-2 transition-all cursor-pointer ${exportScope === 'current'
+                  ? 'border-indigo-600 text-indigo-700 bg-white shadow-2xs font-extrabold'
+                  : 'border-transparent text-slate-500 hover:text-slate-800'
+                  }`}
               >
                 Mapel Ini ({selectedMapelNama || 'Mapel'})
               </button>
@@ -5129,11 +5268,10 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
                 <button
                   type="button"
                   onClick={() => setExportScope('all_mapel')}
-                  className={`flex-1 py-3 px-2 text-center border-b-2 transition-all cursor-pointer ${
-                    exportScope === 'all_mapel'
-                      ? 'border-indigo-600 text-indigo-700 bg-white shadow-2xs font-extrabold'
-                      : 'border-transparent text-slate-500 hover:text-slate-800'
-                  }`}
+                  className={`flex-1 py-3 px-2 text-center border-b-2 transition-all cursor-pointer ${exportScope === 'all_mapel'
+                    ? 'border-indigo-600 text-indigo-700 bg-white shadow-2xs font-extrabold'
+                    : 'border-transparent text-slate-500 hover:text-slate-800'
+                    }`}
                 >
                   Mapel Saya ({uniqueMapels.length})
                 </button>
@@ -5146,7 +5284,7 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
                   <div className="flex items-center justify-between mb-3">
                     <span className="text-xs font-bold text-slate-600 uppercase">Pilih Kelas:</span>
                     <div className="flex items-center gap-2">
-                      <button 
+                      <button
                         type="button"
                         onClick={() => {
                           const target = exportClassScope === 'school' && allSchoolClasses.length > 0 ? allSchoolClasses : activeTargetKelas
@@ -5154,7 +5292,7 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
                         }}
                         className="text-xs bg-indigo-50 text-indigo-700 font-bold px-2.5 py-1 rounded-lg border border-indigo-200 hover:bg-indigo-100 cursor-pointer"
                       >✓ Pilih Seluruh ({exportClassScope === 'school' && allSchoolClasses.length > 0 ? allSchoolClasses.length : activeTargetKelas.length})</button>
-                      <button 
+                      <button
                         type="button"
                         onClick={() => setSelectedExportClasses([])}
                         className="text-xs text-slate-500 font-medium hover:underline cursor-pointer"
@@ -5170,9 +5308,8 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
                           setExportClassScope('guru')
                           setSelectedExportClasses(activeTargetKelas)
                         }}
-                        className={`flex-1 py-1 text-[11px] font-bold rounded-lg transition-colors cursor-pointer ${
-                          exportClassScope === 'guru' ? 'bg-white text-indigo-700 shadow-2xs' : 'text-slate-500 hover:text-slate-800'
-                        }`}
+                        className={`flex-1 py-1 text-[11px] font-bold rounded-lg transition-colors cursor-pointer ${exportClassScope === 'guru' ? 'bg-white text-indigo-700 shadow-2xs' : 'text-slate-500 hover:text-slate-800'
+                          }`}
                       >
                         Kelas yang Saya Ampu ({activeTargetKelas.length})
                       </button>
@@ -5182,9 +5319,8 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
                           setExportClassScope('school')
                           setSelectedExportClasses(allSchoolClasses)
                         }}
-                        className={`flex-1 py-1 text-[11px] font-bold rounded-lg transition-colors cursor-pointer ${
-                          exportClassScope === 'school' ? 'bg-white text-indigo-700 shadow-2xs' : 'text-slate-500 hover:text-slate-800'
-                        }`}
+                        className={`flex-1 py-1 text-[11px] font-bold rounded-lg transition-colors cursor-pointer ${exportClassScope === 'school' ? 'bg-white text-indigo-700 shadow-2xs' : 'text-slate-500 hover:text-slate-800'
+                          }`}
                       >
                         Semua Kelas Sekolah ({allSchoolClasses.length})
                       </button>
@@ -5194,8 +5330,8 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
                   <div className="space-y-1.5 max-h-52 overflow-y-auto pr-1">
                     {(exportClassScope === 'school' && allSchoolClasses.length > 0 ? allSchoolClasses : activeTargetKelas).map(kelas => (
                       <label key={kelas} className="flex items-center gap-3 p-2.5 rounded-xl hover:bg-slate-50 cursor-pointer border border-slate-100 hover:border-indigo-200 transition-colors">
-                        <input 
-                          type="checkbox" 
+                        <input
+                          type="checkbox"
                           className="w-4 h-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
                           checked={selectedExportClasses.includes(kelas)}
                           onChange={(e) => {
@@ -5213,12 +5349,12 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
 
                   <div className="mt-5 pt-3 border-t border-slate-100 flex justify-end gap-2">
                     <button onClick={() => setShowExportModal(false)} className="px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer">Batal</button>
-                    <button 
-                      onClick={handleDownloadExcel} 
+                    <button
+                      onClick={handleDownloadExcel}
                       disabled={selectedExportClasses.length === 0 || isExporting}
                       className="px-5 py-2 text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 rounded-xl transition-colors flex items-center gap-2 shadow-xs cursor-pointer"
                     >
-                      {isExporting ? <><div className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin"/> {exportProgressText || 'Mengekspor...'}</> : <>Download Excel ({selectedExportClasses.length} Kelas)</>}
+                      {isExporting ? <><div className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" /> {exportProgressText || 'Mengekspor...'}</> : <>Download Excel ({selectedExportClasses.length} Kelas)</>}
                     </button>
                   </div>
                 </div>
@@ -5242,12 +5378,12 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
 
                   <div className="pt-2 border-t border-slate-100 flex justify-end gap-2">
                     <button onClick={() => setShowExportModal(false)} className="px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer">Batal</button>
-                    <button 
-                      onClick={handleDownloadAllMapelsExcel} 
+                    <button
+                      onClick={handleDownloadAllMapelsExcel}
                       disabled={isExporting}
                       className="px-5 py-2 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 rounded-xl transition-colors flex items-center gap-2 shadow-xs cursor-pointer"
                     >
-                      {isExporting ? <><div className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin"/> {exportProgressText || 'Mengekspor...'}</> : <>Download Rekap Mapel Saya</>}
+                      {isExporting ? <><div className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" /> {exportProgressText || 'Mengekspor...'}</> : <>Download Rekap Mapel Saya</>}
                     </button>
                   </div>
                 </div>
@@ -5257,17 +5393,17 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
         </div>,
         document.body
       )}
-      
+
       {ConfirmModalComponent}
       <input ref={uploadRef} type="file" accept=".xlsx,.xls" className="hidden" onChange={handleUploadExcel} />
-      
+
       {/* Header */}
       <div className="mb-2.5 shrink-0 flex flex-wrap items-center justify-between gap-2.5">
         <div className="flex items-center gap-2.5">
           <h2 className="text-xl font-bold text-slate-900 tracking-tight">Input Nilai Guru</h2>
           <span className="hidden md:inline text-xs text-slate-400 font-medium">| Input Berbasis Target Kelas</span>
         </div>
-        
+
         <div className="flex items-center gap-2 bg-white px-2.5 py-1 rounded-xl shadow-2xs border border-slate-200">
           {uniqueMapels.length > 1 ? (
             <select value={selectedMapelId} onChange={e => setSelectedMapelId(e.target.value)} className="px-2.5 py-1 border border-slate-200 rounded-lg text-xs font-bold text-slate-700 focus:outline-none bg-slate-50 cursor-pointer">
@@ -5282,9 +5418,9 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
               {selectedMapelNama}
             </span>
           )}
-          
+
           <div className="w-px h-5 bg-slate-200"></div>
-          
+
           <select value={selectedSemesterId} onChange={e => setSelectedSemesterId(e.target.value)} className="px-2.5 py-1 border border-slate-200 rounded-lg text-xs font-bold text-slate-700 focus:outline-none bg-slate-50 cursor-pointer" disabled={semesters.length === 0}>
             {semesters.map(s => (
               <option key={s.id} value={s.id}>Semester {s.nomor}</option>
@@ -5292,7 +5428,7 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
           </select>
         </div>
       </div>
-      
+
       {/* MAIN VIEW */}
       <div className="flex flex-col gap-2.5 flex-1 min-h-0 animate-fade-in">
         {/* ─── DESKTOP VIEW: Baris 1 (Pilihan Kelas, Layar Penuh, Kelola Bab, Nilai Akhir) ─── */}
@@ -5312,13 +5448,12 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
                     <button
                       key={c}
                       type="button"
-                      onClick={() => setActiveTabKelas(c)} 
+                      onClick={() => setActiveTabKelas(c)}
                       style={isActive ? (isDark ? { backgroundColor: '#163447', color: '#7DD3FC' } : { backgroundColor: '#7CD4FD', color: '#0F172A' }) : undefined}
-                      className={`px-3.5 py-1.5 rounded-lg font-extrabold text-xs transition-all whitespace-nowrap shrink-0 cursor-pointer ${
-                        isActive 
-                          ? '' 
-                          : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                      }`}
+                      className={`px-3.5 py-1.5 rounded-lg font-extrabold text-xs transition-all whitespace-nowrap shrink-0 cursor-pointer ${isActive
+                        ? ''
+                        : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                        }`}
                     >
                       Kelas {c}
                     </button>
@@ -5342,7 +5477,7 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
               </svg>
               <span>Layar Penuh</span>
             </button>
-            <button 
+            <button
               type="button"
               onClick={() => setShowConfigAkhirModal(true)}
               style={isDark ? { backgroundColor: '#453314', color: '#FCD34D' } : { backgroundColor: '#FFD166', color: '#0F172A' }}
@@ -5383,9 +5518,9 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
           <div className="flex items-center gap-2.5 flex-wrap">
             <div className="flex items-center gap-1.5 bg-slate-50 px-2 py-1 rounded-lg border border-slate-200">
               <span className="text-[11px] font-bold text-slate-500 uppercase">KKM:</span>
-              <input 
-                type="number" 
-                value={kkm} 
+              <input
+                type="number"
+                value={kkm}
                 onChange={(e) => setKkm(e.target.value)}
                 className="w-12 px-1.5 py-0.5 text-xs font-bold text-slate-800 bg-white border border-slate-300 rounded-md outline-none focus:border-indigo-500"
               />
@@ -5453,15 +5588,15 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
               </svg>
               <span>Tarik CBT</span>
             </button>
-            <button 
+            <button
               type="button"
-              onClick={() => { setSelectedExportClasses(activeTargetKelas); setShowExportModal(true); }} 
+              onClick={() => { setSelectedExportClasses(activeTargetKelas); setShowExportModal(true); }}
               disabled={isExporting || activeTargetKelas.length === 0}
               style={isDark ? { backgroundColor: '#163D3B', color: '#5EEAD4' } : { backgroundColor: '#7AE582', color: '#0F172A' }}
               className="flex items-center gap-1.5 px-2.5 py-1.5 hover:opacity-90 text-xs font-extrabold rounded-lg transition-all disabled:opacity-50 cursor-pointer"
               title="Export Nilai ke Excel"
             >
-              {isExporting ? <><div className="w-3.5 h-3.5 border-2 border-current border-t-transparent rounded-full animate-spin"/> <span className="max-w-[100px] truncate">{exportProgressText || 'Mengekspor...'}</span></> : <><IconDownload /> Export</>}
+              {isExporting ? <><div className="w-3.5 h-3.5 border-2 border-current border-t-transparent rounded-full animate-spin" /> <span className="max-w-[100px] truncate">{exportProgressText || 'Mengekspor...'}</span></> : <><IconDownload /> Export</>}
             </button>
             <button
               type="button"
@@ -5472,9 +5607,9 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
             >
               <span>e-Rapor SMP</span>
             </button>
-            <button 
+            <button
               type="button"
-              onClick={() => uploadRef.current?.click()} 
+              onClick={() => uploadRef.current?.click()}
               disabled={activeTargetKelas.length === 0}
               className="flex items-center gap-1.5 px-2.5 py-1.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-bold rounded-lg transition-colors shadow-2xs disabled:opacity-50 cursor-pointer"
             >
@@ -5535,11 +5670,10 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
               <button
                 type="button"
                 onClick={() => setIsMobileControlsOpen(prev => !prev)}
-                className={`px-2.5 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1 border cursor-pointer ${
-                  isMobileControlsOpen
-                    ? 'bg-indigo-50 text-indigo-700 border-indigo-300 ring-1 ring-indigo-200'
-                    : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
-                }`}
+                className={`px-2.5 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1 border cursor-pointer ${isMobileControlsOpen
+                  ? 'bg-indigo-50 text-indigo-700 border-indigo-300 ring-1 ring-indigo-200'
+                  : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
+                  }`}
               >
                 <span>⚙️ Menu</span>
                 {missingDescribedAudit.count > 0 && (
@@ -5570,7 +5704,7 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
             <div className="pt-2 border-t border-slate-100 flex flex-col gap-2.5 animate-slide-up text-xs">
               {/* Baris Status Nilai Akhir & Kelola Bab */}
               <div className="grid grid-cols-2 gap-2">
-                <button 
+                <button
                   type="button"
                   onClick={() => setShowConfigAkhirModal(true)}
                   className="flex items-center justify-center gap-1.5 px-2 py-1.5 bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 text-xs font-semibold rounded-lg truncate cursor-pointer shadow-2xs"
@@ -5597,9 +5731,9 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
               <div className="flex items-center justify-between gap-2 bg-slate-50 p-2 rounded-xl border border-slate-200">
                 <div className="flex items-center gap-1.5">
                   <span className="text-[11px] font-bold text-slate-500 uppercase">KKM:</span>
-                  <input 
-                    type="number" 
-                    value={kkm} 
+                  <input
+                    type="number"
+                    value={kkm}
                     onChange={(e) => setKkm(e.target.value)}
                     className="w-12 px-1.5 py-0.5 text-xs font-bold text-slate-800 bg-white border border-slate-300 rounded-md outline-none focus:border-indigo-500"
                   />
@@ -5639,18 +5773,18 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
                   </svg>
                   <span>Tarik CBT</span>
                 </button>
-                <button 
+                <button
                   type="button"
-                  onClick={() => { setSelectedExportClasses(activeTargetKelas); setShowExportModal(true); }} 
+                  onClick={() => { setSelectedExportClasses(activeTargetKelas); setShowExportModal(true); }}
                   disabled={isExporting || activeTargetKelas.length === 0}
                   className="flex flex-col items-center justify-center p-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-lg text-[10px] font-bold gap-1 cursor-pointer disabled:opacity-50"
                 >
                   <IconDownload />
                   <span>Export</span>
                 </button>
-                <button 
+                <button
                   type="button"
-                  onClick={() => uploadRef.current?.click()} 
+                  onClick={() => uploadRef.current?.click()}
                   disabled={activeTargetKelas.length === 0}
                   className="flex flex-col items-center justify-center p-1.5 bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 rounded-lg text-[10px] font-bold gap-1 cursor-pointer disabled:opacity-50"
                 >
@@ -5684,15 +5818,15 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
         </div>
 
 
-        
+
         {/* Upload Progress/Result Messages */}
         {uploadProgress && (
           <div className="flex items-center gap-3 px-4 py-3 bg-indigo-50 border border-indigo-100 rounded-xl text-sm font-semibold text-indigo-700 shadow-sm shrink-0">
-            <div className="w-5 h-5 border-2 border-indigo-300 border-t-indigo-600 rounded-full animate-spin"/>
+            <div className="w-5 h-5 border-2 border-indigo-300 border-t-indigo-600 rounded-full animate-spin" />
             {uploadProgress === 'reading' ? 'Membaca file...' : `Menyimpan ${0 || 0}/${0}...`}
           </div>
         )}
-        
+
         {/* Error Cells Alert Banner */}
         {Object.keys(errorCells).length > 0 && (
           <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 px-4 py-3 bg-rose-50 border border-rose-200 rounded-xl text-sm text-rose-800 shadow-sm shrink-0 animate-in fade-in duration-200">
@@ -5715,7 +5849,7 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
         {/* Syncing Pending Grades Banner */}
         {isSyncingPending && (
           <div className="flex items-center gap-2 px-4 py-2.5 bg-sky-50 border border-sky-200 rounded-xl text-xs font-semibold text-sky-700 shadow-sm shrink-0 animate-in fade-in duration-200">
-            <div className="w-3.5 h-3.5 border-2 border-sky-300 border-t-sky-600 rounded-full animate-spin"/>
+            <div className="w-3.5 h-3.5 border-2 border-sky-300 border-t-sky-600 rounded-full animate-spin" />
             <span>Sedang menyinkronkan data nilai cadangan offline ke server...</span>
           </div>
         )}
@@ -5834,7 +5968,7 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
             </button>
           </div>
         )}
-        
+
         {/* Tabel Nilai */}
         <div className="bg-white border border-slate-200/80 rounded-xl shadow-2xs overflow-hidden flex-1 flex flex-col min-h-0 relative">
           {!isTableFullscreen ? renderTableContent(false) : (
@@ -5846,9 +5980,9 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
               </div>
               <span className="font-bold text-slate-700 text-sm">Mode Layar Penuh Sedang Aktif</span>
               <p className="mt-1 text-slate-500 text-xs max-w-xs">Tabel nilai ditampilkan secara penuh di layar Anda untuk kemudahan pengisian nilai.</p>
-              <button 
-                type="button" 
-                onClick={() => setIsTableFullscreen(false)} 
+              <button
+                type="button"
+                onClick={() => setIsTableFullscreen(false)}
                 className="mt-4 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 active:scale-95 text-white font-bold rounded-xl text-xs shadow-sm transition-all cursor-pointer"
               >
                 Kembalikan Tampilan Normal
@@ -5857,19 +5991,19 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
           )}
         </div>
       </div>
-      
+
       {/* MODALS */}
-      
+
       {showAddBab && createPortal(
         <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-xl animate-fade-in">
           <div className="bg-white rounded-2xl shadow-xl w-full max-w-4xl overflow-hidden animate-slide-up border border-slate-100 flex flex-col md:flex-row max-h-[90vh]">
-            
+
             {/* KIRI: Input Form */}
             <div className="w-full md:w-3/5 flex flex-col border-r border-slate-100">
               <div className="px-6 py-5 border-b border-slate-100 flex items-center bg-white">
                 <h3 className="font-bold text-slate-800 text-lg">Kelola Bab</h3>
               </div>
-              
+
               <div className="p-6 overflow-y-auto custom-scrollbar flex flex-col gap-6 flex-1 bg-white">
                 <div>
                   <label className="block text-xs font-bold text-slate-500 mb-3 uppercase tracking-wide">1. Pilih Rombel (Tingkat Kelas)</label>
@@ -5895,9 +6029,8 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
                       const isSelected = String(newBabSemesterId) === String(s.id)
                       return (
                         <button key={s.id} type="button" onClick={() => setNewBabSemesterId(s.id)}
-                          className={`px-5 py-2.5 rounded-xl text-sm font-bold border transition-all cursor-pointer ${
-                            isSelected ? 'bg-indigo-600 text-white border-indigo-600 shadow-md' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50 hover:border-indigo-300'
-                          }`}>
+                          className={`px-5 py-2.5 rounded-xl text-sm font-bold border transition-all cursor-pointer ${isSelected ? 'bg-indigo-600 text-white border-indigo-600 shadow-md' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50 hover:border-indigo-300'
+                            }`}>
                           Semester {s.nomor}
                         </button>
                       )
@@ -5909,14 +6042,14 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
                     </p>
                   )}
                 </div>
-                
+
                 <div>
                   <label className="block text-xs font-bold text-slate-500 mb-3 uppercase tracking-wide">3. Topik / Nama BAB</label>
                   <div className="flex items-stretch border border-indigo-200 rounded-xl overflow-hidden shadow-sm focus-within:ring-2 focus-within:ring-indigo-500 focus-within:border-indigo-500 transition-all bg-white">
                     <div className="bg-slate-50 border-r border-indigo-100 px-4 flex items-center justify-center text-slate-500 font-bold text-sm shrink-0">
                       {(() => {
                         if (!newBabRombel) return 'Bab ?:'
-                        const isAutoGenerated = (n) => ['PSTS','PSAS','PSAT'].some(k => n?.toUpperCase().includes(k))
+                        const isAutoGenerated = (n) => ['PSTS', 'PSAS', 'PSAT'].some(k => n?.toUpperCase().includes(k))
                         const classBabs = komponen.filter(k => k.target_kelas && k.target_kelas.some(c => c.replace(/\D/g, '') === newBabRombel))
                         const uniqueBabs = [...new Set(classBabs.filter(k => k.bab_nama?.toLowerCase().startsWith('bab') && !isAutoGenerated(k.bab_nama)).map(k => k.bab_nama))]
                         return `Bab ${uniqueBabs.length + 1}:`
@@ -5930,7 +6063,7 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
                   <p className="text-xs text-slate-400 mt-2 italic">Format otomatis: Bab X: [Topik]</p>
                 </div>
               </div>
-              
+
               <div className="px-6 py-4 bg-white border-t border-slate-100 flex gap-3 justify-end shrink-0">
                 <button onClick={() => { setShowAddBab(false); setNewBabNama('') }}
                   className="px-5 py-2.5 text-slate-600 bg-white hover:bg-slate-50 text-sm font-bold rounded-xl border border-slate-200 transition-colors shadow-sm cursor-pointer">
@@ -5938,7 +6071,7 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
                 </button>
                 <button onClick={handleAddBab} disabled={!newBabNama.trim() || !newBabRombel || !newBabSemesterId || addingKomponen}
                   className="px-6 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold rounded-xl disabled:opacity-50 transition-colors shadow-sm flex items-center gap-2 cursor-pointer">
-                  {addingKomponen ? <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"/> : null}
+                  {addingKomponen ? <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" /> : null}
                   Simpan Bab
                 </button>
               </div>
@@ -5960,9 +6093,9 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
                     Pilih kelas untuk melihat daftar BAB.
                   </div>
                 ) : (() => {
-                  const isAutoGenerated = (n) => ['PSTS','PSAS','PSAT'].some(k => n?.toUpperCase().includes(k))
+                  const isAutoGenerated = (n) => ['PSTS', 'PSAS', 'PSAT'].some(k => n?.toUpperCase().includes(k))
                   const classBabs = komponen.filter(k => k.target_kelas && k.target_kelas.some(c => c.replace(/\D/g, '') === newBabRombel))
-                  const uniqueBabs = [...new Set(classBabs.filter(k => !isAutoGenerated(k.bab_nama)).map(k => k.bab_nama || 'Lainnya'))].sort((a,b) => {
+                  const uniqueBabs = [...new Set(classBabs.filter(k => !isAutoGenerated(k.bab_nama)).map(k => k.bab_nama || 'Lainnya'))].sort((a, b) => {
                     const isPstsA = a.toUpperCase().includes('PSTS');
                     const isPstsB = b.toUpperCase().includes('PSTS');
                     const isPsasA = a.toUpperCase().includes('PSAS') || a.toUpperCase().includes('PSAT');
@@ -5976,7 +6109,7 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
                     if (matchA && matchB) return parseInt(matchA[0]) - parseInt(matchB[0]);
                     return a.localeCompare(b);
                   });
-                  
+
                   if (uniqueBabs.length === 0) {
                     return (
                       <div className="h-full flex items-center justify-center text-slate-400 text-sm italic">
@@ -5986,7 +6119,7 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
                   }
 
                   const unassignedInRombel = uniqueBabs.filter(b => !komponen.find(k => k.bab_nama === b)?.semester_id)
-                  
+
                   return (
                     <div className="flex flex-col gap-2">
                       {unassignedInRombel.length > 0 && (
@@ -6001,11 +6134,10 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
                         const babSemesterId = komponen.find(k => k.bab_nama === bab)?.semester_id
                         const isMissingSem = !babSemesterId
                         return (
-                          <div key={idx} className={`p-3 rounded-xl border shadow-sm flex flex-col gap-2 animate-fade-in transition-all group ${
-                            isMissingSem 
-                              ? 'bg-rose-50/70 border-2 border-rose-400' 
-                              : 'bg-white border-slate-200 hover:border-indigo-200 hover:shadow-md'
-                          }`}>
+                          <div key={idx} className={`p-3 rounded-xl border shadow-sm flex flex-col gap-2 animate-fade-in transition-all group ${isMissingSem
+                            ? 'bg-rose-50/70 border-2 border-rose-400'
+                            : 'bg-white border-slate-200 hover:border-indigo-200 hover:shadow-md'
+                            }`}>
                             <div className="flex items-center justify-between gap-2">
                               <div className="flex items-center gap-2 flex-1 min-w-0">
                                 <span className="text-sm font-bold text-slate-700 leading-tight truncate">{bab}</span>
@@ -6027,9 +6159,8 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
                                 await supabase.from('nilai_komponen').update({ semester_id: newSemId }).in('id', ids)
                                 fetchKomponen()
                               }}
-                              className={`w-full px-3 py-1.5 border rounded-lg text-[11px] font-bold outline-none focus:border-indigo-500 cursor-pointer ${
-                                isMissingSem ? 'text-rose-700 border-2 border-rose-500 bg-rose-50' : 'text-indigo-700 border-slate-200 bg-slate-50'
-                              }`}
+                              className={`w-full px-3 py-1.5 border rounded-lg text-[11px] font-bold outline-none focus:border-indigo-500 cursor-pointer ${isMissingSem ? 'text-rose-700 border-2 border-rose-500 bg-rose-50' : 'text-indigo-700 border-slate-200 bg-slate-50'
+                                }`}
                             >
                               <option value="" disabled hidden>⚠️ Pilih Semester Disini</option>
                               {semesters.map(s => <option key={s.id} value={s.id} className="text-slate-700">Semester {s.nomor}</option>)}
@@ -6042,12 +6173,12 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
                 })()}
               </div>
             </div>
-            
+
           </div>
         </div>
-      , document.body)}
-      
-            {selectedBabToManage && createPortal(
+        , document.body)}
+
+      {selectedBabToManage && createPortal(
         <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-xl animate-fade-in">
           <div className="bg-white rounded-2xl shadow-xl w-full max-w-3xl overflow-hidden animate-slide-up border border-slate-100 flex flex-col max-h-[90vh]">
             <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50 shrink-0">
@@ -6055,7 +6186,7 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
               <button onClick={() => { setSelectedBabToManage(null); setAddingTpToBab(null) }} className="text-slate-400 hover:text-slate-600 p-1"><IconClose /></button>
             </div>
             <div className="p-6 overflow-y-auto custom-scrollbar flex flex-col gap-4 relative">
-              
+
               <div className="flex flex-col sm:flex-row gap-6 border-b border-slate-100 pb-5">
                 <div className="flex-1">
                   <label className="block text-xs font-bold text-slate-500 uppercase mb-2">Nama BAB</label>
@@ -6067,8 +6198,8 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
                 </div>
                 <div className="sm:w-1/3">
                   <label className="block text-xs font-bold text-slate-500 uppercase mb-2">Metode Hitung</label>
-                  <select 
-                    value={manualBobotPending ? 'bobot_manual' : (komponen.find(k => k.bab_nama === selectedBabToManage)?.metode_hitung === 'bobot_manual' ? 'bobot_manual' : 'rata_rata')} 
+                  <select
+                    value={manualBobotPending ? 'bobot_manual' : (komponen.find(k => k.bab_nama === selectedBabToManage)?.metode_hitung === 'bobot_manual' ? 'bobot_manual' : 'rata_rata')}
                     onChange={e => handleUpdateMetode(selectedBabToManage, e.target.value)}
                     className="w-full px-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold text-indigo-700 outline-none focus:ring-2 focus:ring-indigo-500"
                   >
@@ -6077,7 +6208,7 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
                   </select>
                 </div>
               </div>
-              
+
               {(manualBobotPending || komponen.find(k => k.bab_nama === selectedBabToManage)?.metode_hitung === 'bobot_manual') && (
                 <div className="bg-amber-50 border border-amber-200 p-4 rounded-xl mt-4 mb-4">
                   <h4 className="font-bold text-amber-800 text-sm mb-3">Atur Bobot Manual (Total harus 100%)</h4>
@@ -6086,23 +6217,23 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
                       <div key={k.id} className="flex items-center justify-between gap-4">
                         <div className="text-xs font-semibold text-slate-700">{k.nama}</div>
                         <div className="flex items-center gap-2">
-                          <input 
-                             type="number" min="0" max="100" step="0.1"
-                             value={manualBobotValues[k.id] ?? (k.bobot || 0)} 
-                             onChange={e => {
-                               if(!manualBobotPending) {
-                                  // Switch to pending mode if they start typing but hadn't clicked dropdown
-                                  const komp = classKomponen.filter(k => k.bab_nama === selectedBabToManage);
-                                  const vals = {};
-                                  komp.forEach(x => vals[x.id] = (x.bobot || 0));
-                                  vals[k.id] = e.target.value;
-                                  setManualBobotValues(vals);
-                                  setManualBobotPending(true);
-                               } else {
-                                  setManualBobotValues({...manualBobotValues, [k.id]: e.target.value})
-                               }
-                             }} 
-                             className="w-20 px-2 py-1 text-center border border-slate-300 rounded-lg text-sm font-mono outline-none focus:border-amber-500" 
+                          <input
+                            type="number" min="0" max="100" step="0.1"
+                            value={manualBobotValues[k.id] ?? (k.bobot || 0)}
+                            onChange={e => {
+                              if (!manualBobotPending) {
+                                // Switch to pending mode if they start typing but hadn't clicked dropdown
+                                const komp = classKomponen.filter(k => k.bab_nama === selectedBabToManage);
+                                const vals = {};
+                                komp.forEach(x => vals[x.id] = (x.bobot || 0));
+                                vals[k.id] = e.target.value;
+                                setManualBobotValues(vals);
+                                setManualBobotPending(true);
+                              } else {
+                                setManualBobotValues({ ...manualBobotValues, [k.id]: e.target.value })
+                              }
+                            }}
+                            className="w-20 px-2 py-1 text-center border border-slate-300 rounded-lg text-sm font-mono outline-none focus:border-amber-500"
                           />
                           <span className="text-xs text-slate-500">%</span>
                         </div>
@@ -6110,27 +6241,27 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
                     ))}
                   </div>
                   <div className="mt-4 flex justify-between items-center border-t border-amber-200 pt-3">
-                     <div className="text-xs font-bold text-amber-900">Total: {Object.values(manualBobotPending ? manualBobotValues : classKomponen.filter(k => k.bab_nama === selectedBabToManage).reduce((acc, curr) => ({...acc, [curr.id]: curr.bobot||0}), {})).reduce((sum, v) => sum + Number(v), 0)}%</div>
-                     {manualBobotPending && (
-                       <button onClick={() => handleSaveManualBobot(selectedBabToManage)} className="px-4 py-1.5 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-xs font-bold transition-colors">Simpan Bobot</button>
-                     )}
+                    <div className="text-xs font-bold text-amber-900">Total: {Object.values(manualBobotPending ? manualBobotValues : classKomponen.filter(k => k.bab_nama === selectedBabToManage).reduce((acc, curr) => ({ ...acc, [curr.id]: curr.bobot || 0 }), {})).reduce((sum, v) => sum + Number(v), 0)}%</div>
+                    {manualBobotPending && (
+                      <button onClick={() => handleSaveManualBobot(selectedBabToManage)} className="px-4 py-1.5 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-xs font-bold transition-colors">Simpan Bobot</button>
+                    )}
                   </div>
                 </div>
               )}
-              
+
               <div>
                 <div className="flex items-center justify-between mb-4 flex-wrap gap-2">
                   <label className="text-xs font-bold text-slate-500 uppercase">Daftar Tujuan Pembelajaran (TP)</label>
                   <div className="flex items-center gap-2">
                     {(() => {
                       const currentRombel = activeTabKelas ? activeTabKelas.replace(/\D/g, '') : ''
-                      const hasKarInBab = (komponen || []).some(k => 
-                        k.bab_nama === selectedBabToManage && 
+                      const hasKarInBab = (komponen || []).some(k =>
+                        k.bab_nama === selectedBabToManage &&
                         isKarakterKomponen(k.nama, k.deskripsi) &&
                         (!currentRombel || (k.target_kelas || []).some(c => c.replace(/\D/g, '') === currentRombel) || (k.kelas && k.kelas.replace(/\D/g, '') === currentRombel))
                       )
                       return !hasKarInBab ? (
-                        <button 
+                        <button
                           type="button"
                           onClick={() => handleOpenAddKarakter(selectedBabToManage)}
                           disabled={addingKomponen}
@@ -6140,10 +6271,10 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
                           <IconPlus /> <span>Tambah Nilai Karakter</span>
                         </button>
                       ) : (
-                        <button 
+                        <button
                           type="button"
                           onClick={() => handleOpenAddKarakter(selectedBabToManage)}
-                          className="px-2.5 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-xs font-bold rounded-lg flex items-center gap-1.5 shadow-2xs cursor-pointer transition-colors" 
+                          className="px-2.5 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-xs font-bold rounded-lg flex items-center gap-1.5 shadow-2xs cursor-pointer transition-colors"
                           title="Nilai Karakter sudah aktif di BAB ini. Klik untuk mengelola elemen & sub-indikator"
                         >
                           <span>Nilai Karakter Aktif</span>
@@ -6152,27 +6283,27 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
                       )
                     })()}
                     <button onClick={() => {
-                       setAddingTpToBab(selectedBabToManage);
-                       const existingTpNumbers = (komponen || [])
-                         .filter(k => k.bab_nama === selectedBabToManage && !isKarakterKomponen(k.nama))
-                         .map(k => {
-                           const match = (k.nama || '').match(/^TP\s*(\d+)/i);
-                           return match ? parseInt(match[1], 10) : null;
-                         })
-                         .filter(n => n !== null);
-                       let nextTpNum = 1;
-                       while (existingTpNumbers.includes(nextTpNum)) {
-                         nextTpNum++;
-                       }
-                       setNewTpNama('TP ' + nextTpNum);
-                       setNewTpDeskripsi('');
-                       setNewTpBobot('1');
-                       const availableClasses = getAvailableClassesForBab(selectedBabToManage);
-                       setNewTpTargetKelas(availableClasses);
-                    }} className="px-3.5 py-2 bg-emerald-50 text-emerald-700 font-bold text-xs sm:text-sm rounded-xl hover:bg-emerald-100 transition-colors flex items-center gap-1.5 shadow-2xs"><IconPlus/> Tambah TP</button>
+                      setAddingTpToBab(selectedBabToManage);
+                      const existingTpNumbers = (komponen || [])
+                        .filter(k => k.bab_nama === selectedBabToManage && !isKarakterKomponen(k.nama))
+                        .map(k => {
+                          const match = (k.nama || '').match(/^TP\s*(\d+)/i);
+                          return match ? parseInt(match[1], 10) : null;
+                        })
+                        .filter(n => n !== null);
+                      let nextTpNum = 1;
+                      while (existingTpNumbers.includes(nextTpNum)) {
+                        nextTpNum++;
+                      }
+                      setNewTpNama('TP ' + nextTpNum);
+                      setNewTpDeskripsi('');
+                      setNewTpBobot('1');
+                      const availableClasses = getAvailableClassesForBab(selectedBabToManage);
+                      setNewTpTargetKelas(availableClasses);
+                    }} className="px-3.5 py-2 bg-emerald-50 text-emerald-700 font-bold text-xs sm:text-sm rounded-xl hover:bg-emerald-100 transition-colors flex items-center gap-1.5 shadow-2xs"><IconPlus /> Tambah TP</button>
                   </div>
                 </div>
-                
+
                 {addingTpToBab === selectedBabToManage && (
                   <div className="bg-slate-50 border border-indigo-100 p-5 rounded-xl mb-4 relative">
                     <div className="mb-4">
@@ -6194,7 +6325,7 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
                         <div className="flex items-center justify-between mb-1">
                           <label className="text-[10px] font-bold text-slate-500 uppercase block">Nama TP (Slot Rapor)</label>
                           <span className="text-[10px] font-semibold text-slate-400 flex items-center gap-1">
-                            <svg className="w-3 h-3 text-emerald-600" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
+                            <svg className="w-3 h-3 text-emerald-600" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" /></svg>
                             Otomatis urut untuk Rapor
                           </span>
                         </div>
@@ -6237,7 +6368,7 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
                     </div>
                   </div>
                 )}
-                
+
                 <div className="flex flex-col gap-3">
                   {(() => {
                     const sortedBabs = classKomponen
@@ -6275,7 +6406,7 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
                                 <div className="flex items-center gap-2 mb-1 flex-wrap">
                                   <span className={`font-bold text-sm ${isKarakter ? 'text-indigo-900' : 'text-slate-800'}`}>{k.nama}</span>
                                   <span className="px-2 py-0.5 bg-slate-100 text-slate-500 text-[9px] font-bold rounded uppercase border border-slate-200">Bobot: {k.bobot}</span>
-                                  
+
                                   {/* Reorder controls for regular TPs */}
                                   {!isKarakter && totalTps > 1 && (
                                     <div className="inline-flex items-center gap-0.5 bg-slate-100 p-0.5 rounded-lg border border-slate-200">
@@ -6286,7 +6417,7 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
                                         className="p-1 rounded text-slate-600 hover:bg-white hover:text-indigo-600 disabled:opacity-25 disabled:hover:bg-transparent disabled:hover:text-slate-600 transition-colors"
                                         title="Pindahkan TP ke atas"
                                       >
-                                        <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5"><path strokeLinecap="round" strokeLinejoin="round" d="M5 15l7-7 7 7"/></svg>
+                                        <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5"><path strokeLinecap="round" strokeLinejoin="round" d="M5 15l7-7 7 7" /></svg>
                                       </button>
                                       <button
                                         type="button"
@@ -6295,7 +6426,7 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
                                         className="p-1 rounded text-slate-600 hover:bg-white hover:text-indigo-600 disabled:opacity-25 disabled:hover:bg-transparent disabled:hover:text-slate-600 transition-colors"
                                         title="Pindahkan TP ke bawah"
                                       >
-                                        <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5"><path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7"/></svg>
+                                        <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5"><path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" /></svg>
                                       </button>
                                       <select
                                         value={tpIndex}
@@ -6361,9 +6492,9 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
                                   </button>
                                 )}
                                 <button onClick={() => handleToggleVisible(k)} className={`p-1.5 rounded-lg border transition-colors flex items-center justify-center gap-1.5 text-xs font-bold ${k.is_nilai_visible ? 'bg-indigo-50 border-indigo-200 text-indigo-600 hover:bg-indigo-100' : 'bg-white border-slate-200 text-slate-400 hover:bg-slate-50'}`}>
-                                   <IconEye on={k.is_nilai_visible} />
+                                  <IconEye on={k.is_nilai_visible} />
                                 </button>
-                                <button onClick={() => handleDeleteKomponen(k.id)} className="p-1.5 text-rose-500 border border-transparent hover:border-rose-200 bg-white hover:bg-rose-50 rounded-lg transition-colors"><IconTrash/></button>
+                                <button onClick={() => handleDeleteKomponen(k.id)} className="p-1.5 text-rose-500 border border-transparent hover:border-rose-200 bg-white hover:bg-rose-50 rounded-lg transition-colors"><IconTrash /></button>
                               </div>
                             </div>
                           );
@@ -6379,7 +6510,7 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
             </div>
           </div>
         </div>
-      , document.body)}
+        , document.body)}
 
       {selectedTpToManage && createPortal(
         <div className="fixed inset-0 z-[99999] flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xl animate-fade-in">
@@ -6396,11 +6527,10 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
                     <button
                       type="button"
                       onClick={() => handleToggleVisible(currentKomp)}
-                      className={`px-2 py-0.5 rounded-lg border text-xs font-bold flex items-center gap-1 cursor-pointer transition-colors ${
-                        currentKomp.is_nilai_visible
-                          ? 'bg-indigo-50 border-indigo-200 text-indigo-700 hover:bg-indigo-100'
-                          : 'bg-slate-100 border-slate-200 text-slate-500 hover:bg-slate-200'
-                      }`}
+                      className={`px-2 py-0.5 rounded-lg border text-xs font-bold flex items-center gap-1 cursor-pointer transition-colors ${currentKomp.is_nilai_visible
+                        ? 'bg-indigo-50 border-indigo-200 text-indigo-700 hover:bg-indigo-100'
+                        : 'bg-slate-100 border-slate-200 text-slate-500 hover:bg-slate-200'
+                        }`}
                       title={currentKomp.is_nilai_visible ? 'Nilai TP ini tampil ke siswa (Klik untuk sembunyikan)' : 'Nilai TP ini tersembunyi dari siswa (Klik untuk tampilkan)'}
                     >
                       <IconEye on={currentKomp.is_nilai_visible} />
@@ -6434,28 +6564,27 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
                 <div className="flex items-center justify-between mb-1.5">
                   <label className="text-[10px] font-bold text-slate-500 uppercase block">Nama Komponen</label>
                   <span className="text-[10px] font-semibold text-slate-400 flex items-center gap-1">
-                    <svg className="w-3 h-3 text-amber-500" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
+                    <svg className="w-3 h-3 text-amber-500" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" /></svg>
                     Terkunci untuk format Rapor
                   </span>
                 </div>
-                <input 
-                  value={editTpData.nama} 
-                  readOnly 
-                  className="w-full px-4 py-2.5 bg-slate-100 border border-slate-200 rounded-xl text-sm font-bold text-slate-700 outline-none cursor-not-allowed select-none" 
+                <input
+                  value={editTpData.nama}
+                  readOnly
+                  className="w-full px-4 py-2.5 bg-slate-100 border border-slate-200 rounded-xl text-sm font-bold text-slate-700 outline-none cursor-not-allowed select-none"
                 />
                 <p className="text-[11px] text-slate-400 mt-1">Nama komponen ini terikat ke sistem Rapor. Untuk mengubah urutan slot (misal TP 3 dipindah ke TP 1), gunakan tombol navigasi posisi pada modal Kelola BAB.</p>
               </div>
-              
+
               <div>
                 <div className="flex items-center justify-between gap-2 mb-1.5">
                   <label className="text-[10px] font-bold text-slate-500 uppercase block">Deskripsi Rapor (Maks. 100 Karakter)</label>
-                  <span className={`text-[10.5px] font-extrabold ${
-                    (editTpData.deskripsi || '').length > 100
-                      ? 'text-rose-600'
-                      : (editTpData.deskripsi || '').length >= 95
-                        ? 'text-amber-600'
-                        : 'text-emerald-600'
-                  }`}>
+                  <span className={`text-[10.5px] font-extrabold ${(editTpData.deskripsi || '').length > 100
+                    ? 'text-rose-600'
+                    : (editTpData.deskripsi || '').length >= 95
+                      ? 'text-amber-600'
+                      : 'text-emerald-600'
+                    }`}>
                     {(editTpData.deskripsi || '').length}/100 karakter
                     {(editTpData.deskripsi || '').length > 100 ? ` (kelebihan ${(editTpData.deskripsi || '').length - 100})` : ''}
                   </span>
@@ -6476,22 +6605,21 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
                     }
                   }}
                   placeholder="Awali huruf kecil & kata kerja operasional, mis. memahami konsep bilangan berpangkat..."
-                  className={`w-full px-4 py-3 border rounded-xl text-sm min-h-[100px] resize-none outline-none focus:ring-2 ${
-                    (editTpData.deskripsi || '').length > 100
-                      ? 'border-rose-500 bg-rose-50/60 focus:ring-rose-500 focus:border-rose-500'
-                      : 'border-slate-300 focus:ring-indigo-500 focus:border-indigo-500'
-                  }`}
+                  className={`w-full px-4 py-3 border rounded-xl text-sm min-h-[100px] resize-none outline-none focus:ring-2 ${(editTpData.deskripsi || '').length > 100
+                    ? 'border-rose-500 bg-rose-50/60 focus:ring-rose-500 focus:border-rose-500'
+                    : 'border-slate-300 focus:ring-indigo-500 focus:border-indigo-500'
+                    }`}
                 />
                 <p className="text-[10.5px] text-slate-400 mt-1">
                   Dibatasi maks. <strong>100 karakter</strong> sesuai aturan e-Rapor SMP.
                 </p>
               </div>
-              
+
               <div>
                 <label className="text-[10px] font-bold text-slate-500 uppercase block mb-1.5">Instruksi TP (Siswa)</label>
-                <textarea value={editTpData.instruksi || ''} onChange={e => setEditTpData({...editTpData, instruksi: e.target.value})} placeholder="Instruksi tambahan, materi atau penjelasan untuk siswa..." className="w-full px-4 py-3 border border-slate-300 rounded-xl text-sm min-h-[100px] resize-none outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500" />
+                <textarea value={editTpData.instruksi || ''} onChange={e => setEditTpData({ ...editTpData, instruksi: e.target.value })} placeholder="Instruksi tambahan, materi atau penjelasan untuk siswa..." className="w-full px-4 py-3 border border-slate-300 rounded-xl text-sm min-h-[100px] resize-none outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500" />
               </div>
-              
+
               <div>
                 <label className="text-[10px] font-bold text-slate-500 uppercase block mb-1.5">Lampiran (Gambar/PDF)</label>
                 <div className="flex flex-col gap-3">
@@ -6503,14 +6631,14 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
                       </button>
                     </div>
                   ))}
-                  
+
                   <div className="relative">
-                    <input 
-                      type="file" 
-                      accept="image/*,.pdf" 
-                      onChange={handleUploadAttachment} 
+                    <input
+                      type="file"
+                      accept="image/*,.pdf"
+                      onChange={handleUploadAttachment}
                       disabled={uploadingAttachment}
-                      className="absolute inset-0 w-full h-full opacity-0 cursor-pointer disabled:cursor-not-allowed" 
+                      className="absolute inset-0 w-full h-full opacity-0 cursor-pointer disabled:cursor-not-allowed"
                     />
                     <div className={`w-full py-2.5 px-4 border border-dashed rounded-xl text-center text-sm font-semibold transition-colors ${uploadingAttachment ? 'bg-slate-100 border-slate-300 text-slate-400' : 'bg-white border-indigo-300 text-indigo-600 hover:bg-indigo-50'}`}>
                       {uploadingAttachment ? 'Mengunggah...' : '+ Tambah Lampiran'}
@@ -6526,12 +6654,12 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
             </div>
           </div>
         </div>
-      , document.body)}
-      
+        , document.body)}
+
       {showTarikCbtModal && createPortal(
         <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4 animate-fade-in">
           <div className="bg-white rounded-3xl shadow-2xl w-full max-w-3xl overflow-hidden animate-slide-up border border-slate-200 flex flex-col max-h-[90vh]">
-            
+
             {/* Header */}
             <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/70 shrink-0">
               <div className="flex items-center gap-3">
@@ -6676,9 +6804,8 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
                           return (
                             <tr
                               key={item.student.nisn}
-                              className={`hover:bg-slate-50/80 transition-colors ${
-                                isChecked ? 'bg-indigo-50/30' : ''
-                              }`}
+                              className={`hover:bg-slate-50/80 transition-colors ${isChecked ? 'bg-indigo-50/30' : ''
+                                }`}
                             >
                               <td className="p-3 text-center">
                                 <input
@@ -6699,13 +6826,12 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
                               <td className="p-3 font-bold text-slate-800">{item.student.nama_lengkap}</td>
                               <td className="p-3 font-mono text-slate-500">{item.student.nisn}</td>
                               <td className="p-3 text-center">
-                                <span className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase ${
-                                  item.cbtStatus === 'selesai'
-                                    ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                                    : item.cbtStatus === 'sedang_mengerjakan'
+                                <span className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase ${item.cbtStatus === 'selesai'
+                                  ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                  : item.cbtStatus === 'sedang_mengerjakan'
                                     ? 'bg-blue-50 text-blue-700 border border-blue-200'
                                     : 'bg-slate-100 text-slate-500'
-                                }`}>
+                                  }`}>
                                   {item.cbtStatus === 'selesai' ? 'Selesai' : item.cbtStatus === 'sedang_mengerjakan' ? 'Sedang Tes' : 'Belum Mulai'}
                                 </span>
                               </td>
@@ -6818,9 +6944,9 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
                 <h3 className="font-bold text-slate-800 text-base">Panduan Penilaian Karakter (Afektif)</h3>
                 <p className="text-xs text-slate-500 font-medium">Pedoman resmi SMP Budi Mulia</p>
               </div>
-              <button 
-                type="button" 
-                onClick={() => setShowRentangInfoModal(false)} 
+              <button
+                type="button"
+                onClick={() => setShowRentangInfoModal(false)}
                 className="text-slate-400 hover:text-slate-600 p-1 bg-white rounded-md shadow-2xs border border-slate-200 transition-colors cursor-pointer"
               >
                 <IconClose />
@@ -6887,9 +7013,9 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
               </div>
             </div>
             <div className="px-6 py-3 border-t border-slate-100 bg-slate-50 flex justify-end shrink-0">
-              <button 
-                type="button" 
-                onClick={() => setShowRentangInfoModal(false)} 
+              <button
+                type="button"
+                onClick={() => setShowRentangInfoModal(false)}
                 className="px-5 py-2 bg-slate-700 hover:bg-slate-800 text-white font-bold rounded-xl text-xs cursor-pointer shadow-xs transition-colors"
               >
                 Tutup Panduan
@@ -6899,7 +7025,7 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
         </div>,
         document.body
       )}
-      
+
       {/* ─── MODAL / OVERLAY TABLE FULLSCREEN (Rapi 2 Baris Mobile, Solid Pekat) ─── */}
       {isTableFullscreen && typeof document !== 'undefined' && createPortal(
         <div
@@ -7108,11 +7234,10 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
                         <button
                           type="button"
                           onClick={() => setFilterOnlyMissing(prev => !prev)}
-                          className={`w-full py-2 px-3 rounded-xl font-bold text-xs flex items-center justify-between border transition-all cursor-pointer ${
-                            filterOnlyMissing
-                              ? 'bg-rose-600 text-white border-rose-700'
-                              : 'bg-rose-50 text-rose-800 border-rose-200 hover:bg-rose-100'
-                          }`}
+                          className={`w-full py-2 px-3 rounded-xl font-bold text-xs flex items-center justify-between border transition-all cursor-pointer ${filterOnlyMissing
+                            ? 'bg-rose-600 text-white border-rose-700'
+                            : 'bg-rose-50 text-rose-800 border-rose-200 hover:bg-rose-100'
+                            }`}
                         >
                           <span>🔍 Filter Siswa Belum Lengkap</span>
                           <span className="px-1.5 py-0.5 rounded-full text-[10px] font-extrabold bg-white text-rose-700 shadow-2xs">
@@ -7137,11 +7262,10 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
                             setShowPtsSelectionModal(true)
                             setShowFsFilterDropdown(false)
                           }}
-                          className={`w-full py-2 px-3 rounded-xl font-bold text-xs flex items-center justify-between border cursor-pointer ${
-                            configAkhir?.bobot_detail?.pts_confirmed
-                              ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                              : 'bg-amber-500 text-white border-amber-600'
-                          }`}
+                          className={`w-full py-2 px-3 rounded-xl font-bold text-xs flex items-center justify-between border cursor-pointer ${configAkhir?.bobot_detail?.pts_confirmed
+                            ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                            : 'bg-amber-500 text-white border-amber-600'
+                            }`}
                         >
                           <span className="truncate">Rapor PTS: {configAkhir?.bobot_detail?.pts_confirmed ? 'Terkonfirmasi' : 'Pilih Lingkup PTS'}</span>
                           <span className="text-[10px] underline ml-1 shrink-0">Ubah</span>
@@ -7306,7 +7430,7 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
             const drag = keypadTabDragRef.current
             if (!drag.active) return
             drag.active = false
-            try { e.currentTarget.releasePointerCapture(e.pointerId) } catch {}
+            try { e.currentTarget.releasePointerCapture(e.pointerId) } catch { }
             if (!drag.moved) {
               setShowFloatingKeypad(true)
               setIsKeypadMinimized(false)
@@ -7350,161 +7474,161 @@ const colWidths = Array(totalCols).fill({ wch: 10 })
           className="fixed z-[9995] origin-right transition-[transform,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
           aria-hidden={!showFloatingKeypad}
         >
-        {isKeypadMinimized ? (
-          /* Tampilan Minimized (Pill Mini) */
-          <div
-            className="bg-[#16213E] text-[#F9F7F7] border border-slate-700 rounded-2xl px-2.5 py-1.5 shadow-2xl flex items-center gap-2 cursor-grab active:cursor-grabbing select-none active:scale-95 transition-transform"
-            onMouseDown={handleKeypadDragStart}
-            onTouchStart={handleKeypadDragStart}
-            onDoubleClick={() => setKeypadPos({ x: 16, y: 80 })}
-            onClick={() => setIsKeypadMinimized(false)}
-          >
-            <span className="text-slate-400 font-black text-xs">⋮⋮</span>
-            <span className="text-[11px] font-bold text-slate-300 truncate max-w-[80px]">
-              {activeCellInfo ? activeCellInfo.student.nama_lengkap.split(' ')[0] : 'Nilai'}
-            </span>
-            <span className="font-mono font-black text-xs px-1.5 py-0.2 rounded bg-amber-400 text-slate-900">
-              {activeCellInfo?.value ? activeCellInfo.value : '—'}
-            </span>
-            <button
-              type="button"
-              onClick={(e) => { e.stopPropagation(); setIsKeypadMinimized(false); }}
-              className="text-[10px] text-indigo-400 hover:text-white font-bold ml-0.5 cursor-pointer"
-            >
-              ▲
-            </button>
-          </div>
-        ) : (
-          /* Tampilan Kompak Ramping: Langsung Nama & Nilai di Header, Numpad 4 Kolom, D (Delete) samping 9, Panah di bawah */
-          <div
-            className="w-[215px] sm:w-[225px] bg-[#16213E] text-[#F9F7F7] border border-slate-700 rounded-2xl p-2 shadow-2xl flex flex-col select-none transition-shadow"
-          >
-            {/* Header Ramping: Drag Handle + Nama Siswa + Nilai + Minimize + Close */}
+          {isKeypadMinimized ? (
+            /* Tampilan Minimized (Pill Mini) */
             <div
-              className="flex items-center justify-between gap-1 pb-1.5 mb-1.5 border-b border-slate-800 cursor-grab active:cursor-grabbing touch-none"
+              className="bg-[#16213E] text-[#F9F7F7] border border-slate-700 rounded-2xl px-2.5 py-1.5 shadow-2xl flex items-center gap-2 cursor-grab active:cursor-grabbing select-none active:scale-95 transition-transform"
               onMouseDown={handleKeypadDragStart}
               onTouchStart={handleKeypadDragStart}
               onDoubleClick={() => setKeypadPos({ x: 16, y: 80 })}
+              onClick={() => setIsKeypadMinimized(false)}
             >
-              <div className="flex items-center gap-1.5 min-w-0">
-                <span className="text-slate-500 font-black text-xs cursor-grab shrink-0">⋮⋮</span>
-                <span className="font-bold text-[11px] text-white truncate max-w-[95px]" title={activeCellInfo ? `${activeCellInfo.student.nama_lengkap} (${activeCellInfo.komponen.nama})` : 'Pilih Sel'}>
-                  {activeCellInfo ? `${activeCellInfo.student.nama_lengkap.split(' ')[0]} • ${activeCellInfo.komponen.nama}` : 'Pilih Sel'}
-                </span>
-              </div>
-
-              <div className="flex items-center gap-1 shrink-0">
-                <span className="font-mono font-black text-xs px-1.5 py-0.5 rounded bg-amber-400 text-slate-950 leading-none shadow-2xs">
-                  {activeCellInfo?.value ? activeCellInfo.value : '—'}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setKeypadPos({ x: 16, y: 80 })}
-                  className="w-5 h-5 flex items-center justify-center rounded text-slate-400 hover:text-indigo-300 hover:bg-slate-800 text-[11px] font-bold cursor-pointer"
-                  title="Kembalikan Posisi Keypad ke Semula (Reset)"
-                >
-                  ↺
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setIsKeypadMinimized(true)}
-                  className="w-5 h-5 flex items-center justify-center rounded text-slate-400 hover:text-white hover:bg-slate-800 text-[10px] font-bold cursor-pointer"
-                  title="Kecilkan"
-                >
-                  🗕
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setShowFloatingKeypad(false)}
-                  className="w-5 h-5 flex items-center justify-center rounded text-slate-400 hover:text-rose-400 hover:bg-slate-800 text-[11px] font-bold cursor-pointer"
-                  title="Tutup"
-                >
-                  ✕
-                </button>
-              </div>
-            </div>
-
-            {/* Tombol Angka (4 Kolom Ramping) */}
-            <div className="grid grid-cols-4 gap-1 mb-1">
-              {[
-                { label: '7', val: 7 },
-                { label: '8', val: 8 },
-                { label: '9', val: 9 },
-                { label: 'D', val: 'BACKSPACE', cls: 'bg-rose-950/70 hover:bg-rose-900 text-rose-300 border-rose-800' },
-                { label: '4', val: 4 },
-                { label: '5', val: 5 },
-                { label: '6', val: 6 },
-                { label: 'C', val: 'CLEAR', cls: 'bg-slate-800 hover:bg-slate-700 text-slate-300 border-slate-700' },
-                { label: '1', val: 1 },
-                { label: '2', val: 2 },
-                { label: '3', val: 3 },
-                { label: '100', val: '100', cls: 'bg-emerald-950/70 hover:bg-emerald-900 text-emerald-300 border-emerald-800 text-[10px] font-black' },
-                { label: '0', val: 0 },
-                { label: 'KKM', val: 'KKM', cls: 'bg-indigo-950/70 hover:bg-indigo-900 text-indigo-300 border-indigo-800 text-[10px] font-bold' },
-                { label: '—', val: 'CLEAR', cls: 'bg-slate-800 hover:bg-slate-700 text-slate-400 border-slate-700 text-xs' },
-                { label: '↵', val: 'ENTER', isNav: true, cls: 'bg-blue-600 hover:bg-blue-500 text-white border-blue-500 font-black text-xs' },
-              ].map((btn, bIdx) => (
-                <button
-                  key={bIdx}
-                  type="button"
-                  onClick={() => {
-                    if (btn.isNav) {
-                      handleKeypadNavigate('DOWN');
-                    } else {
-                      handleKeypadPress(btn.val);
-                    }
-                  }}
-                  className={`h-8 flex items-center justify-center rounded-lg font-bold border transition-all active:scale-95 cursor-pointer shadow-xs select-none ${
-                    btn.cls || 'bg-slate-800/90 hover:bg-slate-700 text-white border-slate-700 text-sm'
-                  }`}
-                >
-                  {btn.label}
-                </button>
-              ))}
-            </div>
-
-            {/* Navigasi Panah (4 Tombol Sejajar: Kiri, Atas, Bawah, Kanan) */}
-            <div className="grid grid-cols-4 gap-1 pt-1 border-t border-slate-800">
+              <span className="text-slate-400 font-black text-xs">⋮⋮</span>
+              <span className="text-[11px] font-bold text-slate-300 truncate max-w-[80px]">
+                {activeCellInfo ? activeCellInfo.student.nama_lengkap.split(' ')[0] : 'Nilai'}
+              </span>
+              <span className="font-mono font-black text-xs px-1.5 py-0.2 rounded bg-amber-400 text-slate-900">
+                {activeCellInfo?.value ? activeCellInfo.value : '—'}
+              </span>
               <button
                 type="button"
-                onClick={() => handleKeypadNavigate('LEFT')}
-                className="h-7 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 hover:text-white rounded-lg flex items-center justify-center text-xs font-black cursor-pointer active:scale-95 shadow-xs"
-                title="TP Sebelumnya (Kiri)"
-              >
-                ◀
-              </button>
-              <button
-                type="button"
-                onClick={() => handleKeypadNavigate('UP')}
-                className="h-7 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 hover:text-white rounded-lg flex items-center justify-center text-xs font-black cursor-pointer active:scale-95 shadow-xs"
-                title="Siswa Sebelumnya (Atas)"
+                onClick={(e) => { e.stopPropagation(); setIsKeypadMinimized(false); }}
+                className="text-[10px] text-indigo-400 hover:text-white font-bold ml-0.5 cursor-pointer"
               >
                 ▲
               </button>
-              <button
-                type="button"
-                onClick={() => handleKeypadNavigate('DOWN')}
-                className="h-7 bg-indigo-600 hover:bg-indigo-500 border border-indigo-500 text-white rounded-lg flex items-center justify-center text-xs font-black cursor-pointer active:scale-95 shadow-xs"
-                title="Siswa Berikutnya (Bawah / Enter)"
-              >
-                ▼
-              </button>
-              <button
-                type="button"
-                onClick={() => handleKeypadNavigate('RIGHT')}
-                className="h-7 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 hover:text-white rounded-lg flex items-center justify-center text-xs font-black cursor-pointer active:scale-95 shadow-xs"
-                title="TP Berikutnya (Kanan)"
-              >
-                ▶
-              </button>
             </div>
-          </div>
-        )}
+          ) : (
+            /* Tampilan Kompak Ramping: Langsung Nama & Nilai di Header, Numpad 4 Kolom, D (Delete) samping 9, Panah di bawah */
+            <div
+              className="w-[215px] sm:w-[225px] bg-[#16213E] text-[#F9F7F7] border border-slate-700 rounded-2xl p-2 shadow-2xl flex flex-col select-none transition-shadow"
+            >
+              {/* Header Ramping: Drag Handle + Nama Siswa + Nilai + Minimize + Close */}
+              <div
+                className="flex items-center justify-between gap-1 pb-1.5 mb-1.5 border-b border-slate-800 cursor-grab active:cursor-grabbing touch-none"
+                onMouseDown={handleKeypadDragStart}
+                onTouchStart={handleKeypadDragStart}
+                onDoubleClick={() => setKeypadPos({ x: 16, y: 80 })}
+              >
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <span className="text-slate-500 font-black text-xs cursor-grab shrink-0">⋮⋮</span>
+                  <span className="font-bold text-[11px] text-white truncate max-w-[95px]" title={activeCellInfo ? `${activeCellInfo.student.nama_lengkap} (${activeCellInfo.komponen.nama})` : 'Pilih Sel'}>
+                    {activeCellInfo ? `${activeCellInfo.student.nama_lengkap.split(' ')[0]} • ${activeCellInfo.komponen.nama}` : 'Pilih Sel'}
+                  </span>
+                </div>
+
+                <div className="flex items-center gap-1 shrink-0">
+                  <span className="font-mono font-black text-xs px-1.5 py-0.5 rounded bg-amber-400 text-slate-950 leading-none shadow-2xs">
+                    {activeCellInfo?.value ? activeCellInfo.value : '—'}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setKeypadPos({ x: 16, y: 80 })}
+                    className="w-5 h-5 flex items-center justify-center rounded text-slate-400 hover:text-indigo-300 hover:bg-slate-800 text-[11px] font-bold cursor-pointer"
+                    title="Kembalikan Posisi Keypad ke Semula (Reset)"
+                  >
+                    ↺
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setIsKeypadMinimized(true)}
+                    className="w-5 h-5 flex items-center justify-center rounded text-slate-400 hover:text-white hover:bg-slate-800 text-[10px] font-bold cursor-pointer"
+                    title="Kecilkan"
+                  >
+                    🗕
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowFloatingKeypad(false)}
+                    className="w-5 h-5 flex items-center justify-center rounded text-slate-400 hover:text-rose-400 hover:bg-slate-800 text-[11px] font-bold cursor-pointer"
+                    title="Tutup"
+                  >
+                    ✕
+                  </button>
+                </div>
+              </div>
+
+              {/* Tombol Angka (4 Kolom Ramping) */}
+              <div className="grid grid-cols-4 gap-1 mb-1">
+                {[
+                  { label: '7', val: 7 },
+                  { label: '8', val: 8 },
+                  { label: '9', val: 9 },
+                  { label: 'D', val: 'BACKSPACE', cls: 'bg-rose-950/70 hover:bg-rose-900 text-rose-300 border-rose-800' },
+                  { label: '4', val: 4 },
+                  { label: '5', val: 5 },
+                  { label: '6', val: 6 },
+                  { label: 'C', val: 'CLEAR', cls: 'bg-slate-800 hover:bg-slate-700 text-slate-300 border-slate-700' },
+                  { label: '1', val: 1 },
+                  { label: '2', val: 2 },
+                  { label: '3', val: 3 },
+                  { label: '100', val: '100', cls: 'bg-emerald-950/70 hover:bg-emerald-900 text-emerald-300 border-emerald-800 text-[10px] font-black' },
+                  { label: '0', val: 0 },
+                  { label: 'KKM', val: 'KKM', cls: 'bg-indigo-950/70 hover:bg-indigo-900 text-indigo-300 border-indigo-800 text-[10px] font-bold' },
+                  { label: '—', val: 'CLEAR', cls: 'bg-slate-800 hover:bg-slate-700 text-slate-400 border-slate-700 text-xs' },
+                  { label: '↵', val: 'ENTER', isNav: true, cls: 'bg-blue-600 hover:bg-blue-500 text-white border-blue-500 font-black text-xs' },
+                ].map((btn, bIdx) => (
+                  <button
+                    key={bIdx}
+                    type="button"
+                    onClick={() => {
+                      if (btn.isNav) {
+                        handleKeypadNavigate('DOWN');
+                      } else {
+                        handleKeypadPress(btn.val);
+                      }
+                    }}
+                    className={`h-8 flex items-center justify-center rounded-lg font-bold border transition-all active:scale-95 cursor-pointer shadow-xs select-none ${btn.cls || 'bg-slate-800/90 hover:bg-slate-700 text-white border-slate-700 text-sm'
+                      }`}
+                  >
+                    {btn.label}
+                  </button>
+                ))}
+              </div>
+
+              {/* Navigasi Panah (4 Tombol Sejajar: Kiri, Atas, Bawah, Kanan) */}
+              <div className="grid grid-cols-4 gap-1 pt-1 border-t border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => handleKeypadNavigate('LEFT')}
+                  className="h-7 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 hover:text-white rounded-lg flex items-center justify-center text-xs font-black cursor-pointer active:scale-95 shadow-xs"
+                  title="TP Sebelumnya (Kiri)"
+                >
+                  ◀
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleKeypadNavigate('UP')}
+                  className="h-7 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 hover:text-white rounded-lg flex items-center justify-center text-xs font-black cursor-pointer active:scale-95 shadow-xs"
+                  title="Siswa Sebelumnya (Atas)"
+                >
+                  ▲
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleKeypadNavigate('DOWN')}
+                  className="h-7 bg-indigo-600 hover:bg-indigo-500 border border-indigo-500 text-white rounded-lg flex items-center justify-center text-xs font-black cursor-pointer active:scale-95 shadow-xs"
+                  title="Siswa Berikutnya (Bawah / Enter)"
+                >
+                  ▼
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleKeypadNavigate('RIGHT')}
+                  className="h-7 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 hover:text-white rounded-lg flex items-center justify-center text-xs font-black cursor-pointer active:scale-95 shadow-xs"
+                  title="TP Berikutnya (Kanan)"
+                >
+                  ▶
+                </button>
+              </div>
+            </div>
+          )}
         </div>,
         document.body
       )}
 
-      <style dangerouslySetInnerHTML={{__html: `
+      <style dangerouslySetInnerHTML={{
+        __html: `
         .custom-scrollbar::-webkit-scrollbar { width: 10px; height: 14px; }
         .custom-scrollbar::-webkit-scrollbar-track { background: #f8fafc; border-radius: 20px; }
         .custom-scrollbar::-webkit-scrollbar-thumb { background-color: #cbd5e1; border-radius: 20px; border: 3px solid #f8fafc; }

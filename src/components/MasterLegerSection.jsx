@@ -18,7 +18,7 @@ const buildThumbUrl = (url) => {
   return url
 }
 
-const fmt2 = (v) => (v === null || v === undefined || v === '' || isNaN(Number(v))) ? '—' : Number(v).toFixed(2)
+const fmtNum = (v, decimals = 2) => (v === null || v === undefined || v === '' || isNaN(Number(v))) ? '—' : Number(v).toFixed(decimals)
 
 export default function MasterLegerSection({ activeTa, onClose, initialSemesterId = null }) {
   const { isDark } = useThemeMode()
@@ -50,6 +50,20 @@ export default function MasterLegerSection({ activeTa, onClose, initialSemesterI
     } catch { return [] }
   })
   const [mapelPickerOpen, setMapelPickerOpen] = useState(false)
+
+  // Presisi angka di belakang koma untuk penentuan ranking & tampilan rapat guru (0..4 desimal)
+  const [decimalPlaces, setDecimalPlaces] = useState(() => {
+    try {
+      const saved = Number(localStorage.getItem('ebm_master_leger_decimals'))
+      return Number.isInteger(saved) && saved >= 0 && saved <= 4 ? saved : 2
+    } catch { return 2 }
+  })
+  const handleChangeDecimals = (val) => {
+    const n = Math.max(0, Math.min(4, Number(val) || 0))
+    setDecimalPlaces(n)
+    try { localStorage.setItem('ebm_master_leger_decimals', String(n)) } catch {}
+  }
+  const fmt2 = useCallback((v) => fmtNum(v, decimalPlaces), [decimalPlaces])
 
   const toggleMapelVisible = (mapelId) => {
     setHiddenMapelIds(prev => {
@@ -175,12 +189,11 @@ export default function MasterLegerSection({ activeTa, onClose, initialSemesterI
     }
   }, [selectedTingkat, selectedKelas])
 
-  // Effective dataset recalculated dynamically for ONLY checked mapels
+  // Effective dataset recalculated dynamically for checked mapels AND selected decimal precision
   const effectiveDataset = useMemo(() => {
     if (!dataset) return null
-    if (!hiddenMapelIds || hiddenMapelIds.length === 0) return dataset
 
-    const hiddenSet = new Set(hiddenMapelIds)
+    const hiddenSet = new Set(hiddenMapelIds || [])
     const activeMapels = dataset.mapels.filter(m => !hiddenSet.has(m.id))
 
     const recomputedRows = dataset.studentRows.map(r => {
@@ -197,12 +210,15 @@ export default function MasterLegerSection({ activeTa, onClose, initialSemesterI
           }
         }
       }
-      const avgScore = scoredCount > 0 ? +(totalScore / scoredCount).toFixed(2) : null
+      const avgScoreRaw = scoredCount > 0 ? (totalScore / scoredCount) : null
+      const avgScore = avgScoreRaw !== null ? +avgScoreRaw.toFixed(decimalPlaces) : null
       const predikat = avgScore === null ? '-' : avgScore >= 90 ? 'A' : avgScore >= 80 ? 'B' : avgScore >= 70 ? 'C' : avgScore >= 60 ? 'D' : 'E'
       return {
         ...r,
-        totalScore: scoredCount > 0 ? +totalScore.toFixed(2) : null,
+        totalScore: scoredCount > 0 ? +totalScore.toFixed(decimalPlaces) : null,
+        totalScoreRaw: scoredCount > 0 ? totalScore : null,
         avgScore,
+        avgScoreRaw,
         scoredCount,
         predikat,
         belowKkmCount: belowKkmMapels.length,
@@ -213,7 +229,7 @@ export default function MasterLegerSection({ activeTa, onClose, initialSemesterI
     })
 
     const assignRanks = (rows, field) => {
-      const keyOf = (r) => `${Number(r.avgScore).toFixed(2)}_${Number(r.totalScore ?? 0).toFixed(2)}`
+      const keyOf = (r) => `${Number(r.avgScore).toFixed(decimalPlaces)}_${Number(r.totalScore ?? 0).toFixed(decimalPlaces)}`
       const ranked = rows
         .filter(r => r.avgScore !== null)
         .sort((a, b) => (b.avgScore - a.avgScore) || ((b.totalScore ?? 0) - (a.totalScore ?? 0)))
@@ -244,14 +260,19 @@ export default function MasterLegerSection({ activeTa, onClose, initialSemesterI
 
     const classSummaries = dataset.classSummaries.map(cs => {
       const list = rowsByClass[cs.kelas] || []
-      const avgs = list.map(r => r.avgScore).filter(v => v !== null)
-      const avgKelas = avgs.length > 0 ? +(avgs.reduce((a, b) => a + b, 0) / avgs.length).toFixed(2) : null
-      const highest = avgs.length > 0 ? Math.max(...avgs) : null
-      const lowest = avgs.length > 0 ? Math.min(...avgs) : null
-      const tuntasCount = avgs.filter(v => v >= kkm).length
+      const avgs = list.map(r => r.avgScoreRaw ?? r.avgScore).filter(v => v !== null)
+      const avgKelas = avgs.length > 0 ? +(avgs.reduce((a, b) => a + b, 0) / avgs.length).toFixed(decimalPlaces) : null
+      const highest = avgs.length > 0 ? +Math.max(...avgs).toFixed(decimalPlaces) : null
+      const lowest = avgs.length > 0 ? +Math.min(...avgs).toFixed(decimalPlaces) : null
+      const tuntasCount = list.filter(r => r.avgScore !== null && r.avgScore >= kkm).length
       const tuntasPercent = avgs.length > 0 ? Math.round((tuntasCount / avgs.length) * 100) : 0
       const remedialStudentsCount = list.filter(r => r.belowKkmCount > 0).length
       const rank1 = list.find(r => r.rankKelas === 1)
+      const mapelAvgs = {}
+      activeMapels.forEach(m => {
+        const mVals = list.map(r => r.mapelScores[m.id]).filter(v => v !== null && v !== undefined && !isNaN(v))
+        mapelAvgs[m.id] = mVals.length > 0 ? +(mVals.reduce((a, b) => a + b, 0) / mVals.length).toFixed(decimalPlaces) : null
+      })
       return {
         ...cs,
         avgKelas,
@@ -261,7 +282,8 @@ export default function MasterLegerSection({ activeTa, onClose, initialSemesterI
         tuntasPercent,
         remedialStudentsCount,
         rank1Nama: rank1?.nama || '-',
-        rank1Score: rank1?.avgScore ?? null
+        rank1Score: rank1?.avgScore ?? null,
+        mapelAvgs
       }
     })
 
@@ -274,7 +296,7 @@ export default function MasterLegerSection({ activeTa, onClose, initialSemesterI
       topByGrade,
       subjectAnalysis: dataset.subjectAnalysis.filter(sa => !hiddenSet.has(sa.id))
     }
-  }, [dataset, hiddenMapelIds, kkm])
+  }, [dataset, hiddenMapelIds, kkm, decimalPlaces])
 
   // Classes matching selectedTingkat
   const visibleClasses = useMemo(() => {
@@ -323,7 +345,7 @@ export default function MasterLegerSection({ activeTa, onClose, initialSemesterI
     if (selectedTingkat !== 'ALL') scopeRows = scopeRows.filter(r => r.tingkat === selectedTingkat)
     if (selectedKelas !== 'ALL') scopeRows = scopeRows.filter(r => r.kelas === selectedKelas)
 
-    const keyOf = (r) => `${Number(r.avgScore).toFixed(2)}_${Number(r.totalScore ?? 0).toFixed(2)}`
+    const keyOf = (r) => `${Number(r.avgScore).toFixed(decimalPlaces)}_${Number(r.totalScore ?? 0).toFixed(decimalPlaces)}`
     const scopeRanked = scopeRows
       .filter(r => r.avgScore !== null)
       .sort((a, b) => (b.avgScore - a.avgScore) || ((b.totalScore ?? 0) - (a.totalScore ?? 0)))
@@ -369,21 +391,21 @@ export default function MasterLegerSection({ activeTa, onClose, initialSemesterI
     }
 
     return rows
-  }, [effectiveDataset, selectedTingkat, selectedKelas, quickFilter, searchQuery, sortBy])
+  }, [effectiveDataset, selectedTingkat, selectedKelas, quickFilter, searchQuery, sortBy, decimalPlaces])
 
   // KPI summary for current filtered view
   const kpi = useMemo(() => {
     const total = filteredRows.length
     const rated = filteredRows.filter(r => r.avgScore !== null)
     const avg = rated.length > 0
-      ? +(rated.reduce((acc, r) => acc + r.avgScore, 0) / rated.length).toFixed(2)
+      ? +(rated.reduce((acc, r) => acc + (r.avgScoreRaw ?? r.avgScore), 0) / rated.length).toFixed(decimalPlaces)
       : null
     const tuntas = rated.filter(r => r.avgScore >= kkm).length
     const tuntasPct = rated.length > 0 ? Math.round((tuntas / rated.length) * 100) : 0
     const remedialCount = filteredRows.filter(r => r.belowKkmCount > 0).length
     const topStudent = [...rated].sort((a, b) => (b.avgScore - a.avgScore) || ((b.totalScore ?? 0) - (a.totalScore ?? 0)) || a.nama.localeCompare(b.nama))[0] || null
     return { total, ratedCount: rated.length, avg, tuntasPct, remedialCount, topStudent }
-  }, [filteredRows, kkm])
+  }, [filteredRows, kkm, decimalPlaces])
 
   // Column averages for footer
   const colAvgs = useMemo(() => {
@@ -391,10 +413,10 @@ export default function MasterLegerSection({ activeTa, onClose, initialSemesterI
     const out = {}
     effectiveDataset.mapels.forEach(m => {
       const vals = filteredRows.map(r => r.mapelScores[m.id]).filter(v => v !== null)
-      out[m.id] = vals.length > 0 ? (vals.reduce((a, b) => a + b, 0) / vals.length).toFixed(2) : '—'
+      out[m.id] = vals.length > 0 ? (vals.reduce((a, b) => a + b, 0) / vals.length).toFixed(decimalPlaces) : '—'
     })
     return out
-  }, [effectiveDataset, filteredRows])
+  }, [effectiveDataset, filteredRows, decimalPlaces])
 
   const toggleSort = (key) => {
     setSortBy(prev => {
@@ -419,7 +441,8 @@ export default function MasterLegerSection({ activeTa, onClose, initialSemesterI
           dataset: effectiveDataset,
           scope: selectedKelas !== 'ALL' ? 'kelas' : selectedTingkat !== 'ALL' ? 'grade' : 'all',
           selectedTingkat,
-          selectedKelas
+          selectedKelas,
+          decimalPlaces
         })
       } else {
         await exportMasterLegerExcel({
@@ -427,6 +450,7 @@ export default function MasterLegerSection({ activeTa, onClose, initialSemesterI
           scope,
           selectedTingkat,
           selectedKelas,
+          decimalPlaces,
           onProgress: (txt) => setExportProgress(txt)
         })
       }
@@ -502,6 +526,24 @@ export default function MasterLegerSection({ activeTa, onClose, initialSemesterI
               onChange={(e) => setKkm(Number(e.target.value) || 0)}
               className="w-11 px-1 py-0.5 rounded bg-white text-slate-900 text-center font-extrabold text-xs outline-none"
             />
+          </div>
+
+          <div
+            className="flex items-center gap-1 bg-white/15 px-2.5 py-1 rounded-lg text-xs text-white font-bold"
+            title="Atur jumlah angka di belakang koma untuk rerata & penentuan peringkat saat rapat guru"
+          >
+            <span>Desimal:</span>
+            <select
+              value={decimalPlaces}
+              onChange={(e) => handleChangeDecimals(e.target.value)}
+              className="px-1.5 py-0.5 rounded bg-white text-slate-900 font-extrabold text-xs outline-none cursor-pointer"
+            >
+              <option value={0}>0</option>
+              <option value={1}>1</option>
+              <option value={2}>2</option>
+              <option value={3}>3</option>
+              <option value={4}>4</option>
+            </select>
           </div>
 
           {/* Refresh */}

@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react'
 import { supabase } from '../supabaseClient'
 import { getSemesterAktif } from '../utils/semesterUtils'
-import { METODE_BOBOT_KOMPONEN, parseBobotKomponen, hitungBobotKomponen } from '../utils/nilaiAkhirKomponen'
+import { METODE_BOBOT_KOMPONEN, parseBobotKomponen, hitungBobotKomponen, roundNilaiAkhir } from '../utils/nilaiAkhirKomponen'
 
 export default function SiswaNilaiSection({ studentData }) {
   const [semesters, setSemesters] = useState([])
@@ -11,7 +11,7 @@ export default function SiswaNilaiSection({ studentData }) {
   const [komponens, setKomponens] = useState([])
   const [grades, setGrades] = useState([])
   const [configs, setConfigs] = useState({})
-  const [masterNilaiAkhir, setMasterNilaiAkhir] = useState({ metode: 'rata_rata', bobot: parseBobotKomponen({}) })
+  const [masterNilaiAkhir, setMasterNilaiAkhir] = useState({ metode: 'rata_rata', bobot: parseBobotKomponen({}), showNilaiAkhir: false })
   
   const [loading, setLoading] = useState(true)
   const [expandedMapels, setExpandedMapels] = useState({})
@@ -95,31 +95,38 @@ export default function SiswaNilaiSection({ studentData }) {
       .select('*')
       .eq('siswa_nisn', studentData.nisn)
 
-    // 4. Fetch config akhir
-    const { data: configData } = await supabase.from('nilai_akhir_config')
-      .select('*')
-      .eq('semester_id', selectedSemesterId)
-      .eq('kelas', studentData.kelas)
-      
-    const configMap = {}
-    if (configData) {
-      configData.forEach(c => {
-        configMap[c.mata_pelajaran_id] = c
-      })
-    }
-
-    // 5. Standar metode nilai akhir sekolah (diatur Kurikulum)
+    // 4. Standar metode nilai akhir & kunci visibilitas dari Admin (default terkunci = false)
+    let showNilaiAkhir = false
+    let metode = 'rata_rata'
+    let bobot = parseBobotKomponen({})
     try {
       const { data: setts } = await supabase.from('pengaturan_sekolah')
         .select('setting_key, setting_value')
-        .in('setting_key', ['metode_hitung_nilai_akhir', 'bobot_nilai_akhir_bab', 'bobot_nilai_akhir_psts', 'bobot_nilai_akhir_psas'])
+        .in('setting_key', ['metode_hitung_nilai_akhir', 'bobot_nilai_akhir_bab', 'bobot_nilai_akhir_psts', 'bobot_nilai_akhir_psas', 'show_nilai_akhir_siswa_ortu'])
       const smap = {}
       ;(setts || []).forEach(s => { smap[s.setting_key] = s.setting_value })
-      setMasterNilaiAkhir({ metode: smap.metode_hitung_nilai_akhir || 'rata_rata', bobot: parseBobotKomponen(smap) })
+      metode = smap.metode_hitung_nilai_akhir || 'rata_rata'
+      bobot = parseBobotKomponen(smap)
+      showNilaiAkhir = smap.show_nilai_akhir_siswa_ortu === 'true'
     } catch (e) {
-      console.warn('Gagal memuat standar nilai akhir:', e)
+      console.warn('Gagal memuat pengaturan nilai akhir:', e)
     }
 
+    // 5. Fetch config akhir hanya jika Admin membuka kunci Nilai Akhir
+    const configMap = {}
+    if (showNilaiAkhir) {
+      const { data: configData } = await supabase.from('nilai_akhir_config')
+        .select('*')
+        .eq('semester_id', selectedSemesterId)
+        .eq('kelas', studentData.kelas)
+      if (configData) {
+        configData.forEach(c => {
+          configMap[c.mata_pelajaran_id] = c
+        })
+      }
+    }
+
+    setMasterNilaiAkhir({ metode, bobot, showNilaiAkhir })
     setMapels(mapelsData || [])
     setKomponens(validKomps)
     setGrades(gradeData || [])
@@ -231,57 +238,55 @@ export default function SiswaNilaiSection({ studentData }) {
                 })
               })
               
-              // Calculate Mapel Average based on config
-              const config = configs[mapel.id] || { metode_hitung: 'rata_rata', bobot_detail: {} }
-              
-              const babAveragesMap = {}
-              Object.keys(babs).forEach(bab => {
-                const items = babs[bab].filter(i => i.komponen.is_nilai_visible && i.nilai !== null && i.nilai !== undefined)
-                if (items.length > 0) {
-                  const metode = items[0].komponen.metode_hitung || 'rata_rata'
-                  let tBobot = 0, tNilai = 0
-                  items.forEach(i => {
-                    if (metode === 'bobot_manual') {
-                      tNilai += (i.nilai * (i.komponen.bobot || 1))
-                      tBobot += (i.komponen.bobot || 1)
-                    } else {
-                      tNilai += i.nilai
-                      tBobot += 1
-                    }
-                  })
-                  if (tBobot > 0) babAveragesMap[bab] = (tNilai / tBobot)
-                }
-              })
-              
               let mapelAvgStr = null
               let mapelPred = null
-              
-              const babList = Object.keys(babAveragesMap)
-              if (babList.length > 0) {
-                let finalVal = 0
-                if (masterNilaiAkhir.metode === METODE_BOBOT_KOMPONEN) {
-                  const babRata = babList.map(bab => ({ bab, rata: babAveragesMap[bab] }))
-                  finalVal = hitungBobotKomponen(babRata, masterNilaiAkhir.bobot).akhir || 0
-                } else if (masterNilaiAkhir.metode === 'bobot_manual') {
-                  let tNilai = 0, tBobot = 0
-                  babList.forEach(bab => {
-                    const bobot = Number(config.bobot_detail[bab] || 0)
-                    tNilai += babAveragesMap[bab] * bobot
-                    tBobot += bobot
-                  })
-                  if (tBobot > 0) {
-                    finalVal = tNilai / tBobot
+
+              if (masterNilaiAkhir.showNilaiAkhir) {
+                const config = configs[mapel.id] || { metode_hitung: 'rata_rata', bobot_detail: {} }
+                const babAveragesMap = {}
+                Object.keys(babs).forEach(bab => {
+                  const items = babs[bab].filter(i => i.komponen.is_nilai_visible && i.nilai !== null && i.nilai !== undefined)
+                  if (items.length > 0) {
+                    const metodeBab = items[0].komponen.metode_hitung || 'rata_rata'
+                    let tBobot = 0, tNilai = 0
+                    items.forEach(i => {
+                      if (metodeBab === 'bobot_manual') {
+                        tNilai += (i.nilai * (i.komponen.bobot || 1))
+                        tBobot += (i.komponen.bobot || 1)
+                      } else {
+                        tNilai += i.nilai
+                        tBobot += 1
+                      }
+                    })
+                    if (tBobot > 0) babAveragesMap[bab] = (tNilai / tBobot)
                   }
-                } else {
-                  finalVal = babList.reduce((acc, bab) => acc + babAveragesMap[bab], 0) / babList.length
-                }
-                
-                if (finalVal > 0) {
-                  mapelAvgStr = finalVal.toFixed(1)
-                  mapelPred = getPredikat(parseFloat(mapelAvgStr))
+                })
+
+                const babList = Object.keys(babAveragesMap)
+                if (babList.length > 0) {
+                  let finalRaw = null
+                  if (masterNilaiAkhir.metode === METODE_BOBOT_KOMPONEN) {
+                    const babRata = babList.map(bab => ({ bab, rata: babAveragesMap[bab] }))
+                    finalRaw = hitungBobotKomponen(babRata, masterNilaiAkhir.bobot).akhirRaw
+                  } else if (masterNilaiAkhir.metode === 'bobot_manual') {
+                    let tNilai = 0, tBobot = 0
+                    babList.forEach(bab => {
+                      const bobot = Number(config.bobot_detail?.[bab] || 0)
+                      tNilai += babAveragesMap[bab] * bobot
+                      tBobot += bobot
+                    })
+                    if (tBobot > 0) finalRaw = tNilai / tBobot
+                  } else {
+                    finalRaw = babList.reduce((acc, bab) => acc + babAveragesMap[bab], 0) / babList.length
+                  }
+                  const rounded = roundNilaiAkhir(finalRaw)
+                  if (rounded !== null) {
+                    mapelAvgStr = String(rounded)
+                    mapelPred = getPredikat(rounded)
+                  }
                 }
               }
-              
+
               const isMapelExpanded = !!expandedMapels[mapel.id];
 
               return (
@@ -309,7 +314,7 @@ export default function SiswaNilaiSection({ studentData }) {
                     </div>
                     
                     <div className="flex items-center justify-between sm:justify-end gap-2.5 shrink-0">
-                      {mapelAvgStr && (
+                      {masterNilaiAkhir.showNilaiAkhir && mapelAvgStr && (
                         <div className="flex items-center justify-between sm:justify-start gap-3 bg-slate-50 px-3 py-1.5 rounded-xl border border-slate-200/80 w-full sm:w-auto">
                           <div className="flex items-center gap-2">
                             <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Nilai Akhir</span>

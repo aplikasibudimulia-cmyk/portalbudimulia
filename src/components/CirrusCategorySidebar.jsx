@@ -184,6 +184,7 @@ export default function CirrusCategorySidebar({
         { id: 'leger_nilai', label: 'Leger Nilai', tag: 'Live', icon: 'chart-bar' },
         { id: 'master_leger', label: 'Master Leger', tag: 'Full', icon: 'chart-bar' },
         { id: 'rapor_siswa', label: 'Rapor Siswa', tag: 'Cetak', icon: 'book-open' },
+        { id: 'erapor_konfirmasi', label: 'Konfirmasi e-Rapor', tag: 'Review', icon: 'shield-check' },
         { id: 'ekskul_nilai', label: 'Nilai Ekstrakurikuler', tag: 'Ekskul', icon: 'star' },
         { id: 'cbt_bank_soal', label: 'Bank Soal CBT', icon: 'database' },
         { id: 'cbt_sesi', label: 'Jadwal & Sesi Ujian', icon: 'calendar', matchIds: ['cbt_sesi', 'cbt_pengawas'] },

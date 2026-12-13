@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react'
+import { createPortal } from 'react-dom'
 import { supabase } from '../supabaseClient'
 import { useThemeMode } from './ThemeModeToggle'
 import {
@@ -24,6 +25,8 @@ import {
  */
 export default function EraporSmpModal({
   kelas = '',
+  availableKelas = [],
+  onChangeKelas,
   mapelNama = '',
   mapelId = '',
   semesterId = '',
@@ -32,7 +35,10 @@ export default function EraporSmpModal({
   tpKomponens = [], // Komponen TP non-sumatif & non-karakter milik guru di kelas aktif
   nilaiData = {},   // { [komponenId]: { [nisn]: nilai } }
   hitungNilaiAkhir, // (nisn) => number | string | null
+  kelasDataReady = true,
   onTpUpdated,      // (updates: Array<{ id, deskripsi }>) => void
+  guruId = '',
+  guruNama = '',
   onClose
 }) {
   const { isDark } = useThemeMode()
@@ -74,25 +80,130 @@ export default function EraporSmpModal({
     return guessed
   })
 
+  const tpSelectionStorageKey = `erapor_tp_selected_${semesterId || 'sem'}_${mapelId || mapelNama}_t${tingkatNum}`
+  const trOverrideStorageKey = `erapor_tr_override_${semesterId || 'sem'}_${mapelId || mapelNama}_${kelas || 'kls'}`
+
+  const readLocalTpSelection = (storageKey = tpSelectionStorageKey) => {
+    try {
+      const raw = localStorage.getItem(storageKey)
+      if (!raw) return null
+      const parsed = JSON.parse(raw)
+      if (Array.isArray(parsed)) {
+        return {
+          ids: parsed.map(String),
+          excludedIds: [],
+          hasExplicitExcluded: false,
+          updatedAt: 0,
+          localOverride: false
+        }
+      }
+      if (parsed && Array.isArray(parsed.ids)) {
+        return {
+          ids: parsed.ids.map(String),
+          excludedIds: Array.isArray(parsed.excludedIds) ? parsed.excludedIds.map(String) : [],
+          hasExplicitExcluded: Boolean(parsed.hasExplicitExcluded),
+          updatedAt: Number(parsed.updatedAt) || 0,
+          localOverride: Boolean(parsed.localOverride)
+        }
+      }
+    } catch {}
+    return null
+  }
+
+  const writeLocalTpSelection = (
+    { ids, excludedIds = [], localOverride = false },
+    storageKey = tpSelectionStorageKey
+  ) => {
+    try {
+      localStorage.setItem(storageKey, JSON.stringify({
+        ids: Array.from(new Set((ids || []).map(String))),
+        excludedIds: Array.from(new Set((excludedIds || []).map(String))),
+        hasExplicitExcluded: true,
+        updatedAt: Date.now(),
+        localOverride: Boolean(localOverride)
+      }))
+    } catch {}
+  }
+
+  const readLocalTrOverrides = (storageKey = trOverrideStorageKey) => {
+    try {
+      const raw = localStorage.getItem(storageKey)
+      if (!raw) return {}
+      const parsed = JSON.parse(raw)
+      return parsed && typeof parsed === 'object' ? parsed : {}
+    } catch {}
+    return {}
+  }
+
   const [tpDrafts, setTpDrafts] = useState([])
+  const tpDraftsRef = useRef([])
+  tpDraftsRef.current = tpDrafts
+  const studentsRef = useRef(students)
+  studentsRef.current = students
+  const nilaiDataRef = useRef(nilaiData)
+  nilaiDataRef.current = nilaiData
+  const hitungNilaiAkhirRef = useRef(hitungNilaiAkhir)
+  hitungNilaiAkhirRef.current = hitungNilaiAkhir
+  const prevSelectionKeyRef = useRef('')
+  const tpKomponensKey = useMemo(
+    () => (tpKomponens || []).map(k => `${k.id}:${k.deskripsi || ''}:${k.bab_nama || ''}:${k.nama || ''}`).join('|'),
+    [tpKomponens]
+  )
   useEffect(() => {
-    const rows = []
-    tpKomponens.forEach(k => {
-      const norm = k.deskripsi ? normalizeTpForErapor(k.deskripsi) : ''
-      rows.push({
-        id: k.id,
-        bab: k.bab_nama || 'Tanpa Bab',
-        nama: k.nama || '',
-        tingkat: tingkatNum,
-        fase: 'D',
-        semester: Number(semesterNomor) || 1,
-        text: norm,
-        originalText: norm,
-        include: Boolean(norm)
+    const saved = readLocalTpSelection(tpSelectionStorageKey)
+    const savedLocalIds = saved ? new Set(saved.ids) : null
+    const excludedLocalIds = saved ? new Set(saved.excludedIds) : null
+    const hasExplicitExcluded = Boolean(saved?.hasExplicitExcluded)
+    const sameKey = prevSelectionKeyRef.current === tpSelectionStorageKey
+    prevSelectionKeyRef.current = tpSelectionStorageKey
+
+    setTpDrafts(prev => {
+      const prevById = {}
+      if (sameKey) {
+        prev.forEach(r => { prevById[String(r.id)] = r })
+      }
+      return tpKomponens.map(k => {
+        const norm = k.deskripsi ? normalizeTpForErapor(k.deskripsi) : ''
+        const old = prevById[String(k.id)]
+        // Pertahankan pilihan centang (include) & editan teks guru jika komponen yang sama sudah ada
+        const sameOriginal = old && old.originalText === norm
+        const kid = String(k.id)
+        let defaultInclude = Boolean(norm)
+        if (savedLocalIds !== null) {
+          if (!norm) {
+            defaultInclude = false
+          } else if (excludedLocalIds && excludedLocalIds.has(kid)) {
+            defaultInclude = false
+          } else if (savedLocalIds.has(kid)) {
+            defaultInclude = true
+          } else {
+            defaultInclude = hasExplicitExcluded ? true : false
+          }
+        }
+        return {
+          id: k.id,
+          bab: k.bab_nama || 'Tanpa Bab',
+          nama: k.nama || '',
+          tingkat: tingkatNum,
+          fase: 'D',
+          semester: Number(semesterNomor) || 1,
+          text: sameOriginal ? old.text : norm,
+          originalText: norm,
+          include: old ? (norm ? old.include : Boolean(old.text?.trim()) && old.include) : defaultInclude
+        }
       })
     })
-    setTpDrafts(rows)
-  }, [tpKomponens, tingkatNum, semesterNomor])
+  }, [tpKomponensKey, tingkatNum, semesterNomor, tpSelectionStorageKey])
+
+  // Set ID komponen TP yang sedang dicentang (include === true) di Tab 1
+  const includedTpIdSet = useMemo(() => {
+    const s = new Set()
+    tpDrafts.forEach(r => {
+      if (r.include && r.text.trim() !== '') s.add(String(r.id))
+    })
+    return s
+  }, [tpDrafts])
+  const includedTpKey = useMemo(() => Array.from(includedTpIdSet).sort().join(','), [includedTpIdSet])
 
   const filledDraftCount = useMemo(
     () => tpDrafts.filter(r => r.text.trim() !== '').length,
@@ -110,8 +221,11 @@ export default function EraporSmpModal({
     [tpDrafts]
   )
 
-  const handleSaveEditedTpsToDb = async (silent = false) => {
-    const toUpdate = tpDrafts.filter(r => r.text.trim() !== '' && r.text.trim() !== r.originalText.trim())
+  const handleSaveEditedTpsToDb = async (silent = false, draftsOverride = null) => {
+    const sourceDrafts = Array.isArray(draftsOverride) ? draftsOverride : tpDrafts
+    const toUpdate = sourceDrafts
+      .map(r => ({ ...r, cleanedText: normalizeTpForErapor(r.text) }))
+      .filter(r => r.cleanedText !== '' && r.cleanedText !== r.originalText.trim())
     if (toUpdate.length === 0) return true
     setSavingTpToDb(true)
     setTpSaveNotice('')
@@ -120,15 +234,15 @@ export default function EraporSmpModal({
         toUpdate.map(row =>
           supabase
             .from('nilai_komponen')
-            .update({ deskripsi: row.text.trim() })
+            .update({ deskripsi: row.cleanedText })
             .eq('id', row.id)
         )
       )
       setTpDrafts(prev => prev.map(r => {
         const matched = toUpdate.find(u => u.id === r.id)
-        return matched ? { ...r, text: matched.text.trim(), originalText: matched.text.trim() } : r
+        return matched ? { ...r, text: matched.cleanedText, originalText: matched.cleanedText } : r
       }))
-      onTpUpdated?.(toUpdate.map(u => ({ id: u.id, deskripsi: u.text.trim() })))
+      onTpUpdated?.(toUpdate.map(u => ({ id: u.id, deskripsi: u.cleanedText })))
       if (!silent) {
         setTpSaveNotice(`✓ ${toUpdate.length} deskripsi TP asli berhasil diperbarui di eBudiMulia.`)
       }
@@ -141,13 +255,135 @@ export default function EraporSmpModal({
     }
   }
 
+  const [savingTpSettings, setSavingTpSettings] = useState(false)
+  const [tpJustSaved, setTpJustSaved] = useState(false)
+  const [feedbackDialog, setFeedbackDialog] = useState(null) // { variant: 'success'|'info'|'warning'|'error', title, subtitle, message, badges, showGoToStep2 }
+
+  // Simpan perubahan teks TP & daftar centang TP agar tetap tersimpan saat guru login ulang
+  const handleSaveTpSettings = async () => {
+    const normalizedDrafts = tpDrafts.map(r => ({ ...r, text: normalizeTpForErapor(r.text) }))
+    setTpDrafts(normalizedDrafts)
+    const selected = normalizedDrafts.filter(r => r.include && r.text.trim() !== '')
+    const overLimit = selected.filter(r => r.text.trim().length > 100)
+    if (overLimit.length > 0) {
+      alert(`Masih ada ${overLimit.length} TP yang lebih dari 100 karakter. Mohon perpendek terlebih dahulu sebelum menyimpan.`)
+      return
+    }
+    setSavingTpSettings(true)
+    setTpSaveNotice('')
+    try {
+      let updatedTextCount = 0
+      if (syncEditedTpToDb && editedTpRows.length > 0) {
+        updatedTextCount = editedTpRows.length
+        const ok = await handleSaveEditedTpsToDb(true)
+        if (!ok) {
+          setSavingTpSettings(false)
+          return
+        }
+      }
+
+      const selectedIds = selected.map(r => String(r.id))
+      const excludedIds = tpDrafts
+        .filter(r => !r.include && r.text.trim() !== '')
+        .map(r => String(r.id))
+
+      let savedToCloud = false
+      if (guruId && semesterId && mapelId && !konfirmasiLocked) {
+        const tpSelectedPayload = selected.map((r, i) => ({
+          komponen_id: r.id,
+          urutan: i + 1,
+          bab: r.bab || '',
+          deskripsi: tpKomponens.find(k => k.id === r.id)?.deskripsi || r.text.trim(),
+          deskripsi_erapor: normalizeTpForErapor(r.text)
+        }))
+        if (konfirmasi?.id) {
+          const { data: upd, error: updErr } = await supabase
+            .from('erapor_konfirmasi')
+            .update({ tp_selected: tpSelectedPayload })
+            .eq('id', konfirmasi.id)
+            .select()
+            .single()
+          if (updErr) {
+            console.warn('[eRapor] Gagal memperbarui tp_selected ke server:', updErr.message)
+          } else if (upd) {
+            setKonfirmasi(upd)
+            setAllKonfirmasiByTingkat(prev => ({ ...prev, [Number(tingkatNum)]: upd }))
+            savedToCloud = true
+          }
+        } else {
+          const draftRow = {
+            semester_id: semesterId,
+            guru_id: String(guruId),
+            guru_nama: guruNama || '',
+            mapel_id: String(mapelId),
+            mapel_nama: mapelNama || '',
+            tingkat: tingkatNum,
+            status: 'draft',
+            tp_selected: tpSelectedPayload
+          }
+          const { data: ins, error: insErr } = await supabase
+            .from('erapor_konfirmasi')
+            .upsert(draftRow, { onConflict: 'semester_id,guru_id,mapel_id,tingkat' })
+            .select()
+            .single()
+          if (insErr) {
+            console.warn('[eRapor] Gagal upsert draft erapor_konfirmasi:', insErr.message)
+          } else if (ins) {
+            setKonfirmasi(ins)
+            setAllKonfirmasiByTingkat(prev => ({ ...prev, [Number(tingkatNum)]: ins }))
+            savedToCloud = true
+          }
+        }
+      }
+
+      writeLocalTpSelection({
+        ids: selectedIds,
+        excludedIds,
+        localOverride: !savedToCloud
+      })
+
+      const textInfo = updatedTextCount > 0 ? `${updatedTextCount} teks TP & ` : ''
+      const cloudInfo = savedToCloud
+        ? 'Tersimpan di server & perangkat ini sehingga pilihan TP tetap aman saat login ulang atau pindah perangkat.'
+        : konfirmasiLocked
+          ? 'Pilihan TP tersimpan di perangkat ini (tidak akan terceklist ulang saat jendela ditutup/dibuka) dan Export Excel manual langsung mengikutinya. Untuk memperbarui data Bot Admin di server, klik "Buka Kunci" ke Draft di menu Admin → Konfirmasi e-Rapor terlebih dahulu.'
+          : 'Tersimpan di perangkat ini.'
+      setTpSaveNotice(`✓ ${textInfo}Pilihan ${selected.length} TP disimpan${savedToCloud ? ' (server & lokal)' : ' (lokal)'}.`)
+      setTpJustSaved(true)
+      setTimeout(() => setTpJustSaved(false), 3000)
+      setFeedbackDialog({
+        variant: 'success',
+        title: `${textInfo}Pilihan TP Berhasil Disimpan`,
+        subtitle: `${mapelNama} • Tingkat ${tingkatNum} (Kelas ${kelas})`,
+        badges: [
+          `${selected.length} TP Aktif Terpilih`,
+          savedToCloud ? 'Tersimpan Server & Lokal' : 'Tersimpan Lokal'
+        ],
+        message: cloudInfo,
+        showGoToStep2: step === 'tp' && selected.length > 0
+      })
+    } catch (err) {
+      setFeedbackDialog({
+        variant: 'error',
+        title: 'Gagal Menyimpan Pengaturan TP',
+        subtitle: `${mapelNama} • Kelas ${kelas}`,
+        badges: [],
+        message: err?.message || 'Terjadi kesalahan saat menyimpan pengaturan TP.'
+      })
+    } finally {
+      setSavingTpSettings(false)
+    }
+  }
+
   const handleSaveMapelKode = (val) => {
     setMapelKode(val)
     try { localStorage.setItem(mapelCodeStorageKey, val) } catch {}
   }
 
   const handleExportTp = async () => {
-    const selected = tpDrafts.filter(r => r.include && r.text.trim() !== '')
+    const normalizedDrafts = tpDrafts.map(r => ({ ...r, text: normalizeTpForErapor(r.text) }))
+    setTpDrafts(normalizedDrafts)
+    const selected = normalizedDrafts.filter(r => r.include && r.text.trim() !== '')
     if (selected.length === 0) {
       alert('Belum ada TP yang siap diekspor. Pastikan guru sudah mengisi deskripsi TP di Input Nilai.')
       return
@@ -199,10 +435,12 @@ export default function EraporSmpModal({
   const [statusFilter, setStatusFilter] = useState('all') // 'all' | 'valid' | 'invalid'
   const [exportingNilai, setExportingNilai] = useState(false)
 
-  // Bank UUID 12 Kelas (Supabase + fallback lokal)
+  // Bank UUID 12 Kelas & struktur template Excel e-Rapor (hanya untuk export .xlsx, TIDAK pernah mencampuri daftar TP UI!)
   const [rombelBank, setRombelBank] = useState(null)
   const [tpBank, setTpBank] = useState(null)
-  const [templateSourceMode, setTemplateSourceMode] = useState('') // 'bank' | 'upload'
+  const [excelParsed, setExcelParsed] = useState(null)
+  const [excelTpMapping, setExcelTpMapping] = useState({})
+  const [templateSourceMode, setTemplateSourceMode] = useState('') // 'preview' | 'bank' | 'upload'
   const [loadingBank, setLoadingBank] = useState(false)
   const [uploadingBank, setUploadingBank] = useState(false)
   const [bankNotice, setBankNotice] = useState('')
@@ -234,21 +472,57 @@ export default function EraporSmpModal({
     return null
   }
 
-  const getEffectiveTpCols = (parsed, mapping, useOnlyMine) => {
+  // Selalu pakai HANYA TP yang ada & aktif (dicentang + berdeskripsi) di eBudiMulia — JANGAN PERNAH ambil TP bawaan e-Rapor!
+  const getEffectiveTpCols = (parsed, mapping, allowedIdSet = null) => {
     if (!parsed) return []
-    if (!useOnlyMine) return parsed.tpCols
-    const matched = parsed.tpCols.filter(tp => Boolean(mapping?.[tp.colIndex]))
-    return matched.length > 0 ? matched : parsed.tpCols
+    const allowed = allowedIdSet || new Set(
+      (tpDraftsRef.current || []).filter(r => r.include && r.text.trim() !== '').map(r => String(r.id))
+    )
+    return parsed.tpCols.filter(tp => {
+      const mappedId = mapping?.[tp.colIndex]
+      if (!mappedId) return false
+      return allowed.size === 0 || allowed.has(String(mappedId))
+    })
   }
 
-  const computeAllRows = (parsed, mapping, mT, mR, modeOverride = trMode, onlyMineOverride = onlyMyTps) => {
+  const computeAllRows = (parsed, mapping, mT, mR, modeOverride = trMode, useLocalOverrides = true) => {
     if (!parsed) return {}
-    const effectiveTps = getEffectiveTpCols(parsed, mapping, onlyMineOverride)
+    const effectiveTps = getEffectiveTpCols(parsed, mapping)
+    const curNilaiData = nilaiDataRef.current || {}
+    const curHitung = hitungNilaiAkhirRef.current
+    const curStudents = studentsRef.current || []
+    const byNisn = {}
+    const byNisnNoZero = {}
+    const byName = {}
+    curStudents.forEach(s => {
+      const n = String(s.nisn || '').trim()
+      if (n) {
+        byNisn[n] = s
+        byNisnNoZero[n.replace(/^0+/, '')] = s
+      }
+      const nm = String(s.nama_lengkap || '').trim().toLowerCase()
+      if (nm) byName[nm] = s
+    })
+    const resolveStu = (ts) => {
+      const n = String(ts.nisn || '').trim()
+      if (n && byNisn[n]) return byNisn[n]
+      const nNoZero = n.replace(/^0+/, '')
+      if (nNoZero && byNisnNoZero[nNoZero]) return byNisnNoZero[nNoZero]
+      const nm = String(ts.nama || '').trim().toLowerCase()
+      if (nm && byName[nm]) return byName[nm]
+      return null
+    }
+    const manualOverrides = useLocalOverrides ? readLocalTrOverrides(trOverrideStorageKey) : {}
+    const kompToCol = {}
+    effectiveTps.forEach(tp => {
+      const kid = mapping?.[tp.colIndex]
+      if (kid) kompToCol[String(kid)] = tp.colIndex
+    })
     const out = {}
     parsed.templateStudents.forEach(ts => {
-      const matched = matchStudent(ts)
+      const matched = resolveStu(ts)
       const nisn = matched ? String(matched.nisn) : null
-      const naRaw = nisn && hitungNilaiAkhir ? hitungNilaiAkhir(nisn) : null
+      const naRaw = nisn && curHitung ? curHitung(nisn) : null
       const nilaiBulat = (naRaw !== null && naRaw !== undefined && naRaw !== '' && !Number.isNaN(Number(naRaw)))
         ? Math.max(0, Math.min(100, Math.round(Number(naRaw))))
         : null
@@ -257,13 +531,13 @@ export default function EraporSmpModal({
       if (nisn) {
         effectiveTps.forEach(tp => {
           const kompId = mapping[tp.colIndex]
-          if (kompId && nilaiData[kompId]) {
-            tpScoresByCol[tp.colIndex] = nilaiData[kompId][nisn]
+          if (kompId && curNilaiData[kompId]) {
+            tpScoresByCol[tp.colIndex] = curNilaiData[kompId][nisn]
           }
         })
       }
 
-      const trMap = computeAutoTR({
+      const autoTrMap = computeAutoTR({
         nilaiBulat,
         tpCols: effectiveTps,
         tpScoresByCol,
@@ -271,17 +545,114 @@ export default function EraporSmpModal({
         maxR: mR,
         mode: modeOverride === 'adaptive' ? 'adaptive' : 'fixed'
       })
+
+      let trMap = autoTrMap
+      const stuOverride = nisn ? manualOverrides[nisn] : null
+      if (stuOverride && typeof stuOverride === 'object') {
+        const restored = {}
+        let cntT = 0
+        let cntR = 0
+        Object.entries(stuOverride).forEach(([kid, mark]) => {
+          const ci = kompToCol[String(kid)]
+          if (!ci) return
+          if (mark === 'T' && cntT < mT) {
+            restored[ci] = 'T'
+            cntT++
+          } else if (mark === 'R' && Number(nilaiBulat) !== 100 && cntR < mR) {
+            restored[ci] = 'R'
+            cntR++
+          }
+        })
+        if (Object.keys(restored).length > 0) {
+          trMap = restored
+        }
+      }
       out[ts.rowIndex] = { nilaiBulat, trMap, matchedNisn: nisn }
     })
     return out
   }
 
-  // Bangun objek parsedTemplate virtual dari Bank UUID Rombel + Bank UUID TP
-  const applyFromUuidBank = (rBank, tBank) => {
-    if (!rBank || !tBank || !Array.isArray(rBank.students) || !Array.isArray(tBank.tp_cols) || tBank.tp_cols.length === 0) {
-      return false
-    }
+  // Bangun objek parsedTemplate virtual langsung dari TP terpilih + daftar siswa eBudiMulia
+  // agar guru bisa langsung review & edit ceklist T/R lalu Konfirmasi ke Admin tanpa menunggu Bank UUID e-Rapor!
+  const applyFromLocalPreview = (rBank = null) => {
+    const curDrafts = tpDraftsRef.current || []
+    const curStudents = studentsRef.current || []
+    const described = curDrafts.filter(r => r.text.trim() !== '')
+    const checked = described.filter(r => r.include)
+    const selectedTps = checked.length > 0 ? checked : described
+    if (selectedTps.length === 0) return false
+    const stuSource = (rBank && Array.isArray(rBank.students) && rBank.students.length > 0)
+      ? rBank.students.map((s, idx) => ({
+          rowIndex: 7 + idx,
+          no: String(s.no || (idx + 1)),
+          anggota_rombel_uuid: s.anggota_rombel_uuid || '',
+          peserta_didik_uuid: s.peserta_didik_uuid || '',
+          nisn: String(s.nisn || ''),
+          nama: String(s.nama || '')
+        }))
+      : curStudents.map((s, idx) => ({
+          rowIndex: 7 + idx,
+          no: String(idx + 1),
+          anggota_rombel_uuid: '',
+          peserta_didik_uuid: '',
+          nisn: String(s.nisn || ''),
+          nama: String(s.nama_lengkap || '')
+        }))
+
+    if (stuSource.length === 0) return false
+
+    const tpCols = selectedTps.map((r, idx) => ({
+      colIndex: 8 + idx,
+      colLetter: '',
+      uuid: '',
+      text: r.text.trim(),
+      code: `TP.${idx + 1}`
+    }))
+    const directMap = {}
+    selectedTps.forEach((r, idx) => { directMap[8 + idx] = r.id })
+
     const virtualParsed = {
+      title: `PREVIEW CEKLIST E-RAPOR ${String(mapelNama || '').toUpperCase()}, KELAS ${String(kelas || '').toUpperCase()}`,
+      rombelUuid: rBank?.rombel_uuid || '',
+      mapelKode: mapelKode || '',
+      eraporMapelLabel: mapelNama || '',
+      eraporKelasLabel: rBank?.erapor_kelas_label || `KELAS ${kelas}`,
+      kelasShort: kelas,
+      tingkat: tingkatNum,
+      tpCols,
+      templateStudents: stuSource
+    }
+    const initialRows = computeAllRows(virtualParsed, directMap, maxTPick, maxRPick)
+
+    setTemplateBuffer(null)
+    setTemplateFileName(`Preview Ceklist Otomatis — Kelas ${kelas} (${selectedTps.length} TP terpilih)`)
+    setParsedTemplate(virtualParsed)
+    setTpMapping(directMap)
+    setRowStates(initialRows)
+    setTemplateSourceMode('preview')
+    setBankNotice('✓ Ceklist T/R siswa dirakit otomatis dari TP pilihan Anda. Tinjau/edit jika perlu, lalu klik "Konfirmasi ke Admin" di atas.')
+    return true
+  }
+
+  const getActiveMatchKomponens = () => {
+    const draftMap = {}
+    tpDrafts.forEach(d => { draftMap[String(d.id)] = d })
+    return tpKomponens
+      .map(k => {
+        const d = draftMap[String(k.id)]
+        if (d && !d.include) return null
+        if (d && d.text.trim()) return { ...k, deskripsi: d.text.trim() }
+        return k
+      })
+      .filter(Boolean)
+  }
+
+  // Bangun virtual parsed Excel object dari Bank UUID (hanya dipakai saat Export .xlsx, tidak ditampilkan ke UI!)
+  const buildExcelParsedFromBank = (rBank, tBank) => {
+    if (!rBank || !tBank || !Array.isArray(rBank.students) || !Array.isArray(tBank.tp_cols) || tBank.tp_cols.length === 0) {
+      return null
+    }
+    return {
       title: `FORMAT IMPORT NILAI RAPOR ${(tBank.erapor_mapel_label || mapelNama || '').toUpperCase()}, KELAS  ${rBank.erapor_kelas_label}`,
       rombelUuid: rBank.rombel_uuid,
       mapelKode: tBank.mapel_kode || mapelKode,
@@ -305,19 +676,17 @@ export default function EraporSmpModal({
         nama: String(s.nama || '')
       }))
     }
-    const autoMap = autoMatchTpColumns(virtualParsed.tpCols, tpKomponens)
-    const initialRows = computeAllRows(virtualParsed, autoMap, maxTPick, maxRPick)
+  }
 
-    setTemplateBuffer(null)
-    setTemplateFileName(`Bank UUID Otomatis — ${rBank.erapor_kelas_label} (${tBank.source_file_name || `Tingkat ${tingkatNum}`})`)
-    setParsedTemplate(virtualParsed)
-    setTpMapping(autoMap)
-    setRowStates(initialRows)
-    setTemplateSourceMode('bank')
-    if (tBank.mapel_kode && !mapelKode) {
-      handleSaveMapelKode(tBank.mapel_kode)
-    }
-    return true
+  // Register struktur Excel e-Rapor secara diam-diam di background untuk keperluan Export .xlsx saja
+  const registerExcelTemplateSource = (parsedExcel, sourceLabel = '') => {
+    if (!parsedExcel) return 0
+    const activeKomps = getActiveMatchKomponens()
+    const autoMap = autoMatchTpColumns(parsedExcel.tpCols, activeKomps)
+    setExcelParsed(parsedExcel)
+    setExcelTpMapping(autoMap)
+    if (sourceLabel) setTemplateFileName(sourceLabel)
+    return Object.keys(autoMap).length
   }
 
   // Simpan TP UUID ke erapor_tp_bank (Supabase) + localStorage agar kelas paralel otomatis dapat
@@ -367,25 +736,29 @@ export default function EraporSmpModal({
 
       // Simpan UUID TP ke Bank TP tingkat ini agar kelas paralel (A/B/C/D) otomatis siap 1-klik Download!
       const savedTp = saveCache ? await saveTpBankToCloudAndLocal(parsed, fName) : tpBank
+      const activeKomps = getActiveMatchKomponens()
+      const autoMap = autoMatchTpColumns(parsed.tpCols, activeKomps)
+      const hasSelectedTp = tpDrafts.some(r => r.include && r.text.trim() !== '')
 
-      const uploadedSameClass = !parsed.kelasShort || parsed.kelasShort.toUpperCase() === String(kelas || '').toUpperCase()
-
-      // Jika guru mengunggah file kelas paralel (misal 8A) saat sedang membuka 8B, dan Bank UUID 8B tersedia -> langsung rakit 8B!
-      if (!uploadedSameClass && rombelBank && savedTp) {
-        applyFromUuidBank(rombelBank, savedTp)
-        setBankNotice(`✓ UUID TP dari ${parsed.eraporKelasLabel || fName} tersimpan! Kelas ${kelas} langsung dirakit otomatis dari Bank UUID.`)
-        return
+      // Jika file cache lama tidak punya 1 pun TP yang cocok dengan TP aktif eBudiMulia -> buang cache usang
+      if (!saveCache && Object.keys(autoMap).length === 0 && hasSelectedTp) {
+        try { localStorage.removeItem(templateCacheKey) } catch {}
+        return false
       }
 
-      const autoMap = autoMatchTpColumns(parsed.tpCols, tpKomponens)
-      const initialRows = computeAllRows(parsed, autoMap, maxTPick, maxRPick)
-
-      setTemplateBuffer(buf)
-      setTemplateFileName(fName)
-      setParsedTemplate(parsed)
-      setTpMapping(autoMap)
-      setRowStates(initialRows)
-      setTemplateSourceMode('upload')
+      const uploadedSameClass = !parsed.kelasShort || parsed.kelasShort.toUpperCase() === String(kelas || '').toUpperCase()
+      if (!uploadedSameClass && rombelBank && savedTp) {
+        const bankExcel = buildExcelParsedFromBank(rombelBank, savedTp)
+        const matchedCnt = registerExcelTemplateSource(bankExcel, fName)
+        setTemplateBuffer(null)
+        setBankNotice(`✓ UUID TP dari ${parsed.eraporKelasLabel || fName} tersimpan (${matchedCnt} TP eBudiMulia cocok untuk Export Excel). Daftar ceklist tetap memakai TP aktif eBudiMulia.`)
+      } else {
+        setTemplateBuffer(buf)
+        const matchedCnt = registerExcelTemplateSource(parsed, fName)
+        if (saveCache) {
+          setBankNotice(`✓ Template Excel dimuat (${matchedCnt}/${activeKomps.length} TP aktif eBudiMulia cocok untuk Export .xlsx). Daftar ceklist tetap 100% mengikuti TP aktif eBudiMulia.`)
+        }
+      }
 
       if (parsed.mapelKode && !mapelKode) {
         handleSaveMapelKode(parsed.mapelKode)
@@ -398,25 +771,49 @@ export default function EraporSmpModal({
         } catch (e) {
           console.warn('[eRapor] Cache template dilewati (storage penuh):', e)
         }
-        if (rombelBank) {
-          setBankNotice(`✓ UUID TP Tingkat ${tingkatNum} tersimpan! Kelas paralel (${tingkatNum}A–${tingkatNum}D) sekarang otomatis siap 1-klik Download tanpa unggah ulang.`)
-        }
       }
+      return true
     } catch (err) {
+      if (saveCache) {
+        setFeedbackDialog({
+          variant: 'error',
+          title: 'Gagal Membaca Template e-Rapor',
+          subtitle: fName || `Kelas ${kelas}`,
+          badges: [],
+          message: err?.message || 'File Excel tidak valid.'
+        })
+      }
       setTemplateError(err?.message || 'Gagal membaca file template e-Rapor.')
-      setParsedTemplate(null)
+      return false
     }
   }
 
-  // Muat Bank UUID Rombel + Bank UUID TP dari Supabase / lokal saat pindah ke Langkah 2
+  // Reset state spesifik kelas saat guru pindah kelas lewat dropdown di dalam modal
+  useEffect(() => {
+    setTemplateBuffer(null)
+    setTemplateFileName('')
+    setParsedTemplate(null)
+    setExcelParsed(null)
+    setExcelTpMapping({})
+    setTemplateSourceMode('')
+    setRowStates({})
+    setTemplateError('')
+    setBankNotice('')
+    setSearchStudent('')
+    setStatusFilter('all')
+    setRombelBank(prev => (prev && String(prev.kelas).toUpperCase() === String(kelas || '').toUpperCase() ? prev : null))
+    setTpBank(prev => (prev && Number(prev.tingkat) === Number(tingkatNum) ? prev : null))
+  }, [kelas, tingkatNum])
+
+  // Muat Bank UUID + selalu tampilkan HANYA TP aktif milik eBudiMulia di Langkah 2!
   useEffect(() => {
     if (step !== 'nilai') return
     let cancelled = false
 
     const initStep2 = async () => {
       setLoadingBank(true)
-      let foundRombel = rombelBank
-      let foundTp = tpBank
+      let foundRombel = rombelBank && String(rombelBank.kelas).toUpperCase() === String(kelas || '').toUpperCase() ? rombelBank : null
+      let foundTp = tpBank && Number(tpBank.tingkat) === Number(tingkatNum) ? tpBank : null
 
       try {
         if (!foundRombel && kelas) {
@@ -468,30 +865,51 @@ export default function EraporSmpModal({
       if (cancelled) return
       setLoadingBank(false)
 
-      if (parsedTemplate) return
+      // Sumber tunggal TP yang tampil ke guru & dikirim ke Admin = 100% TP aktif eBudiMulia!
+      applyFromLocalPreview(foundRombel)
 
-      // Prioritas 1: Exact class template cache di localStorage
+      // Muat template Excel e-Rapor diam-diam di background HANYA untuk Export .xlsx (tidak mengganti TP di layar)
+      let loadedBgExcel = false
       try {
         const raw = localStorage.getItem(templateCacheKey)
         if (raw) {
           const cached = JSON.parse(raw)
           if (cached?.b64) {
             const buf = base64ToArrayBuffer(cached.b64)
-            await loadTemplateFromBuffer(buf, cached.fileName || 'template_erapor.xlsx', false)
-            return
+            loadedBgExcel = await loadTemplateFromBuffer(buf, cached.fileName || 'template_erapor.xlsx', false)
           }
         }
       } catch {}
-
-      // Prioritas 2: Auto-rakit dari Bank UUID 12 Kelas + Bank TP Tingkat ini (0x upload untuk kelas paralel!)
-      if (foundRombel && foundTp) {
-        applyFromUuidBank(foundRombel, foundTp)
+      if (!loadedBgExcel && foundRombel && foundTp) {
+        const bankExcel = buildExcelParsedFromBank(foundRombel, foundTp)
+        if (bankExcel) registerExcelTemplateSource(bankExcel, foundTp.source_file_name || '')
       }
     }
 
     initStep2()
     return () => { cancelled = true }
   }, [step, kelas, semesterId, mapelId, tingkatNum])
+
+  // Pengaman anti-layar kosong & anti-stale TP IDs:
+  // pastikan Langkah 2 selalu dirakit ulang dari TP aktif terbaru kelas ini begitu data siap!
+  useEffect(() => {
+    if (step !== 'nilai' || loadingBank) return
+    const validRombel = rombelBank && String(rombelBank.kelas || '').toUpperCase() === String(kelas || '').toUpperCase() ? rombelBank : null
+    const hasSelectedTp = tpDrafts.some(r => r.include && r.text.trim() !== '')
+    const hasStudents = students.length > 0 || (validRombel?.students?.length > 0)
+    if (hasSelectedTp && hasStudents) {
+      applyFromLocalPreview(validRombel)
+    }
+    if (excelParsed) {
+      setExcelTpMapping(autoMatchTpColumns(excelParsed.tpCols, getActiveMatchKomponens()))
+    }
+  }, [step, loadingBank, rombelBank, includedTpKey, tpKomponensKey, students, kelas, tingkatNum, kelasDataReady])
+
+  // Segarkan otomatis nilai & pencocokan siswa saat `students` / `nilaiData` / `kelasDataReady` selesai dimuat
+  useEffect(() => {
+    if (step !== 'nilai' || !parsedTemplate) return
+    setRowStates(computeAllRows(parsedTemplate, tpMapping, maxTPick, maxRPick, trMode))
+  }, [students, nilaiData, kelasDataReady])
 
   const handleUploadTemplateFile = async (e) => {
     const file = e.target.files?.[0]
@@ -542,7 +960,10 @@ export default function EraporSmpModal({
       const currentRow = rowsToUpsert.find(r => r.kelas === String(kelas || '').toUpperCase())
       if (currentRow) {
         setRombelBank(currentRow)
-        if (tpBank) applyFromUuidBank(currentRow, tpBank)
+        if (tpBank) {
+          const bankExcel = buildExcelParsedFromBank(currentRow, tpBank)
+          if (bankExcel) registerExcelTemplateSource(bankExcel, tpBank.source_file_name || '')
+        }
       }
       const totalSiswa = rowsToUpsert.reduce((sum, r) => sum + r.student_count, 0)
       setBankNotice(`✓ Bank UUID diperbarui: ${rowsToUpsert.length} kelas (${totalSiswa} siswa) berhasil disimpan ke database.`)
@@ -570,42 +991,65 @@ export default function EraporSmpModal({
     }
     setTemplateBuffer(null)
     setTemplateFileName('')
-    setParsedTemplate(null)
+    setExcelParsed(null)
+    setExcelTpMapping({})
     setTpBank(null)
-    setTemplateSourceMode('')
-    setRowStates({})
     setTemplateError('')
-    setBankNotice('')
+    setBankNotice('✓ Cache template e-Rapor dibersihkan. Tampilan tetap memakai 100% TP aktif dari eBudiMulia.')
+    applyFromLocalPreview(rombelBank)
   }
 
-  const matchedTpCols = useMemo(() => {
-    if (!parsedTemplate) return []
-    return parsedTemplate.tpCols.filter(tp => Boolean(tpMapping[tp.colIndex]))
-  }, [parsedTemplate, tpMapping])
+  const matchedExcelCount = useMemo(() => {
+    if (!excelParsed) return 0
+    return excelParsed.tpCols.filter(tp => {
+      const mappedId = excelTpMapping[tp.colIndex]
+      if (!mappedId) return false
+      return includedTpIdSet.size === 0 || includedTpIdSet.has(String(mappedId))
+    }).length
+  }, [excelParsed, excelTpMapping, includedTpIdSet])
 
+  // Daftar TP yang tampil di Tab 2 100% SELALU hanya dari TP aktif eBudiMulia
   const activeTpCols = useMemo(() => {
     if (!parsedTemplate) return []
-    if (onlyMyTps && matchedTpCols.length > 0) return matchedTpCols
-    return parsedTemplate.tpCols
-  }, [parsedTemplate, onlyMyTps, matchedTpCols])
+    const base = parsedTemplate.tpCols.filter(tp => {
+      const mappedId = tpMapping[tp.colIndex]
+      if (!mappedId) return false
+      return includedTpIdSet.size === 0 || includedTpIdSet.has(String(mappedId))
+    })
+    const draftById = {}
+    tpDrafts.forEach(d => { if (d.text && d.text.trim()) draftById[d.id] = d.text.trim() })
+    return base.map(tp => {
+      const mappedId = tpMapping[tp.colIndex]
+      const latestText = mappedId ? draftById[mappedId] : ''
+      return latestText ? { ...tp, text: latestText } : tp
+    })
+  }, [parsedTemplate, tpMapping, tpDrafts, includedTpIdSet])
 
-  const handleRecalculateAll = (nextMapping = tpMapping, mT = maxTPick, mR = maxRPick, nextMode = trMode, nextOnlyMine = onlyMyTps) => {
+  const handleRecalculateAll = (nextMapping = tpMapping, mT = maxTPick, mR = maxRPick, nextMode = trMode) => {
     if (!parsedTemplate) return
-    setRowStates(computeAllRows(parsedTemplate, nextMapping, mT, mR, nextMode, nextOnlyMine))
+    try { localStorage.removeItem(trOverrideStorageKey) } catch {}
+    setRowStates(computeAllRows(parsedTemplate, nextMapping, mT, mR, nextMode, false))
   }
 
-  // Toggle klik 1x pada sel TP siswa: '' -> 'T' -> 'R' -> '' (dengan batas maks 2 T & maks 2 R)
+  // Toggle klik 1x pada sel TP siswa (saling mengunci antar sisi T & R, batas maks 2 T & maks 2 R)
   const handleToggleCellTR = (rowIndex, colIndex, targetMark) => {
     if (!parsedTemplate) return
+    let didChange = false
     setRowStates(prev => {
       const cur = prev[rowIndex] || { nilaiBulat: null, trMap: {} }
       const nextTr = { ...(cur.trMap || {}) }
       const currentVal = nextTr[colIndex] || ''
+
+      // Jika TP sudah dipilih di sisi berlawanan, tidak boleh dipilih lagi sebelum di-uncheck di sisi asalnya
+      if (currentVal && currentVal !== targetMark) {
+        return prev
+      }
+
       const nextVal = currentVal === targetMark ? '' : targetMark
 
       // Cek batas maks T dan maks R
       if (nextVal === 'T') {
-        const cntT = parsedTemplate.tpCols.filter(tp => tp.colIndex !== colIndex && nextTr[tp.colIndex] === 'T').length
+        const cntT = activeTpCols.filter(tp => tp.colIndex !== colIndex && nextTr[tp.colIndex] === 'T').length
         if (cntT >= maxTPick) {
           alert(`Maksimal hanya boleh memilih ${maxTPick} TP Tuntas (T) per siswa.`)
           return prev
@@ -616,7 +1060,7 @@ export default function EraporSmpModal({
           alert('Nilai 100 tidak boleh memiliki TP Perlu Peningkatan (R) sesuai aturan validasi e-Rapor.')
           return prev
         }
-        const cntR = parsedTemplate.tpCols.filter(tp => tp.colIndex !== colIndex && nextTr[tp.colIndex] === 'R').length
+        const cntR = activeTpCols.filter(tp => tp.colIndex !== colIndex && nextTr[tp.colIndex] === 'R').length
         if (cntR >= maxRPick) {
           alert(`Maksimal hanya boleh memilih ${maxRPick} TP Perlu Peningkatan (R) per siswa.`)
           return prev
@@ -626,8 +1070,23 @@ export default function EraporSmpModal({
       if (nextVal) nextTr[colIndex] = nextVal
       else delete nextTr[colIndex]
 
+      if (cur.matchedNisn) {
+        try {
+          const allOverrides = readLocalTrOverrides(trOverrideStorageKey)
+          const perKomp = {}
+          Object.entries(nextTr).forEach(([ci, mk]) => {
+            const kid = tpMapping[ci]
+            if (kid && (mk === 'T' || mk === 'R')) perKomp[String(kid)] = mk
+          })
+          allOverrides[String(cur.matchedNisn)] = perKomp
+          localStorage.setItem(trOverrideStorageKey, JSON.stringify(allOverrides))
+        } catch {}
+      }
+
+      didChange = true
       return { ...prev, [rowIndex]: { ...cur, trMap: nextTr } }
     })
+    if (didChange) setHasUnsavedKonfirmasiChanges(true)
   }
 
   const validationStats = useMemo(() => {
@@ -645,17 +1104,74 @@ export default function EraporSmpModal({
 
   const handleExportNilai = async () => {
     if (!parsedTemplate || exportingNilai) return
-    if (!templateBuffer && !(rombelBank && tpBank)) return
+    const targetExcel = excelParsed || (rombelBank && tpBank ? buildExcelParsedFromBank(rombelBank, tpBank) : null)
+    if (!templateBuffer && !(rombelBank && tpBank && targetExcel)) {
+      setFeedbackDialog({
+        variant: 'info',
+        title: 'Template Excel e-Rapor Belum Tersedia',
+        subtitle: `${mapelNama} • Kelas ${kelas}`,
+        badges: [`${activeTpCols.length} TP Aktif Siap Kirim Admin`],
+        message: 'Data TP & ceklist T/R siswa sudah siap dikirim ke Admin lewat tombol "Konfirmasi ke Admin" agar Bot Admin Portal menyinkronkannya ke e-Rapor. Jika ingin unduh Excel manual sekarang, impor dulu TP dari Langkah 1 ke e-Rapor lalu unggah template kosong f_nilai_...xlsx lewat tombol "Ganti Template".'
+      })
+      return
+    }
     if (tpStatus.described.length === 0) {
-      alert('Anda belum mengisi deskripsi TP di eBudiMulia. Lengkapi TP terlebih dahulu sebelum mengekspor nilai.')
+      setFeedbackDialog({
+        variant: 'warning',
+        title: 'Deskripsi TP Masih Kosong',
+        subtitle: `${mapelNama} • Kelas ${kelas}`,
+        badges: [],
+        message: 'Lengkapi minimal 1 deskripsi TP terlebih dahulu di Langkah 1 sebelum mengekspor nilai.'
+      })
+      return
+    }
+    // Terjemahkan ceklist T/R dari TP aktif eBudiMulia -> kolom Excel e-Rapor yang cocok
+    const kompIdToExcelCol = {}
+    Object.entries(excelTpMapping || {}).forEach(([excelColIdx, kid]) => {
+      if (kid && (!includedTpIdSet.size || includedTpIdSet.has(String(kid)))) {
+        kompIdToExcelCol[String(kid)] = Number(excelColIdx)
+      }
+    })
+    if (Object.keys(kompIdToExcelCol).length === 0) {
+      setFeedbackDialog({
+        variant: 'warning',
+        title: 'TP di Template Excel Belum Cocok',
+        subtitle: `${mapelNama} • Kelas ${kelas}`,
+        badges: [`${activeTpCols.length} TP Aktif eBudiMulia`],
+        message: 'Template Excel e-Rapor yang tersimpan belum memuat TP terbaru dari eBudiMulia. Kirim melalui "Konfirmasi ke Admin" agar Bot menyinkronkan TP terlebih dahulu, atau impor file TP Langkah 1 ke e-Rapor lalu unggah template terbaru lewat tombol "Ganti Template".'
+      })
       return
     }
     setExportingNilai(true)
     try {
-      const rowOutputs = parsedTemplate.templateStudents.map(ts => {
+      // Kumpulkan pilihan siswa dari tabel aktif (by NISN & noZero)
+      const stateByKey = {}
+      parsedTemplate.templateStudents.forEach(ts => {
         const st = rowStates[ts.rowIndex] || {}
+        const trByExcelCol = {}
+        Object.entries(st.trMap || {}).forEach(([previewColIdx, mark]) => {
+          const kid = tpMapping[previewColIdx]
+          const excelCol = kid ? kompIdToExcelCol[String(kid)] : null
+          if (excelCol && (mark === 'T' || mark === 'R')) {
+            trByExcelCol[excelCol] = mark
+          }
+        })
+        const payload = { nilaiBulat: st.nilaiBulat, trMap: trByExcelCol }
+        const rawN = String(st.matchedNisn || ts.nisn || '').trim()
+        if (rawN) {
+          stateByKey[rawN] = payload
+          stateByKey[rawN.replace(/^0+/, '')] = payload
+        }
+        const rawName = String(ts.nama || '').trim().toLowerCase()
+        if (rawName) stateByKey[`name:${rawName}`] = payload
+      })
+
+      const rowOutputs = (targetExcel?.templateStudents || parsedTemplate.templateStudents).map(ets => {
+        const n = String(ets.nisn || '').trim()
+        const nm = String(ets.nama || '').trim().toLowerCase()
+        const st = stateByKey[n] || stateByKey[n.replace(/^0+/, '')] || stateByKey[`name:${nm}`] || { nilaiBulat: null, trMap: {} }
         return {
-          rowIndex: ts.rowIndex,
+          rowIndex: ets.rowIndex,
           nilaiBulat: st.nilaiBulat,
           trMap: st.trMap || {}
         }
@@ -680,10 +1196,329 @@ export default function EraporSmpModal({
         })
       }
     } catch (err) {
-      alert('Gagal mengekspor file Nilai e-Rapor: ' + (err?.message || 'Terjadi kesalahan'))
+      setFeedbackDialog({
+        variant: 'error',
+        title: 'Gagal Mengekspor Excel Nilai e-Rapor',
+        subtitle: `${mapelNama} • Kelas ${kelas}`,
+        badges: [],
+        message: err?.message || 'Terjadi kesalahan saat membuat file Excel.'
+      })
     } finally {
       setExportingNilai(false)
     }
+  }
+
+  // ─── KONFIRMASI KE ADMIN (Guru -> Admin -> Bot Sinkron) ─────────────────────
+  const [konfirmasi, setKonfirmasi] = useState(null) // baris erapor_konfirmasi tingkat aktif (jika ada)
+  const [allKonfirmasiByTingkat, setAllKonfirmasiByTingkat] = useState({}) // { [tingkat]: row } semua tingkat mapel ini
+  const [konfirmasiLoading, setKonfirmasiLoading] = useState(false)
+  const [konfirmasiSaving, setKonfirmasiSaving] = useState(false)
+  const [catatanGuru, setCatatanGuru] = useState('')
+  const [hasUnsavedKonfirmasiChanges, setHasUnsavedKonfirmasiChanges] = useState(false)
+
+  const konfirmasiLocked = Boolean(konfirmasi && ['disetujui_admin', 'tersinkron'].includes(konfirmasi.status))
+
+  // Deteksi gabungan perubahan yang belum dikirim ke Admin (TP diedit, ceklist T/R diubah, atau catatan diubah)
+  const isDirtyForAdmin = useMemo(() => {
+    if (konfirmasiLocked) return false
+    if (hasUnsavedKonfirmasiChanges) return true
+    if (editedTpRows.length > 0) return true
+    if (catatanGuru.trim() !== String(konfirmasi?.catatan_guru || '').trim()) return true
+    return false
+  }, [konfirmasiLocked, hasUnsavedKonfirmasiChanges, editedTpRows.length, catatanGuru, konfirmasi?.catatan_guru])
+
+  // Peringatan browser saat menutup tab/refresh jika ada perubahan yang belum dikirim ke Admin
+  useEffect(() => {
+    if (!isDirtyForAdmin) return
+    const handleBeforeUnload = (e) => {
+      e.preventDefault()
+      e.returnValue = 'Ada perubahan TP / ceklist yang belum dikirim ke Admin. Yakin ingin keluar?'
+      return e.returnValue
+    }
+    window.addEventListener('beforeunload', handleBeforeUnload)
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload)
+  }, [isDirtyForAdmin])
+
+  const confirmLeaveIfDirty = (actionLabel = 'keluar') => {
+    if (!isDirtyForAdmin) return true
+    return window.confirm(
+      `⚠ Perubahan pada Kelas ${kelas} belum dikirim ke Admin.\n\nJika Anda ${actionLabel} sekarang, perubahan TP / ceklist T-R tersebut tidak akan tersimpan di Konfirmasi Admin.\n\nTetap ${actionLabel} tanpa mengirim ke Admin?`
+    )
+  }
+
+  const handleRequestClose = () => {
+    if (!confirmLeaveIfDirty('menutup jendela ini')) return
+    onClose?.()
+  }
+
+  const handleSwitchKelas = (nextKelas) => {
+    if (!nextKelas || nextKelas === kelas) return
+    if (!confirmLeaveIfDirty(`pindah ke Kelas ${nextKelas}`)) return
+    setHasUnsavedKonfirmasiChanges(false)
+    onChangeKelas?.(nextKelas)
+  }
+
+  const loadKonfirmasi = async () => {
+    if (!guruId || !semesterId || !mapelId) return
+    setKonfirmasiLoading(true)
+    try {
+      const { data: rows } = await supabase
+        .from('erapor_konfirmasi')
+        .select('*')
+        .eq('semester_id', semesterId)
+        .eq('guru_id', String(guruId))
+        .eq('mapel_id', String(mapelId))
+      const byTingkat = {}
+      ;(rows || []).forEach(r => {
+        byTingkat[Number(r.tingkat)] = r
+      })
+      setAllKonfirmasiByTingkat(byTingkat)
+      const data = byTingkat[Number(tingkatNum)] || null
+      setKonfirmasi(data)
+      setCatatanGuru(data?.catatan_guru || '')
+      const localSaved = readLocalTpSelection(tpSelectionStorageKey)
+      const serverUpdatedMs = data?.updated_at ? new Date(data.updated_at).getTime() : 0
+      const keepLocalTpSelection = Boolean(
+        localSaved && (
+          localSaved.localOverride ||
+          (localSaved.updatedAt && (!serverUpdatedMs || localSaved.updatedAt >= serverUpdatedMs - 2000))
+        )
+      )
+
+      if (!keepLocalTpSelection && Array.isArray(data?.tp_selected) && data.tp_selected.length > 0) {
+        const savedIds = new Set(data.tp_selected.map(x => String(x.komponen_id)))
+        const savedTexts = new Set(
+          data.tp_selected
+            .map(x => normalizeTpForErapor(x.deskripsi_erapor || x.deskripsi || '').toLowerCase())
+            .filter(Boolean)
+        )
+        setTpDrafts(prev => {
+          const anyIdMatch = prev.some(r => savedIds.has(String(r.id)))
+          const anyTextMatch = !anyIdMatch && prev.some(r => savedTexts.has(String(r.text || '').trim().toLowerCase()))
+          if (!anyIdMatch && !anyTextMatch) return prev
+          const matchedIds = []
+          const nextExcludedIds = []
+          const next = prev.map(r => {
+            const inc = anyIdMatch
+              ? savedIds.has(String(r.id))
+              : savedTexts.has(String(r.text || '').trim().toLowerCase())
+            if (inc) matchedIds.push(String(r.id))
+            else if (String(r.text || '').trim() !== '') nextExcludedIds.push(String(r.id))
+            return { ...r, include: inc }
+          })
+          writeLocalTpSelection({ ids: matchedIds, excludedIds: nextExcludedIds, localOverride: false }, tpSelectionStorageKey)
+          return next
+        })
+      }
+    } catch (e) {
+      console.warn('[eRapor] erapor_konfirmasi belum tersedia:', e?.message)
+    } finally {
+      setKonfirmasiLoading(false)
+    }
+  }
+
+  useEffect(() => { loadKonfirmasi() }, [guruId, semesterId, mapelId, tingkatNum])
+
+  // Status ceklist konfirmasi per kelas (termasuk lintas tingkat jika guru mengampu >1 tingkat)
+  const kelasKonfirmasiSummary = useMemo(() => {
+    const list = availableKelas.length > 0 ? availableKelas : (kelas ? [kelas] : [])
+    const items = list.map(k => {
+      const m = String(k || '').match(/(\d+)/)
+      const tk = m ? Number(m[1]) : Number(tingkatNum)
+      const row = allKonfirmasiByTingkat[tk] || (tk === Number(tingkatNum) ? konfirmasi : null)
+      const isInSummary = Boolean(row?.nilai_summary?.kelas?.[String(k)])
+      const rowStatus = row?.status || 'belum'
+      const confirmed = isInSummary && ['dikonfirmasi_guru', 'disetujui_admin', 'tersinkron'].includes(rowStatus)
+      const status = confirmed ? rowStatus : (rowStatus === 'ditolak' ? 'ditolak' : 'belum')
+      return { kelas: String(k), confirmed, status }
+    })
+    const confirmedMap = {}
+    items.forEach(it => { confirmedMap[it.kelas] = it })
+    const confirmedList = items.filter(it => it.confirmed)
+    const unconfirmedList = items.filter(it => !it.confirmed)
+    return { items, confirmedMap, confirmedList, unconfirmedList }
+  }, [availableKelas, kelas, allKonfirmasiByTingkat, konfirmasi, tingkatNum])
+
+  // Susun ceklist T/R per siswa (kunci = id komponen TP eBudiMulia, BUKAN UUID e-Rapor,
+  // supaya bisa dibuat sebelum TP diunggah ke e-Rapor). Jika guru sudah mengedit ceklist
+  // di Langkah 2, hasil editan guru yang dipakai.
+  const buildKonfirmasiPayload = () => {
+    const selected = tpDrafts.filter(r => r.include && r.text.trim() !== '')
+    const virtualCols = selected.map((r, i) => ({ colIndex: 8 + i, text: r.text.trim(), id: r.id }))
+    const colToKomp = {}
+    virtualCols.forEach(c => { colToKomp[c.colIndex] = c.id })
+
+    // Override dari editan guru di Langkah 2 (rowStates by template) -> by NISN
+    const manualByNisn = {}
+    if (parsedTemplate && rowStates) {
+      parsedTemplate.templateStudents.forEach(ts => {
+        const st = rowStates[ts.rowIndex]
+        if (!st) return
+        const nisn = st.matchedNisn || (matchStudent(ts) ? String(matchStudent(ts).nisn) : null)
+        if (!nisn) return
+        const tr = {}
+        Object.entries(st.trMap || {}).forEach(([colIdx, mark]) => {
+          const kid = tpMapping[colIdx]
+          if (kid && (mark === 'T' || mark === 'R') && selected.some(x => x.id === kid)) tr[kid] = mark
+        })
+        manualByNisn[nisn] = { nilai: st.nilaiBulat, tr }
+      })
+    }
+
+    let terisi = 0
+    let valid = 0
+    const rows = []
+    students.forEach(stu => {
+      const nisn = String(stu.nisn || '')
+      if (!nisn) return
+      const naRaw = hitungNilaiAkhir ? hitungNilaiAkhir(nisn) : null
+      const nilaiBulat = (naRaw !== null && naRaw !== undefined && naRaw !== '' && !Number.isNaN(Number(naRaw)))
+        ? Math.max(0, Math.min(100, Math.round(Number(naRaw)))) : null
+
+      let tr = {}
+      let nilai = nilaiBulat
+      if (manualByNisn[nisn]) {
+        tr = manualByNisn[nisn].tr
+        if (manualByNisn[nisn].nilai !== null && manualByNisn[nisn].nilai !== undefined) nilai = manualByNisn[nisn].nilai
+      } else {
+        const scores = {}
+        virtualCols.forEach(c => { scores[c.colIndex] = nilaiData?.[c.id]?.[nisn] })
+        const trMap = computeAutoTR({ nilaiBulat, tpCols: virtualCols, tpScoresByCol: scores, maxT: maxTPick, maxR: maxRPick, mode: trMode === 'adaptive' ? 'adaptive' : 'fixed' })
+        Object.entries(trMap).forEach(([ci, mark]) => { if (colToKomp[ci]) tr[colToKomp[ci]] = mark })
+      }
+
+      const trByCol = {}
+      Object.entries(tr).forEach(([kid, mark]) => {
+        const c = virtualCols.find(x => x.id === kid)
+        if (c) trByCol[c.colIndex] = mark
+      })
+      const v = validateEraporRow(nilai, trByCol, virtualCols, maxTPick, maxRPick)
+      if (nilai !== null && nilai !== undefined) terisi++
+      if (v.valid) valid++
+      rows.push({
+        kelas: String(kelas || ''),
+        nisn,
+        nama: stu.nama_lengkap || '',
+        nilai: nilai ?? null,
+        tr,
+        valid: v.valid,
+        alasan: v.valid ? '' : v.reason
+      })
+    })
+
+    return {
+      selected,
+      rows,
+      summary: {
+        siswa: rows.length,
+        terisi,
+        kosong: rows.length - terisi,
+        valid,
+        invalid: rows.length - valid,
+        updated_at: new Date().toISOString()
+      }
+    }
+  }
+
+  const handleKonfirmasiKeAdmin = async () => {
+    if (!guruId) { alert('Sesi guru tidak terbaca. Silakan muat ulang halaman.'); return }
+    if (!semesterId || !mapelId) { alert('Semester / mapel belum terpilih.'); return }
+    if (!kelasDataReady) { alert(`Data siswa dan nilai untuk Kelas ${kelas} masih dimuat. Tunggu sebentar lalu coba lagi.`); return }
+    if (konfirmasiLocked) { alert('Data sudah disetujui admin dan terkunci.'); return }
+
+    const payload = buildKonfirmasiPayload()
+    if (payload.selected.length === 0) { alert('Pilih minimal 1 TP (centang) yang akan dimasukkan ke e-Rapor.'); return }
+    const over = payload.selected.filter(r => r.text.trim().length > 100)
+    if (over.length > 0) { alert(`Ada ${over.length} TP lebih dari 100 karakter. Pendekkan dulu agar tidak ditolak e-Rapor.`); return }
+    if (payload.summary.kosong > 0 && !window.confirm(`${payload.summary.kosong} siswa belum punya nilai akhir. Tetap konfirmasi ke admin?`)) return
+    if (payload.summary.invalid > 0 && !window.confirm(`${payload.summary.invalid} siswa ceklist T/R-nya belum valid menurut aturan e-Rapor. Tetap konfirmasi?`)) return
+    if (!window.confirm(`Konfirmasi ${payload.selected.length} TP untuk ${mapelNama} Tingkat ${tingkatNum} (kelas ${kelas}) ke Admin?\n\nSetelah disetujui admin, TP dikunci.`)) return
+
+    setKonfirmasiSaving(true)
+    try {
+      // Jika guru mengedit teks TP di Tab 1 dan opsi sinkron aktif, simpan dulu ke TP asli di database
+      if (syncEditedTpToDb && editedTpRows.length > 0) {
+        await handleSaveEditedTpsToDb(true)
+      }
+
+      // Gabungkan ceklist kelas lain yang sudah pernah dikonfirmasi (tingkat sama)
+      const prevRows = Array.isArray(konfirmasi?.ceklist_snapshot) ? konfirmasi.ceklist_snapshot : []
+      const keepRows = prevRows.filter(r => String(r.kelas) !== String(kelas))
+      const prevSummary = (konfirmasi?.nilai_summary && konfirmasi.nilai_summary.kelas) || {}
+
+      const row = {
+        semester_id: semesterId,
+        guru_id: String(guruId),
+        guru_nama: guruNama || '',
+        mapel_id: String(mapelId),
+        mapel_nama: mapelNama || '',
+        tingkat: tingkatNum,
+        status: 'dikonfirmasi_guru',
+        tp_selected: payload.selected.map((r, i) => ({
+          komponen_id: r.id,
+          urutan: i + 1,
+          bab: r.bab || '',
+          deskripsi: tpKomponens.find(k => k.id === r.id)?.deskripsi || r.text,
+          deskripsi_erapor: normalizeTpForErapor(r.text)
+        })),
+        nilai_summary: { kelas: { ...prevSummary, [String(kelas)]: payload.summary } },
+        ceklist_snapshot: [...keepRows, ...payload.rows],
+        catatan_guru: catatanGuru.trim() || null,
+        catatan_admin: null
+      }
+
+      const { data, error } = await supabase
+        .from('erapor_konfirmasi')
+        .upsert(row, { onConflict: 'semester_id,guru_id,mapel_id,tingkat' })
+        .select()
+        .single()
+      if (error) throw error
+      setKonfirmasi(data)
+      setAllKonfirmasiByTingkat(prev => ({ ...prev, [Number(tingkatNum)]: data }))
+      const excludedIds = tpDrafts
+        .filter(r => !r.include && r.text.trim() !== '')
+        .map(r => String(r.id))
+      writeLocalTpSelection({
+        ids: payload.selected.map(r => String(r.id)),
+        excludedIds,
+        localOverride: false
+      })
+      setHasUnsavedKonfirmasiChanges(false)
+      setFeedbackDialog({
+        variant: 'success',
+        title: 'Konfirmasi e-Rapor Terkirim ke Admin',
+        subtitle: `${mapelNama} • Kelas ${kelas}`,
+        badges: [
+          `${payload.selected.length} TP Aktif`,
+          `${payload.summary.valid}/${payload.summary.siswa} Siswa Valid`
+        ],
+        message: 'Data TP pilihan dan ceklist T/R siswa sudah masuk antrean review Admin untuk disetujui & disinkronkan ke e-Rapor.'
+      })
+    } catch (err) {
+      setFeedbackDialog({
+        variant: 'error',
+        title: 'Gagal Mengirim Konfirmasi',
+        subtitle: `${mapelNama} • Kelas ${kelas}`,
+        badges: [],
+        message: err?.message || 'Terjadi kesalahan saat mengirim konfirmasi.'
+      })
+    } finally {
+      setKonfirmasiSaving(false)
+    }
+  }
+
+  const handleBukaKembaliKonfirmasi = async () => {
+    if (!konfirmasi || konfirmasiLocked) return
+    if (!window.confirm('Tarik kembali konfirmasi dan ubah ke draft?')) return
+    const { data, error } = await supabase
+      .from('erapor_konfirmasi')
+      .update({ status: 'draft' })
+      .eq('id', konfirmasi.id)
+      .select()
+      .single()
+    if (error) { alert('Gagal: ' + error.message); return }
+    setKonfirmasi(data)
+    setAllKonfirmasiByTingkat(prev => ({ ...prev, [Number(tingkatNum)]: data }))
   }
 
   const bgModal = isDark ? 'bg-[#0F172A] text-slate-100 border-slate-700' : 'bg-white text-slate-900 border-slate-200'
@@ -709,7 +1544,7 @@ export default function EraporSmpModal({
   return (
     <div
       className={`fixed inset-0 z-[330] flex items-center justify-center bg-slate-950/70 ${isFullscreen ? 'p-0' : 'p-1.5 sm:p-3'}`}
-      onClick={onClose}
+      onClick={handleRequestClose}
     >
       <div
         className={`w-full border shadow-2xl flex flex-col overflow-hidden transition-all ${bgModal} ${
@@ -724,8 +1559,30 @@ export default function EraporSmpModal({
               e-Rapor SMP 2025.2
             </span>
             <h3 className="text-sm sm:text-base font-black truncate">
-              Export Siap Impor e-Rapor — {mapelNama} (Kelas {kelas})
+              Export Siap Impor e-Rapor — {mapelNama}
             </h3>
+            {availableKelas.length > 1 && onChangeKelas ? (
+              <select
+                value={kelas}
+                onChange={e => handleSwitchKelas(e.target.value)}
+                className="px-2.5 py-1 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-black outline-none cursor-pointer"
+                title="Pindah kelas langsung dari pop-up e-Rapor"
+              >
+                {availableKelas.map(k => {
+                  const info = kelasKonfirmasiSummary.confirmedMap[String(k)]
+                  const isSent = Boolean(info?.confirmed)
+                  return (
+                    <option key={k} value={k}>
+                      Kelas {k}{isSent ? ' ✓' : ' (Belum)'}
+                    </option>
+                  )
+                })}
+              </select>
+            ) : (
+              <span className="px-2 py-0.5 rounded-lg bg-white/15 text-xs font-extrabold">
+                Kelas {kelas}
+              </span>
+            )}
           </div>
           <div className="flex items-center gap-1.5">
             <button
@@ -738,7 +1595,7 @@ export default function EraporSmpModal({
             </button>
             <button
               type="button"
-              onClick={onClose}
+              onClick={handleRequestClose}
               className="px-3 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 text-xs font-bold cursor-pointer"
             >
               Tutup
@@ -787,6 +1644,120 @@ export default function EraporSmpModal({
             <span className="px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-800 text-[11px] font-extrabold">
               ✓ Semua {filledDraftCount} TP sudah berdeskripsi
             </span>
+          )}
+        </div>
+
+        {/* Status Konfirmasi ke Admin */}
+        <div className={`px-4 py-2 border-b flex flex-col gap-2 shrink-0 ${
+          isDirtyForAdmin
+            ? (isDark ? 'bg-amber-950/40 border-amber-700' : 'bg-amber-50 border-amber-300')
+            : (isDark ? 'bg-slate-900/70 border-slate-700' : 'bg-white border-slate-200')
+        }`}>
+          <div className="flex flex-wrap items-center gap-2">
+          <span className="text-[11px] font-black uppercase tracking-wide text-slate-500 dark:text-slate-400">Konfirmasi Admin</span>
+          {(() => {
+            const st = konfirmasi?.status || 'belum'
+            const map = {
+              belum: ['bg-slate-200 text-slate-700', 'Belum dikirim'],
+              draft: ['bg-slate-200 text-slate-700', 'Draft'],
+              dikonfirmasi_guru: ['bg-amber-100 text-amber-900 border border-amber-300', '⏳ Menunggu review admin'],
+              disetujui_admin: ['bg-emerald-100 text-emerald-800 border border-emerald-300', '✅ Disetujui admin (terkunci)'],
+              ditolak: ['bg-rose-100 text-rose-800 border border-rose-300', '❌ Ditolak admin'],
+              tersinkron: ['bg-sky-100 text-sky-800 border border-sky-300', '🚀 Sudah tersinkron ke e-Rapor']
+            }
+            const [cls, label] = map[st] || map.belum
+            return <span className={`px-2.5 py-1 rounded-lg text-[11px] font-extrabold ${cls}`}>{konfirmasiLoading ? 'Memuat…' : label}</span>
+          })()}
+          {isDirtyForAdmin && (
+            <span className="px-2.5 py-1 rounded-lg bg-rose-600 text-white text-[11px] font-black animate-pulse">
+              ⚠ Ada perubahan belum dikirim ke Admin!
+            </span>
+          )}
+          {konfirmasi?.status === 'ditolak' && konfirmasi.catatan_admin && (
+            <span className="text-[11px] font-bold text-rose-700">Catatan admin: {konfirmasi.catatan_admin}</span>
+          )}
+          <input
+            type="text"
+            value={catatanGuru}
+            onChange={e => setCatatanGuru(e.target.value)}
+            disabled={konfirmasiLocked}
+            placeholder="Catatan untuk admin (opsional)"
+            className={`flex-1 min-w-[160px] px-2.5 py-1.5 rounded-lg border text-xs ${isDark ? 'bg-slate-800 border-slate-600 text-slate-100' : 'bg-white border-slate-300'}`}
+          />
+          {konfirmasi?.status === 'dikonfirmasi_guru' && (
+            <button type="button" onClick={handleBukaKembaliKonfirmasi} className="px-3 py-1.5 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-800 text-xs font-bold cursor-pointer">
+              ↩ Tarik kembali
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={handleKonfirmasiKeAdmin}
+            disabled={konfirmasiSaving || konfirmasiLocked || tpKomponens.length === 0 || !kelasDataReady}
+            className={`px-3.5 py-1.5 rounded-lg text-xs font-extrabold cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed transition-colors ${
+              isDirtyForAdmin
+                ? 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm'
+                : 'bg-[#0F3460] hover:bg-[#0b2748] text-white'
+            }`}
+          >
+            {!kelasDataReady ? `Memuat ${kelas}…` : konfirmasiSaving ? 'Mengirim…' : (konfirmasi?.status === 'dikonfirmasi_guru' || isDirtyForAdmin) ? '📤 Kirim Ulang ke Admin' : '📤 Konfirmasi ke Admin'}
+          </button>
+          </div>
+
+          {/* Ceklist Status Konfirmasi per Kelas & Peringatan Kelas Belum Dikonfirmasi */}
+          {kelasKonfirmasiSummary.items.length > 0 && (
+            <div className={`pt-1.5 border-t flex flex-wrap items-center justify-between gap-2 ${isDark ? 'border-slate-700/80' : 'border-slate-200/80'}`}>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className={`text-[11px] font-extrabold ${isDark ? 'text-slate-300' : 'text-slate-600'}`}>
+                  Ceklist Kelas ({kelasKonfirmasiSummary.confirmedList.length}/{kelasKonfirmasiSummary.items.length}):
+                </span>
+                {kelasKonfirmasiSummary.items.map(it => {
+                  const isActive = String(it.kelas) === String(kelas)
+                  const canClick = Boolean(onChangeKelas) && !isActive
+                  const chipStyle = it.confirmed
+                    ? (it.status === 'tersinkron'
+                        ? (isDark ? 'bg-sky-900/60 text-sky-200 border-sky-600' : 'bg-sky-100 text-sky-900 border-sky-300')
+                        : (isDark ? 'bg-emerald-900/60 text-emerald-200 border-emerald-600' : 'bg-emerald-100 text-emerald-900 border-emerald-300'))
+                    : (it.status === 'ditolak'
+                        ? (isDark ? 'bg-rose-900/60 text-rose-200 border-rose-600' : 'bg-rose-100 text-rose-900 border-rose-300')
+                        : (isDark ? 'bg-amber-950/60 text-amber-200 border-amber-600' : 'bg-amber-50 text-amber-900 border-amber-300'))
+                  return (
+                    <button
+                      key={it.kelas}
+                      type="button"
+                      onClick={() => canClick && handleSwitchKelas(it.kelas)}
+                      disabled={!canClick}
+                      title={it.confirmed
+                        ? `Kelas ${it.kelas}: Sudah dikonfirmasi${canClick ? ' (klik untuk buka)' : ''}`
+                        : `Kelas ${it.kelas}: Belum dikonfirmasi ke Admin${canClick ? ' (klik untuk buka)' : ''}`}
+                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border text-[11px] font-extrabold transition-all ${chipStyle} ${
+                        isActive ? 'ring-2 ring-[#0F3460] dark:ring-amber-400' : ''
+                      } ${canClick ? 'cursor-pointer hover:brightness-95' : 'cursor-default'}`}
+                    >
+                      <span>{it.confirmed ? '✓' : (it.status === 'ditolak' ? '✕' : '○')}</span>
+                      <span>{it.kelas}</span>
+                    </button>
+                  )
+                })}
+              </div>
+
+              {kelasKonfirmasiSummary.unconfirmedList.length > 0 ? (
+                <span className={`px-2.5 py-0.5 rounded-lg border text-[11px] font-extrabold ${
+                  isDark
+                    ? 'bg-rose-950/70 text-rose-200 border-rose-700'
+                    : 'bg-rose-50 text-rose-800 border-rose-300'
+                }`}>
+                  ⚠ {kelasKonfirmasiSummary.unconfirmedList.length} kelas belum dikonfirmasi: {kelasKonfirmasiSummary.unconfirmedList.map(x => x.kelas).join(', ')}
+                </span>
+              ) : (
+                <span className={`px-2.5 py-0.5 rounded-lg border text-[11px] font-extrabold ${
+                  isDark
+                    ? 'bg-emerald-950/70 text-emerald-200 border-emerald-700'
+                    : 'bg-emerald-50 text-emerald-800 border-emerald-300'
+                }`}>
+                  ✓ Semua {kelasKonfirmasiSummary.items.length} kelas sudah dikonfirmasi ke Admin
+                </span>
+              )}
+            </div>
           )}
         </div>
 
@@ -854,7 +1825,10 @@ export default function EraporSmpModal({
                               type="checkbox"
                               checked={row.include && !isEmpty}
                               disabled={isEmpty}
-                              onChange={e => setTpDrafts(prev => prev.map((r, i) => i === idx ? { ...r, include: e.target.checked } : r))}
+                              onChange={e => {
+                                setTpDrafts(prev => prev.map((r, i) => i === idx ? { ...r, include: e.target.checked } : r))
+                                setHasUnsavedKonfirmasiChanges(true)
+                              }}
                               className="w-4 h-4 accent-[#0F3460] disabled:opacity-40"
                             />
                           </td>
@@ -879,6 +1853,14 @@ export default function EraporSmpModal({
                               onChange={e => {
                                 const val = e.target.value
                                 setTpDrafts(prev => prev.map((r, i) => i === idx ? { ...r, text: val, include: val.trim() !== '' } : r))
+                                setHasUnsavedKonfirmasiChanges(true)
+                              }}
+                              onBlur={e => {
+                                const cleaned = normalizeTpForErapor(e.target.value)
+                                if (cleaned !== e.target.value) {
+                                  setTpDrafts(prev => prev.map((r, i) => i === idx ? { ...r, text: cleaned, include: cleaned.trim() !== '' } : r))
+                                  setHasUnsavedKonfirmasiChanges(true)
+                                }
                               }}
                               className={`w-full px-2.5 py-1.5 rounded-lg border text-xs outline-none ${
                                 tooLong
@@ -1062,6 +2044,7 @@ export default function EraporSmpModal({
                         onChange={e => {
                           const val = e.target.value
                           setTrMode(val)
+                          setHasUnsavedKonfirmasiChanges(true)
                           if (val === 'adaptive') {
                             setMaxTPick(2)
                             setMaxRPick(2)
@@ -1099,25 +2082,12 @@ export default function EraporSmpModal({
                         </button>
                       </div>
 
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const nextVal = !onlyMyTps
-                          setOnlyMyTps(nextVal)
-                          handleRecalculateAll(tpMapping, maxTPick, maxRPick, trMode, nextVal)
-                        }}
-                        disabled={matchedTpCols.length === 0}
-                        className={`px-2.5 py-1 rounded-lg border text-[11px] font-extrabold cursor-pointer disabled:opacity-50 ${
-                          onlyMyTps && matchedTpCols.length > 0
-                            ? 'bg-emerald-600 border-emerald-600 text-white'
-                            : isDark ? 'bg-slate-800 border-slate-600 text-slate-200' : 'bg-white border-slate-300 text-slate-700'
-                        }`}
-                        title="Jika aktif, hanya menampilkan & memilih TP yang dibuat guru di eBudiMulia (TP lama e-Rapor tetap aman dibiarkan kosong di Excel)"
+                      <span
+                        className="px-2.5 py-1 rounded-lg border text-[11px] font-extrabold bg-emerald-600 border-emerald-600 text-white"
+                        title="Sumber TP 100% hanya dari TP yang ada dan dicentang aktif di eBudiMulia"
                       >
-                        {onlyMyTps && matchedTpCols.length > 0
-                          ? `✓ Hanya TP Saya (${matchedTpCols.length}/${parsedTemplate.tpCols.length})`
-                          : `Semua TP e-Rapor (${parsedTemplate.tpCols.length})`}
-                      </button>
+                        ✓ TP Aktif eBudiMulia ({activeTpCols.length})
+                      </span>
 
                       <button
                         type="button"
@@ -1131,17 +2101,19 @@ export default function EraporSmpModal({
                         {showDeskripsiCol ? 'Sembunyikan Deskripsi' : 'Lihat Deskripsi'}
                       </button>
 
-                      <button
-                        type="button"
-                        onClick={() => setShowMappingBox(prev => !prev)}
-                        className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold cursor-pointer ${
-                          showMappingBox
-                            ? 'bg-[#0F3460] border-[#0F3460] text-white'
-                            : isDark ? 'bg-slate-800 border-slate-600 text-slate-200' : 'bg-white border-slate-300 text-slate-700'
-                        }`}
-                      >
-                        {showMappingBox ? 'Tutup Pemetaan TP' : `Pemetaan TP (${parsedTemplate.tpCols.length})`}
-                      </button>
+                      {excelParsed && (
+                        <button
+                          type="button"
+                          onClick={() => setShowMappingBox(prev => !prev)}
+                          className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold cursor-pointer ${
+                            showMappingBox
+                              ? 'bg-[#0F3460] border-[#0F3460] text-white'
+                              : isDark ? 'bg-slate-800 border-slate-600 text-slate-200' : 'bg-white border-slate-300 text-slate-700'
+                          }`}
+                        >
+                          {showMappingBox ? 'Tutup Pemetaan Excel' : `Pemetaan Excel (${matchedExcelCount}/${activeTpCols.length})`}
+                        </button>
+                      )}
 
                       <button
                         type="button"
@@ -1151,46 +2123,37 @@ export default function EraporSmpModal({
                         Ganti Template
                       </button>
 
-                      <button
-                        type="button"
-                        onClick={handleClearCachedTemplate}
-                        className="px-2 py-1 rounded-lg border border-rose-300 text-rose-600 text-[11px] font-bold cursor-pointer hover:bg-rose-50"
-                        title="Hapus cache template ini"
-                      >
-                        ✕
-                      </button>
+                      {excelParsed && (
+                        <button
+                          type="button"
+                          onClick={handleClearCachedTemplate}
+                          className="px-2 py-1 rounded-lg border border-rose-300 text-rose-600 text-[11px] font-bold cursor-pointer hover:bg-rose-50"
+                          title="Hapus cache template Excel ini"
+                        >
+                          ✕
+                        </button>
+                      )}
                     </div>
                   </div>
 
-                  {/* Peringatan jika belum ada TP eBudiMulia yang cocok di template e-Rapor */}
-                  {matchedTpCols.length === 0 && (
-                    <div className="px-3 py-2 rounded-xl border border-amber-300 bg-amber-50 dark:bg-amber-950/40 dark:border-amber-800 text-[11.5px] font-bold text-amber-900 dark:text-amber-200 shrink-0">
-                      ⚠ Belum ada TP di template e-Rapor ini yang cocok dengan TP buatan Anda di eBudiMulia (sehingga seluruh {parsedTemplate.tpCols.length} TP bawaan e-Rapor ditampilkan). Agar hanya TP buatan Anda yang tampil, impor file TP dari <strong>Tab 1</strong> ke e-Rapor terlebih dahulu, unduh ulang 1 template kosong, lalu klik <strong>Ganti Template</strong>.
-                    </div>
-                  )}
-
-                  {/* Pemetaan Kolom TP e-Rapor <-> TP eBudiMulia */}
-                  {showMappingBox && (
+                  {/* Pemetaan Kolom Excel e-Rapor <-> TP eBudiMulia (khusus export Excel manual) */}
+                  {showMappingBox && excelParsed && (
                     <div className={`p-3 rounded-xl border space-y-2 shrink-0 max-h-[28vh] overflow-y-auto ${bgCard}`}>
-                      <div className="text-xs font-extrabold">Pemetaan Kolom TP e-Rapor ↔ TP di eBudiMulia</div>
+                      <div className="text-xs font-extrabold">Pemetaan Kolom Excel e-Rapor ↔ TP Aktif eBudiMulia (hanya untuk Download .xlsx)</div>
                       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2">
-                        {parsedTemplate.tpCols.map(tp => (
+                        {excelParsed.tpCols.map(tp => (
                           <div key={tp.colIndex} className={`p-2 rounded-lg border flex flex-col gap-1 ${isDark ? 'bg-slate-900 border-slate-700' : 'bg-white border-slate-200'}`}>
                             <div className="text-[11px] font-extrabold text-indigo-600 dark:text-indigo-400">
                               {tp.code} (Kolom {tp.colLetter})
                             </div>
                             <div className="text-[11px] text-slate-500 line-clamp-2">{tp.text}</div>
                             <select
-                              value={tpMapping[tp.colIndex] || ''}
-                              onChange={e => {
-                                const nextMap = { ...tpMapping, [tp.colIndex]: e.target.value }
-                                setTpMapping(nextMap)
-                                handleRecalculateAll(nextMap, maxTPick, maxRPick)
-                              }}
+                              value={excelTpMapping[tp.colIndex] || ''}
+                              onChange={e => setExcelTpMapping(prev => ({ ...prev, [tp.colIndex]: e.target.value }))}
                               className={`mt-1 px-2 py-1 rounded border text-[11px] font-bold outline-none ${isDark ? 'bg-slate-800 border-slate-600 text-white' : 'bg-slate-50 border-slate-300 text-slate-800'}`}
                             >
                               <option value="">-- Tidak Dipetakan --</option>
-                              {tpKomponens.map(k => (
+                              {getActiveMatchKomponens().map(k => (
                                 <option key={k.id} value={k.id}>
                                   {k.bab_nama} • {k.nama} — {(k.deskripsi || '').slice(0, 50)}
                                 </option>
@@ -1261,6 +2224,7 @@ export default function EraporSmpModal({
                                     <div className="flex flex-wrap gap-1">
                                       {activeTpCols.map(tp => {
                                         const isT = st.trMap?.[tp.colIndex] === 'T'
+                                        const isLockedByR = st.trMap?.[tp.colIndex] === 'R'
                                         const mappedKompId = tpMapping[tp.colIndex]
                                         const tpScore = (mappedKompId && st.matchedNisn && nilaiData[mappedKompId])
                                           ? nilaiData[mappedKompId][st.matchedNisn]
@@ -1269,22 +2233,27 @@ export default function EraporSmpModal({
                                           <button
                                             key={tp.colIndex}
                                             type="button"
+                                            disabled={isLockedByR}
                                             onClick={() => handleToggleCellTR(ts.rowIndex, tp.colIndex, 'T')}
-                                            className={`inline-flex items-start gap-1.5 px-2 py-1 rounded-lg border text-[11px] leading-snug text-left cursor-pointer select-none transition-colors ${
+                                            className={`inline-flex items-start gap-1.5 px-2 py-1 rounded-lg border text-[11px] leading-snug text-left select-none transition-colors ${
                                               isT
-                                                ? 'bg-emerald-600 border-emerald-600 text-white font-bold'
-                                                : isDark
-                                                  ? 'bg-slate-900/70 border-slate-700 text-slate-300 hover:border-emerald-500/60'
-                                                  : 'bg-white border-slate-200 text-slate-700 hover:border-emerald-400'
+                                                ? 'bg-emerald-600 border-emerald-600 text-white font-bold cursor-pointer'
+                                                : isLockedByR
+                                                  ? (isDark ? 'bg-slate-900 border-slate-800 text-slate-600 line-through opacity-45 cursor-not-allowed' : 'bg-slate-100 border-slate-200 text-slate-400 line-through opacity-55 cursor-not-allowed')
+                                                  : isDark
+                                                    ? 'bg-slate-900 border-slate-700 text-slate-300 hover:border-emerald-500 cursor-pointer'
+                                                    : 'bg-white border-slate-200 text-slate-700 hover:border-emerald-400 cursor-pointer'
                                             }`}
-                                            title={`${tp.code}: ${tp.text}`}
+                                            title={isLockedByR ? `Sudah dipilih di sisi Perlu Peningkatan (R) — hapus centang di kanan dulu untuk memindahkan` : `${tp.code}: ${tp.text}`}
                                           >
                                             <span className={`mt-0.5 w-3.5 h-3.5 rounded border flex items-center justify-center text-[9px] font-black shrink-0 ${
                                               isT
                                                 ? 'bg-white text-emerald-700 border-white'
-                                                : isDark ? 'border-slate-500 bg-slate-800' : 'border-slate-300 bg-white'
+                                                : isLockedByR
+                                                  ? (isDark ? 'border-slate-700 bg-slate-800 text-slate-600' : 'border-slate-300 bg-slate-200 text-slate-400')
+                                                  : isDark ? 'border-slate-500 bg-slate-800' : 'border-slate-300 bg-white'
                                             }`}>
-                                              {isT ? '✓' : ''}
+                                              {isT ? '✓' : isLockedByR ? '—' : ''}
                                             </span>
                                             <span className="max-w-[230px]">
                                               {tp.text}
@@ -1304,6 +2273,7 @@ export default function EraporSmpModal({
                                     <div className="flex flex-wrap gap-1">
                                       {activeTpCols.map(tp => {
                                         const isR = st.trMap?.[tp.colIndex] === 'R'
+                                        const isLockedByT = st.trMap?.[tp.colIndex] === 'T'
                                         const mappedKompId = tpMapping[tp.colIndex]
                                         const tpScore = (mappedKompId && st.matchedNisn && nilaiData[mappedKompId])
                                           ? nilaiData[mappedKompId][st.matchedNisn]
@@ -1312,22 +2282,27 @@ export default function EraporSmpModal({
                                           <button
                                             key={tp.colIndex}
                                             type="button"
+                                            disabled={isLockedByT}
                                             onClick={() => handleToggleCellTR(ts.rowIndex, tp.colIndex, 'R')}
-                                            className={`inline-flex items-start gap-1.5 px-2 py-1 rounded-lg border text-[11px] leading-snug text-left cursor-pointer select-none transition-colors ${
+                                            className={`inline-flex items-start gap-1.5 px-2 py-1 rounded-lg border text-[11px] leading-snug text-left select-none transition-colors ${
                                               isR
-                                                ? 'bg-rose-600 border-rose-600 text-white font-bold'
-                                                : isDark
-                                                  ? 'bg-slate-900/70 border-slate-700 text-slate-300 hover:border-rose-500/60'
-                                                  : 'bg-white border-slate-200 text-slate-700 hover:border-rose-400'
+                                                ? 'bg-rose-600 border-rose-600 text-white font-bold cursor-pointer'
+                                                : isLockedByT
+                                                  ? (isDark ? 'bg-slate-900 border-slate-800 text-slate-600 line-through opacity-45 cursor-not-allowed' : 'bg-slate-100 border-slate-200 text-slate-400 line-through opacity-55 cursor-not-allowed')
+                                                  : isDark
+                                                    ? 'bg-slate-900 border-slate-700 text-slate-300 hover:border-rose-500 cursor-pointer'
+                                                    : 'bg-white border-slate-200 text-slate-700 hover:border-rose-400 cursor-pointer'
                                             }`}
-                                            title={`${tp.code}: ${tp.text}`}
+                                            title={isLockedByT ? `Sudah dipilih di sisi Tercapai Optimal (T) — hapus centang di kiri dulu untuk memindahkan` : `${tp.code}: ${tp.text}`}
                                           >
                                             <span className={`mt-0.5 w-3.5 h-3.5 rounded border flex items-center justify-center text-[9px] font-black shrink-0 ${
                                               isR
                                                 ? 'bg-white text-rose-700 border-white'
-                                                : isDark ? 'border-slate-500 bg-slate-800' : 'border-slate-300 bg-white'
+                                                : isLockedByT
+                                                  ? (isDark ? 'border-slate-700 bg-slate-800 text-slate-600' : 'border-slate-300 bg-slate-200 text-slate-400')
+                                                  : isDark ? 'border-slate-500 bg-slate-800' : 'border-slate-300 bg-white'
                                             }`}>
-                                              {isR ? '✓' : ''}
+                                              {isR ? '✓' : isLockedByT ? '—' : ''}
                                             </span>
                                             <span className="max-w-[230px]">
                                               {tp.text}
@@ -1356,25 +2331,31 @@ export default function EraporSmpModal({
                                       <div className="inline-flex items-center gap-0.5">
                                         <button
                                           type="button"
+                                          disabled={mark === 'R'}
                                           onClick={() => handleToggleCellTR(ts.rowIndex, tp.colIndex, 'T')}
-                                          className={`w-6 h-6 rounded text-[10px] font-black cursor-pointer transition-colors ${
+                                          className={`w-6 h-6 rounded text-[10px] font-black transition-colors ${
                                             mark === 'T'
-                                              ? 'bg-emerald-600 text-white'
-                                              : isDark ? 'bg-slate-800 text-slate-400 hover:bg-slate-700' : 'bg-slate-100 text-slate-500 hover:bg-slate-200'
+                                              ? 'bg-emerald-600 text-white cursor-pointer'
+                                              : mark === 'R'
+                                                ? 'bg-slate-200 dark:bg-slate-800 text-slate-400 opacity-40 cursor-not-allowed'
+                                                : isDark ? 'bg-slate-800 text-slate-400 hover:bg-slate-700 cursor-pointer' : 'bg-slate-100 text-slate-500 hover:bg-slate-200 cursor-pointer'
                                           }`}
-                                          title={`Tercapai Optimal (T) — ${tp.code}${scoreHint}: ${tp.text}`}
+                                          title={mark === 'R' ? 'Sudah dipilih R — hapus R dulu' : `Tercapai Optimal (T) — ${tp.code}${scoreHint}: ${tp.text}`}
                                         >
                                           T
                                         </button>
                                         <button
                                           type="button"
+                                          disabled={mark === 'T'}
                                           onClick={() => handleToggleCellTR(ts.rowIndex, tp.colIndex, 'R')}
-                                          className={`w-6 h-6 rounded text-[10px] font-black cursor-pointer transition-colors ${
+                                          className={`w-6 h-6 rounded text-[10px] font-black transition-colors ${
                                             mark === 'R'
-                                              ? 'bg-rose-600 text-white'
-                                              : isDark ? 'bg-slate-800 text-slate-400 hover:bg-slate-700' : 'bg-slate-100 text-slate-500 hover:bg-slate-200'
+                                              ? 'bg-rose-600 text-white cursor-pointer'
+                                              : mark === 'T'
+                                                ? 'bg-slate-200 dark:bg-slate-800 text-slate-400 opacity-40 cursor-not-allowed'
+                                                : isDark ? 'bg-slate-800 text-slate-400 hover:bg-slate-700 cursor-pointer' : 'bg-slate-100 text-slate-500 hover:bg-slate-200 cursor-pointer'
                                           }`}
-                                          title={`Perlu Peningkatan (R) — ${tp.code}${scoreHint}: ${tp.text}`}
+                                          title={mark === 'T' ? 'Sudah dipilih T — hapus T dulu' : `Perlu Peningkatan (R) — ${tp.code}${scoreHint}: ${tp.text}`}
                                         >
                                           R
                                         </button>
@@ -1427,14 +2408,34 @@ export default function EraporSmpModal({
 
         {/* Footer */}
         <div className={`px-5 py-3 border-t flex flex-wrap items-center justify-between gap-2 shrink-0 ${isDark ? 'border-slate-700 bg-slate-900' : 'border-slate-200 bg-slate-50'}`}>
-          <div className="text-[11px] text-slate-500 dark:text-slate-400">
-            {step === 'tp'
-              ? 'Setelah unduh, import file ini ke e-Rapor SMP → Tujuan Pembelajaran → Import TP.'
-              : 'Setelah unduh, import file ini ke e-Rapor SMP → Input Nilai Rapor → Import Nilai Rapor.'}
+          <div className="text-[11px] text-slate-500 dark:text-slate-400 flex flex-wrap items-center gap-2">
+            <span>
+              {step === 'tp'
+                ? 'Setelah unduh, import file ini ke e-Rapor SMP → Tujuan Pembelajaran → Import TP.'
+                : 'Setelah unduh, import file ini ke e-Rapor SMP → Input Nilai Rapor → Import Nilai Rapor.'}
+            </span>
+            {step === 'tp' && tpSaveNotice && (
+              <span className="px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-900 border border-emerald-300 font-extrabold">
+                {tpSaveNotice}
+              </span>
+            )}
           </div>
           <div className="flex items-center gap-2">
             {step === 'tp' ? (
               <>
+                <button
+                  type="button"
+                  onClick={handleSaveTpSettings}
+                  disabled={savingTpSettings || savingTpToDb || tpDrafts.length === 0}
+                  className={`px-4 py-2 rounded-xl disabled:opacity-50 text-xs font-extrabold cursor-pointer transition-colors ${
+                    tpJustSaved
+                      ? 'bg-emerald-100 text-emerald-900 border border-emerald-400'
+                      : 'bg-amber-500 hover:bg-amber-600 text-slate-950'
+                  }`}
+                  title="Simpan perubahan teks TP dan daftar centang TP agar tetap tersimpan saat login kembali"
+                >
+                  {savingTpSettings || savingTpToDb ? 'Menyimpan…' : tpJustSaved ? '✓ Tersimpan!' : '💾 Simpan TP & Pilihan'}
+                </button>
                 <button
                   type="button"
                   onClick={handleExportTp}
@@ -1465,6 +2466,100 @@ export default function EraporSmpModal({
           </div>
         </div>
       </div>
+
+      {/* Pop-up Konfirmasi Solid Pekat eBudiMulia (tanpa glossy/backdrop-blur) */}
+      {feedbackDialog && createPortal(
+        <div
+          className="fixed inset-0 z-[10050] bg-slate-950/75 flex items-center justify-center p-4"
+          onClick={() => setFeedbackDialog(null)}
+        >
+          <div
+            className={`w-full max-w-md rounded-2xl border shadow-xl overflow-hidden ${
+              isDark ? 'bg-[#0F172A] border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-900'
+            }`}
+            onClick={e => e.stopPropagation()}
+          >
+            <div className="px-5 py-3.5 bg-[#0F3460] text-white flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="px-2 py-0.5 rounded bg-emerald-400 text-slate-950 text-[10px] font-black uppercase tracking-wider shrink-0">
+                  e-Rapor SMP
+                </span>
+                <span className="text-xs font-bold text-slate-200 truncate">{feedbackDialog.subtitle}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setFeedbackDialog(null)}
+                className="w-7 h-7 rounded-lg bg-[#16213E] hover:bg-slate-800 text-white text-xs font-bold flex items-center justify-center cursor-pointer shrink-0"
+                aria-label="Tutup"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="p-5 space-y-3.5">
+              <div className="flex items-start gap-3">
+                <div className={`w-10 h-10 rounded-xl flex items-center justify-center text-lg font-black shrink-0 ${
+                  feedbackDialog.variant === 'success'
+                    ? 'bg-emerald-600 text-white'
+                    : feedbackDialog.variant === 'warning'
+                      ? 'bg-amber-500 text-slate-950'
+                      : feedbackDialog.variant === 'error'
+                        ? 'bg-rose-600 text-white'
+                        : 'bg-[#0F3460] text-white'
+                }`}>
+                  {feedbackDialog.variant === 'success' ? '✓' : feedbackDialog.variant === 'warning' ? '!' : feedbackDialog.variant === 'error' ? '✕' : 'i'}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <h4 className="text-sm font-black leading-snug">{feedbackDialog.title}</h4>
+                  <p className={`text-xs mt-1 leading-relaxed ${isDark ? 'text-slate-300' : 'text-slate-600'}`}>
+                    {feedbackDialog.message}
+                  </p>
+                </div>
+              </div>
+
+              {Array.isArray(feedbackDialog.badges) && feedbackDialog.badges.length > 0 && (
+                <div className="flex flex-wrap gap-1.5 pt-1">
+                  {feedbackDialog.badges.map((b, i) => (
+                    <span
+                      key={i}
+                      className={`px-2.5 py-1 rounded-lg border text-[11px] font-extrabold ${
+                        isDark ? 'bg-[#1E293B] border-slate-600 text-emerald-300' : 'bg-slate-100 border-slate-200 text-slate-800'
+                      }`}
+                    >
+                      ✓ {b}
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className={`px-5 py-3 border-t flex items-center justify-end gap-2 ${
+              isDark ? 'bg-[#1E293B] border-slate-700' : 'bg-slate-50 border-slate-200'
+            }`}>
+              {feedbackDialog.showGoToStep2 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFeedbackDialog(null)
+                    setStep('nilai')
+                  }}
+                  className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold cursor-pointer transition-colors"
+                >
+                  Lanjut ke Langkah 2 →
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setFeedbackDialog(null)}
+                className="px-4 py-2 rounded-xl bg-[#0F3460] hover:bg-[#16213E] text-white text-xs font-extrabold cursor-pointer transition-colors"
+              >
+                Oke, Mengerti
+              </button>
+            </div>
+          </div>
+        </div>,
+        document.body
+      )}
     </div>
   )
 }
