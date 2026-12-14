@@ -20,6 +20,86 @@ const buildThumbUrl = (url) => {
 
 const fmtNum = (v, decimals = 2) => (v === null || v === undefined || v === '' || isNaN(Number(v))) ? '—' : Number(v).toFixed(decimals)
 
+const DEFAULT_RANK_CONFIG = {
+  order: ['poin', 'presensi', 'ekskul'],
+  enabled: { poin: true, presensi: true, ekskul: true },
+  noTies: true
+}
+
+const RANK_CRITERIA_META = {
+  poin: { label: 'Poin Siswa', hint: 'Poin tertinggi lebih unggul' },
+  presensi: { label: 'Presensi (S/I/A)', hint: 'Alpha → Izin → Sakit paling sedikit unggul' },
+  ekskul: { label: 'Nilai Ekskul', hint: 'Predikat Pramuka + Ekskul Utama tertinggi unggul' }
+}
+
+const parseEkskulGradeVal = (raw) => {
+  if (raw === null || raw === undefined) return 0
+  const s = String(raw).trim().toUpperCase()
+  if (!s || s === '-' || s === '—') return 0
+  const num = Number(s)
+  if (!Number.isNaN(num)) {
+    if (num >= 90) return 4
+    if (num >= 80) return 3
+    if (num >= 70) return 2
+    if (num >= 60) return 1
+    return num > 0 ? 0.5 : 0
+  }
+  if (s === 'A' || s === 'SB' || s.includes('SANGAT BAIK')) return 4
+  if (s === 'B' || s === 'BAIK') return 3
+  if (s === 'C' || s.includes('CUKUP')) return 2
+  if (s === 'D' || s.includes('KURANG')) return 1
+  return 0
+}
+
+const getEkskulRankScore = (r) => {
+  const det = r?.ekskulDetail || {}
+  return parseEkskulGradeVal(det.pramuka) + parseEkskulGradeVal(det.utamaNilai)
+}
+
+const getPresensiPenalty = (r) => {
+  return (Number(r?.alpha) || 0) * 10000 + (Number(r?.izin) || 0) * 100 + (Number(r?.sakit) || 0)
+}
+
+const compareStudentsForRank = (a, b, rankConfig = DEFAULT_RANK_CONFIG) => {
+  const avgDiff = (b.avgScore ?? -1) - (a.avgScore ?? -1)
+  if (avgDiff !== 0) return avgDiff
+  const totalDiff = (b.totalScore ?? -1) - (a.totalScore ?? -1)
+  if (totalDiff !== 0) return totalDiff
+
+  const order = Array.isArray(rankConfig?.order) ? rankConfig.order : DEFAULT_RANK_CONFIG.order
+  const enabled = rankConfig?.enabled || DEFAULT_RANK_CONFIG.enabled
+  for (const key of order) {
+    if (!enabled[key]) continue
+    if (key === 'poin') {
+      const diff = (b.totalPoin ?? -9999) - (a.totalPoin ?? -9999)
+      if (diff !== 0) return diff
+    } else if (key === 'presensi') {
+      const diff = getPresensiPenalty(a) - getPresensiPenalty(b)
+      if (diff !== 0) return diff
+    } else if (key === 'ekskul') {
+      const diff = getEkskulRankScore(b) - getEkskulRankScore(a)
+      if (diff !== 0) return diff
+    }
+  }
+  return String(a.nama || '').localeCompare(String(b.nama || ''), 'id')
+}
+
+const buildRankTieKey = (r, decimalPlaces, rankConfig = DEFAULT_RANK_CONFIG) => {
+  const parts = [
+    Number(r.avgScore).toFixed(decimalPlaces),
+    Number(r.totalScore ?? 0).toFixed(decimalPlaces)
+  ]
+  const order = Array.isArray(rankConfig?.order) ? rankConfig.order : DEFAULT_RANK_CONFIG.order
+  const enabled = rankConfig?.enabled || DEFAULT_RANK_CONFIG.enabled
+  for (const key of order) {
+    if (!enabled[key]) continue
+    if (key === 'poin') parts.push(`p:${r.totalPoin ?? -9999}`)
+    else if (key === 'presensi') parts.push(`a:${getPresensiPenalty(r)}`)
+    else if (key === 'ekskul') parts.push(`e:${getEkskulRankScore(r)}`)
+  }
+  return parts.join('|')
+}
+
 export default function MasterLegerSection({ activeTa, onClose, initialSemesterId = null }) {
   const { isDark } = useThemeMode()
 
@@ -64,6 +144,50 @@ export default function MasterLegerSection({ activeTa, onClose, initialSemesterI
     try { localStorage.setItem('ebm_master_leger_decimals', String(n)) } catch {}
   }
   const fmt2 = useCallback((v) => fmtNum(v, decimalPlaces), [decimalPlaces])
+
+  // Aturan Tie-Breaker Ranking (Poin, Presensi, Ekskul & Anti-Kembar) — tersimpan otomatis
+  const [rankConfig, setRankConfig] = useState(() => {
+    try {
+      const raw = localStorage.getItem('ebm_master_leger_rank_rules')
+      if (raw) {
+        const parsed = JSON.parse(raw)
+        if (parsed && Array.isArray(parsed.order) && parsed.enabled) {
+          return {
+            order: parsed.order.filter(k => ['poin', 'presensi', 'ekskul'].includes(k)),
+            enabled: { ...DEFAULT_RANK_CONFIG.enabled, ...parsed.enabled },
+            noTies: parsed.noTies !== false
+          }
+        }
+      }
+    } catch {}
+    return DEFAULT_RANK_CONFIG
+  })
+  const [rankRuleMenuOpen, setRankRuleMenuOpen] = useState(false)
+
+  const updateRankConfig = (updater) => {
+    setRankConfig(prev => {
+      const next = typeof updater === 'function' ? updater(prev) : updater
+      try { localStorage.setItem('ebm_master_leger_rank_rules', JSON.stringify(next)) } catch {}
+      return next
+    })
+  }
+  const toggleRankCriterion = (key) => {
+    updateRankConfig(prev => ({
+      ...prev,
+      enabled: { ...prev.enabled, [key]: !prev.enabled[key] }
+    }))
+  }
+  const moveRankCriterion = (key, dir) => {
+    updateRankConfig(prev => {
+      const idx = prev.order.indexOf(key)
+      const target = idx + dir
+      if (idx === -1 || target < 0 || target >= prev.order.length) return prev
+      const nextOrder = [...prev.order]
+      const [item] = nextOrder.splice(idx, 1)
+      nextOrder.splice(target, 0, item)
+      return { ...prev, order: nextOrder }
+    })
+  }
 
   const toggleMapelVisible = (mapelId) => {
     setHiddenMapelIds(prev => {
@@ -229,16 +353,21 @@ export default function MasterLegerSection({ activeTa, onClose, initialSemesterI
     })
 
     const assignRanks = (rows, field) => {
-      const keyOf = (r) => `${Number(r.avgScore).toFixed(decimalPlaces)}_${Number(r.totalScore ?? 0).toFixed(decimalPlaces)}`
       const ranked = rows
         .filter(r => r.avgScore !== null)
-        .sort((a, b) => (b.avgScore - a.avgScore) || ((b.totalScore ?? 0) - (a.totalScore ?? 0)))
-      const rankMap = new Map()
-      ranked.forEach((r, idx) => {
-        const k = keyOf(r)
-        if (!rankMap.has(k)) rankMap.set(k, idx + 1)
-      })
-      rows.forEach(r => { r[field] = r.avgScore !== null ? rankMap.get(keyOf(r)) : null })
+        .sort((a, b) => compareStudentsForRank(a, b, rankConfig))
+      if (rankConfig.noTies) {
+        const rankByNisn = new Map()
+        ranked.forEach((r, idx) => { rankByNisn.set(r.nisn, idx + 1) })
+        rows.forEach(r => { r[field] = r.avgScore !== null ? rankByNisn.get(r.nisn) : null })
+      } else {
+        const rankMap = new Map()
+        ranked.forEach((r, idx) => {
+          const k = buildRankTieKey(r, decimalPlaces, rankConfig)
+          if (!rankMap.has(k)) rankMap.set(k, idx + 1)
+        })
+        rows.forEach(r => { r[field] = r.avgScore !== null ? rankMap.get(buildRankTieKey(r, decimalPlaces, rankConfig)) : null })
+      }
     }
 
     const rowsByClass = {}
@@ -254,7 +383,7 @@ export default function MasterLegerSection({ activeTa, onClose, initialSemesterI
       assignRanks(list, 'rankAngkatan')
       topByGrade[g] = [...list]
         .filter(r => r.avgScore !== null)
-        .sort((a, b) => (b.avgScore - a.avgScore) || (b.totalScore - a.totalScore) || a.nama.localeCompare(b.nama))
+        .sort((a, b) => compareStudentsForRank(a, b, rankConfig))
         .slice(0, 10)
     })
 
@@ -296,7 +425,7 @@ export default function MasterLegerSection({ activeTa, onClose, initialSemesterI
       topByGrade,
       subjectAnalysis: dataset.subjectAnalysis.filter(sa => !hiddenSet.has(sa.id))
     }
-  }, [dataset, hiddenMapelIds, kkm, decimalPlaces])
+  }, [dataset, hiddenMapelIds, kkm, decimalPlaces, rankConfig])
 
   // Classes matching selectedTingkat
   const visibleClasses = useMemo(() => {
@@ -345,14 +474,15 @@ export default function MasterLegerSection({ activeTa, onClose, initialSemesterI
     if (selectedTingkat !== 'ALL') scopeRows = scopeRows.filter(r => r.tingkat === selectedTingkat)
     if (selectedKelas !== 'ALL') scopeRows = scopeRows.filter(r => r.kelas === selectedKelas)
 
-    const keyOf = (r) => `${Number(r.avgScore).toFixed(decimalPlaces)}_${Number(r.totalScore ?? 0).toFixed(decimalPlaces)}`
     const scopeRanked = scopeRows
       .filter(r => r.avgScore !== null)
-      .sort((a, b) => (b.avgScore - a.avgScore) || ((b.totalScore ?? 0) - (a.totalScore ?? 0)))
-    const scopeRankMap = new Map()
+      .sort((a, b) => compareStudentsForRank(a, b, rankConfig))
+    const scopeRankByNisn = new Map()
+    const scopeRankByKey = new Map()
     scopeRanked.forEach((r, idx) => {
-      const k = keyOf(r)
-      if (!scopeRankMap.has(k)) scopeRankMap.set(k, idx + 1)
+      scopeRankByNisn.set(r.nisn, idx + 1)
+      const k = buildRankTieKey(r, decimalPlaces, rankConfig)
+      if (!scopeRankByKey.has(k)) scopeRankByKey.set(k, idx + 1)
     })
 
     rows = rows.map(r => {
@@ -360,7 +490,9 @@ export default function MasterLegerSection({ activeTa, onClose, initialSemesterI
       if (selectedKelas === 'ALL' && selectedTingkat !== 'ALL') {
         displayRank = r.rankAngkatan
       } else if (selectedKelas === 'ALL' && selectedTingkat === 'ALL') {
-        displayRank = r.avgScore !== null ? scopeRankMap.get(keyOf(r)) : null
+        displayRank = r.avgScore !== null
+          ? (rankConfig.noTies ? scopeRankByNisn.get(r.nisn) : scopeRankByKey.get(buildRankTieKey(r, decimalPlaces, rankConfig)))
+          : null
       }
       return { ...r, displayRank }
     })
@@ -371,9 +503,9 @@ export default function MasterLegerSection({ activeTa, onClose, initialSemesterI
       rows = [...rows].sort((a, b) => {
         if (sortBy.key === 'nama') return a.nama.localeCompare(b.nama) * dir
         if (sortBy.key === 'kelas') return a.kelas.localeCompare(b.kelas) * dir
-        if (sortBy.key === 'avg') return (((a.avgScore ?? -1) - (b.avgScore ?? -1)) * dir) || (((a.totalScore ?? -1) - (b.totalScore ?? -1)) * dir) || a.nama.localeCompare(b.nama)
-        if (sortBy.key === 'total') return (((a.totalScore ?? -1) - (b.totalScore ?? -1)) * dir) || (((a.avgScore ?? -1) - (b.avgScore ?? -1)) * dir) || a.nama.localeCompare(b.nama)
-        if (sortBy.key === 'rank') return (((a.displayRank ?? 9999) - (b.displayRank ?? 9999)) * dir) || ((b.avgScore ?? -1) - (a.avgScore ?? -1)) || ((b.totalScore ?? -1) - (a.totalScore ?? -1)) || a.nama.localeCompare(b.nama)
+        if (sortBy.key === 'avg') return (((a.avgScore ?? -1) - (b.avgScore ?? -1)) * dir) || (((a.totalScore ?? -1) - (b.totalScore ?? -1)) * dir) || compareStudentsForRank(a, b, rankConfig)
+        if (sortBy.key === 'total') return (((a.totalScore ?? -1) - (b.totalScore ?? -1)) * dir) || (((a.avgScore ?? -1) - (b.avgScore ?? -1)) * dir) || compareStudentsForRank(a, b, rankConfig)
+        if (sortBy.key === 'rank') return (((a.displayRank ?? 9999) - (b.displayRank ?? 9999)) * dir) || compareStudentsForRank(a, b, rankConfig)
         if (sortBy.key === 'remedial') return (a.belowKkmCount - b.belowKkmCount) * dir
         if (sortBy.key.startsWith('mapel:')) {
           const mid = sortBy.key.slice(6)
@@ -391,7 +523,7 @@ export default function MasterLegerSection({ activeTa, onClose, initialSemesterI
     }
 
     return rows
-  }, [effectiveDataset, selectedTingkat, selectedKelas, quickFilter, searchQuery, sortBy, decimalPlaces])
+  }, [effectiveDataset, selectedTingkat, selectedKelas, quickFilter, searchQuery, sortBy, decimalPlaces, rankConfig])
 
   // KPI summary for current filtered view
   const kpi = useMemo(() => {
@@ -403,9 +535,9 @@ export default function MasterLegerSection({ activeTa, onClose, initialSemesterI
     const tuntas = rated.filter(r => r.avgScore >= kkm).length
     const tuntasPct = rated.length > 0 ? Math.round((tuntas / rated.length) * 100) : 0
     const remedialCount = filteredRows.filter(r => r.belowKkmCount > 0).length
-    const topStudent = [...rated].sort((a, b) => (b.avgScore - a.avgScore) || ((b.totalScore ?? 0) - (a.totalScore ?? 0)) || a.nama.localeCompare(b.nama))[0] || null
+    const topStudent = [...rated].sort((a, b) => compareStudentsForRank(a, b, rankConfig))[0] || null
     return { total, ratedCount: rated.length, avg, tuntasPct, remedialCount, topStudent }
-  }, [filteredRows, kkm, decimalPlaces])
+  }, [filteredRows, kkm, decimalPlaces, rankConfig])
 
   // Column averages for footer
   const colAvgs = useMemo(() => {
@@ -653,11 +785,132 @@ export default function MasterLegerSection({ activeTa, onClose, initialSemesterI
         {/* Filters + Mapel Checklist */}
         {effectiveDataset && (
           <div className="flex items-center gap-2 flex-wrap">
+            {/* Aturan Penentu Ranking (Tie-Breaker Poin, Presensi, Ekskul) */}
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => { setRankRuleMenuOpen(prev => !prev); setMapelPickerOpen(false) }}
+                className={`px-3 py-1.5 rounded-lg border text-xs font-extrabold flex items-center gap-1.5 cursor-pointer transition-colors ${
+                  Object.values(rankConfig.enabled || {}).some(Boolean) || rankConfig.noTies
+                    ? 'bg-emerald-50 border-emerald-400 text-emerald-900 dark:bg-emerald-950/60 dark:border-emerald-700 dark:text-emerald-200'
+                    : isDark
+                    ? 'bg-slate-800 border-slate-600 text-white hover:bg-slate-700'
+                    : 'bg-white border-slate-300 text-slate-800 hover:bg-slate-100'
+                }`}
+                title="Atur urutan pemecah nilai kembar (Poin Siswa, Presensi, Ekskul) agar ranking tidak kembar"
+              >
+                <span>
+                  Aturan Ranking ({Object.values(rankConfig.enabled || {}).filter(Boolean).length}{rankConfig.noTies ? ' • Unik' : ''}) ▾
+                </span>
+              </button>
+
+              {rankRuleMenuOpen && (
+                <div
+                  className={`absolute right-0 mt-1.5 w-80 rounded-xl border shadow-2xl z-50 overflow-hidden ${isDark ? 'bg-[#1E293B] border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-800'}`}
+                >
+                  <div className="px-3.5 py-2.5 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80">
+                    <div className="text-[11px] font-extrabold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+                      Urutan Penentu Ranking (Jika Nilai Sama)
+                    </div>
+                    <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">
+                      1. Rerata &amp; Jumlah Nilai (Utama), lalu pembanding berikut:
+                    </p>
+                  </div>
+                  <div className="p-2 space-y-1.5">
+                    {rankConfig.order.map((key, idx) => {
+                      const meta = RANK_CRITERIA_META[key]
+                      if (!meta) return null
+                      const isOn = Boolean(rankConfig.enabled[key])
+                      return (
+                        <div
+                          key={key}
+                          className={`flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg border ${
+                            isOn
+                              ? (isDark ? 'bg-slate-800/90 border-slate-600' : 'bg-slate-50 border-slate-200')
+                              : (isDark ? 'bg-slate-900/40 border-slate-800 opacity-60' : 'bg-white border-slate-100 opacity-60')
+                          }`}
+                        >
+                          <label className="flex items-start gap-2 cursor-pointer flex-1 min-w-0">
+                            <input
+                              type="checkbox"
+                              checked={isOn}
+                              onChange={() => toggleRankCriterion(key)}
+                              className="w-4 h-4 mt-0.5 rounded accent-[#0F3460] cursor-pointer shrink-0"
+                            />
+                            <div className="min-w-0">
+                              <div className="text-xs font-extrabold flex items-center gap-1.5">
+                                <span className="px-1.5 py-0.2 rounded bg-[#0F3460] text-white text-[9px]">#{idx + 2}</span>
+                                <span>{meta.label}</span>
+                              </div>
+                              <div className="text-[10px] text-slate-500 dark:text-slate-400">{meta.hint}</div>
+                            </div>
+                          </label>
+                          <div className="flex flex-col gap-0.5 shrink-0">
+                            <button
+                              type="button"
+                              disabled={idx === 0}
+                              onClick={() => moveRankCriterion(key, -1)}
+                              className="px-1.5 py-0.5 rounded border border-slate-300 dark:border-slate-600 text-[10px] font-bold hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-30 cursor-pointer"
+                              title="Naikkan prioritas"
+                            >
+                              ▲
+                            </button>
+                            <button
+                              type="button"
+                              disabled={idx === rankConfig.order.length - 1}
+                              onClick={() => moveRankCriterion(key, 1)}
+                              className="px-1.5 py-0.5 rounded border border-slate-300 dark:border-slate-600 text-[10px] font-bold hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-30 cursor-pointer"
+                              title="Turunkan prioritas"
+                            >
+                              ▼
+                            </button>
+                          </div>
+                        </div>
+                      )
+                    })}
+
+                    <label className={`flex items-start gap-2 px-2.5 py-2 rounded-lg border cursor-pointer ${isDark ? 'bg-emerald-950/30 border-emerald-800' : 'bg-emerald-50 border-emerald-200'}`}>
+                      <input
+                        type="checkbox"
+                        checked={Boolean(rankConfig.noTies)}
+                        onChange={() => updateRankConfig(prev => ({ ...prev, noTies: !prev.noTies }))}
+                        className="w-4 h-4 mt-0.5 rounded accent-emerald-600 cursor-pointer shrink-0"
+                      />
+                      <div>
+                        <div className="text-xs font-extrabold text-emerald-900 dark:text-emerald-200">
+                          Anti Ranking Kembar (Nomor Unik)
+                        </div>
+                        <div className="text-[10px] text-emerald-700 dark:text-emerald-300">
+                          Jika semua kriteria masih identik, urutkan unik #1, #2, #3 tanpa angka kembar.
+                        </div>
+                      </div>
+                    </label>
+                  </div>
+                  <div className="px-3 py-2 border-t border-slate-200 dark:border-slate-700 flex items-center justify-between bg-slate-50 dark:bg-slate-800/70">
+                    <button
+                      type="button"
+                      onClick={() => updateRankConfig(DEFAULT_RANK_CONFIG)}
+                      className="text-[11px] font-bold text-slate-500 hover:text-slate-800 dark:hover:text-white cursor-pointer"
+                    >
+                      Reset Default
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setRankRuleMenuOpen(false)}
+                      className="px-2.5 py-1 rounded bg-[#0F3460] text-white text-[11px] font-bold cursor-pointer"
+                    >
+                      Selesai
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+
             {/* Checklist Mapel Dropdown */}
             <div className="relative">
               <button
                 type="button"
-                onClick={() => setMapelPickerOpen(prev => !prev)}
+                onClick={() => { setMapelPickerOpen(prev => !prev); setRankRuleMenuOpen(false) }}
                 className={`px-3 py-1.5 rounded-lg border text-xs font-extrabold flex items-center gap-1.5 cursor-pointer transition-colors ${
                   hiddenMapelIds.length > 0
                     ? 'bg-amber-100 border-amber-400 text-amber-900'
@@ -1022,7 +1275,14 @@ export default function MasterLegerSection({ activeTa, onClose, initialSemesterI
                         <td className={`px-2 py-2 border-r ${isDark ? 'border-slate-800' : 'border-slate-200'} text-center font-black`}>
                           {s.predikat}
                         </td>
-                        <td className={`px-2 py-2 border-r ${isDark ? 'border-slate-800' : 'border-slate-200'} text-center font-extrabold`}>
+                        <td
+                          className={`px-2 py-2 border-r ${isDark ? 'border-slate-800' : 'border-slate-200'} text-center font-extrabold`}
+                          title={
+                            s.displayRank
+                              ? `Peringkat #${s.displayRank} • Rerata ${fmt2(s.avgScore)} | Poin: ${s.totalPoin ?? '—'} | S/I/A: ${s.sakit}/${s.izin}/${s.alpha} | Ekskul: ${s.ekskulSummary || '-'}`
+                              : ''
+                          }
+                        >
                           {s.displayRank ? `#${s.displayRank}` : '—'}
                         </td>
                         <td className={`px-2 py-2 border-r ${isDark ? 'border-slate-800' : 'border-slate-200'} text-center font-mono text-[11px]`}>
