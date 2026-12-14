@@ -450,10 +450,14 @@ export default function MasterLegerSection({ activeTa, onClose, initialSemesterI
     } else if (quickFilter === 'attention') {
       rows = rows.filter(r => r.needsAttention)
     } else if (quickFilter === 'top10') {
-      rows = [...rows]
-        .filter(r => r.avgScore !== null)
-        .sort((a, b) => (b.avgScore - a.avgScore) || (b.totalScore - a.totalScore))
-        .slice(0, 10)
+      if (selectedKelas === 'ALL' && selectedTingkat === 'ALL') {
+        rows = effectiveDataset.grades.flatMap(g => effectiveDataset.topByGrade[g] || [])
+      } else {
+        rows = [...rows]
+          .filter(r => r.avgScore !== null)
+          .sort((a, b) => compareStudentsForRank(a, b, rankConfig))
+          .slice(0, 10)
+      }
     }
 
     const q = searchQuery.trim().toLowerCase()
@@ -466,36 +470,12 @@ export default function MasterLegerSection({ activeTa, onClose, initialSemesterI
       )
     }
 
-    // Hitung rank dinamis sesuai cakupan data yang sedang ditampilkan:
-    // - 1 kelas spesifik -> rankKelas
-    // - 1 tingkat (Semua Rombel) -> rankAngkatan
-    // - Semua Tingkat & Semua Rombel (Sekolah) -> rank lintas semua siswa tampil
-    let scopeRows = effectiveDataset.studentRows
-    if (selectedTingkat !== 'ALL') scopeRows = scopeRows.filter(r => r.tingkat === selectedTingkat)
-    if (selectedKelas !== 'ALL') scopeRows = scopeRows.filter(r => r.kelas === selectedKelas)
-
-    const scopeRanked = scopeRows
-      .filter(r => r.avgScore !== null)
-      .sort((a, b) => compareStudentsForRank(a, b, rankConfig))
-    const scopeRankByNisn = new Map()
-    const scopeRankByKey = new Map()
-    scopeRanked.forEach((r, idx) => {
-      scopeRankByNisn.set(r.nisn, idx + 1)
-      const k = buildRankTieKey(r, decimalPlaces, rankConfig)
-      if (!scopeRankByKey.has(k)) scopeRankByKey.set(k, idx + 1)
-    })
-
-    rows = rows.map(r => {
-      let displayRank = r.rankKelas
-      if (selectedKelas === 'ALL' && selectedTingkat !== 'ALL') {
-        displayRank = r.rankAngkatan
-      } else if (selectedKelas === 'ALL' && selectedTingkat === 'ALL') {
-        displayRank = r.avgScore !== null
-          ? (rankConfig.noTies ? scopeRankByNisn.get(r.nisn) : scopeRankByKey.get(buildRankTieKey(r, decimalPlaces, rankConfig)))
-          : null
-      }
-      return { ...r, displayRank }
-    })
+    // Ranking selalu per jenjang/tingkat paralel (Kelas 7 sendiri, 8 sendiri, 9 sendiri) saat Semua Rombel,
+    // atau per kelas spesifik (rankKelas) saat filter 1 kelas aktif.
+    rows = rows.map(r => ({
+      ...r,
+      displayRank: selectedKelas !== 'ALL' ? r.rankKelas : r.rankAngkatan
+    }))
 
     // Sorting
     if (sortBy.key !== 'default') {
@@ -505,7 +485,7 @@ export default function MasterLegerSection({ activeTa, onClose, initialSemesterI
         if (sortBy.key === 'kelas') return a.kelas.localeCompare(b.kelas) * dir
         if (sortBy.key === 'avg') return (((a.avgScore ?? -1) - (b.avgScore ?? -1)) * dir) || (((a.totalScore ?? -1) - (b.totalScore ?? -1)) * dir) || compareStudentsForRank(a, b, rankConfig)
         if (sortBy.key === 'total') return (((a.totalScore ?? -1) - (b.totalScore ?? -1)) * dir) || (((a.avgScore ?? -1) - (b.avgScore ?? -1)) * dir) || compareStudentsForRank(a, b, rankConfig)
-        if (sortBy.key === 'rank') return (((a.displayRank ?? 9999) - (b.displayRank ?? 9999)) * dir) || compareStudentsForRank(a, b, rankConfig)
+        if (sortBy.key === 'rank') return (((a.displayRank ?? 9999) - (b.displayRank ?? 9999)) * dir) || ((Number(a.tingkat) || 99) - (Number(b.tingkat) || 99)) || compareStudentsForRank(a, b, rankConfig)
         if (sortBy.key === 'remedial') return (a.belowKkmCount - b.belowKkmCount) * dir
         if (sortBy.key.startsWith('mapel:')) {
           const mid = sortBy.key.slice(6)
@@ -1172,9 +1152,9 @@ export default function MasterLegerSection({ activeTa, onClose, initialSemesterI
                     onClick={() => toggleSort('rank')}
                     className="px-2 py-2.5 border-r border-indigo-700 bg-indigo-900 text-center cursor-pointer hover:bg-indigo-800"
                     style={{ minWidth: 64 }}
-                    title={selectedKelas !== 'ALL' ? `Peringkat di Kelas ${selectedKelas}` : selectedTingkat !== 'ALL' ? `Peringkat Paralel Tingkat Kelas ${selectedTingkat}` : 'Peringkat Seluruh Sekolah'}
+                    title={selectedKelas !== 'ALL' ? `Peringkat di Kelas ${selectedKelas}` : selectedTingkat !== 'ALL' ? `Peringkat Paralel Tingkat Kelas ${selectedTingkat}` : 'Peringkat Paralel per Tingkat (Kelas 7, 8, & 9 masing-masing #1..N)'}
                   >
-                    {selectedKelas !== 'ALL' ? 'Rank' : selectedTingkat !== 'ALL' ? `Rank K${selectedTingkat}` : 'Rank Skl'} {sortBy.key === 'rank' ? (sortBy.dir === 'asc' ? '▲' : '▼') : ''}
+                    {selectedKelas !== 'ALL' ? 'Rank' : selectedTingkat !== 'ALL' ? `Rank K${selectedTingkat}` : 'Rank Tkt'} {sortBy.key === 'rank' ? (sortBy.dir === 'asc' ? '▲' : '▼') : ''}
                   </th>
                   <th className="px-2 py-2.5 border-r border-teal-700 bg-teal-900 text-center" style={{ minWidth: 68 }} title="Sakit / Izin / Alpha">
                     S / I / A
