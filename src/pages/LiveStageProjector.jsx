@@ -47,9 +47,11 @@ export default function LiveStageProjector() {
     blackout: false
   })
   const [customVideoUrl, setCustomVideoUrl] = useState('')
+  const [slideMediaUrls, setSlideMediaUrls] = useState({})
   const [isFullscreen, setIsFullscreen] = useState(false)
 
   const videoUrlRef = useRef('')
+  const slideMediaUrlsRef = useRef({})
 
   useEffect(() => {
     document.title = 'Layar Proyektor • Live Stage Apresiasi eBudimulia'
@@ -75,6 +77,17 @@ export default function LiveStageProjector() {
         } catch (err) {
           console.warn('Gagal memuat video background di layar proyektor:', err)
         }
+      } else if (msg.type === 'SLIDE_MEDIA_BLOB' && msg.slideId && msg.blob) {
+        try {
+          if (slideMediaUrlsRef.current[msg.slideId]) {
+            URL.revokeObjectURL(slideMediaUrlsRef.current[msg.slideId])
+          }
+          const nextUrl = URL.createObjectURL(msg.blob)
+          slideMediaUrlsRef.current[msg.slideId] = nextUrl
+          setSlideMediaUrls((prev) => ({ ...prev, [msg.slideId]: nextUrl }))
+        } catch (err) {
+          console.warn('Gagal memuat media slide di layar proyektor:', err)
+        }
       } else if (msg.type === 'TRIGGER_CONFETTI') {
         setStageState((prev) => ({ ...prev, confettiKey: Date.now() }))
       } else if (msg.type === 'PING') {
@@ -94,6 +107,9 @@ export default function LiveStageProjector() {
       channel.postMessage({ type: 'PROJECTOR_CLOSED' })
       channel.close()
       if (videoUrlRef.current) URL.revokeObjectURL(videoUrlRef.current)
+      Object.values(slideMediaUrlsRef.current).forEach((u) => {
+        try { URL.revokeObjectURL(u) } catch {}
+      })
     }
   }, [])
 
@@ -140,6 +156,11 @@ export default function LiveStageProjector() {
     }
   }, [])
 
+  const effectiveSlide =
+    stageState.slide?.type === 'media' && slideMediaUrls[stageState.slide.id]
+      ? { ...stageState.slide, mediaUrl: slideMediaUrls[stageState.slide.id] }
+      : stageState.slide
+
   return (
     <div
       onClick={() => {
@@ -150,7 +171,7 @@ export default function LiveStageProjector() {
       style={{ cursor: isFullscreen ? 'none' : 'default' }}
     >
       <LiveStageCanvas
-        slide={stageState.slide}
+        slide={effectiveSlide}
         liveKey={stageState.liveKey}
         stageTheme={stageState.stageTheme}
         transitionType={stageState.transitionType}
@@ -163,6 +184,7 @@ export default function LiveStageProjector() {
         standby={stageState.standby}
         lowerThird={stageState.lowerThird}
         animateEntrance={true}
+        allowMediaAudio={true}
         confettiKey={stageState.confettiKey}
         blackout={stageState.blackout}
       />

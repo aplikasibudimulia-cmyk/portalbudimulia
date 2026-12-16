@@ -659,7 +659,7 @@ function ThemeDividerLine({ theme, assets, width = 640, style = {} }) {
   )
 }
 
-function SlideContent({ slide, schoolName, semesterLabel, logoUrl, isGreenscreen, assets, theme, animate }) {
+function SlideContent({ slide, schoolName, semesterLabel, logoUrl, isGreenscreen, assets, theme, animate, allowMediaAudio = false, liveKey = 0 }) {
   if (!slide) {
     return (
       <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', color: theme.mutedColor, fontFamily: "'Plus Jakarta Sans', sans-serif", fontSize: 26, fontWeight: 700 }}>
@@ -1138,9 +1138,27 @@ function SlideContent({ slide, schoolName, semesterLabel, logoUrl, isGreenscreen
       {slide.type === 'media' && (
         <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', background: isGreenscreen ? 'transparent' : '#000', animation: anim('ebmGalaFadeIn', 0, 500) }}>
           {slide.mediaKind === 'video' ? (
-            <video src={slide.mediaUrl} autoPlay loop muted playsInline style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
-          ) : (
+            slide.mediaUrl ? (
+              <video
+                key={`${slide.id}-${liveKey}`}
+                src={slide.mediaUrl}
+                autoPlay={Boolean(animate)}
+                loop={Boolean(slide.videoLoop)}
+                muted={!allowMediaAudio || Boolean(slide.videoMuted)}
+                playsInline
+                style={{ width: '100%', height: '100%', objectFit: 'contain' }}
+              />
+            ) : (
+              <div style={{ color: '#94A3B8', fontFamily: "'Plus Jakarta Sans', sans-serif", fontSize: 28, fontWeight: 600 }}>
+                Memuat video...
+              </div>
+            )
+          ) : slide.mediaUrl ? (
             <img src={slide.mediaUrl} alt={slide.label || ''} style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
+          ) : (
+            <div style={{ color: '#94A3B8', fontFamily: "'Plus Jakarta Sans', sans-serif", fontSize: 28, fontWeight: 600 }}>
+              Memuat gambar...
+            </div>
           )}
         </div>
       )}
@@ -1220,6 +1238,7 @@ export default function LiveStageCanvas({
   standby = false,
   lowerThird = null,
   animateEntrance = true,
+  allowMediaAudio = false,
   confettiKey = 0,
   blackout = false
 }) {
@@ -1347,6 +1366,8 @@ export default function LiveStageCanvas({
               assets={assets}
               theme={theme}
               animate={animateEntrance}
+              allowMediaAudio={allowMediaAudio}
+              liveKey={renderedKey}
             />
           </div>
         )}
