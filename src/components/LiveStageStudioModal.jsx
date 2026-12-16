@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { get as idbGet, set as idbSet } from 'idb-keyval'
+import { del as idbDel, get as idbGet, set as idbSet } from 'idb-keyval'
 import {
   IconArrowsExchange,
   IconBook,
@@ -51,9 +51,11 @@ const STORAGE_OVERRIDES_KEY = 'ebm_live_stage_overrides_v2'
 const STORAGE_META_KEY = 'ebm_live_stage_meta_v2'
 const STORAGE_AUDIO_LINKS_KEY = 'ebm_live_stage_audio_links_v1'
 const STORAGE_SCENE_ORDER_KEY = 'ebm_live_stage_scene_order_v1'
+const STORAGE_CUSTOM_SCENES_META_KEY = 'ebm_live_stage_custom_scenes_meta_v1'
 const IDB_AUDIO_TRACKS_KEY = 'ebm_live_stage_audio_tracks_idb_v1'
 const IDB_BG_VIDEO_KEY = 'ebm_live_stage_bg_video_idb_v1'
 const IDB_CUSTOM_SCENES_KEY = 'ebm_live_stage_custom_scenes_idb_v1'
+const IDB_SLIDE_BLOB_PREFIX = 'ebm_live_stage_slide_blob_v1_'
 const DEFAULT_SCENE_ORDER = ['cover', 'sambutan', 'akademik', 'perpustakaan', 'closing']
 
 const fmtAudioTime = (sec) => {
@@ -247,7 +249,13 @@ export default function LiveStageStudioModal({
     } catch {}
     return DEFAULT_LIBRARY_AWARDS
   })
-  const [customScenes, setCustomScenes] = useState([])
+  const [customScenes, setCustomScenes] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(STORAGE_CUSTOM_SCENES_META_KEY) || 'null')
+      if (Array.isArray(saved) && saved.length > 0) return saved
+    } catch {}
+    return []
+  })
   const [sceneOrder, setSceneOrder] = useState(() => {
     try {
       const saved = JSON.parse(localStorage.getItem(STORAGE_SCENE_ORDER_KEY) || 'null')
@@ -356,6 +364,19 @@ export default function LiveStageStudioModal({
   useEffect(() => {
     try { localStorage.setItem(STORAGE_SCENE_ORDER_KEY, JSON.stringify(sceneOrder)) } catch {}
   }, [sceneOrder])
+  useEffect(() => {
+    try {
+      const metaOnly = customScenes.map((sc) => ({
+        id: sc.id,
+        name: sc.name,
+        slides: (sc.slides || []).map((sl) => {
+          const { mediaUrl: _u, blob: _b, ...rest } = sl
+          return rest
+        })
+      }))
+      localStorage.setItem(STORAGE_CUSTOM_SCENES_META_KEY, JSON.stringify(metaOnly))
+    } catch {}
+  }, [customScenes])
 
   // Helper membuat HTMLAudioElement + event listener untuk 1 track (dipakai saat upload baru maupun restore dari IndexedDB)
   const attachAudioElement = useCallback((id, url, loop = false, startTime = 0) => {
@@ -396,16 +417,20 @@ export default function LiveStageStudioModal({
     return audioEl
   }, [])
 
-  // Restore daftar audio & video background MP4 dari IndexedDB saat Studio dibuka!
+  // Restore daftar audio, video background MP4, & scene custom dari IndexedDB secara PARALEL (kebal StrictMode / HMR!)
   useEffect(() => {
-    if (!open || audioHydratedRef.current) return
-    audioHydratedRef.current = true
+    if (!open) {
+      audioHydratedRef.current = false
+      return
+    }
+    if (audioHydratedRef.current) return
     let cancelled = false
 
     const hydrateMediaFromIdb = async () => {
-      try {
-        const savedTracks = await idbGet(IDB_AUDIO_TRACKS_KEY)
-        if (!cancelled && Array.isArray(savedTracks) && savedTracks.length > 0) {
+      const hydrateAudio = async () => {
+        try {
+          const savedTracks = await idbGet(IDB_AUDIO_TRACKS_KEY)
+          if (cancelled || !Array.isArray(savedTracks) || savedTracks.length === 0) return
           const restored = []
           for (const item of savedTracks) {
             if (!item?.id || !item?.blob) continue
@@ -424,44 +449,105 @@ export default function LiveStageStudioModal({
               duration: 0
             })
           }
-          if (restored.length > 0) setAudioTracks(restored)
+          if (!cancelled && restored.length > 0) setAudioTracks(restored)
+        } catch (err) {
+          console.warn('Gagal memulihkan daftar audio dari IndexedDB:', err)
         }
-      } catch (err) {
-        console.warn('Gagal memulihkan daftar audio dari IndexedDB:', err)
       }
 
-      try {
-        const savedVideo = await idbGet(IDB_BG_VIDEO_KEY)
-        if (!cancelled && savedVideo?.blob) {
-          const url = URL.createObjectURL(savedVideo.blob)
-          customVideoBlobRef.current = savedVideo.blob
-          setCustomVideoUrl(url)
-          setCustomVideoName(savedVideo.name || 'Video Background')
+      const hydrateBgVideo = async () => {
+        try {
+          const savedVideo = await idbGet(IDB_BG_VIDEO_KEY)
+          if (!cancelled && savedVideo?.blob) {
+            const url = URL.createObjectURL(savedVideo.blob)
+            customVideoBlobRef.current = savedVideo.blob
+            setCustomVideoUrl(url)
+            setCustomVideoName(savedVideo.name || 'Video Background')
+          }
+        } catch (err) {
+          console.warn('Gagal memulihkan video background dari IndexedDB:', err)
         }
-      } catch (err) {
-        console.warn('Gagal memulihkan video background dari IndexedDB:', err)
       }
 
-      try {
-        const savedCustomScenes = await idbGet(IDB_CUSTOM_SCENES_KEY)
-        if (!cancelled && Array.isArray(savedCustomScenes) && savedCustomScenes.length > 0) {
-          const restoredScenes = savedCustomScenes.map((sc) => ({
-            id: sc.id,
-            name: sc.name || 'Scene Custom',
-            slides: (sc.slides || []).map((sl) => {
-              if (sl.type === 'media' && sl.blob) {
-                const url = URL.createObjectURL(sl.blob)
-                customSlideBlobsRef.current[sl.id] = sl.blob
-                const { blob: _b, ...rest } = sl
-                return { ...rest, mediaUrl: url }
-              }
-              return sl
-            })
-          }))
-          setCustomScenes(restoredScenes)
+      const hydrateCustomScenes = async () => {
+        try {
+          let metaScenes = []
+          try {
+            const rawMeta = JSON.parse(localStorage.getItem(STORAGE_CUSTOM_SCENES_META_KEY) || 'null')
+            if (Array.isArray(rawMeta)) metaScenes = rawMeta
+          } catch {}
+
+          // Jika localStorage masih kosong (misal migrasi dari versi lama), baca dari IDB_CUSTOM_SCENES_KEY
+          if (metaScenes.length === 0) {
+            const legacyScenes = await idbGet(IDB_CUSTOM_SCENES_KEY)
+            if (!cancelled && Array.isArray(legacyScenes) && legacyScenes.length > 0) {
+              const restoredLegacy = await Promise.all(
+                legacyScenes.map(async (sc) => ({
+                  id: sc.id,
+                  name: sc.name || 'Scene Custom',
+                  slides: await Promise.all(
+                    (sc.slides || []).map(async (sl) => {
+                      if (sl.type === 'media' && sl.blob) {
+                        const url = URL.createObjectURL(sl.blob)
+                        customSlideBlobsRef.current[sl.id] = sl.blob
+                        // Migrasi ke per-slide blob key agar super cepat
+                        idbSet(IDB_SLIDE_BLOB_PREFIX + sl.id, sl.blob).catch(() => {})
+                        const { blob: _b, ...rest } = sl
+                        return { ...rest, mediaUrl: url }
+                      }
+                      return sl
+                    })
+                  )
+                }))
+              )
+              if (!cancelled) setCustomScenes(restoredLegacy)
+              return
+            }
+          }
+
+          if (metaScenes.length > 0) {
+            // Hydrate blob untuk setiap slide media dari key per-slide (dan fallback legacy jika belum termigrasi)
+            let legacyBlobMap = null
+            const hydrated = await Promise.all(
+              metaScenes.map(async (sc) => ({
+                ...sc,
+                slides: await Promise.all(
+                  (sc.slides || []).map(async (sl) => {
+                    if (sl.type !== 'media') return sl
+                    let blob = customSlideBlobsRef.current[sl.id] || (await idbGet(IDB_SLIDE_BLOB_PREFIX + sl.id))
+                    if (!blob) {
+                      if (!legacyBlobMap) {
+                        legacyBlobMap = {}
+                        const leg = await idbGet(IDB_CUSTOM_SCENES_KEY)
+                        if (Array.isArray(leg)) {
+                          leg.forEach((lsc) => (lsc.slides || []).forEach((lsl) => {
+                            if (lsl?.id && lsl?.blob) legacyBlobMap[lsl.id] = lsl.blob
+                          }))
+                        }
+                      }
+                      blob = legacyBlobMap[sl.id]
+                      if (blob) idbSet(IDB_SLIDE_BLOB_PREFIX + sl.id, blob).catch(() => {})
+                    }
+                    if (blob) {
+                      const url = URL.createObjectURL(blob)
+                      customSlideBlobsRef.current[sl.id] = blob
+                      return { ...sl, mediaUrl: url }
+                    }
+                    return sl
+                  })
+                )
+              }))
+            )
+            if (!cancelled) setCustomScenes(hydrated)
+          }
+        } catch (err) {
+          console.warn('Gagal memulihkan scene custom dari IndexedDB:', err)
         }
-      } catch (err) {
-        console.warn('Gagal memulihkan scene custom dari IndexedDB:', err)
+      }
+
+      await Promise.allSettled([hydrateAudio(), hydrateBgVideo(), hydrateCustomScenes()])
+      if (!cancelled) {
+        audioHydratedRef.current = true
       }
     }
 
@@ -488,18 +574,23 @@ export default function LiveStageStudioModal({
 
   const persistCustomScenesToIdb = useCallback((scenesList) => {
     try {
-      const payload = scenesList.map((sc) => ({
+      const metaOnly = scenesList.map((sc) => ({
         id: sc.id,
         name: sc.name,
         slides: (sc.slides || []).map((sl) => {
-          if (sl.type === 'media') {
-            const { mediaUrl: _u, ...rest } = sl
-            return { ...rest, blob: customSlideBlobsRef.current[sl.id] || null }
-          }
-          return sl
+          const { mediaUrl: _u, blob: _b, ...rest } = sl
+          return rest
         })
       }))
-      idbSet(IDB_CUSTOM_SCENES_KEY, payload).catch(() => {})
+      localStorage.setItem(STORAGE_CUSTOM_SCENES_META_KEY, JSON.stringify(metaOnly))
+      // Pastikan setiap media slide yang punya blob juga tersimpan di per-slide IndexedDB key
+      scenesList.forEach((sc) => {
+        ;(sc.slides || []).forEach((sl) => {
+          if (sl.type === 'media' && customSlideBlobsRef.current[sl.id]) {
+            idbSet(IDB_SLIDE_BLOB_PREFIX + sl.id, customSlideBlobsRef.current[sl.id]).catch(() => {})
+          }
+        })
+      })
     } catch {}
   }, [])
 
@@ -1552,6 +1643,7 @@ export default function LiveStageStudioModal({
             try { URL.revokeObjectURL(sl.mediaUrl) } catch {}
           }
           delete customSlideBlobsRef.current[sl.id]
+          idbDel(IDB_SLIDE_BLOB_PREFIX + sl.id).catch(() => {})
         })
         setCustomScenes((prev) => {
           const next = prev.filter((sc) => sc.id !== sceneId)
@@ -1576,6 +1668,7 @@ export default function LiveStageStudioModal({
       const slideId = `media-${Date.now()}-${idx}`
       const mediaUrl = URL.createObjectURL(file)
       customSlideBlobsRef.current[slideId] = file
+      idbSet(IDB_SLIDE_BLOB_PREFIX + slideId, file).catch(() => {})
       channelRef.current?.postMessage({ type: 'SLIDE_MEDIA_BLOB', slideId, blob: file })
       return {
         id: slideId,
@@ -1682,6 +1775,7 @@ export default function LiveStageStudioModal({
           try { URL.revokeObjectURL(targetSlide.mediaUrl) } catch {}
         }
         delete customSlideBlobsRef.current[slideId]
+        idbDel(IDB_SLIDE_BLOB_PREFIX + slideId).catch(() => {})
 
         setCustomScenes((prev) => {
           const next = prev.map((sc) => {
