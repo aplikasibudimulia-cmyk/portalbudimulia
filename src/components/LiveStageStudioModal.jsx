@@ -23,6 +23,8 @@ import {
   IconPlayerPlay,
   IconPlus,
   IconPresentation,
+  IconRefresh,
+  IconRepeat,
   IconSearch,
   IconSparkles,
   IconTrash,
@@ -45,97 +47,11 @@ const STORAGE_TEXTS_KEY = 'ebm_live_stage_texts_v2'
 const STORAGE_OVERRIDES_KEY = 'ebm_live_stage_overrides_v2'
 const STORAGE_META_KEY = 'ebm_live_stage_meta_v2'
 
-// Built-in Web Audio API ceremonial cues (langsung bisa dipakai walau belum upload MP3)
-function playBuiltInCue(padId) {
-  try {
-    const AudioCtx = window.AudioContext || window.webkitAudioContext
-    if (!AudioCtx) return
-    const ctx = new AudioCtx()
-    const now = ctx.currentTime
-
-    if (padId === 'entrance') {
-      // Ceremonial warm brass-pad chord swell (C4-E4-G4-B4-D5)
-      ;[261.63, 329.63, 392.0, 493.88, 587.33].forEach((freq, i) => {
-        const osc = ctx.createOscillator()
-        const gain = ctx.createGain()
-        osc.type = 'triangle'
-        osc.frequency.setValueAtTime(freq, now + i * 0.08)
-        gain.gain.setValueAtTime(0.001, now + i * 0.08)
-        gain.gain.linearRampToValueAtTime(0.11, now + i * 0.08 + 0.25)
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 2.1)
-        osc.connect(gain)
-        gain.connect(ctx.destination)
-        osc.start(now + i * 0.08)
-        osc.stop(now + 2.2)
-      })
-    } else if (padId === 'drumroll') {
-      // Dramatic rising snare/timpani suspense roll (2.2s)
-      const totalHits = 32
-      for (let i = 0; i < totalHits; i++) {
-        const t = now + i * 0.062
-        const bufSize = Math.floor(ctx.sampleRate * 0.045)
-        const buf = ctx.createBuffer(1, bufSize, ctx.sampleRate)
-        const data = buf.getChannelData(0)
-        for (let j = 0; j < bufSize; j++) data[j] = (Math.random() * 2 - 1) * Math.exp(-j / (bufSize * 0.35))
-        const src = ctx.createBufferSource()
-        src.buffer = buf
-        const filter = ctx.createBiquadFilter()
-        filter.type = 'bandpass'
-        filter.frequency.setValueAtTime(240 + i * 18, t)
-        const gain = ctx.createGain()
-        const amp = 0.05 + (i / totalHits) * 0.28
-        gain.gain.setValueAtTime(amp, t)
-        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.05)
-        src.connect(filter)
-        filter.connect(gain)
-        gain.connect(ctx.destination)
-        src.start(t)
-      }
-    } else if (padId === 'fanfare') {
-      // Triumphant Winner Fanfare (G4 -> C5 -> E5 -> G5 -> C6)
-      const notes = [
-        { f: 392.0, t: 0, d: 0.16 },
-        { f: 523.25, t: 0.15, d: 0.16 },
-        { f: 659.25, t: 0.3, d: 0.18 },
-        { f: 783.99, t: 0.48, d: 0.24 },
-        { f: 1046.5, t: 0.72, d: 1.25 }
-      ]
-      notes.forEach((n) => {
-        const osc = ctx.createOscillator()
-        const gain = ctx.createGain()
-        osc.type = 'sawtooth'
-        const filter = ctx.createBiquadFilter()
-        filter.type = 'lowpass'
-        filter.frequency.setValueAtTime(1800, now + n.t)
-        osc.frequency.setValueAtTime(n.f, now + n.t)
-        gain.gain.setValueAtTime(0.001, now + n.t)
-        gain.gain.linearRampToValueAtTime(0.14, now + n.t + 0.03)
-        gain.gain.exponentialRampToValueAtTime(0.001, now + n.t + n.d)
-        osc.connect(filter)
-        filter.connect(gain)
-        gain.connect(ctx.destination)
-        osc.start(now + n.t)
-        osc.stop(now + n.t + n.d + 0.05)
-      })
-    } else {
-      // Broadcast Sting Chime
-      ;[523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
-        const osc = ctx.createOscillator()
-        const gain = ctx.createGain()
-        osc.type = 'sine'
-        osc.frequency.setValueAtTime(f, now + i * 0.06)
-        gain.gain.setValueAtTime(0.14, now + i * 0.06)
-        gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.06 + 0.9)
-        osc.connect(gain)
-        gain.connect(ctx.destination)
-        osc.start(now + i * 0.06)
-        osc.stop(now + i * 0.06 + 0.95)
-      })
-    }
-    setTimeout(() => { try { ctx.close() } catch {} }, 3000)
-  } catch {
-    // ignore if AudioContext blocked
-  }
+const fmtAudioTime = (sec) => {
+  if (!Number.isFinite(sec) || sec < 0) return '00:00'
+  const m = Math.floor(sec / 60)
+  const s = Math.floor(sec % 60)
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`
 }
 
 const DEFAULT_SPEAKERS = [
@@ -349,24 +265,14 @@ export default function LiveStageStudioModal({
     subtitle: 'Dimohon para penerima penghargaan bersiap di sisi kiri panggung.'
   })
 
-  // Broadcast Audio Deck (BGM + 4 SFX Cue Pads)
-  const [bgmUrl, setBgmUrl] = useState('')
-  const [bgmName, setBgmName] = useState('')
-  const [bgmPlaying, setBgmPlaying] = useState(false)
-  const [bgmVolume, setBgmVolume] = useState(0.75)
-  const [bgmDucked, setBgmDucked] = useState(false)
-  const bgmAudioRef = useRef(null)
-  const bgmInputRef = useRef(null)
-  const bgmFadeTimerRef = useRef(null)
-
-  const [sfxPads, setSfxPads] = useState([
-    { id: 'entrance', key: '1', label: 'Sambutan / Masuk Panggung', url: '', fileName: '' },
-    { id: 'drumroll', key: '2', label: 'Drumroll / Suspense Top 3', url: '', fileName: '' },
-    { id: 'fanfare', key: '3', label: 'Fanfare Juara', url: '', fileName: '' },
-    { id: 'chime', key: '4', label: 'Bumper / Tepuk Tangan', url: '', fileName: '' }
-  ])
-  const [activeSfxId, setActiveSfxId] = useState('')
-  const sfxAudioRef = useRef(null)
+  // Exclusive Broadcast Audio Playlist (1 audio aktif pada satu waktu — nol saling menimpa!)
+  const [audioTracks, setAudioTracks] = useState([]) // [{ id, name, fileName, url, loop, currentTime, duration }]
+  const [playingTrackId, setPlayingTrackId] = useState(null)
+  const [masterVolume, setMasterVolume] = useState(0.8)
+  const [audioDucked, setAudioDucked] = useState(false)
+  const audioInstancesRef = useRef({}) // { [trackId]: HTMLAudioElement }
+  const audioFileInputRef = useRef(null)
+  const audioFadeTimerRef = useRef(null)
 
   // Single-Screen Presentation Mode (1 Monitor / Mirror Display)
   const [singleScreenPresent, setSingleScreenPresent] = useState(false)
@@ -951,100 +857,170 @@ export default function LiveStageStudioModal({
     channelRef.current?.postMessage({ type: 'TRIGGER_CONFETTI' })
   }, [])
 
-  // ─── BROADCAST AUDIO DECK ENGINE (SMOOTH RAMP DUCKING, FADE OUT & SFX PADS) ───
-  const rampBgmVolume = useCallback((targetVol, durationMs = 550, onDone = null) => {
-    const el = bgmAudioRef.current
-    if (!el) return
-    if (bgmFadeTimerRef.current) clearInterval(bgmFadeTimerRef.current)
-    const startVol = el.volume
+  // ─── EXCLUSIVE BROADCAST AUDIO ENGINE (ANTI-OVERLAP + RESUME / RESTART) ───
+  const stopFadeTimer = useCallback(() => {
+    if (audioFadeTimerRef.current) {
+      clearInterval(audioFadeTimerRef.current)
+      audioFadeTimerRef.current = null
+    }
+  }, [])
+
+  const rampTrackVolume = useCallback((audioEl, targetVol, durationMs = 500, onDone = null) => {
+    if (!audioEl) return
+    stopFadeTimer()
+    const startVol = audioEl.volume
     const steps = Math.max(1, Math.round(durationMs / 30))
     let step = 0
-    bgmFadeTimerRef.current = setInterval(() => {
+    audioFadeTimerRef.current = setInterval(() => {
       step++
       const ratio = Math.min(1, step / steps)
-      el.volume = Math.max(0, Math.min(1, startVol + (targetVol - startVol) * ratio))
+      audioEl.volume = Math.max(0, Math.min(1, startVol + (targetVol - startVol) * ratio))
       if (ratio >= 1) {
-        clearInterval(bgmFadeTimerRef.current)
-        bgmFadeTimerRef.current = null
+        stopFadeTimer()
         if (onDone) onDone()
       }
     }, 30)
-  }, [])
+  }, [stopFadeTimer])
 
-  const handleToggleBgmPlay = useCallback(() => {
-    const el = bgmAudioRef.current
-    if (!el || !bgmUrl) {
-      bgmInputRef.current?.click()
+  // Pause semua audio selain targetId dan simpan posisi detiknya
+  const pauseAllOtherTracks = useCallback((exceptId = null) => {
+    stopFadeTimer()
+    Object.entries(audioInstancesRef.current).forEach(([id, el]) => {
+      if (id !== exceptId && el && !el.paused) {
+        el.pause()
+      }
+    })
+  }, [stopFadeTimer])
+
+  const handlePlayTrack = useCallback((trackId, { restart = false } = {}) => {
+    const el = audioInstancesRef.current[trackId]
+    if (!el) return
+
+    // Jika track yang sama sedang play & bukan perintah restart -> pause saja
+    if (playingTrackId === trackId && !el.paused && !restart) {
+      el.pause()
+      setPlayingTrackId(null)
       return
     }
-    if (el.paused) {
-      el.volume = bgmDucked ? Math.min(0.2, bgmVolume * 0.25) : bgmVolume
-      el.play().then(() => setBgmPlaying(true)).catch(() => {})
-    } else {
-      el.pause()
-      setBgmPlaying(false)
+
+    // Pause semua audio lain dulu supaya TIDAK PERNAH menimpa!
+    pauseAllOtherTracks(trackId)
+
+    if (restart) {
+      el.currentTime = 0
     }
-  }, [bgmUrl, bgmDucked, bgmVolume])
+    el.volume = audioDucked ? Math.min(0.2, masterVolume * 0.25) : masterVolume
+    el.play()
+      .then(() => setPlayingTrackId(trackId))
+      .catch(() => {})
+  }, [playingTrackId, pauseAllOtherTracks, audioDucked, masterVolume])
 
-  const handleToggleBgmDuck = useCallback(() => {
-    const nextDuck = !bgmDucked
-    setBgmDucked(nextDuck)
-    const target = nextDuck ? Math.min(0.18, bgmVolume * 0.25) : bgmVolume
-    rampBgmVolume(target, 550)
-  }, [bgmDucked, bgmVolume, rampBgmVolume])
+  const handleToggleAudioDuck = useCallback(() => {
+    const nextDuck = !audioDucked
+    setAudioDucked(nextDuck)
+    const activeEl = playingTrackId ? audioInstancesRef.current[playingTrackId] : null
+    if (activeEl && !activeEl.paused) {
+      const target = nextDuck ? Math.min(0.2, masterVolume * 0.25) : masterVolume
+      rampTrackVolume(activeEl, target, 500)
+    }
+  }, [audioDucked, playingTrackId, masterVolume, rampTrackVolume])
 
-  const handleFadeOutBgm = useCallback(() => {
-    const el = bgmAudioRef.current
-    if (!el || el.paused) return
-    rampBgmVolume(0, 1400, () => {
-      el.pause()
-      setBgmPlaying(false)
-      el.volume = bgmVolume
-      setBgmDucked(false)
+  const handleFadeOutActiveAudio = useCallback(() => {
+    const activeEl = playingTrackId ? audioInstancesRef.current[playingTrackId] : null
+    if (!activeEl || activeEl.paused) return
+    rampTrackVolume(activeEl, 0, 1400, () => {
+      activeEl.pause()
+      activeEl.volume = masterVolume
+      setPlayingTrackId(null)
+      setAudioDucked(false)
     })
-  }, [bgmVolume, rampBgmVolume])
+  }, [playingTrackId, masterVolume, rampTrackVolume])
 
-  const handlePlaySfxPad = useCallback((pad) => {
-    if (!pad) return
-    setActiveSfxId(pad.id)
-    setTimeout(() => setActiveSfxId((cur) => (cur === pad.id ? '' : cur)), 1400)
-    if (pad.url && sfxAudioRef.current) {
-      try {
-        sfxAudioRef.current.pause()
-        sfxAudioRef.current.src = pad.url
-        sfxAudioRef.current.currentTime = 0
-        sfxAudioRef.current.volume = 0.9
-        sfxAudioRef.current.play().catch(() => {})
-      } catch {}
-    } else {
-      playBuiltInCue(pad.id)
-    }
-  }, [])
+  const handleAddAudioFiles = (e) => {
+    const files = Array.from(e.target.files || [])
+    if (!files.length) return
 
-  const handlePickBgmFile = (e) => {
-    const file = e.target.files?.[0]
-    if (!file) return
-    if (bgmUrl) URL.revokeObjectURL(bgmUrl)
-    const url = URL.createObjectURL(file)
-    setBgmUrl(url)
-    setBgmName(file.name)
-    setBgmPlaying(false)
-    setTimeout(() => {
-      if (bgmAudioRef.current) {
-        bgmAudioRef.current.volume = bgmVolume
-        bgmAudioRef.current.play().then(() => setBgmPlaying(true)).catch(() => {})
+    const created = files.map((file, idx) => {
+      const id = `aud-${Date.now()}-${idx}`
+      const url = URL.createObjectURL(file)
+      const cleanName = file.name.replace(/\.[^.]+$/, '')
+      const audioEl = new window.Audio(url)
+      audioEl.preload = 'metadata'
+      audioEl.loop = false
+
+      audioEl.addEventListener('loadedmetadata', () => {
+        setAudioTracks((prev) =>
+          prev.map((t) => (t.id === id ? { ...t, duration: audioEl.duration || 0 } : t))
+        )
+      })
+      audioEl.addEventListener('timeupdate', () => {
+        setAudioTracks((prev) =>
+          prev.map((t) => (t.id === id ? { ...t, currentTime: audioEl.currentTime || 0 } : t))
+        )
+      })
+      audioEl.addEventListener('ended', () => {
+        if (!audioEl.loop) {
+          audioEl.currentTime = 0
+          setPlayingTrackId((cur) => (cur === id ? null : cur))
+          setAudioTracks((prev) =>
+            prev.map((t) => (t.id === id ? { ...t, currentTime: 0 } : t))
+          )
+        }
+      })
+
+      audioInstancesRef.current[id] = audioEl
+      return {
+        id,
+        name: cleanName,
+        fileName: file.name,
+        url,
+        loop: false,
+        currentTime: 0,
+        duration: 0
       }
-    }, 60)
+    })
+
+    setAudioTracks((prev) => [...prev, ...created])
     e.target.value = ''
   }
 
-  const handlePickSfxFile = (padId, e) => {
-    const file = e.target.files?.[0]
-    if (!file) return
-    const url = URL.createObjectURL(file)
-    setSfxPads((prev) => prev.map((p) => (p.id === padId ? { ...p, url, fileName: file.name } : p)))
-    e.target.value = ''
+  const handleDeleteAudioTrack = (trackId) => {
+    const el = audioInstancesRef.current[trackId]
+    if (el) {
+      el.pause()
+      el.src = ''
+      delete audioInstancesRef.current[trackId]
+    }
+    setAudioTracks((prev) => {
+      const target = prev.find((t) => t.id === trackId)
+      if (target?.url) URL.revokeObjectURL(target.url)
+      return prev.filter((t) => t.id !== trackId)
+    })
+    if (playingTrackId === trackId) setPlayingTrackId(null)
   }
+
+  const handleToggleTrackLoop = (trackId) => {
+    setAudioTracks((prev) =>
+      prev.map((t) => {
+        if (t.id !== trackId) return t
+        const nextLoop = !t.loop
+        if (audioInstancesRef.current[trackId]) {
+          audioInstancesRef.current[trackId].loop = nextLoop
+        }
+        return { ...t, loop: nextLoop }
+      })
+    )
+  }
+
+  // Cleanup audio instances saat modal ditutup
+  useEffect(() => {
+    if (open) return
+    stopFadeTimer()
+    Object.values(audioInstancesRef.current).forEach((el) => {
+      try { el.pause() } catch {}
+    })
+    setPlayingTrackId(null)
+  }, [open, stopFadeTimer])
 
   // Step across the ENTIRE rundown seamlessly in Single-Screen Present Mode
   const handleSingleScreenStep = useCallback((delta) => {
@@ -1137,18 +1113,19 @@ export default function LiveStageStudioModal({
         setBlackout((prev) => !prev)
       } else if (e.key === 'm' || e.key === 'M') {
         e.preventDefault()
-        handleToggleBgmDuck()
-      } else if (['1', '2', '3', '4'].includes(e.key)) {
-        const pad = sfxPads.find((p) => p.key === e.key)
-        if (pad) {
+        handleToggleAudioDuck()
+      } else if (/^[1-9]$/.test(e.key)) {
+        const idx = Number(e.key) - 1
+        const track = audioTracks[idx]
+        if (track) {
           e.preventDefault()
-          handlePlaySfxPad(pad)
+          handlePlayTrack(track.id)
         }
       }
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [open, singleScreenPresent, handleSingleScreenStep, exitSingleScreenPresent, handleStepSlide, handleTransitionNow, handleTriggerConfetti, handleToggleBgmDuck, handlePlaySfxPad, sfxPads])
+  }, [open, singleScreenPresent, handleSingleScreenStep, exitSingleScreenPresent, handleStepSlide, handleTransitionNow, handleTriggerConfetti, handleToggleAudioDuck, handlePlayTrack, audioTracks])
 
   // Buka Layar Proyektor ke TAB BARU via root query param (100% kebal 404 di Hostinger meski tanpa .htaccess)
   const handleOpenProjectorTab = () => {
@@ -1240,9 +1217,7 @@ export default function LiveStageStudioModal({
     <div className="fixed inset-0 z-[10025] bg-[#0D0E11] text-zinc-100 flex flex-col select-none overflow-hidden font-sans">
       <input ref={videoInputRef} type="file" accept="video/mp4,video/webm,video/quicktime" onChange={handlePickCustomVideo} className="hidden" />
       <input ref={mediaInputRef} type="file" accept="image/*,video/mp4,video/webm" onChange={handleAddCustomMediaSlide} className="hidden" />
-      <input ref={bgmInputRef} type="file" accept="audio/*" onChange={handlePickBgmFile} className="hidden" />
-      <audio ref={bgmAudioRef} src={bgmUrl || undefined} loop onEnded={() => setBgmPlaying(false)} className="hidden" />
-      <audio ref={sfxAudioRef} className="hidden" />
+      <input ref={audioFileInputRef} type="file" accept="audio/*" multiple onChange={handleAddAudioFiles} className="hidden" />
 
       {/* ─── TOP BROADCAST TOOLBAR (MATTE CARBON PRO UI) ─── */}
       <div className="h-12 px-3.5 bg-[#14161A] border-b border-[#252830] flex items-center justify-between gap-3 shrink-0">
@@ -1344,14 +1319,14 @@ export default function LiveStageStudioModal({
               setInspectorTab('audio')
             }}
             className={`px-2.5 py-1.5 rounded-md border text-[11px] font-semibold flex items-center gap-1.5 cursor-pointer ${
-              bgmPlaying
+              playingTrackId
                 ? 'bg-emerald-950/70 border-emerald-500/70 text-emerald-300'
                 : 'bg-[#1D2027] hover:bg-[#272B34] border-[#2C303A] text-zinc-200'
             }`}
-            title="Audio Deck & Soundboard (BGM + SFX 1–4)"
+            title="Daftar Audio & Musik Acara (Shortcut 1–9, M untuk Duck)"
           >
             <IconMusic size={14} />
-            <span>{bgmPlaying ? (bgmDucked ? 'BGM Ducked' : 'BGM On') : 'Audio'}</span>
+            <span>{playingTrackId ? (audioDucked ? 'Audio Ducked' : 'Audio On') : 'Audio'}</span>
           </button>
 
           <button
@@ -1738,123 +1713,210 @@ export default function LiveStageStudioModal({
             </div>
 
             <div className="flex-1 overflow-y-auto p-3.5 space-y-4 text-xs">
-              {/* ─── AUDIO & SOUNDBOARD DECK ─── */}
+              {/* ─── EXCLUSIVE AUDIO PLAYLIST (ZERO OVERLAP + LANJUTKAN / ULANG AWAL) ─── */}
               {inspectorTab === 'audio' && (
-                <div className="space-y-4">
-                  {/* BGM Channel */}
+                <div className="space-y-3.5">
+                  {/* Master Volume, Duck & Fade Out */}
                   <div className="p-3 rounded-md bg-[#1B1E24] border border-[#2A2E38] space-y-2.5">
                     <div className="flex items-center justify-between">
                       <span className="text-[10.5px] font-semibold uppercase tracking-wider text-zinc-300 flex items-center gap-1.5">
-                        <IconMusic size={13} /> Musik Latar (BGM)
+                        <IconVolume2 size={13} /> Master Audio
                       </span>
-                      <button
-                        type="button"
-                        onClick={() => bgmInputRef.current?.click()}
-                        className="text-[10.5px] text-zinc-300 hover:text-white underline cursor-pointer"
-                      >
-                        {bgmName ? 'Ganti MP3' : 'Pilih MP3'}
-                      </button>
+                      <span className="text-[10px] font-mono text-zinc-400">
+                        {Math.round(masterVolume * 100)}%
+                      </span>
                     </div>
 
-                    <div className="text-[11px] text-zinc-400 truncate">
-                      {bgmName || 'Belum ada file BGM (klik Play atau Pilih MP3)'}
-                    </div>
+                    <input
+                      type="range"
+                      min={0}
+                      max={1}
+                      step={0.02}
+                      value={masterVolume}
+                      onChange={(e) => {
+                        const v = Number(e.target.value)
+                        setMasterVolume(v)
+                        const activeEl = playingTrackId ? audioInstancesRef.current[playingTrackId] : null
+                        if (activeEl && !audioDucked) activeEl.volume = v
+                      }}
+                      className="w-full accent-zinc-200 cursor-pointer"
+                    />
 
                     <div className="flex items-center gap-1.5">
                       <button
                         type="button"
-                        onClick={handleToggleBgmPlay}
-                        className={`flex-1 py-1.5 rounded font-semibold text-[11px] flex items-center justify-center gap-1 cursor-pointer ${
-                          bgmPlaying ? 'bg-emerald-600 hover:bg-emerald-500 text-white' : 'bg-zinc-100 hover:bg-white text-zinc-950'
-                        }`}
-                      >
-                        {bgmPlaying ? <IconPlayerPause size={13} /> : <IconPlayerPlay size={13} />}
-                        <span>{bgmPlaying ? 'Pause' : 'Play BGM'}</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={handleToggleBgmDuck}
-                        disabled={!bgmPlaying}
-                        className={`px-2.5 py-1.5 rounded text-[11px] font-semibold border cursor-pointer disabled:opacity-40 ${
-                          bgmDucked
+                        onClick={handleToggleAudioDuck}
+                        disabled={!playingTrackId}
+                        className={`flex-1 py-1.5 rounded text-[11px] font-semibold border cursor-pointer disabled:opacity-40 ${
+                          audioDucked
                             ? 'bg-amber-600/30 border-amber-400 text-amber-200'
                             : 'bg-[#252932] hover:bg-[#303642] border-[#383E4D] text-zinc-200'
                         }`}
-                        title="Kecilkan BGM halus saat MC/Kepsek bicara (Shortcut: M)"
+                        title="Kecilkan volume halus saat MC/Kepsek bicara (Shortcut: M)"
                       >
-                        {bgmDucked ? 'Restore (M)' : 'Duck (M)'}
+                        {audioDucked ? 'Restore (M)' : 'Duck (M)'}
                       </button>
                       <button
                         type="button"
-                        onClick={handleFadeOutBgm}
-                        disabled={!bgmPlaying}
-                        className="px-2.5 py-1.5 rounded bg-[#252932] hover:bg-[#303642] border border-[#383E4D] text-zinc-200 text-[11px] font-medium cursor-pointer disabled:opacity-40"
-                        title="Turunkan musik perlahan hingga berhenti"
+                        onClick={handleFadeOutActiveAudio}
+                        disabled={!playingTrackId}
+                        className="flex-1 py-1.5 rounded bg-[#252932] hover:bg-[#303642] border border-[#383E4D] text-zinc-200 text-[11px] font-medium cursor-pointer disabled:opacity-40"
+                        title="Turunkan audio perlahan lalu pause"
                       >
                         Fade Out
                       </button>
                     </div>
-
-                    <div className="flex items-center gap-2 pt-1">
-                      <IconVolume2 size={14} className="text-zinc-400 shrink-0" />
-                      <input
-                        type="range"
-                        min={0}
-                        max={1}
-                        step={0.02}
-                        value={bgmVolume}
-                        onChange={(e) => {
-                          const v = Number(e.target.value)
-                          setBgmVolume(v)
-                          if (bgmAudioRef.current && !bgmDucked) bgmAudioRef.current.volume = v
-                        }}
-                        className="flex-1 accent-zinc-200 cursor-pointer"
-                      />
-                      <span className="text-[10px] font-mono text-zinc-400 w-8 text-right">{Math.round(bgmVolume * 100)}%</span>
-                    </div>
                   </div>
 
-                  {/* 4 Instant SFX / Cue Pads */}
+                  {/* Daftar Audio Custom */}
                   <div className="space-y-2">
-                    <div className="text-[10.5px] font-semibold uppercase tracking-wider text-zinc-400">
-                      Soundboard Efek (Tombol 1–4)
+                    <div className="flex items-center justify-between">
+                      <span className="text-[10.5px] font-semibold uppercase tracking-wider text-zinc-400">
+                        Daftar Audio ({audioTracks.length})
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => audioFileInputRef.current?.click()}
+                        className="px-2.5 py-1 rounded bg-zinc-100 hover:bg-white text-zinc-950 text-[10.5px] font-semibold flex items-center gap-1 cursor-pointer"
+                      >
+                        <IconPlus size={12} /> Tambah Audio
+                      </button>
                     </div>
-                    {sfxPads.map((pad) => {
-                      const isActive = activeSfxId === pad.id
-                      return (
-                        <div
-                          key={pad.id}
-                          className={`p-2 rounded-md border flex items-center justify-between gap-2 transition-colors ${
-                            isActive
-                              ? 'bg-emerald-950/60 border-emerald-500 text-white'
-                              : 'bg-[#1B1E24] border-[#2A2E38] text-zinc-200'
-                          }`}
-                        >
-                          <button
-                            type="button"
-                            onClick={() => handlePlaySfxPad(pad)}
-                            className="flex-1 text-left flex items-center gap-2.5 min-w-0 cursor-pointer"
-                          >
-                            <span className="w-6 h-6 rounded bg-[#0D0E11] border border-[#343946] flex items-center justify-center text-[11px] font-mono font-bold text-zinc-200 shrink-0">
-                              {pad.key}
-                            </span>
-                            <div className="min-w-0">
-                              <div className="text-[11.5px] font-semibold truncate">{pad.label}</div>
-                              <div className="text-[9.5px] text-zinc-400 truncate">
-                                {pad.fileName ? `MP3: ${pad.fileName}` : 'Audio bawaan siap pakai'}
+
+                    {audioTracks.length === 0 ? (
+                      <button
+                        type="button"
+                        onClick={() => audioFileInputRef.current?.click()}
+                        className="w-full py-6 px-3 rounded-md border border-dashed border-[#343946] hover:border-zinc-400 text-zinc-400 hover:text-zinc-200 flex flex-col items-center justify-center gap-1.5 cursor-pointer transition-colors"
+                      >
+                        <IconMusic size={20} />
+                        <span className="text-[11.5px] font-semibold">Tambah File Lagu / Audio (MP3/WAV)</span>
+                        <span className="text-[10px] text-zinc-500 text-center">
+                          Bisa pilih beberapa file sekaligus. Hanya 1 audio yang berbunyi agar tidak saling menimpa.
+                        </span>
+                      </button>
+                    ) : (
+                      <div className="space-y-2">
+                        {audioTracks.map((track, idx) => {
+                          const isPlaying = playingTrackId === track.id
+                          const isPausedMidway = !isPlaying && track.currentTime > 0.5
+                          const progressPct = track.duration > 0 ? Math.min(100, (track.currentTime / track.duration) * 100) : 0
+
+                          return (
+                            <div
+                              key={track.id}
+                              className={`p-2.5 rounded-md border space-y-2 transition-colors ${
+                                isPlaying
+                                  ? 'bg-emerald-950/45 border-emerald-500/80'
+                                  : isPausedMidway
+                                  ? 'bg-[#1D1B15] border-amber-500/40'
+                                  : 'bg-[#1B1E24] border-[#2A2E38]'
+                              }`}
+                            >
+                              {/* Row 1: Shortcut number + Editable Name + Loop + Delete */}
+                              <div className="flex items-center gap-1.5">
+                                {idx < 9 && (
+                                  <span className={`w-5 h-5 rounded text-[10px] font-mono font-bold flex items-center justify-center shrink-0 ${
+                                    isPlaying ? 'bg-emerald-500 text-black' : 'bg-[#0D0E11] border border-[#343946] text-zinc-400'
+                                  }`}>
+                                    {idx + 1}
+                                  </span>
+                                )}
+                                <input
+                                  type="text"
+                                  value={track.name}
+                                  onChange={(e) =>
+                                    setAudioTracks((prev) =>
+                                      prev.map((t) => (t.id === track.id ? { ...t, name: e.target.value } : t))
+                                    )
+                                  }
+                                  placeholder="Nama Audio..."
+                                  className="flex-1 min-w-0 bg-transparent text-[11.5px] font-semibold text-zinc-100 border-b border-transparent focus:border-zinc-500 outline-none py-0.5"
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => handleToggleTrackLoop(track.id)}
+                                  className={`p-1 rounded cursor-pointer ${track.loop ? 'bg-zinc-100 text-zinc-950' : 'text-zinc-500 hover:text-zinc-200'}`}
+                                  title={track.loop ? 'Loop Aktif' : 'Aktifkan Loop'}
+                                >
+                                  <IconRepeat size={12} />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeleteAudioTrack(track.id)}
+                                  className="p-1 rounded text-zinc-500 hover:text-red-400 cursor-pointer"
+                                  title="Hapus Audio"
+                                >
+                                  <IconTrash size={12} />
+                                </button>
+                              </div>
+
+                              {/* Row 2: Progress Bar & Time */}
+                              <div className="space-y-1">
+                                <div className="w-full h-1 rounded-full bg-[#0D0E11] overflow-hidden">
+                                  <div
+                                    className={`h-full transition-all duration-150 ${isPlaying ? 'bg-emerald-400' : 'bg-amber-400/70'}`}
+                                    style={{ width: `${progressPct}%` }}
+                                  />
+                                </div>
+                                <div className="flex items-center justify-between text-[9.5px] font-mono text-zinc-400">
+                                  <span>{isPlaying ? '● PLAYING' : isPausedMidway ? '❚❚ PAUSED' : 'SIAP'}</span>
+                                  <span>{fmtAudioTime(track.currentTime)} / {fmtAudioTime(track.duration)}</span>
+                                </div>
+                              </div>
+
+                              {/* Row 3: Action Controls (Play / Pause / Lanjutkan / Ulang Awal) */}
+                              <div className="flex items-center gap-1.5">
+                                {isPlaying ? (
+                                  <>
+                                    <button
+                                      type="button"
+                                      onClick={() => handlePlayTrack(track.id)}
+                                      className="flex-1 py-1.5 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-semibold flex items-center justify-center gap-1 cursor-pointer"
+                                    >
+                                      <IconPlayerPause size={13} /> Pause
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => handlePlayTrack(track.id, { restart: true })}
+                                      className="px-2.5 py-1.5 rounded bg-[#252932] hover:bg-[#313643] text-zinc-200 text-[11px] font-medium flex items-center gap-1 cursor-pointer"
+                                      title="Putar ulang dari 00:00"
+                                    >
+                                      <IconRefresh size={12} /> Ulang
+                                    </button>
+                                  </>
+                                ) : isPausedMidway ? (
+                                  <>
+                                    <button
+                                      type="button"
+                                      onClick={() => handlePlayTrack(track.id, { restart: false })}
+                                      className="flex-1 py-1.5 rounded bg-zinc-100 hover:bg-white text-zinc-950 text-[11px] font-semibold flex items-center justify-center gap-1 cursor-pointer"
+                                    >
+                                      <IconPlayerPlay size={13} /> Lanjutkan
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => handlePlayTrack(track.id, { restart: true })}
+                                      className="flex-1 py-1.5 rounded bg-[#252932] hover:bg-[#313643] border border-[#383E4D] text-zinc-100 text-[11px] font-medium flex items-center justify-center gap-1 cursor-pointer"
+                                    >
+                                      <IconRefresh size={12} /> Ulang Awal
+                                    </button>
+                                  </>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={() => handlePlayTrack(track.id, { restart: true })}
+                                    className="w-full py-1.5 rounded bg-[#252932] hover:bg-zinc-100 text-zinc-100 hover:text-zinc-950 border border-[#343946] text-[11px] font-semibold flex items-center justify-center gap-1 cursor-pointer transition-colors"
+                                  >
+                                    <IconPlayerPlay size={13} /> Play Audio
+                                  </button>
+                                )}
                               </div>
                             </div>
-                          </button>
-                          <label
-                            className="p-1.5 rounded bg-[#252932] hover:bg-[#313643] text-zinc-300 cursor-pointer shrink-0"
-                            title="Ganti dengan file MP3/WAV milik sendiri"
-                          >
-                            <IconUpload size={12} />
-                            <input type="file" accept="audio/*" className="hidden" onChange={(e) => handlePickSfxFile(pad.id, e)} />
-                          </label>
-                        </div>
-                      )
-                    })}
+                          )
+                        })}
+                      </div>
+                    )}
                   </div>
                 </div>
               )}
