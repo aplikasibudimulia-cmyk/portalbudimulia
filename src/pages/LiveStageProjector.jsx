@@ -41,6 +41,8 @@ export default function LiveStageProjector() {
     schoolName: 'SMP BUDI MULIA JAKARTA',
     semesterLabel: 'Semester Ganjil 2026/2027',
     logoUrl: '/logo_budimulia_transparent.png',
+    standby: false,
+    lowerThird: null,
     confettiKey: 0,
     blackout: false
   })
@@ -158,6 +160,8 @@ export default function LiveStageProjector() {
         schoolName={stageState.schoolName}
         semesterLabel={stageState.semesterLabel}
         logoUrl={stageState.logoUrl}
+        standby={stageState.standby}
+        lowerThird={stageState.lowerThird}
         animateEntrance={true}
         confettiKey={stageState.confettiKey}
         blackout={stageState.blackout}

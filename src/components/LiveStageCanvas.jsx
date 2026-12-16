@@ -1217,6 +1217,8 @@ export default function LiveStageCanvas({
   schoolName = 'SMP BUDI MULIA JAKARTA',
   semesterLabel = 'Semester Ganjil 2026/2027',
   logoUrl = '/logo_budimulia_transparent.png',
+  standby = false,
+  lowerThird = null,
   animateEntrance = true,
   confettiKey = 0,
   blackout = false
@@ -1318,18 +1320,69 @@ export default function LiveStageCanvas({
           transformOrigin: 'center center'
         }}
       >
-        <div key={renderedKey} style={{ position: 'absolute', inset: 0, animation: wrapperAnimation }}>
-          <SlideContent
-            slide={renderedSlide}
-            schoolName={schoolName}
-            semesterLabel={semesterLabel}
-            logoUrl={logoUrl}
-            isGreenscreen={isGreenscreen}
-            assets={assets}
-            theme={theme}
-            animate={animateEntrance}
-          />
-        </div>
+        {standby ? (
+          <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 22, animation: 'ebmGalaFadeIn 500ms ease both' }}>
+            {logoUrl && (
+              <img
+                src={logoUrl}
+                alt="Logo"
+                style={{ width: 220, height: 280, objectFit: 'contain', filter: theme.isLight ? 'drop-shadow(0 12px 26px rgba(15,23,42,0.2))' : 'drop-shadow(0 12px 30px rgba(0,0,0,0.85))' }}
+              />
+            )}
+            <div style={{ fontFamily: "'Chakra Petch', sans-serif", fontWeight: 700, fontSize: 52, letterSpacing: 4, color: theme.titleColor, textShadow: theme.isLight ? 'none' : '0 8px 26px rgba(0,0,0,0.85)' }}>
+              {schoolName.toUpperCase()}
+            </div>
+            <div style={{ fontFamily: "'Plus Jakarta Sans', sans-serif", fontWeight: 800, fontSize: 22, letterSpacing: 3.5, color: theme.eyebrowColor }}>
+              {semesterLabel.toUpperCase()}
+            </div>
+          </div>
+        ) : (
+          <div key={renderedKey} style={{ position: 'absolute', inset: 0, animation: wrapperAnimation }}>
+            <SlideContent
+              slide={renderedSlide}
+              schoolName={schoolName}
+              semesterLabel={semesterLabel}
+              logoUrl={logoUrl}
+              isGreenscreen={isGreenscreen}
+              assets={assets}
+              theme={theme}
+              animate={animateEntrance}
+            />
+          </div>
+        )}
+
+        {/* Broadcast Lower-Third Banner */}
+        {lowerThird?.visible && (lowerThird?.title || lowerThird?.subtitle) && (
+          <div
+            style={{
+              position: 'absolute',
+              left: 64,
+              right: 64,
+              bottom: 42,
+              zIndex: 35,
+              padding: '18px 30px',
+              borderRadius: 16,
+              background: theme.cardBg,
+              borderLeft: `8px solid ${theme.ringBorder}`,
+              borderTop: `1.5px solid ${theme.cardBorder}`,
+              borderRight: `1.5px solid ${theme.cardBorder}`,
+              borderBottom: `1.5px solid ${theme.cardBorder}`,
+              boxShadow: '0 20px 44px rgba(0,0,0,0.55)',
+              animation: 'ebmGalaSlideUp 380ms cubic-bezier(0.22, 1, 0.36, 1) both'
+            }}
+          >
+            {lowerThird.title && (
+              <div style={{ fontFamily: "'Chakra Petch', sans-serif", fontWeight: 700, fontSize: 30, color: theme.accentColor, letterSpacing: 1 }}>
+                {lowerThird.title}
+              </div>
+            )}
+            {lowerThird.subtitle && (
+              <div style={{ fontFamily: "'Plus Jakarta Sans', sans-serif", fontWeight: 600, fontSize: 20, color: theme.titleColor, marginTop: 4 }}>
+                {lowerThird.subtitle}
+              </div>
+            )}
+          </div>
+        )}
 
         <GoldenConfettiBurst burstKey={confettiKey} colors={theme.confettiColors} />
       </div>

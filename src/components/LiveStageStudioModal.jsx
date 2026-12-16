@@ -13,10 +13,14 @@ import {
   IconExternalLink,
   IconEyeOff,
   IconFlag,
+  IconLayoutBottombar,
   IconMaximize,
   IconMicrophone,
+  IconMusic,
   IconPalette,
   IconPhotoPlus,
+  IconPlayerPause,
+  IconPlayerPlay,
   IconPlus,
   IconPresentation,
   IconSearch,
@@ -25,6 +29,9 @@ import {
   IconTrophy,
   IconUpload,
   IconVideo,
+  IconVolume,
+  IconVolume2,
+  IconVolumeOff,
   IconX
 } from '@tabler/icons-react'
 import { supabase } from '../supabaseClient'
@@ -37,6 +44,99 @@ const STORAGE_LIBRARY_KEY = 'ebm_live_stage_library_v2'
 const STORAGE_TEXTS_KEY = 'ebm_live_stage_texts_v2'
 const STORAGE_OVERRIDES_KEY = 'ebm_live_stage_overrides_v2'
 const STORAGE_META_KEY = 'ebm_live_stage_meta_v2'
+
+// Built-in Web Audio API ceremonial cues (langsung bisa dipakai walau belum upload MP3)
+function playBuiltInCue(padId) {
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext
+    if (!AudioCtx) return
+    const ctx = new AudioCtx()
+    const now = ctx.currentTime
+
+    if (padId === 'entrance') {
+      // Ceremonial warm brass-pad chord swell (C4-E4-G4-B4-D5)
+      ;[261.63, 329.63, 392.0, 493.88, 587.33].forEach((freq, i) => {
+        const osc = ctx.createOscillator()
+        const gain = ctx.createGain()
+        osc.type = 'triangle'
+        osc.frequency.setValueAtTime(freq, now + i * 0.08)
+        gain.gain.setValueAtTime(0.001, now + i * 0.08)
+        gain.gain.linearRampToValueAtTime(0.11, now + i * 0.08 + 0.25)
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 2.1)
+        osc.connect(gain)
+        gain.connect(ctx.destination)
+        osc.start(now + i * 0.08)
+        osc.stop(now + 2.2)
+      })
+    } else if (padId === 'drumroll') {
+      // Dramatic rising snare/timpani suspense roll (2.2s)
+      const totalHits = 32
+      for (let i = 0; i < totalHits; i++) {
+        const t = now + i * 0.062
+        const bufSize = Math.floor(ctx.sampleRate * 0.045)
+        const buf = ctx.createBuffer(1, bufSize, ctx.sampleRate)
+        const data = buf.getChannelData(0)
+        for (let j = 0; j < bufSize; j++) data[j] = (Math.random() * 2 - 1) * Math.exp(-j / (bufSize * 0.35))
+        const src = ctx.createBufferSource()
+        src.buffer = buf
+        const filter = ctx.createBiquadFilter()
+        filter.type = 'bandpass'
+        filter.frequency.setValueAtTime(240 + i * 18, t)
+        const gain = ctx.createGain()
+        const amp = 0.05 + (i / totalHits) * 0.28
+        gain.gain.setValueAtTime(amp, t)
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.05)
+        src.connect(filter)
+        filter.connect(gain)
+        gain.connect(ctx.destination)
+        src.start(t)
+      }
+    } else if (padId === 'fanfare') {
+      // Triumphant Winner Fanfare (G4 -> C5 -> E5 -> G5 -> C6)
+      const notes = [
+        { f: 392.0, t: 0, d: 0.16 },
+        { f: 523.25, t: 0.15, d: 0.16 },
+        { f: 659.25, t: 0.3, d: 0.18 },
+        { f: 783.99, t: 0.48, d: 0.24 },
+        { f: 1046.5, t: 0.72, d: 1.25 }
+      ]
+      notes.forEach((n) => {
+        const osc = ctx.createOscillator()
+        const gain = ctx.createGain()
+        osc.type = 'sawtooth'
+        const filter = ctx.createBiquadFilter()
+        filter.type = 'lowpass'
+        filter.frequency.setValueAtTime(1800, now + n.t)
+        osc.frequency.setValueAtTime(n.f, now + n.t)
+        gain.gain.setValueAtTime(0.001, now + n.t)
+        gain.gain.linearRampToValueAtTime(0.14, now + n.t + 0.03)
+        gain.gain.exponentialRampToValueAtTime(0.001, now + n.t + n.d)
+        osc.connect(filter)
+        filter.connect(gain)
+        gain.connect(ctx.destination)
+        osc.start(now + n.t)
+        osc.stop(now + n.t + n.d + 0.05)
+      })
+    } else {
+      // Broadcast Sting Chime
+      ;[523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
+        const osc = ctx.createOscillator()
+        const gain = ctx.createGain()
+        osc.type = 'sine'
+        osc.frequency.setValueAtTime(f, now + i * 0.06)
+        gain.gain.setValueAtTime(0.14, now + i * 0.06)
+        gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.06 + 0.9)
+        osc.connect(gain)
+        gain.connect(ctx.destination)
+        osc.start(now + i * 0.06)
+        osc.stop(now + i * 0.06 + 0.95)
+      })
+    }
+    setTimeout(() => { try { ctx.close() } catch {} }, 3000)
+  } catch {
+    // ignore if AudioContext blocked
+  }
+}
 
 const DEFAULT_SPEAKERS = [
   {
@@ -237,8 +337,36 @@ export default function LiveStageStudioModal({
 
   const [projectorConnected, setProjectorConnected] = useState(false)
   const [inspectorOpen, setInspectorOpen] = useState(true)
+  const [inspectorTab, setInspectorTab] = useState('slide') // 'slide' | 'audio' | 'overlay'
   const [gradeFilter, setGradeFilter] = useState('ALL')
   const [librarySearch, setLibrarySearch] = useState('')
+
+  // TV Broadcast Overlays: Standby Logo Hold & Lower-Third Pengumuman
+  const [standby, setStandby] = useState(false)
+  const [lowerThird, setLowerThird] = useState({
+    visible: false,
+    title: 'INFORMASI ACARA',
+    subtitle: 'Dimohon para penerima penghargaan bersiap di sisi kiri panggung.'
+  })
+
+  // Broadcast Audio Deck (BGM + 4 SFX Cue Pads)
+  const [bgmUrl, setBgmUrl] = useState('')
+  const [bgmName, setBgmName] = useState('')
+  const [bgmPlaying, setBgmPlaying] = useState(false)
+  const [bgmVolume, setBgmVolume] = useState(0.75)
+  const [bgmDucked, setBgmDucked] = useState(false)
+  const bgmAudioRef = useRef(null)
+  const bgmInputRef = useRef(null)
+  const bgmFadeTimerRef = useRef(null)
+
+  const [sfxPads, setSfxPads] = useState([
+    { id: 'entrance', key: '1', label: 'Sambutan / Masuk Panggung', url: '', fileName: '' },
+    { id: 'drumroll', key: '2', label: 'Drumroll / Suspense Top 3', url: '', fileName: '' },
+    { id: 'fanfare', key: '3', label: 'Fanfare Juara', url: '', fileName: '' },
+    { id: 'chime', key: '4', label: 'Bumper / Tepuk Tangan', url: '', fileName: '' }
+  ])
+  const [activeSfxId, setActiveSfxId] = useState('')
+  const sfxAudioRef = useRef(null)
 
   // Single-Screen Presentation Mode (1 Monitor / Mirror Display)
   const [singleScreenPresent, setSingleScreenPresent] = useState(false)
@@ -775,12 +903,14 @@ export default function LiveStageStudioModal({
       schoolName,
       semesterLabel,
       logoUrl: '/logo_budimulia_transparent.png',
+      standby,
+      lowerThird,
       confettiKey,
       blackout
     }
     latestBroadcastPayloadRef.current = payload
     channelRef.current?.postMessage({ type: 'STAGE_STATE', payload })
-  }, [open, programSlide, liveKey, stageTheme, transitionType, transitionMs, backgroundMode, schoolName, semesterLabel, confettiKey, blackout])
+  }, [open, programSlide, liveKey, stageTheme, transitionType, transitionMs, backgroundMode, schoolName, semesterLabel, standby, lowerThird, confettiKey, blackout])
 
   const sendToProgram = useCallback((slideObj) => {
     if (!slideObj) return
@@ -820,6 +950,101 @@ export default function LiveStageStudioModal({
     setConfettiKey(key)
     channelRef.current?.postMessage({ type: 'TRIGGER_CONFETTI' })
   }, [])
+
+  // ─── BROADCAST AUDIO DECK ENGINE (SMOOTH RAMP DUCKING, FADE OUT & SFX PADS) ───
+  const rampBgmVolume = useCallback((targetVol, durationMs = 550, onDone = null) => {
+    const el = bgmAudioRef.current
+    if (!el) return
+    if (bgmFadeTimerRef.current) clearInterval(bgmFadeTimerRef.current)
+    const startVol = el.volume
+    const steps = Math.max(1, Math.round(durationMs / 30))
+    let step = 0
+    bgmFadeTimerRef.current = setInterval(() => {
+      step++
+      const ratio = Math.min(1, step / steps)
+      el.volume = Math.max(0, Math.min(1, startVol + (targetVol - startVol) * ratio))
+      if (ratio >= 1) {
+        clearInterval(bgmFadeTimerRef.current)
+        bgmFadeTimerRef.current = null
+        if (onDone) onDone()
+      }
+    }, 30)
+  }, [])
+
+  const handleToggleBgmPlay = useCallback(() => {
+    const el = bgmAudioRef.current
+    if (!el || !bgmUrl) {
+      bgmInputRef.current?.click()
+      return
+    }
+    if (el.paused) {
+      el.volume = bgmDucked ? Math.min(0.2, bgmVolume * 0.25) : bgmVolume
+      el.play().then(() => setBgmPlaying(true)).catch(() => {})
+    } else {
+      el.pause()
+      setBgmPlaying(false)
+    }
+  }, [bgmUrl, bgmDucked, bgmVolume])
+
+  const handleToggleBgmDuck = useCallback(() => {
+    const nextDuck = !bgmDucked
+    setBgmDucked(nextDuck)
+    const target = nextDuck ? Math.min(0.18, bgmVolume * 0.25) : bgmVolume
+    rampBgmVolume(target, 550)
+  }, [bgmDucked, bgmVolume, rampBgmVolume])
+
+  const handleFadeOutBgm = useCallback(() => {
+    const el = bgmAudioRef.current
+    if (!el || el.paused) return
+    rampBgmVolume(0, 1400, () => {
+      el.pause()
+      setBgmPlaying(false)
+      el.volume = bgmVolume
+      setBgmDucked(false)
+    })
+  }, [bgmVolume, rampBgmVolume])
+
+  const handlePlaySfxPad = useCallback((pad) => {
+    if (!pad) return
+    setActiveSfxId(pad.id)
+    setTimeout(() => setActiveSfxId((cur) => (cur === pad.id ? '' : cur)), 1400)
+    if (pad.url && sfxAudioRef.current) {
+      try {
+        sfxAudioRef.current.pause()
+        sfxAudioRef.current.src = pad.url
+        sfxAudioRef.current.currentTime = 0
+        sfxAudioRef.current.volume = 0.9
+        sfxAudioRef.current.play().catch(() => {})
+      } catch {}
+    } else {
+      playBuiltInCue(pad.id)
+    }
+  }, [])
+
+  const handlePickBgmFile = (e) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+    if (bgmUrl) URL.revokeObjectURL(bgmUrl)
+    const url = URL.createObjectURL(file)
+    setBgmUrl(url)
+    setBgmName(file.name)
+    setBgmPlaying(false)
+    setTimeout(() => {
+      if (bgmAudioRef.current) {
+        bgmAudioRef.current.volume = bgmVolume
+        bgmAudioRef.current.play().then(() => setBgmPlaying(true)).catch(() => {})
+      }
+    }, 60)
+    e.target.value = ''
+  }
+
+  const handlePickSfxFile = (padId, e) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+    const url = URL.createObjectURL(file)
+    setSfxPads((prev) => prev.map((p) => (p.id === padId ? { ...p, url, fileName: file.name } : p)))
+    e.target.value = ''
+  }
 
   // Step across the ENTIRE rundown seamlessly in Single-Screen Present Mode
   const handleSingleScreenStep = useCallback((delta) => {
@@ -910,11 +1135,20 @@ export default function LiveStageStudioModal({
       } else if (e.key === 'b' || e.key === 'B') {
         e.preventDefault()
         setBlackout((prev) => !prev)
+      } else if (e.key === 'm' || e.key === 'M') {
+        e.preventDefault()
+        handleToggleBgmDuck()
+      } else if (['1', '2', '3', '4'].includes(e.key)) {
+        const pad = sfxPads.find((p) => p.key === e.key)
+        if (pad) {
+          e.preventDefault()
+          handlePlaySfxPad(pad)
+        }
       }
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [open, singleScreenPresent, handleSingleScreenStep, exitSingleScreenPresent, handleStepSlide, handleTransitionNow, handleTriggerConfetti])
+  }, [open, singleScreenPresent, handleSingleScreenStep, exitSingleScreenPresent, handleStepSlide, handleTransitionNow, handleTriggerConfetti, handleToggleBgmDuck, handlePlaySfxPad, sfxPads])
 
   // Buka Layar Proyektor ke TAB BARU via root query param (100% kebal 404 di Hostinger meski tanpa .htaccess)
   const handleOpenProjectorTab = () => {
@@ -1006,6 +1240,9 @@ export default function LiveStageStudioModal({
     <div className="fixed inset-0 z-[10025] bg-[#0D0E11] text-zinc-100 flex flex-col select-none overflow-hidden font-sans">
       <input ref={videoInputRef} type="file" accept="video/mp4,video/webm,video/quicktime" onChange={handlePickCustomVideo} className="hidden" />
       <input ref={mediaInputRef} type="file" accept="image/*,video/mp4,video/webm" onChange={handleAddCustomMediaSlide} className="hidden" />
+      <input ref={bgmInputRef} type="file" accept="audio/*" onChange={handlePickBgmFile} className="hidden" />
+      <audio ref={bgmAudioRef} src={bgmUrl || undefined} loop onEnded={() => setBgmPlaying(false)} className="hidden" />
+      <audio ref={sfxAudioRef} className="hidden" />
 
       {/* ─── TOP BROADCAST TOOLBAR (MATTE CARBON PRO UI) ─── */}
       <div className="h-12 px-3.5 bg-[#14161A] border-b border-[#252830] flex items-center justify-between gap-3 shrink-0">
@@ -1098,6 +1335,36 @@ export default function LiveStageStudioModal({
           >
             <IconConfetti size={14} />
             <span>Confetti</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setInspectorOpen(true)
+              setInspectorTab('audio')
+            }}
+            className={`px-2.5 py-1.5 rounded-md border text-[11px] font-semibold flex items-center gap-1.5 cursor-pointer ${
+              bgmPlaying
+                ? 'bg-emerald-950/70 border-emerald-500/70 text-emerald-300'
+                : 'bg-[#1D2027] hover:bg-[#272B34] border-[#2C303A] text-zinc-200'
+            }`}
+            title="Audio Deck & Soundboard (BGM + SFX 1–4)"
+          >
+            <IconMusic size={14} />
+            <span>{bgmPlaying ? (bgmDucked ? 'BGM Ducked' : 'BGM On') : 'Audio'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setStandby((prev) => !prev)}
+            className={`px-2.5 py-1.5 rounded-md border text-[11px] font-semibold flex items-center gap-1.5 cursor-pointer ${
+              standby
+                ? 'bg-amber-600/30 border-amber-400 text-amber-200'
+                : 'bg-[#1D2027] hover:bg-[#272B34] border-[#2C303A] text-zinc-200'
+            }`}
+            title="Standby / Logo Hold (tampilkan hanya logo + background saat jeda panggung)"
+          >
+            <span>{standby ? 'Standby On' : 'Standby'}</span>
           </button>
 
           <button
@@ -1324,6 +1591,8 @@ export default function LiveStageStudioModal({
                     customVideoUrl={customVideoUrl}
                     schoolName={schoolName}
                     semesterLabel={semesterLabel}
+                    standby={standby}
+                    lowerThird={lowerThird}
                     animateEntrance={true}
                     confettiKey={confettiKey}
                     blackout={blackout}
@@ -1440,22 +1709,214 @@ export default function LiveStageStudioModal({
         {/* RIGHT INSPECTOR PANEL: LIVE EDIT TEXT, IMPORT FOTO, & PILIH MURID PERPUSTAKAAN */}
         {inspectorOpen && (
           <div className="w-80 bg-[#14161A] border-l border-[#252830] flex flex-col shrink-0">
-            <div className="px-3.5 py-2.5 border-b border-[#252830] flex items-center justify-between">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-300">
-                Editor Konten · {activeScene?.name}
-              </span>
+            <div className="px-2.5 py-2 border-b border-[#252830] flex items-center justify-between gap-1">
+              <div className="flex items-center gap-1">
+                {[
+                  { id: 'slide', label: 'Slide' },
+                  { id: 'audio', label: 'Audio & FX' },
+                  { id: 'overlay', label: 'Overlay' }
+                ].map((t) => (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => setInspectorTab(t.id)}
+                    className={`px-2.5 py-1 rounded text-[11px] font-semibold cursor-pointer ${
+                      inspectorTab === t.id ? 'bg-[#252932] text-white' : 'text-zinc-400 hover:text-zinc-200'
+                    }`}
+                  >
+                    {t.label}
+                  </button>
+                ))}
+              </div>
               <button
                 type="button"
                 onClick={() => setInspectorOpen(false)}
-                className="text-zinc-500 hover:text-zinc-200 cursor-pointer"
+                className="text-zinc-500 hover:text-zinc-200 p-1 cursor-pointer"
               >
                 <IconX size={14} />
               </button>
             </div>
 
             <div className="flex-1 overflow-y-auto p-3.5 space-y-4 text-xs">
+              {/* ─── AUDIO & SOUNDBOARD DECK ─── */}
+              {inspectorTab === 'audio' && (
+                <div className="space-y-4">
+                  {/* BGM Channel */}
+                  <div className="p-3 rounded-md bg-[#1B1E24] border border-[#2A2E38] space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[10.5px] font-semibold uppercase tracking-wider text-zinc-300 flex items-center gap-1.5">
+                        <IconMusic size={13} /> Musik Latar (BGM)
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => bgmInputRef.current?.click()}
+                        className="text-[10.5px] text-zinc-300 hover:text-white underline cursor-pointer"
+                      >
+                        {bgmName ? 'Ganti MP3' : 'Pilih MP3'}
+                      </button>
+                    </div>
+
+                    <div className="text-[11px] text-zinc-400 truncate">
+                      {bgmName || 'Belum ada file BGM (klik Play atau Pilih MP3)'}
+                    </div>
+
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={handleToggleBgmPlay}
+                        className={`flex-1 py-1.5 rounded font-semibold text-[11px] flex items-center justify-center gap-1 cursor-pointer ${
+                          bgmPlaying ? 'bg-emerald-600 hover:bg-emerald-500 text-white' : 'bg-zinc-100 hover:bg-white text-zinc-950'
+                        }`}
+                      >
+                        {bgmPlaying ? <IconPlayerPause size={13} /> : <IconPlayerPlay size={13} />}
+                        <span>{bgmPlaying ? 'Pause' : 'Play BGM'}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleToggleBgmDuck}
+                        disabled={!bgmPlaying}
+                        className={`px-2.5 py-1.5 rounded text-[11px] font-semibold border cursor-pointer disabled:opacity-40 ${
+                          bgmDucked
+                            ? 'bg-amber-600/30 border-amber-400 text-amber-200'
+                            : 'bg-[#252932] hover:bg-[#303642] border-[#383E4D] text-zinc-200'
+                        }`}
+                        title="Kecilkan BGM halus saat MC/Kepsek bicara (Shortcut: M)"
+                      >
+                        {bgmDucked ? 'Restore (M)' : 'Duck (M)'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleFadeOutBgm}
+                        disabled={!bgmPlaying}
+                        className="px-2.5 py-1.5 rounded bg-[#252932] hover:bg-[#303642] border border-[#383E4D] text-zinc-200 text-[11px] font-medium cursor-pointer disabled:opacity-40"
+                        title="Turunkan musik perlahan hingga berhenti"
+                      >
+                        Fade Out
+                      </button>
+                    </div>
+
+                    <div className="flex items-center gap-2 pt-1">
+                      <IconVolume2 size={14} className="text-zinc-400 shrink-0" />
+                      <input
+                        type="range"
+                        min={0}
+                        max={1}
+                        step={0.02}
+                        value={bgmVolume}
+                        onChange={(e) => {
+                          const v = Number(e.target.value)
+                          setBgmVolume(v)
+                          if (bgmAudioRef.current && !bgmDucked) bgmAudioRef.current.volume = v
+                        }}
+                        className="flex-1 accent-zinc-200 cursor-pointer"
+                      />
+                      <span className="text-[10px] font-mono text-zinc-400 w-8 text-right">{Math.round(bgmVolume * 100)}%</span>
+                    </div>
+                  </div>
+
+                  {/* 4 Instant SFX / Cue Pads */}
+                  <div className="space-y-2">
+                    <div className="text-[10.5px] font-semibold uppercase tracking-wider text-zinc-400">
+                      Soundboard Efek (Tombol 1–4)
+                    </div>
+                    {sfxPads.map((pad) => {
+                      const isActive = activeSfxId === pad.id
+                      return (
+                        <div
+                          key={pad.id}
+                          className={`p-2 rounded-md border flex items-center justify-between gap-2 transition-colors ${
+                            isActive
+                              ? 'bg-emerald-950/60 border-emerald-500 text-white'
+                              : 'bg-[#1B1E24] border-[#2A2E38] text-zinc-200'
+                          }`}
+                        >
+                          <button
+                            type="button"
+                            onClick={() => handlePlaySfxPad(pad)}
+                            className="flex-1 text-left flex items-center gap-2.5 min-w-0 cursor-pointer"
+                          >
+                            <span className="w-6 h-6 rounded bg-[#0D0E11] border border-[#343946] flex items-center justify-center text-[11px] font-mono font-bold text-zinc-200 shrink-0">
+                              {pad.key}
+                            </span>
+                            <div className="min-w-0">
+                              <div className="text-[11.5px] font-semibold truncate">{pad.label}</div>
+                              <div className="text-[9.5px] text-zinc-400 truncate">
+                                {pad.fileName ? `MP3: ${pad.fileName}` : 'Audio bawaan siap pakai'}
+                              </div>
+                            </div>
+                          </button>
+                          <label
+                            className="p-1.5 rounded bg-[#252932] hover:bg-[#313643] text-zinc-300 cursor-pointer shrink-0"
+                            title="Ganti dengan file MP3/WAV milik sendiri"
+                          >
+                            <IconUpload size={12} />
+                            <input type="file" accept="audio/*" className="hidden" onChange={(e) => handlePickSfxFile(pad.id, e)} />
+                          </label>
+                        </div>
+                      )
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* ─── BROADCAST OVERLAYS (LOWER-THIRD & STANDBY) ─── */}
+              {inspectorTab === 'overlay' && (
+                <div className="space-y-3.5">
+                  <div className="p-3 rounded-md bg-[#1B1E24] border border-[#2A2E38] space-y-2.5">
+                    <div className="text-[10.5px] font-semibold uppercase tracking-wider text-zinc-300 flex items-center gap-1.5">
+                      <IconLayoutBottombar size={13} /> Lower-Third Pengumuman
+                    </div>
+                    <div>
+                      <label className="block text-[10px] text-zinc-400 mb-1">Judul Pita</label>
+                      <input
+                        type="text"
+                        value={lowerThird.title}
+                        onChange={(e) => setLowerThird((p) => ({ ...p, title: e.target.value }))}
+                        className="w-full px-2.5 py-1.5 rounded bg-[#0D0E11] border border-[#2A2E38] text-zinc-100 outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] text-zinc-400 mb-1">Isi Pengumuman</label>
+                      <textarea
+                        rows={2}
+                        value={lowerThird.subtitle}
+                        onChange={(e) => setLowerThird((p) => ({ ...p, subtitle: e.target.value }))}
+                        className="w-full px-2.5 py-1.5 rounded bg-[#0D0E11] border border-[#2A2E38] text-zinc-100 outline-none"
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setLowerThird((p) => ({ ...p, visible: !p.visible }))}
+                      className={`w-full py-2 rounded font-semibold text-xs cursor-pointer ${
+                        lowerThird.visible ? 'bg-red-600 hover:bg-red-500 text-white' : 'bg-emerald-600 hover:bg-emerald-500 text-white'
+                      }`}
+                    >
+                      {lowerThird.visible ? 'Sembunyikan Lower-Third' : 'Tampilkan di Proyektor'}
+                    </button>
+                  </div>
+
+                  <div className="p-3 rounded-md bg-[#1B1E24] border border-[#2A2E38] space-y-2">
+                    <div className="text-[10.5px] font-semibold uppercase tracking-wider text-zinc-300">
+                      Standby / Logo Hold
+                    </div>
+                    <p className="text-[10.5px] text-zinc-400 leading-relaxed">
+                      Menyembunyikan konten slide dan hanya menampilkan Logo Sekolah + Background Bergerak saat sesi foto bersama atau jeda panggung.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setStandby((p) => !p)}
+                      className={`w-full py-2 rounded font-semibold text-xs cursor-pointer ${
+                        standby ? 'bg-amber-600 hover:bg-amber-500 text-white' : 'bg-[#252932] hover:bg-[#313643] text-zinc-100'
+                      }`}
+                    >
+                      {standby ? 'Matikan Mode Standby' : 'Aktifkan Standby / Logo Hold'}
+                    </button>
+                  </div>
+                </div>
+              )}
+
               {/* ─── COVER / CLOSING EDITOR ─── */}
-              {(activeSceneId === 'cover' || activeSceneId === 'closing') && (
+              {inspectorTab === 'slide' && (activeSceneId === 'cover' || activeSceneId === 'closing') && (
                 <div className="space-y-3">
                   <div>
                     <label className="block text-[10.5px] font-medium text-zinc-400 mb-1">Nama Sekolah</label>
@@ -1522,7 +1983,7 @@ export default function LiveStageStudioModal({
               )}
 
               {/* ─── SPEAKERS / SAMBUTAN EDITOR (IMPORT FOTO KEPSEK & WAKASEK) ─── */}
-              {activeSceneId === 'sambutan' && (
+              {inspectorTab === 'slide' && activeSceneId === 'sambutan' && (
                 <div className="space-y-3">
                   {speakers.map((spk, idx) => (
                     <div key={spk.id || idx} className="p-2.5 rounded-md bg-[#1B1E24] border border-[#2A2E38] space-y-2">
@@ -1656,7 +2117,7 @@ export default function LiveStageStudioModal({
               )}
 
               {/* ─── APRESIASI PERPUSTAKAAN EDITOR (PILIH MURID DARI MASTER LEGER!) ─── */}
-              {activeSceneId === 'perpustakaan' && (
+              {inspectorTab === 'slide' && activeSceneId === 'perpustakaan' && (
                 <div className="space-y-3.5">
                   {/* Edit Pembatas Perpustakaan */}
                   <div className="p-2.5 rounded-md bg-[#1B1E24] border border-[#2A2E38] space-y-2">
@@ -1790,7 +2251,7 @@ export default function LiveStageStudioModal({
               )}
 
               {/* ─── CUSTOM MEDIA SLIDES EDITOR ─── */}
-              {activeSceneId === 'custom' && (
+              {inspectorTab === 'slide' && activeSceneId === 'custom' && (
                 <div className="space-y-3">
                   <div className="text-[10.5px] font-semibold uppercase tracking-wider text-zinc-400">
                     Daftar Media Custom ({customMediaSlides.length})
@@ -1834,7 +2295,7 @@ export default function LiveStageStudioModal({
               )}
 
               {/* ─── APRESIASI AKADEMIK: LIVE EDIT SLIDE TERPILIH ─── */}
-              {activeSceneId === 'akademik' && previewSlide && (
+              {inspectorTab === 'slide' && activeSceneId === 'akademik' && previewSlide && (
                 <div className="space-y-3">
                   <div className="p-2.5 rounded-md bg-[#1B1E24] border border-[#2A2E38] space-y-2.5">
                     <div className="text-[10.5px] font-semibold uppercase tracking-wider text-zinc-400">
@@ -2004,6 +2465,8 @@ export default function LiveStageStudioModal({
             customVideoUrl={customVideoUrl}
             schoolName={schoolName}
             semesterLabel={semesterLabel}
+            standby={standby}
+            lowerThird={lowerThird}
             animateEntrance={true}
             confettiKey={confettiKey}
             blackout={blackout}
