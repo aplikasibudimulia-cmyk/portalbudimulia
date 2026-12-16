@@ -273,7 +273,8 @@ export default function LiveStageStudioModal({
   const [slideAudioLinks, setSlideAudioLinks] = useState({}) // { [slideId]: { trackId, mode: 'restart' | 'resume' } }
   const audioInstancesRef = useRef({}) // { [trackId]: HTMLAudioElement }
   const audioFileInputRef = useRef(null)
-  const audioFadeTimerRef = useRef(null)
+  const fadeTimersRef = useRef({}) // { [trackId]: intervalId }
+  const switchToTrackSmoothRef = useRef(null)
 
   // Single-Screen Presentation Mode (1 Monitor / Mirror Display)
   const [singleScreenPresent, setSingleScreenPresent] = useState(false)
@@ -828,26 +829,12 @@ export default function LiveStageStudioModal({
         setConfettiKey(Date.now())
       }, 420)
     }
-    // Auto-play audio cue jika slide ini dihubungkan ke salah satu audio di daftar!
+    // Auto-play audio cue dengan fade-out -> fade-in halus jika slide dihubungkan ke audio!
     const linked = slideAudioLinks[slideObj.id]
-    if (linked?.trackId) {
-      const targetEl = audioInstancesRef.current[linked.trackId]
-      if (targetEl) {
-        if (audioFadeTimerRef.current) {
-          clearInterval(audioFadeTimerRef.current)
-          audioFadeTimerRef.current = null
-        }
-        Object.entries(audioInstancesRef.current).forEach(([id, el]) => {
-          if (id !== linked.trackId && el && !el.paused) el.pause()
-        })
-        if (linked.mode !== 'resume') {
-          targetEl.currentTime = 0
-        }
-        targetEl.volume = audioDucked ? Math.min(0.2, masterVolume * 0.25) : masterVolume
-        targetEl.play().then(() => setPlayingTrackId(linked.trackId)).catch(() => {})
-      }
+    if (linked?.trackId && switchToTrackSmoothRef.current) {
+      switchToTrackSmoothRef.current(linked.trackId, { restart: linked.mode !== 'resume' })
     }
-  }, [slideAudioLinks, audioDucked, masterVolume])
+  }, [slideAudioLinks])
 
   const handleTransitionNow = useCallback(() => {
     if (!previewSlide) return
@@ -877,84 +864,134 @@ export default function LiveStageStudioModal({
     channelRef.current?.postMessage({ type: 'TRIGGER_CONFETTI' })
   }, [])
 
-  // ─── EXCLUSIVE BROADCAST AUDIO ENGINE (ANTI-OVERLAP + RESUME / RESTART) ───
-  const stopFadeTimer = useCallback(() => {
-    if (audioFadeTimerRef.current) {
-      clearInterval(audioFadeTimerRef.current)
-      audioFadeTimerRef.current = null
+  // ─── EXCLUSIVE BROADCAST AUDIO ENGINE (SMOOTH FADE-OUT -> FADE-IN, ZERO JLEB!) ───
+  const clearTrackFade = useCallback((trackId) => {
+    if (fadeTimersRef.current[trackId]) {
+      clearInterval(fadeTimersRef.current[trackId])
+      delete fadeTimersRef.current[trackId]
     }
   }, [])
 
-  const rampTrackVolume = useCallback((audioEl, targetVol, durationMs = 500, onDone = null) => {
-    if (!audioEl) return
-    stopFadeTimer()
-    const startVol = audioEl.volume
-    const steps = Math.max(1, Math.round(durationMs / 30))
+  const clearAllFades = useCallback(() => {
+    Object.keys(fadeTimersRef.current).forEach((id) => {
+      clearInterval(fadeTimersRef.current[id])
+      delete fadeTimersRef.current[id]
+    })
+  }, [])
+
+  const rampSingleTrack = useCallback((trackId, targetVol, durationMs = 500, onDone = null) => {
+    const audioEl = audioInstancesRef.current[trackId]
+    if (!audioEl) {
+      if (onDone) onDone()
+      return
+    }
+    clearTrackFade(trackId)
+    const startVol = Number.isFinite(audioEl.volume) ? audioEl.volume : 0
+    const steps = Math.max(1, Math.round(durationMs / 25))
     let step = 0
-    audioFadeTimerRef.current = setInterval(() => {
+    fadeTimersRef.current[trackId] = setInterval(() => {
       step++
       const ratio = Math.min(1, step / steps)
-      audioEl.volume = Math.max(0, Math.min(1, startVol + (targetVol - startVol) * ratio))
+      // Smooth ease-out curve
+      const eased = 1 - Math.pow(1 - ratio, 2)
+      audioEl.volume = Math.max(0, Math.min(1, startVol + (targetVol - startVol) * eased))
       if (ratio >= 1) {
-        stopFadeTimer()
+        clearTrackFade(trackId)
         if (onDone) onDone()
       }
-    }, 30)
-  }, [stopFadeTimer])
+    }, 25)
+  }, [clearTrackFade])
 
-  // Pause semua audio selain targetId dan simpan posisi detiknya
-  const pauseAllOtherTracks = useCallback((exceptId = null) => {
-    stopFadeTimer()
-    Object.entries(audioInstancesRef.current).forEach(([id, el]) => {
-      if (id !== exceptId && el && !el.paused) {
-        el.pause()
+  // Smooth fade-out semua audio lain lalu pause + fade-in audio target!
+  const switchToTrackSmooth = useCallback((trackId, { restart = false } = {}) => {
+    const targetEl = audioInstancesRef.current[trackId]
+    if (!targetEl) return
+
+    const targetVol = audioDucked ? Math.min(0.2, masterVolume * 0.25) : masterVolume
+
+    // Cek apakah ada audio lain yang sedang berbunyi
+    const otherPlayingIds = Object.entries(audioInstancesRef.current)
+      .filter(([id, el]) => id !== trackId && el && !el.paused)
+      .map(([id]) => id)
+
+    const startTarget = () => {
+      clearTrackFade(trackId)
+      if (restart) targetEl.currentTime = 0
+      targetEl.volume = 0
+      targetEl.play()
+        .then(() => {
+          setPlayingTrackId(trackId)
+          rampSingleTrack(trackId, targetVol, 420)
+        })
+        .catch(() => {})
+    }
+
+    if (otherPlayingIds.length > 0) {
+      // Fade out halus (550ms) semua audio sebelumnya, lalu mulai audio baru dengan fade-in halus
+      let pending = otherPlayingIds.length
+      let started = false
+      const triggerOnce = () => {
+        if (started) return
+        started = true
+        startTarget()
       }
-    })
-  }, [stopFadeTimer])
+      otherPlayingIds.forEach((otherId) => {
+        const otherEl = audioInstancesRef.current[otherId]
+        rampSingleTrack(otherId, 0, 550, () => {
+          if (otherEl) {
+            otherEl.pause()
+            otherEl.volume = masterVolume
+          }
+          pending--
+          if (pending <= 0) triggerOnce()
+        })
+      })
+    } else {
+      startTarget()
+    }
+  }, [audioDucked, masterVolume, clearTrackFade, rampSingleTrack])
+
+  useEffect(() => {
+    switchToTrackSmoothRef.current = switchToTrackSmooth
+  }, [switchToTrackSmooth])
 
   const handlePlayTrack = useCallback((trackId, { restart = false } = {}) => {
     const el = audioInstancesRef.current[trackId]
     if (!el) return
 
-    // Jika track yang sama sedang play & bukan perintah restart -> pause saja
+    // Jika track yang sama sedang play & bukan perintah restart -> fade out halus lalu pause!
     if (playingTrackId === trackId && !el.paused && !restart) {
-      el.pause()
       setPlayingTrackId(null)
+      rampSingleTrack(trackId, 0, 380, () => {
+        el.pause()
+        el.volume = masterVolume
+      })
       return
     }
 
-    // Pause semua audio lain dulu supaya TIDAK PERNAH menimpa!
-    pauseAllOtherTracks(trackId)
-
-    if (restart) {
-      el.currentTime = 0
-    }
-    el.volume = audioDucked ? Math.min(0.2, masterVolume * 0.25) : masterVolume
-    el.play()
-      .then(() => setPlayingTrackId(trackId))
-      .catch(() => {})
-  }, [playingTrackId, pauseAllOtherTracks, audioDucked, masterVolume])
+    switchToTrackSmooth(trackId, { restart })
+  }, [playingTrackId, masterVolume, rampSingleTrack, switchToTrackSmooth])
 
   const handleToggleAudioDuck = useCallback(() => {
     const nextDuck = !audioDucked
     setAudioDucked(nextDuck)
-    const activeEl = playingTrackId ? audioInstancesRef.current[playingTrackId] : null
-    if (activeEl && !activeEl.paused) {
+    if (playingTrackId) {
       const target = nextDuck ? Math.min(0.2, masterVolume * 0.25) : masterVolume
-      rampTrackVolume(activeEl, target, 500)
+      rampSingleTrack(playingTrackId, target, 500)
     }
-  }, [audioDucked, playingTrackId, masterVolume, rampTrackVolume])
+  }, [audioDucked, playingTrackId, masterVolume, rampSingleTrack])
 
   const handleFadeOutActiveAudio = useCallback(() => {
-    const activeEl = playingTrackId ? audioInstancesRef.current[playingTrackId] : null
-    if (!activeEl || activeEl.paused) return
-    rampTrackVolume(activeEl, 0, 1400, () => {
+    const id = playingTrackId
+    const activeEl = id ? audioInstancesRef.current[id] : null
+    if (!id || !activeEl || activeEl.paused) return
+    setPlayingTrackId(null)
+    rampSingleTrack(id, 0, 1400, () => {
       activeEl.pause()
       activeEl.volume = masterVolume
-      setPlayingTrackId(null)
       setAudioDucked(false)
     })
-  }, [playingTrackId, masterVolume, rampTrackVolume])
+  }, [playingTrackId, masterVolume, rampSingleTrack])
 
   const handleAddAudioFiles = (e) => {
     const files = Array.from(e.target.files || [])
@@ -1042,12 +1079,12 @@ export default function LiveStageStudioModal({
   // Cleanup audio instances saat modal ditutup
   useEffect(() => {
     if (open) return
-    stopFadeTimer()
+    clearAllFades()
     Object.values(audioInstancesRef.current).forEach((el) => {
       try { el.pause() } catch {}
     })
     setPlayingTrackId(null)
-  }, [open, stopFadeTimer])
+  }, [open, clearAllFades])
 
   // Step across the ENTIRE rundown seamlessly in Single-Screen Present Mode
   const handleSingleScreenStep = useCallback((delta) => {
