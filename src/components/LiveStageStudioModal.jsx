@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { get as idbGet, set as idbSet } from 'idb-keyval'
 import {
   IconArrowsExchange,
   IconBook,
@@ -46,6 +47,9 @@ const STORAGE_LIBRARY_KEY = 'ebm_live_stage_library_v2'
 const STORAGE_TEXTS_KEY = 'ebm_live_stage_texts_v2'
 const STORAGE_OVERRIDES_KEY = 'ebm_live_stage_overrides_v2'
 const STORAGE_META_KEY = 'ebm_live_stage_meta_v2'
+const STORAGE_AUDIO_LINKS_KEY = 'ebm_live_stage_audio_links_v1'
+const IDB_AUDIO_TRACKS_KEY = 'ebm_live_stage_audio_tracks_idb_v1'
+const IDB_BG_VIDEO_KEY = 'ebm_live_stage_bg_video_idb_v1'
 
 const fmtAudioTime = (sec) => {
   if (!Number.isFinite(sec) || sec < 0) return '00:00'
@@ -270,8 +274,16 @@ export default function LiveStageStudioModal({
   const [playingTrackId, setPlayingTrackId] = useState(null)
   const [masterVolume, setMasterVolume] = useState(0.8)
   const [audioDucked, setAudioDucked] = useState(false)
-  const [slideAudioLinks, setSlideAudioLinks] = useState({}) // { [slideId]: { trackId, mode: 'restart' | 'resume' } }
+  const [slideAudioLinks, setSlideAudioLinks] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(STORAGE_AUDIO_LINKS_KEY) || 'null')
+      if (saved && typeof saved === 'object') return saved
+    } catch {}
+    return {}
+  })
   const audioInstancesRef = useRef({}) // { [trackId]: HTMLAudioElement }
+  const audioBlobsRef = useRef({}) // { [trackId]: Blob } untuk simpan permanen di IndexedDB
+  const audioHydratedRef = useRef(false)
   const audioFileInputRef = useRef(null)
   const fadeTimersRef = useRef({}) // { [trackId]: intervalId }
   const switchToTrackSmoothRef = useRef(null)
@@ -303,6 +315,103 @@ export default function LiveStageStudioModal({
   useEffect(() => {
     try { localStorage.setItem(STORAGE_META_KEY, JSON.stringify({ schoolName, semesterLabel, stageTheme })) } catch {}
   }, [schoolName, semesterLabel, stageTheme])
+  useEffect(() => {
+    try { localStorage.setItem(STORAGE_AUDIO_LINKS_KEY, JSON.stringify(slideAudioLinks)) } catch {}
+  }, [slideAudioLinks])
+
+  // Helper membuat HTMLAudioElement + event listener untuk 1 track (dipakai saat upload baru maupun restore dari IndexedDB)
+  const attachAudioElement = useCallback((id, url, loop = false) => {
+    const audioEl = new window.Audio(url)
+    audioEl.preload = 'metadata'
+    audioEl.loop = Boolean(loop)
+
+    audioEl.addEventListener('loadedmetadata', () => {
+      setAudioTracks((prev) =>
+        prev.map((t) => (t.id === id ? { ...t, duration: audioEl.duration || 0 } : t))
+      )
+    })
+    audioEl.addEventListener('timeupdate', () => {
+      setAudioTracks((prev) =>
+        prev.map((t) => (t.id === id ? { ...t, currentTime: audioEl.currentTime || 0 } : t))
+      )
+    })
+    audioEl.addEventListener('ended', () => {
+      if (!audioEl.loop) {
+        audioEl.currentTime = 0
+        setPlayingTrackId((cur) => (cur === id ? null : cur))
+        setAudioTracks((prev) =>
+          prev.map((t) => (t.id === id ? { ...t, currentTime: 0 } : t))
+        )
+      }
+    })
+    audioInstancesRef.current[id] = audioEl
+    return audioEl
+  }, [])
+
+  // Restore daftar audio & video background MP4 dari IndexedDB saat Studio dibuka!
+  useEffect(() => {
+    if (!open || audioHydratedRef.current) return
+    audioHydratedRef.current = true
+    let cancelled = false
+
+    const hydrateMediaFromIdb = async () => {
+      try {
+        const savedTracks = await idbGet(IDB_AUDIO_TRACKS_KEY)
+        if (!cancelled && Array.isArray(savedTracks) && savedTracks.length > 0) {
+          const restored = []
+          for (const item of savedTracks) {
+            if (!item?.id || !item?.blob) continue
+            const url = URL.createObjectURL(item.blob)
+            audioBlobsRef.current[item.id] = item.blob
+            attachAudioElement(item.id, url, Boolean(item.loop))
+            restored.push({
+              id: item.id,
+              name: item.name || item.fileName || 'Audio',
+              fileName: item.fileName || '',
+              url,
+              loop: Boolean(item.loop),
+              currentTime: 0,
+              duration: 0
+            })
+          }
+          if (restored.length > 0) setAudioTracks(restored)
+        }
+      } catch (err) {
+        console.warn('Gagal memulihkan daftar audio dari IndexedDB:', err)
+      }
+
+      try {
+        const savedVideo = await idbGet(IDB_BG_VIDEO_KEY)
+        if (!cancelled && savedVideo?.blob) {
+          const url = URL.createObjectURL(savedVideo.blob)
+          customVideoBlobRef.current = savedVideo.blob
+          setCustomVideoUrl(url)
+          setCustomVideoName(savedVideo.name || 'Video Background')
+        }
+      } catch (err) {
+        console.warn('Gagal memulihkan video background dari IndexedDB:', err)
+      }
+    }
+
+    hydrateMediaFromIdb()
+    return () => { cancelled = true }
+  }, [open, attachAudioElement])
+
+  // Simpan daftar audio (termasuk Blob file MP3) ke IndexedDB setiap kali ada perubahan
+  const persistAudioTracksToIdb = useCallback((tracksList) => {
+    try {
+      const payload = tracksList
+        .map((t) => ({
+          id: t.id,
+          name: t.name,
+          fileName: t.fileName,
+          loop: Boolean(t.loop),
+          blob: audioBlobsRef.current[t.id]
+        }))
+        .filter((item) => Boolean(item.blob))
+      idbSet(IDB_AUDIO_TRACKS_KEY, payload).catch(() => {})
+    } catch {}
+  }, [])
 
   const handleManualSaveAll = () => {
     try {
@@ -311,6 +420,8 @@ export default function LiveStageStudioModal({
       localStorage.setItem(STORAGE_TEXTS_KEY, JSON.stringify(customTexts))
       localStorage.setItem(STORAGE_OVERRIDES_KEY, JSON.stringify(slideOverrides))
       localStorage.setItem(STORAGE_META_KEY, JSON.stringify({ schoolName, semesterLabel, stageTheme }))
+      localStorage.setItem(STORAGE_AUDIO_LINKS_KEY, JSON.stringify(slideAudioLinks))
+      persistAudioTracksToIdb(audioTracks)
       setSaveFeedback('Tersimpan permanen')
       setTimeout(() => setSaveFeedback(''), 2500)
     } catch {
@@ -1001,31 +1112,8 @@ export default function LiveStageStudioModal({
       const id = `aud-${Date.now()}-${idx}`
       const url = URL.createObjectURL(file)
       const cleanName = file.name.replace(/\.[^.]+$/, '')
-      const audioEl = new window.Audio(url)
-      audioEl.preload = 'metadata'
-      audioEl.loop = false
-
-      audioEl.addEventListener('loadedmetadata', () => {
-        setAudioTracks((prev) =>
-          prev.map((t) => (t.id === id ? { ...t, duration: audioEl.duration || 0 } : t))
-        )
-      })
-      audioEl.addEventListener('timeupdate', () => {
-        setAudioTracks((prev) =>
-          prev.map((t) => (t.id === id ? { ...t, currentTime: audioEl.currentTime || 0 } : t))
-        )
-      })
-      audioEl.addEventListener('ended', () => {
-        if (!audioEl.loop) {
-          audioEl.currentTime = 0
-          setPlayingTrackId((cur) => (cur === id ? null : cur))
-          setAudioTracks((prev) =>
-            prev.map((t) => (t.id === id ? { ...t, currentTime: 0 } : t))
-          )
-        }
-      })
-
-      audioInstancesRef.current[id] = audioEl
+      audioBlobsRef.current[id] = file
+      attachAudioElement(id, url, false)
       return {
         id,
         name: cleanName,
@@ -1037,21 +1125,29 @@ export default function LiveStageStudioModal({
       }
     })
 
-    setAudioTracks((prev) => [...prev, ...created])
+    setAudioTracks((prev) => {
+      const next = [...prev, ...created]
+      persistAudioTracksToIdb(next)
+      return next
+    })
     e.target.value = ''
   }
 
   const handleDeleteAudioTrack = (trackId) => {
+    clearTrackFade(trackId)
     const el = audioInstancesRef.current[trackId]
     if (el) {
       el.pause()
       el.src = ''
       delete audioInstancesRef.current[trackId]
     }
+    delete audioBlobsRef.current[trackId]
     setAudioTracks((prev) => {
       const target = prev.find((t) => t.id === trackId)
       if (target?.url) URL.revokeObjectURL(target.url)
-      return prev.filter((t) => t.id !== trackId)
+      const next = prev.filter((t) => t.id !== trackId)
+      persistAudioTracksToIdb(next)
+      return next
     })
     setSlideAudioLinks((prev) => {
       const next = { ...prev }
@@ -1064,8 +1160,8 @@ export default function LiveStageStudioModal({
   }
 
   const handleToggleTrackLoop = (trackId) => {
-    setAudioTracks((prev) =>
-      prev.map((t) => {
+    setAudioTracks((prev) => {
+      const next = prev.map((t) => {
         if (t.id !== trackId) return t
         const nextLoop = !t.loop
         if (audioInstancesRef.current[trackId]) {
@@ -1073,7 +1169,9 @@ export default function LiveStageStudioModal({
         }
         return { ...t, loop: nextLoop }
       })
-    )
+      persistAudioTracksToIdb(next)
+      return next
+    })
   }
 
   // Cleanup audio instances saat modal ditutup
@@ -1210,6 +1308,7 @@ export default function LiveStageStudioModal({
     setCustomVideoName(file.name)
     setBackgroundMode('custom-video')
     channelRef.current?.postMessage({ type: 'VIDEO_BLOB', blob: file })
+    idbSet(IDB_BG_VIDEO_KEY, { name: file.name, blob: file }).catch(() => {})
     e.target.value = ''
   }
 
@@ -1892,11 +1991,14 @@ export default function LiveStageStudioModal({
                                 <input
                                   type="text"
                                   value={track.name}
-                                  onChange={(e) =>
-                                    setAudioTracks((prev) =>
-                                      prev.map((t) => (t.id === track.id ? { ...t, name: e.target.value } : t))
-                                    )
-                                  }
+                                  onChange={(e) => {
+                                    const nextName = e.target.value
+                                    setAudioTracks((prev) => {
+                                      const next = prev.map((t) => (t.id === track.id ? { ...t, name: nextName } : t))
+                                      persistAudioTracksToIdb(next)
+                                      return next
+                                    })
+                                  }}
                                   placeholder="Nama Audio..."
                                   className="flex-1 min-w-0 bg-transparent text-[11.5px] font-semibold text-zinc-100 border-b border-transparent focus:border-zinc-500 outline-none py-0.5"
                                 />
