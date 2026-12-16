@@ -58,6 +58,19 @@ const fmtAudioTime = (sec) => {
   return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`
 }
 
+const parseStartTimeInput = (raw) => {
+  const s = String(raw || '').trim()
+  if (!s) return 0
+  if (s.includes(':')) {
+    const parts = s.split(':').map((p) => Number(p))
+    if (parts.length === 2 && !Number.isNaN(parts[0]) && !Number.isNaN(parts[1])) {
+      return Math.max(0, parts[0] * 60 + parts[1])
+    }
+  }
+  const n = Number(s)
+  return Number.isFinite(n) && n >= 0 ? n : 0
+}
+
 const DEFAULT_SPEAKERS = [
   {
     id: 'spk-1',
@@ -283,6 +296,7 @@ export default function LiveStageStudioModal({
   })
   const audioInstancesRef = useRef({}) // { [trackId]: HTMLAudioElement }
   const audioBlobsRef = useRef({}) // { [trackId]: Blob } untuk simpan permanen di IndexedDB
+  const audioStartTimesRef = useRef({}) // { [trackId]: number } detik mulai per audio
   const audioHydratedRef = useRef(false)
   const audioFileInputRef = useRef(null)
   const fadeTimersRef = useRef({}) // { [trackId]: intervalId }
@@ -320,14 +334,21 @@ export default function LiveStageStudioModal({
   }, [slideAudioLinks])
 
   // Helper membuat HTMLAudioElement + event listener untuk 1 track (dipakai saat upload baru maupun restore dari IndexedDB)
-  const attachAudioElement = useCallback((id, url, loop = false) => {
+  const attachAudioElement = useCallback((id, url, loop = false, startTime = 0) => {
     const audioEl = new window.Audio(url)
     audioEl.preload = 'metadata'
-    audioEl.loop = Boolean(loop)
+    // Loop manual di listener 'ended' agar saat loop kembali ke startTime (bukan 00:00!)
+    audioEl.loop = false
+    audioEl._customLoop = Boolean(loop)
+    audioStartTimesRef.current[id] = Number(startTime) || 0
 
     audioEl.addEventListener('loadedmetadata', () => {
+      const st = Math.min(audioStartTimesRef.current[id] || 0, Math.max(0, (audioEl.duration || 0) - 0.5))
+      if (st > 0 && audioEl.currentTime < st) {
+        audioEl.currentTime = st
+      }
       setAudioTracks((prev) =>
-        prev.map((t) => (t.id === id ? { ...t, duration: audioEl.duration || 0 } : t))
+        prev.map((t) => (t.id === id ? { ...t, duration: audioEl.duration || 0, currentTime: audioEl.currentTime || st } : t))
       )
     })
     audioEl.addEventListener('timeupdate', () => {
@@ -336,11 +357,14 @@ export default function LiveStageStudioModal({
       )
     })
     audioEl.addEventListener('ended', () => {
-      if (!audioEl.loop) {
-        audioEl.currentTime = 0
+      const st = audioStartTimesRef.current[id] || 0
+      audioEl.currentTime = st
+      if (audioEl._customLoop) {
+        audioEl.play().catch(() => {})
+      } else {
         setPlayingTrackId((cur) => (cur === id ? null : cur))
         setAudioTracks((prev) =>
-          prev.map((t) => (t.id === id ? { ...t, currentTime: 0 } : t))
+          prev.map((t) => (t.id === id ? { ...t, currentTime: st } : t))
         )
       }
     })
@@ -362,15 +386,17 @@ export default function LiveStageStudioModal({
           for (const item of savedTracks) {
             if (!item?.id || !item?.blob) continue
             const url = URL.createObjectURL(item.blob)
+            const st = Number(item.startTime) || 0
             audioBlobsRef.current[item.id] = item.blob
-            attachAudioElement(item.id, url, Boolean(item.loop))
+            attachAudioElement(item.id, url, Boolean(item.loop), st)
             restored.push({
               id: item.id,
               name: item.name || item.fileName || 'Audio',
               fileName: item.fileName || '',
               url,
               loop: Boolean(item.loop),
-              currentTime: 0,
+              startTime: st,
+              currentTime: st,
               duration: 0
             })
           }
@@ -406,6 +432,7 @@ export default function LiveStageStudioModal({
           name: t.name,
           fileName: t.fileName,
           loop: Boolean(t.loop),
+          startTime: Number(t.startTime) || 0,
           blob: audioBlobsRef.current[t.id]
         }))
         .filter((item) => Boolean(item.blob))
@@ -1027,7 +1054,10 @@ export default function LiveStageStudioModal({
 
     const startTarget = () => {
       clearTrackFade(trackId)
-      if (restart) targetEl.currentTime = 0
+      const st = audioStartTimesRef.current[trackId] || 0
+      if (restart || targetEl.currentTime < st) {
+        targetEl.currentTime = st
+      }
       targetEl.volume = 0
       targetEl.play()
         .then(() => {
@@ -1113,13 +1143,14 @@ export default function LiveStageStudioModal({
       const url = URL.createObjectURL(file)
       const cleanName = file.name.replace(/\.[^.]+$/, '')
       audioBlobsRef.current[id] = file
-      attachAudioElement(id, url, false)
+      attachAudioElement(id, url, false, 0)
       return {
         id,
         name: cleanName,
         fileName: file.name,
         url,
         loop: false,
+        startTime: 0,
         currentTime: 0,
         duration: 0
       }
@@ -1142,6 +1173,7 @@ export default function LiveStageStudioModal({
       delete audioInstancesRef.current[trackId]
     }
     delete audioBlobsRef.current[trackId]
+    delete audioStartTimesRef.current[trackId]
     setAudioTracks((prev) => {
       const target = prev.find((t) => t.id === trackId)
       if (target?.url) URL.revokeObjectURL(target.url)
@@ -1165,10 +1197,25 @@ export default function LiveStageStudioModal({
         if (t.id !== trackId) return t
         const nextLoop = !t.loop
         if (audioInstancesRef.current[trackId]) {
-          audioInstancesRef.current[trackId].loop = nextLoop
+          audioInstancesRef.current[trackId]._customLoop = nextLoop
         }
         return { ...t, loop: nextLoop }
       })
+      persistAudioTracksToIdb(next)
+      return next
+    })
+  }
+
+  const handleUpdateTrackStartTime = (trackId, secondsVal) => {
+    const el = audioInstancesRef.current[trackId]
+    const maxSec = el && el.duration > 1 ? Math.floor(el.duration - 1) : 9999
+    const safeSec = Math.max(0, Math.min(maxSec, Math.floor(Number(secondsVal) || 0)))
+    audioStartTimesRef.current[trackId] = safeSec
+    if (el && el.paused && el.currentTime < safeSec) {
+      el.currentTime = safeSec
+    }
+    setAudioTracks((prev) => {
+      const next = prev.map((t) => (t.id === trackId ? { ...t, startTime: safeSec, currentTime: el?.paused ? safeSec : t.currentTime } : t))
       persistAudioTracksToIdb(next)
       return next
     })
@@ -1965,8 +2012,10 @@ export default function LiveStageStudioModal({
                       <div className="space-y-2">
                         {audioTracks.map((track, idx) => {
                           const isPlaying = playingTrackId === track.id
-                          const isPausedMidway = !isPlaying && track.currentTime > 0.5
+                          const startSec = Number(track.startTime) || 0
+                          const isPausedMidway = !isPlaying && track.currentTime > startSec + 0.5
                           const progressPct = track.duration > 0 ? Math.min(100, (track.currentTime / track.duration) * 100) : 0
+                          const startMarkerPct = track.duration > 0 ? Math.min(100, (startSec / track.duration) * 100) : 0
 
                           return (
                             <div
@@ -2020,18 +2069,66 @@ export default function LiveStageStudioModal({
                                 </button>
                               </div>
 
-                              {/* Row 2: Progress Bar & Time */}
+                              {/* Row 2: Clickable Progress Bar (with Start Cue Marker) & Time */}
                               <div className="space-y-1">
-                                <div className="w-full h-1 rounded-full bg-[#0D0E11] overflow-hidden">
+                                <div
+                                  onClick={(e) => {
+                                    const el = audioInstancesRef.current[track.id]
+                                    if (!el || !track.duration) return
+                                    const rect = e.currentTarget.getBoundingClientRect()
+                                    const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width))
+                                    const nextTime = ratio * track.duration
+                                    el.currentTime = nextTime
+                                    setAudioTracks((prev) => prev.map((t) => (t.id === track.id ? { ...t, currentTime: nextTime } : t)))
+                                  }}
+                                  className="relative w-full h-2 rounded-full bg-[#0D0E11] overflow-hidden cursor-pointer"
+                                  title="Klik untuk lompat ke posisi detik tertentu"
+                                >
                                   <div
                                     className={`h-full transition-all duration-150 ${isPlaying ? 'bg-emerald-400' : 'bg-amber-400/70'}`}
                                     style={{ width: `${progressPct}%` }}
                                   />
+                                  {startSec > 0 && (
+                                    <div
+                                      className="absolute top-0 bottom-0 w-0.5 bg-white"
+                                      style={{ left: `${startMarkerPct}%` }}
+                                      title={`Titik mulai: ${fmtAudioTime(startSec)}`}
+                                    />
+                                  )}
                                 </div>
                                 <div className="flex items-center justify-between text-[9.5px] font-mono text-zinc-400">
                                   <span>{isPlaying ? '● PLAYING' : isPausedMidway ? '❚❚ PAUSED' : 'SIAP'}</span>
                                   <span>{fmtAudioTime(track.currentTime)} / {fmtAudioTime(track.duration)}</span>
                                 </div>
+                              </div>
+
+                              {/* Row 2.5: Cue Start Time Control (Mulai di detik ke-N) */}
+                              <div className="flex items-center justify-between gap-1.5 bg-[#0D0E11] px-2 py-1 rounded border border-[#252830]">
+                                <div className="flex items-center gap-1.5 text-[10px] text-zinc-400">
+                                  <span>Mulai di:</span>
+                                  <input
+                                    type="text"
+                                    key={`${track.id}-st-${startSec}`}
+                                    defaultValue={fmtAudioTime(startSec)}
+                                    onBlur={(e) => handleUpdateTrackStartTime(track.id, parseStartTimeInput(e.target.value))}
+                                    onKeyDown={(e) => {
+                                      if (e.key === 'Enter') {
+                                        e.currentTarget.blur()
+                                      }
+                                    }}
+                                    placeholder="00:00"
+                                    className="w-12 px-1 py-0.5 rounded bg-[#181B22] border border-[#2F3440] text-zinc-100 font-mono text-[10px] text-center outline-none focus:border-zinc-400"
+                                    title="Format mm:ss (misal 00:25) atau detik (misal 25), tekan Enter"
+                                  />
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => handleUpdateTrackStartTime(track.id, Math.floor(track.currentTime || 0))}
+                                  className="px-1.5 py-0.5 rounded bg-[#232731] hover:bg-[#303642] text-zinc-300 hover:text-white text-[9.5px] font-medium cursor-pointer"
+                                  title="Jadikan posisi detik saat ini sebagai titik mulai permanen"
+                                >
+                                  Set Posisi Ini
+                                </button>
                               </div>
 
                               {/* Row 3: Action Controls (Play / Pause / Lanjutkan / Ulang Awal) */}
