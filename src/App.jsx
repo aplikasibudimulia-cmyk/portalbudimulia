@@ -607,6 +607,20 @@ function App() {
     }
   }, [])
 
+  const isLiveStageProjectorQuery =
+    typeof window !== 'undefined' &&
+    new URLSearchParams(window.location.search).get('live_stage_projector') === '1'
+
+  if (isLiveStageProjectorQuery) {
+    return (
+      <ErrorBoundary>
+        <Suspense fallback={<BrandLoadingScreen message="Memuat layar proyektor..." />}>
+          <LiveStageProjector />
+        </Suspense>
+      </ErrorBoundary>
+    )
+  }
+
   return (
     <ErrorBoundary>
       <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>

@@ -916,9 +916,10 @@ export default function LiveStageStudioModal({
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [open, singleScreenPresent, handleSingleScreenStep, exitSingleScreenPresent, handleStepSlide, handleTransitionNow, handleTriggerConfetti])
 
-  // Buka Layar Proyektor ke TAB BARU (_blank) sesuai permintaan user!
+  // Buka Layar Proyektor ke TAB BARU via root query param (100% kebal 404 di Hostinger meski tanpa .htaccess)
   const handleOpenProjectorTab = () => {
-    const tab = window.open('/live-stage-projector', '_blank', 'noopener=no')
+    const url = `${window.location.origin}/?live_stage_projector=1`
+    const tab = window.open(url, '_blank', 'noopener=no')
     if (!tab) {
       alert('Tab baru diblokir oleh browser. Izinkan pop-up/tab baru untuk eBudimulia agar Layar Proyektor dapat dibuka.')
     }
