@@ -257,8 +257,13 @@ export default function LiveStageStudioModal({
   })
   const [addingSceneOpen, setAddingSceneOpen] = useState(false)
   const [newSceneName, setNewSceneName] = useState('')
+  const [confirmDialog, setConfirmDialog] = useState(null) // { title, message, onConfirm }
   const customSlideBlobsRef = useRef({}) // { [slideId]: Blob } untuk video/gambar di scene custom
   const fadeOutActiveAudioRef = useRef(null)
+
+  const requestDeleteConfirm = useCallback((title, message, onConfirm) => {
+    setConfirmDialog({ title, message, onConfirm })
+  }, [])
 
   // Broadcast Studio State
   const [activeSceneId, setActiveSceneId] = useState('cover')
@@ -1267,30 +1272,37 @@ export default function LiveStageStudioModal({
   }
 
   const handleDeleteAudioTrack = (trackId) => {
-    clearTrackFade(trackId)
-    const el = audioInstancesRef.current[trackId]
-    if (el) {
-      el.pause()
-      el.src = ''
-      delete audioInstancesRef.current[trackId]
-    }
-    delete audioBlobsRef.current[trackId]
-    delete audioStartTimesRef.current[trackId]
-    setAudioTracks((prev) => {
-      const target = prev.find((t) => t.id === trackId)
-      if (target?.url) URL.revokeObjectURL(target.url)
-      const next = prev.filter((t) => t.id !== trackId)
-      persistAudioTracksToIdb(next)
-      return next
-    })
-    setSlideAudioLinks((prev) => {
-      const next = { ...prev }
-      Object.keys(next).forEach((slId) => {
-        if (next[slId]?.trackId === trackId) delete next[slId]
-      })
-      return next
-    })
-    if (playingTrackId === trackId) setPlayingTrackId(null)
+    const targetTrack = audioTracks.find((t) => t.id === trackId)
+    requestDeleteConfirm(
+      'Hapus Audio?',
+      `Audio "${targetTrack?.name || 'ini'}" akan dihapus permanen dari daftar audio dan penyimpanan.`,
+      () => {
+        clearTrackFade(trackId)
+        const el = audioInstancesRef.current[trackId]
+        if (el) {
+          el.pause()
+          el.src = ''
+          delete audioInstancesRef.current[trackId]
+        }
+        delete audioBlobsRef.current[trackId]
+        delete audioStartTimesRef.current[trackId]
+        setAudioTracks((prev) => {
+          const target = prev.find((t) => t.id === trackId)
+          if (target?.url) URL.revokeObjectURL(target.url)
+          const next = prev.filter((t) => t.id !== trackId)
+          persistAudioTracksToIdb(next)
+          return next
+        })
+        setSlideAudioLinks((prev) => {
+          const next = { ...prev }
+          Object.keys(next).forEach((slId) => {
+            if (next[slId]?.trackId === trackId) delete next[slId]
+          })
+          return next
+        })
+        if (playingTrackId === trackId) setPlayingTrackId(null)
+      }
+    )
   }
 
   const handleToggleTrackLoop = (trackId) => {
@@ -1384,6 +1396,13 @@ export default function LiveStageStudioModal({
   useEffect(() => {
     if (!open) return
     const onKeyDown = (e) => {
+      if (confirmDialog) {
+        if (e.key === 'Escape') {
+          e.preventDefault()
+          setConfirmDialog(null)
+        }
+        return
+      }
       const tag = (e.target?.tagName || '').toLowerCase()
       if (tag === 'input' || tag === 'textarea' || tag === 'select') return
 
@@ -1436,7 +1455,7 @@ export default function LiveStageStudioModal({
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [open, singleScreenPresent, handleSingleScreenStep, exitSingleScreenPresent, handleStepSlide, handleTransitionNow, handleTriggerConfetti, handleToggleAudioDuck, handlePlayTrack, audioTracks])
+  }, [open, confirmDialog, singleScreenPresent, handleSingleScreenStep, exitSingleScreenPresent, handleStepSlide, handleTransitionNow, handleTriggerConfetti, handleToggleAudioDuck, handlePlayTrack, audioTracks])
 
   // Buka Layar Proyektor ke TAB BARU via root query param (100% kebal 404 di Hostinger meski tanpa .htaccess)
   const handleOpenProjectorTab = () => {
@@ -1523,24 +1542,29 @@ export default function LiveStageStudioModal({
 
   const handleDeleteCustomScene = (sceneId) => {
     const target = customScenes.find((sc) => sc.id === sceneId)
-    if (target) {
-      ;(target.slides || []).forEach((sl) => {
-        if (sl.mediaUrl && sl.mediaUrl.startsWith('blob:')) {
-          try { URL.revokeObjectURL(sl.mediaUrl) } catch {}
+    if (!target) return
+    requestDeleteConfirm(
+      'Hapus Scene?',
+      `Scene "${target.name}" beserta ${target.slides?.length || 0} slide/video di dalamnya akan dihapus permanen.`,
+      () => {
+        ;(target.slides || []).forEach((sl) => {
+          if (sl.mediaUrl && sl.mediaUrl.startsWith('blob:')) {
+            try { URL.revokeObjectURL(sl.mediaUrl) } catch {}
+          }
+          delete customSlideBlobsRef.current[sl.id]
+        })
+        setCustomScenes((prev) => {
+          const next = prev.filter((sc) => sc.id !== sceneId)
+          persistCustomScenesToIdb(next)
+          return next
+        })
+        setSceneOrder((prev) => prev.filter((id) => id !== sceneId))
+        if (activeSceneId === sceneId) {
+          setActiveSceneId('cover')
+          setPreviewSlideId('cover-main')
         }
-        delete customSlideBlobsRef.current[sl.id]
-      })
-    }
-    setCustomScenes((prev) => {
-      const next = prev.filter((sc) => sc.id !== sceneId)
-      persistCustomScenesToIdb(next)
-      return next
-    })
-    setSceneOrder((prev) => prev.filter((id) => id !== sceneId))
-    if (activeSceneId === sceneId) {
-      setActiveSceneId('cover')
-      setPreviewSlideId('cover-main')
-    }
+      }
+    )
   }
 
   const handleAddCustomMediaSlide = (e) => {
@@ -1650,24 +1674,30 @@ export default function LiveStageStudioModal({
     )
     if (!ownerScene) return
     const targetSlide = (ownerScene.slides || []).find((sl) => sl.id === slideId)
-    if (targetSlide?.mediaUrl && targetSlide.mediaUrl.startsWith('blob:')) {
-      try { URL.revokeObjectURL(targetSlide.mediaUrl) } catch {}
-    }
-    delete customSlideBlobsRef.current[slideId]
-
-    setCustomScenes((prev) => {
-      const next = prev.map((sc) => {
-        if (sc.id !== ownerScene.id) return sc
-        const remaining = (sc.slides || []).filter((item) => item.id !== slideId)
-        if (previewSlideId === slideId) {
-          setPreviewSlideId(remaining[0]?.id || 'cover-main')
+    requestDeleteConfirm(
+      'Hapus Slide?',
+      `Slide "${targetSlide?.label || 'ini'}" akan dihapus permanen dari scene "${ownerScene.name}".`,
+      () => {
+        if (targetSlide?.mediaUrl && targetSlide.mediaUrl.startsWith('blob:')) {
+          try { URL.revokeObjectURL(targetSlide.mediaUrl) } catch {}
         }
-        return { ...sc, slides: remaining }
-      })
-      persistCustomScenesToIdb(next)
-      return next
-    })
-  }, [customScenes, previewSlideId, persistCustomScenesToIdb])
+        delete customSlideBlobsRef.current[slideId]
+
+        setCustomScenes((prev) => {
+          const next = prev.map((sc) => {
+            if (sc.id !== ownerScene.id) return sc
+            const remaining = (sc.slides || []).filter((item) => item.id !== slideId)
+            if (previewSlideId === slideId) {
+              setPreviewSlideId(remaining[0]?.id || 'cover-main')
+            }
+            return { ...sc, slides: remaining }
+          })
+          persistCustomScenesToIdb(next)
+          return next
+        })
+      }
+    )
+  }, [customScenes, previewSlideId, persistCustomScenesToIdb, requestDeleteConfirm])
 
   const handleImageFileToDataUri = (file, cb) => {
     if (!file) return
@@ -2809,7 +2839,13 @@ export default function LiveStageStudioModal({
                         {speakers.length > 1 && (
                           <button
                             type="button"
-                            onClick={() => setSpeakers((prev) => prev.filter((_, i) => i !== idx))}
+                            onClick={() =>
+                              requestDeleteConfirm(
+                                'Hapus Pembicara?',
+                                `Slide sambutan "${spk.name || `Sambutan #${idx + 1}`}" akan dihapus dari daftar.`,
+                                () => setSpeakers((prev) => prev.filter((_, i) => i !== idx))
+                              )
+                            }
                             className="text-zinc-500 hover:text-red-400 cursor-pointer"
                           >
                             <IconTrash size={13} />
@@ -2876,7 +2912,13 @@ export default function LiveStageStudioModal({
                           {spk.photoUrl && (
                             <button
                               type="button"
-                              onClick={() => setSpeakers((prev) => prev.map((s, i) => (i === idx ? { ...s, photoUrl: '' } : s)))}
+                              onClick={() =>
+                                requestDeleteConfirm(
+                                  'Hapus Foto Pembicara?',
+                                  `Foto untuk "${spk.name || `Sambutan #${idx + 1}`}" akan dihapus.`,
+                                  () => setSpeakers((prev) => prev.map((s, i) => (i === idx ? { ...s, photoUrl: '' } : s)))
+                                )
+                              }
                               className="px-1.5 py-1 rounded text-[10px] text-zinc-400 hover:text-red-400 cursor-pointer"
                             >
                               Hapus
@@ -3025,7 +3067,13 @@ export default function LiveStageStudioModal({
                           </button>
                           <button
                             type="button"
-                            onClick={() => setLibraryAwards((prev) => prev.filter((_, i) => i !== idx))}
+                            onClick={() =>
+                              requestDeleteConfirm(
+                                'Hapus Penerima Perpustakaan?',
+                                `Murid "${item.name || `#${idx + 1}`}" akan dihapus dari daftar Apresiasi Perpustakaan.`,
+                                () => setLibraryAwards((prev) => prev.filter((_, i) => i !== idx))
+                              )
+                            }
                             className="text-zinc-500 hover:text-red-400 cursor-pointer"
                           >
                             <IconTrash size={13} />
@@ -3387,6 +3435,51 @@ export default function LiveStageStudioModal({
           </div>
         )}
       </div>
+      {/* ─── KONFIRMASI HAPUS (ANTI TERHAPUS TIDAK SENGAJA) ─── */}
+      {confirmDialog && (
+        <div
+          onClick={() => setConfirmDialog(null)}
+          className="fixed inset-0 z-[10080] bg-black/70 backdrop-blur-xs flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-sm rounded-lg bg-[#181B21] border border-[#323744] shadow-2xl p-4 space-y-3.5"
+          >
+            <div className="flex items-start gap-2.5">
+              <div className="w-8 h-8 rounded-md bg-red-950/70 border border-red-500/40 text-red-400 flex items-center justify-center shrink-0">
+                <IconTrash size={16} />
+              </div>
+              <div className="min-w-0">
+                <div className="text-[13px] font-bold text-zinc-100">{confirmDialog.title}</div>
+                <p className="text-[11.5px] text-zinc-400 mt-1 leading-relaxed">
+                  {confirmDialog.message}
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setConfirmDialog(null)}
+                className="px-3 py-1.5 rounded-md bg-[#232731] hover:bg-[#2E3340] border border-[#353B48] text-zinc-200 text-[11.5px] font-medium cursor-pointer"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const fn = confirmDialog.onConfirm
+                  setConfirmDialog(null)
+                  if (fn) fn()
+                }}
+                className="px-3 py-1.5 rounded-md bg-red-600 hover:bg-red-500 text-white text-[11.5px] font-semibold cursor-pointer"
+              >
+                Ya, Hapus
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* ─── SINGLE-SCREEN FULLSCREEN PRESENTATION OVERLAY (1 MONITOR / MIRROR) ─── */}
       {singleScreenPresent && (
         <div
