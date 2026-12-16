@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react'
 import { supabase } from '../supabaseClient'
+import { fetchHiddenKelasSet, isHiddenKelas } from '../utils/kelasHelper'
 import { useConfirm } from '../utils/useConfirm'
 import { downloadFile } from '../utils/fileDownloader'
 import { sendFCMPushNotification } from '../utils/fcmSender'
@@ -236,8 +237,11 @@ export default function AdminCatatPoinSection({ session, activeTa, readOnly = fa
   }
 
   const fetchKelas = async () => {
-    const { data } = await supabase.from('siswa_lengkap').select('kelas').eq('is_aktif', true)
-    const unique = [...new Set((data || []).map(d => d.kelas).filter(Boolean))].sort()
+    const [{ data }, hiddenSet] = await Promise.all([
+      supabase.from('siswa_lengkap').select('kelas').eq('is_aktif', true),
+      fetchHiddenKelasSet(supabase, activeTa?.id)
+    ])
+    const unique = [...new Set((data || []).map(d => d.kelas).filter(k => k && !isHiddenKelas(k, hiddenSet)))].sort()
     setAllKelas(unique)
   }
 
@@ -287,11 +291,14 @@ export default function AdminCatatPoinSection({ session, activeTa, readOnly = fa
   // Student search with debounce
   const searchStudents = useCallback(async (q) => {
     if (!q || q.length < 2) { setStudentResults([]); return }
-    const { data } = await supabase.from('siswa_lengkap').select('nisn, nama_lengkap, kelas')
-      .eq('is_aktif', true)
-      .or(`nama_lengkap.ilike.%${q}%,nisn.ilike.%${q}%`)
-      .limit(10)
-    setStudentResults(data || [])
+    const [{ data }, hiddenSet] = await Promise.all([
+      supabase.from('siswa_lengkap').select('nisn, nama_lengkap, kelas')
+        .eq('is_aktif', true)
+        .or(`nama_lengkap.ilike.%${q}%,nisn.ilike.%${q}%`)
+        .limit(15),
+      fetchHiddenKelasSet(supabase)
+    ])
+    setStudentResults((data || []).filter(s => !isHiddenKelas(s.kelas, hiddenSet)).slice(0, 10))
   }, [])
 
   useEffect(() => {

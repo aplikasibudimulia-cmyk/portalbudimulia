@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react'
 import { supabase } from '../supabaseClient'
 import { useConfirm } from '../utils/useConfirm'
+import { fetchHiddenKelasSet, isHiddenKelas } from '../utils/kelasHelper'
 
 const getPoinColor = (p, max = 100) => {
   const pct = (p / max) * 100
@@ -49,8 +50,12 @@ export default function AdminPengaturanPoinSection({ activeTa, readOnly = false 
 
   const fetchStudents = async () => {
     setLoading(true)
-    // Fetch all active students
-    const { data: siswaData } = await supabase.from('siswa_lengkap').select('nisn, nama_lengkap, kelas').eq('is_aktif', true).order('kelas').order('nama_lengkap')
+    // Fetch all active students (exclude hidden classes)
+    const [{ data: rawSiswaData }, hiddenSet] = await Promise.all([
+      supabase.from('siswa_lengkap').select('nisn, nama_lengkap, kelas').eq('is_aktif', true).order('kelas').order('nama_lengkap'),
+      fetchHiddenKelasSet(supabase, activeTa?.id)
+    ])
+    const siswaData = (rawSiswaData || []).filter(s => !isHiddenKelas(s.kelas, hiddenSet))
     // Fetch poin for this TA+semester
     const { data: pointsData } = await supabase.from('student_points').select('*')
       .eq('tahun_ajaran_id', activeTa.id).eq('semester', semester)

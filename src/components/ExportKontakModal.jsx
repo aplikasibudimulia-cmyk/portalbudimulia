@@ -2,6 +2,7 @@
 import React, { useState, useMemo, useEffect } from 'react'
 import { createPortal } from 'react-dom'
 import { supabase } from '../supabaseClient'
+import { fetchHiddenKelasSet, isHiddenKelas } from '../utils/kelasHelper'
 import { 
   formatPhoneNumberE164, 
   formatShortTahunAjaran, 
@@ -131,11 +132,15 @@ export default function ExportKontakModal({
           .order('nama', { ascending: false })
         if (taData) setTahunAjaransList(taData)
 
-        // 1. Fetch Students from siswa_lengkap with full pagination
-        const lengkapList = await fetchAllFromTable(
-          'siswa_lengkap',
-          'nisn, nama_lengkap, kelas, is_aktif, no_whatsapp, tahun_ajaran_id, tahun_ajaran'
-        )
+        // 1. Fetch Students from siswa_lengkap with full pagination (exclude hidden classes)
+        const [rawLengkapList, hiddenSet] = await Promise.all([
+          fetchAllFromTable(
+            'siswa_lengkap',
+            'nisn, nama_lengkap, kelas, is_aktif, no_whatsapp, tahun_ajaran_id, tahun_ajaran'
+          ),
+          fetchHiddenKelasSet(supabase)
+        ])
+        const lengkapList = rawLengkapList.filter(s => !isHiddenKelas(s.kelas, hiddenSet))
 
         // 2. Fetch Parent details from siswa_permanent with full pagination
         const permList = await fetchAllFromTable(

@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import { supabase } from '../supabaseClient'
 import { logActivity } from '../utils/logger'
 import { useConfirm } from '../utils/useConfirm'
+import { fetchHiddenKelasSet, isHiddenKelas } from '../utils/kelasHelper'
 
 export default function AdminBeritaSection({ readOnly = false }) {
   const [berita, setBerita] = useState([])
@@ -40,9 +41,12 @@ export default function AdminBeritaSection({ readOnly = false }) {
   }
 
   const fetchKelas = async () => {
-    const { data } = await supabase.from('siswa_lengkap').select('kelas')
+    const [{ data }, hiddenSet] = await Promise.all([
+      supabase.from('siswa_lengkap').select('kelas'),
+      fetchHiddenKelasSet(supabase)
+    ])
     if (data) {
-      const unique = [...new Set(data.map(d => d.kelas).filter(Boolean))].sort()
+      const unique = [...new Set(data.map(d => d.kelas).filter(k => k && !isHiddenKelas(k, hiddenSet)))].sort()
       setKelasOptions(unique)
     }
   }

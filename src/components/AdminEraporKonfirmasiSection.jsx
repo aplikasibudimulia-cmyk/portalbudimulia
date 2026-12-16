@@ -1,9 +1,10 @@
-import React, { useState, useEffect, useMemo } from 'react'
+import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import { createPortal } from 'react-dom'
 import { supabase } from '../supabaseClient'
 import { useThemeMode } from './ThemeModeToggle'
 import { sortKelasList, fetchDemoKelasSet, isDemoKelas } from '../utils/kelasHelper'
 import { computeAutoTR, validateEraporRow, normalizeTpForErapor } from '../utils/eraporSmpHelper'
+import { syncKonfirmasiRowsWithLiveGrades } from '../utils/eraporKonfirmasiSync'
 
 const isSumatifKomp = (babNama = '', nama = '') => {
   const b = String(babNama || '').toUpperCase().trim()
@@ -71,6 +72,7 @@ export default function AdminEraporKonfirmasiSection({ session, activeTa }) {
   const [selectedSemesterId, setSelectedSemesterId] = useState('')
   const [rows, setRows] = useState([])
   const [loading, setLoading] = useState(false)
+  const [syncingLive, setSyncingLive] = useState(false)
   const [busyId, setBusyId] = useState('')
   const [statusFilter, setStatusFilter] = useState('all')
   const [tingkatFilter, setTingkatFilter] = useState('all')
@@ -100,6 +102,22 @@ export default function AdminEraporKonfirmasiSection({ session, activeTa }) {
   const [waIncludeEmpty, setWaIncludeEmpty] = useState(false)
   const [waCopied, setWaCopied] = useState(false)
   const [waQuickCopied, setWaQuickCopied] = useState(false)
+  const [liveToast, setLiveToast] = useState('')
+  const [lockedSyncNotice, setLockedSyncNotice] = useState(false)
+  const [realtimeConnected, setRealtimeConnected] = useState(false)
+  const [detailReloadTick, setDetailReloadTick] = useState(0)
+
+  const detailHasEditsRef = useRef(false)
+  detailHasEditsRef.current = detailHasEdits
+  const detailRowIdRef = useRef('')
+  detailRowIdRef.current = detailRow?.id || ''
+  const prevDetailRowIdRef = useRef('')
+  const lastSelfSyncAtRef = useRef(0)
+  const liveRefreshTimerRef = useRef(null)
+  const lastReloadAtRef = useRef(0)
+  const isSyncingLiveRef = useRef(false)
+  const pendingResyncRef = useRef(false)
+  const loadRowsRef = useRef(null)
 
   const reviewerName = session?.nama || session?.nama_guru || session?.email || 'Administrator'
 
@@ -154,7 +172,10 @@ export default function AdminEraporKonfirmasiSection({ session, activeTa }) {
   // agar Admin bisa mengedit teks TP, mencentang/uncheck TP yang masuk e-Rapor, dan menghitung ulang ceklist T/R
   const detailRowId = detailRow?.id || ''
   useEffect(() => {
-    setDetailHasEdits(false)
+    const isSameRow = prevDetailRowIdRef.current === detailRowId
+    prevDetailRowIdRef.current = detailRowId
+    if (isSameRow && detailHasEditsRef.current) return
+    if (!isSameRow) setDetailHasEdits(false)
     if (!detailRow) {
       setDetailScoreMap({})
       setAdminTpDrafts([])
@@ -284,7 +305,7 @@ export default function AdminEraporKonfirmasiSection({ session, activeTa }) {
       }
     })()
     return () => { cancelled = true }
-  }, [detailRowId])
+  }, [detailRowId, detailReloadTick])
 
   // Load semesters
   useEffect(() => {
@@ -310,9 +331,9 @@ export default function AdminEraporKonfirmasiSection({ session, activeTa }) {
     return () => { cancelled = true }
   }, [activeTa?.id])
 
-  const loadRows = async () => {
+  const loadRows = useCallback(async ({ silent = false, syncLive = true } = {}) => {
     if (!selectedSemesterId) return
-    setLoading(true)
+    if (!silent) setLoading(true)
     try {
       let gmQuery = supabase.from('guru_mapel').select('guru_id, kelas, mata_pelajaran_id')
       if (activeTa?.id) gmQuery = gmQuery.eq('tahun_ajaran_id', activeTa.id)
@@ -329,7 +350,16 @@ export default function AdminEraporKonfirmasiSection({ session, activeTa }) {
         fetchDemoKelasSet()
       ])
       if (konfRes.error) throw konfRes.error
-      setRows(konfRes.data || [])
+      const initialRows = konfRes.data || []
+
+      // 1. Tampilkan daftar konfirmasi SEGERA (<0.5 detik) tanpa menunggu live-sync berat selesai
+      lastReloadAtRef.current = Date.now()
+      setRows(initialRows)
+
+      if (detailRowIdRef.current && !detailHasEditsRef.current) {
+        const refreshedDetail = initialRows.find(r => String(r.id) === String(detailRowIdRef.current))
+        if (refreshedDetail) setDetailRow(refreshedDetail)
+      }
 
       let gmData = gmRes.data || []
       if (gmData.length === 0 && activeTa?.id) {
@@ -347,14 +377,126 @@ export default function AdminEraporKonfirmasiSection({ session, activeTa }) {
       setGuruById(gMap)
 
       setDemoKelasSet(demoSet || new Set())
-    } catch (err) {
-      alert('Gagal memuat data konfirmasi e-Rapor: ' + (err?.message || 'Terjadi kesalahan'))
-    } finally {
-      setLoading(false)
-    }
-  }
+      if (!silent) setLoading(false)
 
-  useEffect(() => { loadRows() }, [selectedSemesterId, activeTa?.id])
+      // 2. Jalankan live-sync nilai di background (non-blocking) agar tabel tidak pernah macet di "Memuat..."
+      if (syncLive && initialRows.length > 0) {
+        if (isSyncingLiveRef.current) {
+          pendingResyncRef.current = true
+        } else {
+          isSyncingLiveRef.current = true
+          setSyncingLive(true)
+          lastSelfSyncAtRef.current = Date.now()
+          syncKonfirmasiRowsWithLiveGrades(initialRows, {
+            activeTaId: activeTa?.id || null,
+            persist: true
+          })
+            .then((syncRes) => {
+              if (!syncRes) return
+              if (Array.isArray(syncRes.rows)) {
+                setRows(syncRes.rows)
+                if (detailRowIdRef.current && !detailHasEditsRef.current) {
+                  const refreshed = syncRes.rows.find(r => String(r.id) === String(detailRowIdRef.current))
+                  if (refreshed) setDetailRow(refreshed)
+                }
+              }
+              if (syncRes.lockedByTrigger) setLockedSyncNotice(true)
+              else if (syncRes.updatedRowCount > 0) setLockedSyncNotice(false)
+            })
+            .catch((syncErr) => {
+              console.warn('[eRaporKonfirmasi] Background live-sync skipped:', syncErr?.message)
+            })
+            .finally(() => {
+              isSyncingLiveRef.current = false
+              setSyncingLive(false)
+              if (pendingResyncRef.current) {
+                pendingResyncRef.current = false
+                loadRowsRef.current?.({ silent: true, syncLive: true })
+              }
+            })
+        }
+      }
+    } catch (err) {
+      if (!silent) {
+        alert('Gagal memuat data konfirmasi e-Rapor: ' + (err?.message || 'Terjadi kesalahan'))
+      } else {
+        console.warn('[eRaporKonfirmasi] Silent refresh failed:', err?.message)
+      }
+    } finally {
+      if (!silent) setLoading(false)
+    }
+  }, [selectedSemesterId, activeTa?.id])
+
+  loadRowsRef.current = loadRows
+
+  useEffect(() => {
+    loadRows({ silent: false, syncLive: true })
+  }, [loadRows])
+
+  // Realtime sync: nilai_siswa, nilai_komponen, konfigurasi & erapor_konfirmasi
+  useEffect(() => {
+    if (!selectedSemesterId) return
+
+    const scheduleLiveSync = (toastMsg = '') => {
+      if (document.visibilityState === 'hidden') return
+      if (liveRefreshTimerRef.current) clearTimeout(liveRefreshTimerRef.current)
+      liveRefreshTimerRef.current = setTimeout(async () => {
+        if (isSyncingLiveRef.current) {
+          pendingResyncRef.current = true
+          return
+        }
+        await loadRows({ silent: true, syncLive: true })
+        if (detailRowIdRef.current && !detailHasEditsRef.current) {
+          setDetailReloadTick(t => t + 1)
+        }
+        if (toastMsg) {
+          setLiveToast(toastMsg)
+          setTimeout(() => setLiveToast(''), 3500)
+        }
+      }, 2500)
+    }
+
+    const channel = supabase
+      .channel(`erapor-konfirmasi-live-${selectedSemesterId}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'erapor_konfirmasi' }, () => {
+        if (Date.now() - lastSelfSyncAtRef.current < 2500) return
+        scheduleLiveSync('Status / data konfirmasi guru diperbarui realtime!')
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'nilai_siswa' }, () => {
+        scheduleLiveSync('Pembaruan nilai guru otomatis disinkronkan ke Konfirmasi e-Rapor!')
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'nilai_komponen' }, () => {
+        scheduleLiveSync('Pembaruan TP/komponen nilai otomatis disinkronkan!')
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'nilai_akhir_config' }, () => {
+        scheduleLiveSync('Konfigurasi nilai akhir diperbarui!')
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'pengaturan_sekolah' }, () => {
+        scheduleLiveSync('Pengaturan penilaian sekolah diperbarui!')
+      })
+      .subscribe(status => {
+        setRealtimeConnected(status === 'SUBSCRIBED')
+      })
+
+    const onWindowUpdate = () => scheduleLiveSync('Pembaruan nilai guru otomatis disinkronkan ke Konfirmasi e-Rapor!')
+    const onFocusOrVisible = () => {
+      if (document.visibilityState === 'hidden') return
+      if (Date.now() - lastReloadAtRef.current < 3000) return
+      scheduleLiveSync()
+    }
+
+    window.addEventListener('ebudimulia:nilai_updated', onWindowUpdate)
+    window.addEventListener('focus', onFocusOrVisible)
+    document.addEventListener('visibilitychange', onFocusOrVisible)
+
+    return () => {
+      window.removeEventListener('ebudimulia:nilai_updated', onWindowUpdate)
+      window.removeEventListener('focus', onFocusOrVisible)
+      document.removeEventListener('visibilitychange', onFocusOrVisible)
+      supabase.removeChannel(channel)
+      if (liveRefreshTimerRef.current) clearTimeout(liveRefreshTimerRef.current)
+    }
+  }, [selectedSemesterId, loadRows])
 
   // Peta target kelas per (guru_id, mapel_id, tingkat) untuk mendeteksi kelas yang belum dikonfirmasi guru
   const expectedClassesByRowKey = useMemo(() => {
@@ -1731,14 +1873,25 @@ export default function AdminEraporKonfirmasiSection({ session, activeTa }) {
     )
   }
 
-  return (
+    return (
     <div className="space-y-4">
+      {liveToast && (
+        <div className="fixed bottom-5 right-5 z-[9995] px-4 py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-extrabold shadow-lg flex items-center gap-2">
+          <span className="w-2 h-2 rounded-full bg-white animate-pulse" />
+          <span>{liveToast}</span>
+        </div>
+      )}
+
       {/* Header Card — Solid Navy eBudiMulia */}
       <div className="p-5 rounded-2xl bg-[#0F3460] text-white border border-[#0F3460] flex flex-wrap items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2 flex-wrap">
             <span className="px-2 py-0.5 rounded-md bg-emerald-400 text-slate-950 text-[10px] font-black uppercase tracking-wider">
               e-Rapor SMP 2025.2
+            </span>
+            <span className={`px-2 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wider flex items-center gap-1 ${realtimeConnected ? 'bg-emerald-500/20 text-emerald-200 border border-emerald-400/40' : 'bg-white/10 text-slate-300'}`}>
+              <span className={`w-1.5 h-1.5 rounded-full ${realtimeConnected ? 'bg-emerald-400 animate-pulse' : 'bg-slate-400'}`} />
+              Live
             </span>
             <h2 className="text-lg font-extrabold tracking-tight text-white">Review &amp; Persetujuan Konfirmasi e-Rapor</h2>
           </div>
@@ -1761,11 +1914,11 @@ export default function AdminEraporKonfirmasiSection({ session, activeTa }) {
           </select>
           <button
             type="button"
-            onClick={loadRows}
-            disabled={loading}
-            className="px-3.5 py-2 rounded-xl border border-slate-600 bg-[#16213E] hover:bg-[#1E293B] text-white text-xs font-bold transition-colors cursor-pointer"
+            onClick={() => loadRows({ silent: false, syncLive: true })}
+            disabled={loading || syncingLive}
+            className="px-3.5 py-2 rounded-xl border border-slate-600 bg-[#16213E] hover:bg-[#1E293B] text-white text-xs font-bold transition-colors cursor-pointer disabled:opacity-50"
           >
-            {loading ? 'Memuat…' : 'Refresh'}
+            {loading ? 'Memuat…' : syncingLive ? 'Menyinkronkan…' : 'Refresh'}
           </button>
           <button
             type="button"
@@ -1777,6 +1930,23 @@ export default function AdminEraporKonfirmasiSection({ session, activeTa }) {
           </button>
         </div>
       </div>
+
+      {lockedSyncNotice && (
+        <div className="p-3.5 rounded-xl border border-amber-300 bg-amber-50 dark:bg-amber-950/40 dark:border-amber-700 flex items-center justify-between gap-3 text-xs text-amber-900 dark:text-amber-200">
+          <div>
+            <span className="font-extrabold">Pembaruan nilai guru ditampilkan secara live:</span>{' '}
+            untuk menyimpan otomatis perubahan nilai pada status <strong>Disetujui Admin</strong> ke database, jalankan SQL{' '}
+            <code className="px-1.5 py-0.5 rounded bg-amber-200/70 dark:bg-amber-900 font-mono">supabase/sync_live_nilai_erapor_dan_leger.sql</code> di Supabase SQL Editor.
+          </div>
+          <button
+            type="button"
+            onClick={() => setLockedSyncNotice(false)}
+            className="px-2.5 py-1 rounded-lg bg-amber-200/80 hover:bg-amber-300/80 dark:bg-amber-800 text-[11px] font-bold shrink-0 cursor-pointer"
+          >
+            Tutup
+          </button>
+        </div>
+      )}
 
       {/* KPI Filter Cards — Solid Pekat */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">

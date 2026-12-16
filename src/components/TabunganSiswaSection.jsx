@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { supabase } from '../supabaseClient'
 import { useConfirm } from '../utils/useConfirm'
 import { sendFCMPushNotification } from '../utils/fcmSender'
+import { fetchHiddenKelasSet, isHiddenKelas } from '../utils/kelasHelper'
 
 const StudentAvatar = ({ student, fotos, className }) => {
   const [imgError, setImgError] = useState(false)
@@ -213,10 +214,13 @@ export default function TabunganSiswaSection({ session, activeTa, mode = 'guru',
         studentQuery = studentQuery.in('kelas', waliClassesForActiveTa)
       }
 
-      const { data: siswaRes, error: siswaErr } = await studentQuery
+      const [{ data: siswaRes, error: siswaErr }, hiddenSet] = await Promise.all([
+        studentQuery,
+        mode === 'siswa' ? Promise.resolve(new Set()) : fetchHiddenKelasSet(supabase, activeTa?.id)
+      ])
       if (siswaErr) throw siswaErr
 
-      const siswaList = siswaRes || []
+      const siswaList = (siswaRes || []).filter(s => !isHiddenKelas(s.kelas, hiddenSet))
       setSemuaSiswa(siswaList)
 
       // Set unique classes

@@ -2,6 +2,7 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { supabase } from '../supabaseClient'
+import { fetchHiddenKelasSet, isHiddenKelas } from '../utils/kelasHelper'
 
 // Helper untuk mengambil seluruh baris data dari Supabase dengan paginasi (bypass limit 1000 bawaan)
 const fetchAllRows = async (queryBuilder, pageSize = 1000) => {
@@ -270,13 +271,17 @@ export default function ShowcaseRekapPoin() {
         return q
       })
 
-      // 2. Ambil seluruh siswa aktif
-      const allSiswa = await fetchAllRows((from, to) =>
-        supabase.from('siswa_lengkap')
-          .select('nisn, nama_lengkap, kelas')
-          .eq('is_aktif', true)
-          .range(from, to)
-      )
+      // 2. Ambil seluruh siswa aktif (kecualikan kelas tersembunyi)
+      const [rawAllSiswa, hiddenSet] = await Promise.all([
+        fetchAllRows((from, to) =>
+          supabase.from('siswa_lengkap')
+            .select('nisn, nama_lengkap, kelas')
+            .eq('is_aktif', true)
+            .range(from, to)
+        ),
+        fetchHiddenKelasSet(supabase, activeTa?.id)
+      ])
+      const allSiswa = (rawAllSiswa || []).filter(s => !isHiddenKelas(s.kelas, hiddenSet))
 
       // 3. Ambil student_points untuk modal dasar poin
       const allSp = await fetchAllRows((from, to) =>

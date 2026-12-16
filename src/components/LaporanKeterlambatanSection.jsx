@@ -3,6 +3,7 @@ import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react'
 import { supabase } from '../supabaseClient'
 import * as XLSX from 'xlsx'
 import { downloadWorkbook } from '../utils/fileDownloader'
+import { fetchHiddenKelasSet, isHiddenKelas } from '../utils/kelasHelper'
 
 // Helper Format Tanggal Indonesia (misal: 2026-08-05 -> 5 Agustus 2026)
 const formatDateIndo = (str) => {
@@ -290,13 +291,14 @@ export default function LaporanKeterlambatanSection() {
   useEffect(() => {
     const fetchDropdownData = async () => {
       try {
+        const hiddenSet = await fetchHiddenKelasSet(supabase)
         const { data: kelasData } = await supabase
           .from('siswa_lengkap')
           .select('kelas')
           .eq('is_aktif', true)
         
         if (kelasData) {
-          const uniqueKelas = Array.from(new Set(kelasData.map(k => k.kelas).filter(Boolean))).sort()
+          const uniqueKelas = Array.from(new Set(kelasData.map(k => k.kelas).filter(k => k && !isHiddenKelas(k, hiddenSet)))).sort()
           setKelasList(uniqueKelas)
         }
 
@@ -307,7 +309,7 @@ export default function LaporanKeterlambatanSection() {
           .order('nama_lengkap', { ascending: true })
 
         if (stdData) {
-          setSiswaList(stdData)
+          setSiswaList(stdData.filter(s => !isHiddenKelas(s.kelas, hiddenSet)))
         }
       } catch (err) {
         console.error('Gagal memuat data filter:', err)

@@ -315,7 +315,8 @@ export default function EkskulWorkspacePanel({
             ? (baseRec.ekskul_utama_nama || ptsRec.ekskul_utama_nama || null)
             : activeEkskul.nama,
           ekskul_utama_nilai: isPramukaEkskul ? (baseRec.ekskul_utama_nilai ?? null) : (draft.nilai || null),
-          ekskul_utama_keterangan: isPramukaEkskul ? (baseRec.ekskul_utama_keterangan ?? null) : (draft.deskripsi || null)
+          ekskul_utama_keterangan: isPramukaEkskul ? (baseRec.ekskul_utama_keterangan ?? null) : (draft.deskripsi || null),
+          english_plus_nilai: baseRec.english_plus_nilai ?? null
         }
 
         if (!recordsByKelas[kelas]) recordsByKelas[kelas] = []

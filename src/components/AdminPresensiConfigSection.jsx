@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react'
 import { supabase } from '../supabaseClient'
 import { getTodayWIB, getCurrentTimeWIB } from '../utils/dateUtils'
 import { getPortalBaseUrl } from '../utils/urlHelper'
+import { fetchHiddenKelasSet, isHiddenKelas } from '../utils/kelasHelper'
 import {
   Monitor,
   User,
@@ -179,6 +180,9 @@ export default function AdminPresensiConfigSection() {
         }
       }
     }
+
+    const hiddenSet = await fetchHiddenKelasSet(supabase)
+    siswa = siswa.filter(s => !isHiddenKelas(s.kelas, hiddenSet))
 
     const todayStr = getTodayWIB()
     const [{ data: pengaturan }, { data: subsSiswa }, { data: subsOrtu }, { data: sesiToday }] = await Promise.all([

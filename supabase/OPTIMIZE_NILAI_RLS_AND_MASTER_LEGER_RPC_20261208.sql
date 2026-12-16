@@ -54,7 +54,7 @@ BEGIN
   FROM public.nilai_siswa ns
   JOIN public.nilai_komponen nk ON nk.id = ns.komponen_id
   WHERE nk.semester_id = p_semester_id
-    AND (p_tahun_ajaran_id IS NULL OR nk.tahun_ajaran_id = p_tahun_ajaran_id)
+    AND (p_tahun_ajaran_id IS NULL OR nk.tahun_ajaran_id = p_tahun_ajaran_id OR nk.tahun_ajaran_id IS NULL)
     AND ns.nilai IS NOT NULL;
 
   RETURN v_rows;

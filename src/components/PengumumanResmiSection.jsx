@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react'
 import { supabase } from '../supabaseClient'
 import { downloadPdf } from '../utils/fileDownloader'
+import { fetchHiddenKelasSet, isHiddenKelas } from '../utils/kelasHelper'
 
 export default function PengumumanResmiSection({ session, activeTa }) {
   const isKepalaSekolah = session?.roles?.some(r => r.nama.toLowerCase().includes('kepala sekolah'))
@@ -67,9 +68,12 @@ export default function PengumumanResmiSection({ session, activeTa }) {
       const { data: targets } = await supabase.from('program_sekolah_target_peserta').select('*')
       setTargetPesertaOptions(targets || [])
 
-      // 3. Fetch kelas options
-      const { data: students } = await supabase.from('siswa_lengkap').select('kelas').eq('is_aktif', true)
-      const uniqueKelas = [...new Set((students || []).map(s => s.kelas).filter(Boolean))].sort()
+      // 3. Fetch kelas options (exclude hidden classes)
+      const [{ data: students }, hiddenSet] = await Promise.all([
+        supabase.from('siswa_lengkap').select('kelas').eq('is_aktif', true),
+        fetchHiddenKelasSet(supabase, activeTa?.id)
+      ])
+      const uniqueKelas = [...new Set((students || []).map(s => s.kelas).filter(k => k && !isHiddenKelas(k, hiddenSet)))].sort()
       setKelasOptions(uniqueKelas)
 
       // 4. Fetch school profile settings

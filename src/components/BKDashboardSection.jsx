@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react'
 import { supabase } from '../supabaseClient'
+import { fetchHiddenKelasSet, isHiddenKelas } from '../utils/kelasHelper'
 
 export default function BKDashboardSection({ session, activeTa, onNavigate }) {
   const [loading, setLoading] = useState(true)
@@ -49,14 +50,17 @@ export default function BKDashboardSection({ session, activeTa, onNavigate }) {
 
   const fetchSiswaPerhatian = async () => {
     if (!activeTa?.id) return
-    const { data: spRaw } = await supabase
-      .from('student_points')
-      .select('nisn, total_poin, poin_default, siswa_lengkap(nama_lengkap, kelas)')
-      .eq('tahun_ajaran_id', activeTa.id)
-      .order('total_poin', { ascending: true })
-      .limit(50)
+    const [{ data: spRaw }, hiddenSet] = await Promise.all([
+      supabase
+        .from('student_points')
+        .select('nisn, total_poin, poin_default, siswa_lengkap(nama_lengkap, kelas)')
+        .eq('tahun_ajaran_id', activeTa.id)
+        .order('total_poin', { ascending: true })
+        .limit(50),
+      fetchHiddenKelasSet(supabase, activeTa.id)
+    ])
 
-    let filtered = (spRaw || []).filter(sp => sp.total_poin < (sp.poin_default ?? 100))
+    let filtered = (spRaw || []).filter(sp => sp.total_poin < (sp.poin_default ?? 100) && !isHiddenKelas(sp.siswa_lengkap?.kelas, hiddenSet))
     if (bkKelas.length > 0) filtered = filtered.filter(sp => bkKelas.includes(sp.siswa_lengkap?.kelas))
     setSiswaPerhatian(filtered.slice(0, 5))
     setStats(prev => ({ ...prev, siswaPerhatianCount: filtered.length }))

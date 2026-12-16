@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react'
 import { supabase } from '../supabaseClient'
+import { fetchHiddenKelasSet, isHiddenKelas } from '../utils/kelasHelper'
 
 export default function DenahKehadiranSection({ session, activeTa, isAdmin }) {
   const isKepalaSekolah = session?.roles?.some(r => r.nama.toLowerCase().includes('kepala sekolah'))
@@ -67,10 +68,14 @@ export default function DenahKehadiranSection({ session, activeTa, isAdmin }) {
     if (!activeTa?.id) return
     setLoading(true)
     try {
-      // 1. Fetch seluruh siswa aktif untuk kelas & total count
-      const { data: students } = await supabase.from('siswa_lengkap')
-        .select('nisn, nama_lengkap, kelas')
-        .eq('is_aktif', true)
+      // 1. Fetch seluruh siswa aktif untuk kelas & total count (kecualikan kelas tersembunyi)
+      const [{ data: rawStudents }, hiddenSet] = await Promise.all([
+        supabase.from('siswa_lengkap')
+          .select('nisn, nama_lengkap, kelas')
+          .eq('is_aktif', true),
+        fetchHiddenKelasSet(supabase, activeTa?.id)
+      ])
+      const students = (rawStudents || []).filter(s => !isHiddenKelas(s.kelas, hiddenSet))
       
       const uniqueClasses = [...new Set((students || []).map(s => s.kelas).filter(Boolean))].sort()
       setClasses(uniqueClasses)

@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react'
 import { createPortal } from 'react-dom'
 import { supabase } from '../supabaseClient'
+import { fetchHiddenKelasSet, isHiddenKelas } from '../utils/kelasHelper'
 import { useConfirm } from '../utils/useConfirm'
 import { sendFCMPushNotification } from '../utils/fcmSender'
 
@@ -97,8 +98,11 @@ export default function AdminPengajuanPoinSection({ session, activeTa, readOnly 
   }
 
   const fetchKelas = async () => {
-    const { data } = await supabase.from('siswa_lengkap').select('kelas').eq('is_aktif', true)
-    const unique = [...new Set((data || []).map(d => d.kelas).filter(Boolean))].sort()
+    const [{ data }, hiddenSet] = await Promise.all([
+      supabase.from('siswa_lengkap').select('kelas').eq('is_aktif', true),
+      fetchHiddenKelasSet(supabase, activeTa?.id)
+    ])
+    const unique = [...new Set((data || []).map(d => d.kelas).filter(k => k && !isHiddenKelas(k, hiddenSet)))].sort()
     setAllKelas(unique)
   }
 

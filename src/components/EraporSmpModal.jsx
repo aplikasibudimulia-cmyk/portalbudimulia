@@ -16,6 +16,7 @@ import {
   arrayBufferToBase64,
   base64ToArrayBuffer
 } from '../utils/eraporSmpHelper'
+import { roundNilaiAkhir, getNilaiByNisn } from '../utils/nilaiAkhirKomponen'
 
 /**
  * EraporSmpModal
@@ -523,16 +524,14 @@ export default function EraporSmpModal({
       const matched = resolveStu(ts)
       const nisn = matched ? String(matched.nisn) : null
       const naRaw = nisn && curHitung ? curHitung(nisn) : null
-      const nilaiBulat = (naRaw !== null && naRaw !== undefined && naRaw !== '' && !Number.isNaN(Number(naRaw)))
-        ? Math.max(0, Math.min(100, Math.round(Number(naRaw))))
-        : null
+      const nilaiBulat = roundNilaiAkhir(naRaw)
 
       const tpScoresByCol = {}
       if (nisn) {
         effectiveTps.forEach(tp => {
           const kompId = mapping[tp.colIndex]
           if (kompId && curNilaiData[kompId]) {
-            tpScoresByCol[tp.colIndex] = curNilaiData[kompId][nisn]
+            tpScoresByCol[tp.colIndex] = getNilaiByNisn(curNilaiData[kompId], nisn)
           }
         })
       }
@@ -959,7 +958,9 @@ export default function EraporSmpModal({
 
       const currentRow = rowsToUpsert.find(r => r.kelas === String(kelas || '').toUpperCase())
       if (currentRow) {
+        try { localStorage.removeItem(templateCacheKey) } catch {}
         setRombelBank(currentRow)
+        applyFromLocalPreview(currentRow)
         if (tpBank) {
           const bankExcel = buildExcelParsedFromBank(currentRow, tpBank)
           if (bankExcel) registerExcelTemplateSource(bankExcel, tpBank.source_file_name || '')
@@ -1093,13 +1094,16 @@ export default function EraporSmpModal({
     if (!parsedTemplate) return { total: 0, valid: 0, invalid: 0 }
     let valid = 0
     let invalid = 0
+    let foreign = 0
     parsedTemplate.templateStudents.forEach(ts => {
-      const st = rowStates[ts.rowIndex] || {}
-      const v = validateEraporRow(st.nilaiBulat, st.trMap, parsedTemplate.tpCols, maxTPick, maxRPick)
+      const st = rowStates[ts.rowIndex]
+      // Siswa ada di template e-Rapor kelas ini tetapi di eBudiMulia terdaftar di kelas lain -> bukan tanggung jawab kelas ini
+      if (st && !st.matchedNisn) { foreign++; return }
+      const v = validateEraporRow(st?.nilaiBulat, st?.trMap, parsedTemplate.tpCols, maxTPick, maxRPick)
       if (v.valid) valid++
       else invalid++
     })
-    return { total: parsedTemplate.templateStudents.length, valid, invalid }
+    return { total: parsedTemplate.templateStudents.length - foreign, valid, invalid, foreign }
   }, [parsedTemplate, rowStates, maxTPick, maxRPick])
 
   const handleExportNilai = async () => {
@@ -1372,8 +1376,7 @@ export default function EraporSmpModal({
       const nisn = String(stu.nisn || '')
       if (!nisn) return
       const naRaw = hitungNilaiAkhir ? hitungNilaiAkhir(nisn) : null
-      const nilaiBulat = (naRaw !== null && naRaw !== undefined && naRaw !== '' && !Number.isNaN(Number(naRaw)))
-        ? Math.max(0, Math.min(100, Math.round(Number(naRaw)))) : null
+      const nilaiBulat = roundNilaiAkhir(naRaw)
 
       let tr = {}
       let nilai = nilaiBulat
@@ -1382,7 +1385,7 @@ export default function EraporSmpModal({
         if (manualByNisn[nisn].nilai !== null && manualByNisn[nisn].nilai !== undefined) nilai = manualByNisn[nisn].nilai
       } else {
         const scores = {}
-        virtualCols.forEach(c => { scores[c.colIndex] = nilaiData?.[c.id]?.[nisn] })
+        virtualCols.forEach(c => { scores[c.colIndex] = getNilaiByNisn(nilaiData?.[c.id], nisn) })
         const trMap = computeAutoTR({ nilaiBulat, tpCols: virtualCols, tpScoresByCol: scores, maxT: maxTPick, maxR: maxRPick, mode: trMode === 'adaptive' ? 'adaptive' : 'fixed' })
         Object.entries(trMap).forEach(([ci, mark]) => { if (colToKomp[ci]) tr[colToKomp[ci]] = mark })
       }
@@ -1533,6 +1536,7 @@ export default function EraporSmpModal({
       }
       if (statusFilter !== 'all') {
         const st = rowStates[ts.rowIndex] || {}
+        if (rowStates[ts.rowIndex] && !st.matchedNisn) return false
         const v = validateEraporRow(st.nilaiBulat, st.trMap, parsedTemplate.tpCols, maxTPick, maxRPick)
         if (statusFilter === 'valid' && !v.valid) return false
         if (statusFilter === 'invalid' && v.valid) return false
@@ -2123,6 +2127,20 @@ export default function EraporSmpModal({
                         Ganti Template
                       </button>
 
+                      <button
+                        type="button"
+                        onClick={() => bankUploadInputRef.current?.click()}
+                        disabled={uploadingBank}
+                        className={`px-2.5 py-1 rounded-lg border text-[11px] font-extrabold cursor-pointer disabled:opacity-50 ${
+                          isDark
+                            ? 'bg-slate-800 border-slate-600 text-sky-300 hover:bg-slate-700'
+                            : 'bg-sky-50 border-sky-200 text-sky-800 hover:bg-sky-100'
+                        }`}
+                        title="Unggah 1 atau beberapa file template f_nilai_...xlsx terbaru dari e-Rapor untuk memperbarui daftar siswa & UUID rombel bagi semua guru/mapel"
+                      >
+                        {uploadingBank ? 'Menyimpan Bank...' : 'Perbarui Bank UUID'}
+                      </button>
+
                       {excelParsed && (
                         <button
                           type="button"
@@ -2211,7 +2229,7 @@ export default function EraporSmpModal({
                               <td className={`sticky left-9 z-10 ${rowBg} px-2.5 py-1.5 border-r border-slate-200/60 dark:border-slate-800 min-w-[185px] max-w-[210px] align-top`}>
                                 <div className="font-extrabold truncate leading-tight" title={ts.nama}>{ts.nama}</div>
                                 <div className="text-[10px] font-mono text-slate-400 leading-tight">
-                                  {ts.nisn} {!st.matchedNisn && <span className="text-rose-500 font-bold">• Tidak cocok</span>}
+                                  {ts.nisn} {!st.matchedNisn && <span className="text-amber-600 font-bold" title="Siswa ini ada di template e-Rapor kelas ini, tetapi di eBudiMulia terdaftar di kelas lain. Nilainya diunggah lewat kelas aslinya; di e-Rapor pindahkan rombelnya agar sesuai.">• Bukan siswa kelas ini di eBudiMulia</span>}
                                 </div>
                               </td>
                               <td className={`sticky left-[221px] z-10 ${rowBg} px-2 py-1.5 text-center font-black text-indigo-600 dark:text-indigo-400 border-r border-slate-200 dark:border-slate-700 align-top`}>

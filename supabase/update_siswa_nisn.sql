@@ -35,52 +35,99 @@ END;
 $$;
 
 -- Setelah menjalankan script di atas, kita perbarui juga fungsi update_siswa_nisn
--- Karena database sekarang sudah otomatis merambat perubahannya (CASCADE), fungsinya jadi sangat sederhana:
+-- agar aman terhadap tabel opsional yang mungkin belum ada di skema database (tanpa error relation does not exist).
 
-CREATE OR REPLACE FUNCTION update_siswa_nisn(old_nisn text, new_nisn text)
+CREATE OR REPLACE FUNCTION public.update_siswa_nisn(old_nisn text, new_nisn text)
 RETURNS void
 LANGUAGE plpgsql
 SECURITY DEFINER
+SET search_path = public, auth
 AS $$
+DECLARE
+  v_old text := btrim(coalesce(old_nisn, ''));
+  v_new text := btrim(coalesce(new_nisn, ''));
+  t RECORD;
 BEGIN
+  IF to_regprocedure('public.fn_is_authorized_staff()') IS NOT NULL THEN
+    IF NOT public.fn_is_authorized_staff() THEN
+      RAISE EXCEPTION 'Akses ditolak: Hanya Admin yang dapat mengubah NISN siswa.';
+    END IF;
+  END IF;
+
+  IF v_old = '' OR v_new = '' THEN
+    RAISE EXCEPTION 'NISN lama dan NISN baru wajib diisi.';
+  END IF;
+
+  IF v_old = v_new THEN
+    RETURN;
+  END IF;
+
+  IF EXISTS (SELECT 1 FROM public.siswa_permanent WHERE nisn = v_new) THEN
+    RAISE EXCEPTION 'NISN baru (%) sudah terdaftar pada siswa lain.', v_new;
+  END IF;
+
   -- 1. Tabel Utama Siswa
-  UPDATE public.siswa_permanent SET nisn = new_nisn WHERE nisn = old_nisn;
+  UPDATE public.siswa_permanent SET nisn = v_new WHERE nisn = v_old;
 
   -- 2. Akun Pengguna (Murid & Orang Tua)
-  UPDATE public.akun_pengguna SET foreign_id = new_nisn WHERE foreign_id = old_nisn AND role IN ('murid', 'orang_tua');
+  IF EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema = 'public' AND table_name = 'akun_pengguna' AND column_name = 'foreign_id'
+  ) THEN
+    UPDATE public.akun_pengguna
+    SET foreign_id = v_new
+    WHERE foreign_id = v_old AND role IN ('murid', 'orang_tua');
+  END IF;
 
-  -- 3. Tabungan Siswa (Transaksi, Rekening, dan Bendahara Kelas)
-  UPDATE public.tabungan_transaksi SET siswa_nisn = new_nisn WHERE siswa_nisn = old_nisn;
-  UPDATE public.tabungan_transaksi SET diinput_oleh_nisn = new_nisn WHERE diinput_oleh_nisn = old_nisn;
-  UPDATE public.tabungan_rekening SET siswa_nisn = new_nisn WHERE siswa_nisn = old_nisn;
-  UPDATE public.bendahara_kelas SET siswa_nisn = new_nisn WHERE siswa_nisn = old_nisn;
+  -- 3. Seluruh tabel relasi siswa (dicek terlebih dahulu agar tabel yang belum ada tidak menimbulkan error)
+  FOR t IN
+    SELECT * FROM (VALUES
+      ('tabungan_transaksi', 'siswa_nisn'),
+      ('tabungan_transaksi', 'diinput_oleh_nisn'),
+      ('tabungan_rekening', 'siswa_nisn'),
+      ('bendahara_kelas', 'siswa_nisn'),
+      ('tagihan_spp', 'siswa_nisn'),
+      ('tarif_spp_siswa', 'siswa_nisn'),
+      ('transaksi_bca_log', 'siswa_nisn'),
+      ('enrollment', 'nisn'),
+      ('presensi_harian', 'siswa_nisn'),
+      ('laporan_kendala_presensi', 'siswa_nisn'),
+      ('nilai_siswa', 'siswa_nisn'),
+      ('nilai_ekskul_siswa', 'siswa_nisn'),
+      ('cbt_peserta_ujian', 'siswa_nisn'),
+      ('point_records', 'nisn'),
+      ('pengajuan_poin_positif', 'nisn'),
+      ('pengajuan_poin_ban', 'nisn'),
+      ('poin_positif_siswa_blokir', 'nisn'),
+      ('student_points', 'nisn'),
+      ('prestasi_siswa', 'siswa_nisn'),
+      ('bk_konsultasi', 'siswa_nisn'),
+      ('bk_konsultasi_booking', 'siswa_nisn'),
+      ('foto', 'nisn'),
+      ('push_device_tokens', 'nisn'),
+      ('push_subscriptions', 'nisn'),
+      ('push_subscriptions_ortu', 'nisn_anak'),
+      ('notifikasi', 'target_nisn'),
+      ('notifikasi_read', 'nisn'),
+      ('berkas_pengumuman', 'kode_siswa'),
+      ('impersonate_tokens', 'target_user_id')
+    ) AS x(tbl, col)
+  LOOP
+    IF EXISTS (
+      SELECT 1 FROM information_schema.columns
+      WHERE table_schema = 'public' AND table_name = t.tbl AND column_name = t.col
+    ) THEN
+      EXECUTE format('UPDATE public.%I SET %I = $1 WHERE %I = $2', t.tbl, t.col, t.col)
+      USING v_new, v_old;
+    END IF;
+  END LOOP;
 
-  -- 4. Tagihan & SPP Siswa
-  UPDATE public.tagihan_spp SET siswa_nisn = new_nisn WHERE siswa_nisn = old_nisn;
-  UPDATE public.tarif_spp_siswa SET siswa_nisn = new_nisn WHERE siswa_nisn = old_nisn;
-  UPDATE public.transaksi_bca_log SET siswa_nisn = new_nisn WHERE siswa_nisn = old_nisn;
-
-  -- 5. Akademik, Presensi, Nilai & Poin
-  UPDATE public.enrollment SET nisn = new_nisn WHERE nisn = old_nisn;
-  UPDATE public.presensi_harian SET siswa_nisn = new_nisn WHERE siswa_nisn = old_nisn;
-  UPDATE public.nilai_siswa SET siswa_nisn = new_nisn WHERE siswa_nisn = old_nisn;
-  UPDATE public.point_records SET nisn = new_nisn WHERE nisn = old_nisn;
-  UPDATE public.pengajuan_poin_positif SET nisn = new_nisn WHERE nisn = old_nisn;
-  UPDATE public.poin_positif_siswa_blokir SET nisn = new_nisn WHERE nisn = old_nisn;
-  UPDATE public.student_points SET nisn = new_nisn WHERE nisn = old_nisn;
-  UPDATE public.prestasi_siswa SET siswa_nisn = new_nisn WHERE siswa_nisn = old_nisn;
-  UPDATE public.bk_konsultasi SET siswa_nisn = new_nisn WHERE siswa_nisn = old_nisn;
-  UPDATE public.bk_konsultasi_booking SET siswa_nisn = new_nisn WHERE siswa_nisn = old_nisn;
-  UPDATE public.foto SET nisn = new_nisn WHERE nisn = old_nisn;
-  UPDATE public.push_device_tokens SET nisn = new_nisn WHERE nisn = old_nisn;
-  UPDATE public.notifikasi SET target_nisn = new_nisn WHERE target_nisn = old_nisn;
-  UPDATE public.notifikasi_read SET nisn = new_nisn WHERE nisn = old_nisn;
-  UPDATE public.berkas_pengumuman SET kode_siswa = new_nisn WHERE kode_siswa = old_nisn;
-  UPDATE public.impersonate_tokens SET target_user_id = new_nisn WHERE target_user_id = old_nisn;
-
-  -- 6. Auth Metadata
-  UPDATE auth.users 
-  SET raw_user_meta_data = jsonb_set(raw_user_meta_data, '{foreign_id}', to_jsonb(new_nisn))
-  WHERE raw_user_meta_data->>'foreign_id' = old_nisn;
+  -- 4. Auth Metadata
+  UPDATE auth.users
+  SET raw_user_meta_data = jsonb_set(raw_user_meta_data, '{foreign_id}', to_jsonb(v_new))
+  WHERE raw_user_meta_data->>'foreign_id' = v_old;
 END;
 $$;
+
+REVOKE ALL ON FUNCTION public.update_siswa_nisn(text, text) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.update_siswa_nisn(text, text) TO authenticated, service_role;

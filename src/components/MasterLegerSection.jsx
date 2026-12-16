@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react'
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { supabase } from '../supabaseClient'
 import { getSemesterAktif } from '../utils/semesterUtils'
@@ -6,9 +6,88 @@ import { useThemeMode } from './ThemeModeToggle'
 import {
   loadMasterLegerDataset,
   exportMasterLegerExcel,
+  exportLegerPerMapelExcel,
   exportRemedialExcel,
-  exportMasterLegerPdf
+  exportMasterLegerPdf,
+  exportTopXExcel
 } from '../utils/masterLegerEngine'
+import { exportOfficialSchoolLegerExcel } from '../utils/officialLegerExcel'
+import { exportApresiasiPptx, isDefaultExcludedMapel } from '../utils/apresiasiPptExport'
+import LiveStageStudioModal from './LiveStageStudioModal'
+import { buildDeskripsiPreview, normalizeTpForErapor } from '../utils/eraporSmpHelper'
+
+const KONF_STATUS_RANK = { tersinkron: 5, disetujui_admin: 4, dikonfirmasi_guru: 3, draft: 2, ditolak: 1 }
+
+const extractStudentDescriptions = (rows = [], student) => {
+  if (!student || !Array.isArray(rows) || rows.length === 0) return {}
+  const targetNisn = String(student.nisn || '').trim()
+  const targetNoZero = targetNisn.replace(/^0+/, '')
+  const targetNama = String(student.nama || '').trim().toLowerCase()
+  const targetKelas = String(student.kelas || '').trim().toUpperCase()
+
+  const bestByMapel = {}
+  rows.forEach(row => {
+    const snap = Array.isArray(row?.ceklist_snapshot) ? row.ceklist_snapshot : []
+    if (snap.length === 0) return
+
+    const stuEntry = snap.find(item => {
+      const sn = String(item?.nisn || '').trim()
+      if (sn && targetNisn) {
+        if (sn === targetNisn) return true
+        if (targetNoZero && sn.replace(/^0+/, '') === targetNoZero) return true
+      }
+      const iname = String(item?.nama || '').trim().toLowerCase()
+      const ikelas = String(item?.kelas || '').trim().toUpperCase()
+      return Boolean(targetNama && iname === targetNama && (!targetKelas || !ikelas || ikelas === targetKelas))
+    })
+    if (!stuEntry) return
+
+    const mapelKey = String(row.mapel_id || '')
+    if (!mapelKey) return
+    const prev = bestByMapel[mapelKey]
+    const curRank = KONF_STATUS_RANK[row.status] || 0
+    const prevRank = prev ? (KONF_STATUS_RANK[prev.row.status] || 0) : -1
+    const curUpdated = row.updated_at ? new Date(row.updated_at).getTime() : 0
+    const prevUpdated = prev?.row?.updated_at ? new Date(prev.row.updated_at).getTime() : 0
+
+    if (!prev || curRank > prevRank || (curRank === prevRank && curUpdated > prevUpdated)) {
+      bestByMapel[mapelKey] = { row, stuEntry }
+    }
+  })
+
+  const result = {}
+  Object.entries(bestByMapel).forEach(([mapelId, { row, stuEntry }]) => {
+    const selected = Array.isArray(row.tp_selected) ? [...row.tp_selected] : []
+    selected.sort((a, b) => Number(a.urutan || 0) - Number(b.urutan || 0))
+    const tpCols = selected
+      .map(tp => ({
+        colIndex: String(tp.komponen_id),
+        text: normalizeTpForErapor(tp.deskripsi_erapor || tp.deskripsi || '')
+      }))
+      .filter(tp => tp.colIndex && tp.text)
+
+    const trMap = stuEntry.tr || {}
+    let countT = 0
+    let countR = 0
+    tpCols.forEach(tp => {
+      const v = trMap[tp.colIndex]
+      if (v === 'T') countT++
+      else if (v === 'R') countR++
+    })
+
+    const { tertinggi, terendah } = buildDeskripsiPreview(trMap, tpCols)
+    result[mapelId] = {
+      tertinggi,
+      terendah,
+      status: row.status,
+      countT,
+      countR,
+      guruNama: row.guru_nama || ''
+    }
+  })
+
+  return result
+}
 
 const buildThumbUrl = (url) => {
   if (!url) return ''
@@ -19,6 +98,18 @@ const buildThumbUrl = (url) => {
 }
 
 const fmtNum = (v, decimals = 2) => (v === null || v === undefined || v === '' || isNaN(Number(v))) ? '—' : Number(v).toFixed(decimals)
+
+const EP_SORT_ORDER = { 'A': 8, 'A-': 7, 'B+': 6, 'B': 5, 'B-': 4, 'C+': 3, 'C': 2, 'D': 1 }
+
+const getEpBadgeClass = (val, isDark) => {
+  const norm = String(val || '').trim().toUpperCase().replace(/\s+/g, '')
+  if (!norm) return ''
+  if (norm.startsWith('A')) return 'bg-emerald-600 text-white border-emerald-600'
+  if (norm.startsWith('B')) return 'bg-sky-600 text-white border-sky-600'
+  if (norm.startsWith('C')) return 'bg-amber-500 text-slate-950 border-amber-500'
+  if (norm === 'D') return 'bg-rose-600 text-white border-rose-600'
+  return isDark ? 'bg-slate-700 text-slate-100 border-slate-600' : 'bg-slate-200 text-slate-800 border-slate-300'
+}
 
 const DEFAULT_RANK_CONFIG = {
   order: ['poin', 'presensi', 'ekskul'],
@@ -115,6 +206,9 @@ export default function MasterLegerSection({ activeTa, onClose, initialSemesterI
 
   // Tabs & Filters
   const [activeTab, setActiveTab] = useState('tabel') // 'tabel' | 'peringkat' | 'analisis'
+  const [rankViewMode, setRankViewMode] = useState('umum') // 'umum' | 'mapel'
+  const [selectedRankMapelId, setSelectedRankMapelId] = useState('ALL')
+  const [rankTopLimit, setRankTopLimit] = useState(10) // 3 | 5 | 10 | 20 | 999
   const [selectedTingkat, setSelectedTingkat] = useState('ALL')
   const [selectedKelas, setSelectedKelas] = useState('ALL')
   const [searchQuery, setSearchQuery] = useState('')
@@ -130,6 +224,23 @@ export default function MasterLegerSection({ activeTa, onClose, initialSemesterI
     } catch { return [] }
   })
   const [mapelPickerOpen, setMapelPickerOpen] = useState(false)
+
+  // Modal Export X Besar (Per Kelas / Per Tingkat)
+  const [topXModalOpen, setTopXModalOpen] = useState(false)
+  const [topXMode, setTopXMode] = useState('per_kelas') // 'per_kelas' | 'per_tingkat'
+  const [topXN, setTopXN] = useState(10)
+  const [topXTingkat, setTopXTingkat] = useState('ALL')
+  const [topXKelas, setTopXKelas] = useState('ALL')
+  const [topXMapelIds, setTopXMapelIds] = useState([])
+
+  // Modal Export PPT Apresiasi Murid Berprestasi (Siap Import ke Canva)
+  const [pptModalOpen, setPptModalOpen] = useState(false)
+  const [pptSchoolName, setPptSchoolName] = useState('SMP BUDI MULIA JAKARTA')
+  const [pptSemesterLabel, setPptSemesterLabel] = useState('Semester Ganjil 2026/2027')
+  const [pptMapelIds, setPptMapelIds] = useState([])
+  const [pptIncludeTop10Recap, setPptIncludeTop10Recap] = useState(true)
+  const [pptBackgroundMode, setPptBackgroundMode] = useState('gold') // 'gold' | 'greenscreen'
+  const [liveStageOpen, setLiveStageOpen] = useState(false)
 
   // Presisi angka di belakang koma untuk penentuan ranking & tampilan rapat guru (0..4 desimal)
   const [decimalPlaces, setDecimalPlaces] = useState(() => {
@@ -202,19 +313,73 @@ export default function MasterLegerSection({ activeTa, onClose, initialSemesterI
     try { localStorage.setItem('ebm_master_leger_hidden_mapels', JSON.stringify(next)) } catch {}
   }
 
-  // Student Detail Drawer (dengan animasi slide-in & slide-out halus + on-demand foto siswa)
+  // Student Detail Drawer (dengan animasi slide-in & slide-out halus + on-demand foto siswa & deskripsi rapor)
   const [selectedStudent, setSelectedStudent] = useState(null)
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [studentPhotoUrl, setStudentPhotoUrl] = useState('')
   const [photoLoading, setPhotoLoading] = useState(false)
+  const [studentKonfirmasiMap, setStudentKonfirmasiMap] = useState({})
+  const [konfirmasiLoading, setKonfirmasiLoading] = useState(false)
+  const [showRaporDesc, setShowRaporDesc] = useState(true)
+  const konfirmasiCacheRef = useRef({})
+  const selectedStudentRef = useRef(null)
+
+  useEffect(() => {
+    selectedStudentRef.current = selectedStudent
+  }, [selectedStudent])
+
+  useEffect(() => {
+    konfirmasiCacheRef.current = {}
+    setStudentKonfirmasiMap({})
+  }, [selectedSemesterId])
+
+  const loadStudentKonfirmasi = useCallback(async (student, forceRefresh = false) => {
+    if (!student || !selectedSemesterId) {
+      setStudentKonfirmasiMap({})
+      return
+    }
+    const tingkatNum = Number(String(student.tingkat || student.kelas || '').replace(/\D/g, ''))
+    if (!tingkatNum) {
+      setStudentKonfirmasiMap({})
+      return
+    }
+    const cacheKey = `${selectedSemesterId}_${tingkatNum}`
+    if (!forceRefresh && konfirmasiCacheRef.current[cacheKey]) {
+      setStudentKonfirmasiMap(extractStudentDescriptions(konfirmasiCacheRef.current[cacheKey], student))
+      return
+    }
+    setKonfirmasiLoading(true)
+    try {
+      const { data, error } = await supabase
+        .from('erapor_konfirmasi')
+        .select('id, mapel_id, guru_nama, status, tp_selected, ceklist_snapshot, updated_at')
+        .eq('semester_id', selectedSemesterId)
+        .eq('tingkat', tingkatNum)
+      if (!error && Array.isArray(data)) {
+        konfirmasiCacheRef.current[cacheKey] = data
+        if (selectedStudentRef.current?.nisn === student.nisn) {
+          setStudentKonfirmasiMap(extractStudentDescriptions(data, student))
+        }
+      }
+    } catch {
+      if (selectedStudentRef.current?.nisn === student.nisn) {
+        setStudentKonfirmasiMap({})
+      }
+    } finally {
+      setKonfirmasiLoading(false)
+    }
+  }, [selectedSemesterId])
 
   const openStudentDrawer = useCallback((student) => {
     setSelectedStudent(student)
+    selectedStudentRef.current = student
     setStudentPhotoUrl('')
+    setStudentKonfirmasiMap({})
     setPhotoLoading(true)
     window.requestAnimationFrame(() => {
       window.requestAnimationFrame(() => setDrawerOpen(true))
     })
+    loadStudentKonfirmasi(student)
     // Fetch 1 foto siswa saja secara on-demand (tidak membebani tabel utama)
     if (student?.nisn) {
       supabase
@@ -232,7 +397,7 @@ export default function MasterLegerSection({ activeTa, onClose, initialSemesterI
     } else {
       setPhotoLoading(false)
     }
-  }, [activeTa?.id])
+  }, [activeTa?.id, loadStudentKonfirmasi])
 
   const closeStudentDrawer = useCallback(() => {
     setDrawerOpen(false)
@@ -254,6 +419,12 @@ export default function MasterLegerSection({ activeTa, onClose, initialSemesterI
   const [exporting, setExporting] = useState(false)
   const [exportMenuOpen, setExportMenuOpen] = useState(false)
   const [exportProgress, setExportProgress] = useState('')
+  const [realtimeConnected, setRealtimeConnected] = useState(false)
+  const [liveToast, setLiveToast] = useState('')
+  const liveRefreshTimerRef = useRef(null)
+  const lastFetchAtRef = useRef(0)
+  const isFetchingSilentRef = useRef(false)
+  const pendingFetchSilentRef = useRef(false)
 
   // 1. Fetch Semesters
   useEffect(() => {
@@ -275,34 +446,118 @@ export default function MasterLegerSection({ activeTa, onClose, initialSemesterI
   }, [activeTa?.id])
 
   // 2. Load Dataset
-  const fetchDataset = useCallback(async () => {
+  const fetchDataset = useCallback(async (isSilent = false) => {
     if (!selectedSemesterId) return
-    setLoading(true)
-    setErrorMsg('')
-    setLoadPct(8)
-    setLoadText('Menghubungkan ke server...')
+    if (!isSilent) {
+      setLoading(true)
+      setErrorMsg('')
+      setLoadPct(8)
+      setLoadText('Menghubungkan ke server...')
+    }
     try {
       const ds = await loadMasterLegerDataset({
         semesterId: selectedSemesterId,
         activeTa,
         kkm,
-        onProgress: (txt, pct) => {
-          setLoadText(txt)
-          if (pct !== undefined) setLoadPct(pct)
-        }
+        onProgress: isSilent
+          ? undefined
+          : (txt, pct) => {
+              setLoadText(txt)
+              if (pct !== undefined) setLoadPct(pct)
+            }
       })
+      lastFetchAtRef.current = Date.now()
       setDataset(ds)
     } catch (err) {
       console.error('[MasterLeger] Load error:', err)
-      setErrorMsg(err?.message || 'Gagal memuat Master Leger.')
+      if (!isSilent) {
+        setErrorMsg(err?.message || 'Gagal memuat Master Leger.')
+      }
     } finally {
-      setLoading(false)
+      if (!isSilent) setLoading(false)
     }
   }, [selectedSemesterId, activeTa, kkm])
 
   useEffect(() => {
-    if (selectedSemesterId) fetchDataset()
-  }, [selectedSemesterId, fetchDataset])
+    if (selectedSemesterId) fetchDataset(false)
+  }, [selectedSemesterId, fetchDataset, loadStudentKonfirmasi])
+
+  // Realtime auto-sync nilai guru, komponen, ekskul, & pengaturan ke Master Leger
+  useEffect(() => {
+    if (!selectedSemesterId) return
+
+    const scheduleLiveRefresh = (msg = '') => {
+      if (document.visibilityState === 'hidden') return
+      if (liveRefreshTimerRef.current) clearTimeout(liveRefreshTimerRef.current)
+      liveRefreshTimerRef.current = setTimeout(async () => {
+        if (isFetchingSilentRef.current) {
+          pendingFetchSilentRef.current = true
+          return
+        }
+        isFetchingSilentRef.current = true
+        try {
+          await fetchDataset(true)
+          if (msg) {
+            setLiveToast(msg)
+            setTimeout(() => setLiveToast(''), 3500)
+          }
+        } finally {
+          isFetchingSilentRef.current = false
+          if (pendingFetchSilentRef.current) {
+            pendingFetchSilentRef.current = false
+            scheduleLiveRefresh('')
+          }
+        }
+      }, 2500)
+    }
+
+    const channel = supabase
+      .channel(`master-leger-live-${selectedSemesterId}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'nilai_siswa' }, () => {
+        scheduleLiveRefresh('Nilai terbaru dari guru tersinkron otomatis!')
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'nilai_komponen' }, () => {
+        scheduleLiveRefresh('Perubahan komponen nilai tersinkron otomatis!')
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'nilai_akhir_config' }, () => {
+        scheduleLiveRefresh('Konfigurasi nilai akhir diperbarui!')
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'pengaturan_sekolah' }, () => {
+        scheduleLiveRefresh('Pengaturan penilaian sekolah diperbarui!')
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'nilai_ekskul_siswa' }, () => {
+        scheduleLiveRefresh('Nilai Ekskul / English Plus tersinkron otomatis!')
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'erapor_konfirmasi' }, () => {
+        konfirmasiCacheRef.current = {}
+        if (selectedStudentRef.current) {
+          loadStudentKonfirmasi(selectedStudentRef.current, true)
+        }
+        scheduleLiveRefresh('Deskripsi rapor e-Rapor diperbarui!')
+      })
+      .subscribe(status => {
+        setRealtimeConnected(status === 'SUBSCRIBED')
+      })
+
+    const onWindowUpdate = () => scheduleLiveRefresh('Nilai terbaru dari guru tersinkron otomatis!')
+    const onFocusOrVisible = () => {
+      if (document.visibilityState === 'hidden') return
+      if (Date.now() - lastFetchAtRef.current < 5000) return
+      scheduleLiveRefresh()
+    }
+
+    window.addEventListener('ebudimulia:nilai_updated', onWindowUpdate)
+    window.addEventListener('focus', onFocusOrVisible)
+    document.addEventListener('visibilitychange', onFocusOrVisible)
+
+    return () => {
+      window.removeEventListener('ebudimulia:nilai_updated', onWindowUpdate)
+      window.removeEventListener('focus', onFocusOrVisible)
+      document.removeEventListener('visibilitychange', onFocusOrVisible)
+      supabase.removeChannel(channel)
+      if (liveRefreshTimerRef.current) clearTimeout(liveRefreshTimerRef.current)
+    }
+  }, [selectedSemesterId, fetchDataset, loadStudentKonfirmasi])
 
   // Reset selectedKelas if tingkat changes and class doesn't match
   useEffect(() => {
@@ -387,6 +642,47 @@ export default function MasterLegerSection({ activeTa, onClose, initialSemesterI
         .slice(0, 10)
     })
 
+    // Peringkat paralel per Mata Pelajaran (lintas rombel per tingkat)
+    const mapelRanksByGrade = {}
+    const studentMapelRankMap = {}
+    activeMapels.forEach(m => {
+      mapelRanksByGrade[m.id] = {}
+      dataset.grades.forEach(g => {
+        const candidates = recomputedRows
+          .filter(r => {
+            if (r.tingkat !== g) return false
+            const sc = r.mapelScores[m.id]
+            return sc !== null && sc !== undefined && !isNaN(sc)
+          })
+          .sort((a, b) => {
+            const scDiff = Number(b.mapelScores[m.id]) - Number(a.mapelScores[m.id])
+            if (scDiff !== 0) return scDiff
+            return compareStudentsForRank(a, b, rankConfig)
+          })
+
+        const totalInGrade = candidates.length
+        const rankedList = []
+        const tieRankMap = new Map()
+
+        candidates.forEach((student, idx) => {
+          const score = Number(student.mapelScores[m.id])
+          let rank
+          if (rankConfig.noTies) {
+            rank = idx + 1
+          } else {
+            const tieKey = `${score.toFixed(decimalPlaces)}|${buildRankTieKey(student, decimalPlaces, rankConfig)}`
+            if (!tieRankMap.has(tieKey)) tieRankMap.set(tieKey, idx + 1)
+            rank = tieRankMap.get(tieKey)
+          }
+          rankedList.push({ student, score, rank, totalInGrade })
+          if (!studentMapelRankMap[student.nisn]) studentMapelRankMap[student.nisn] = {}
+          studentMapelRankMap[student.nisn][m.id] = { rank, total: totalInGrade }
+        })
+
+        mapelRanksByGrade[m.id][g] = rankedList
+      })
+    })
+
     const classSummaries = dataset.classSummaries.map(cs => {
       const list = rowsByClass[cs.kelas] || []
       const avgs = list.map(r => r.avgScoreRaw ?? r.avgScore).filter(v => v !== null)
@@ -423,9 +719,37 @@ export default function MasterLegerSection({ activeTa, onClose, initialSemesterI
       rowsByClass,
       classSummaries,
       topByGrade,
+      mapelRanksByGrade,
+      studentMapelRankMap,
       subjectAnalysis: dataset.subjectAnalysis.filter(sa => !hiddenSet.has(sa.id))
     }
   }, [dataset, hiddenMapelIds, kkm, decimalPlaces, rankConfig])
+
+  // Sinkronkan drawer detail siswa jika terbuka saat data refresh realtime
+  useEffect(() => {
+    if (!selectedStudent || !effectiveDataset?.studentRows) return
+    const updated = effectiveDataset.studentRows.find(
+      r => r.nisn === selectedStudent.nisn && r.kelas === selectedStudent.kelas
+    )
+    if (updated) {
+      setSelectedStudent({
+        ...updated,
+        displayRank: selectedKelas !== 'ALL' ? updated.rankKelas : updated.rankAngkatan
+      })
+    }
+  }, [effectiveDataset, selectedKelas])
+
+  useEffect(() => {
+    if (selectedRankMapelId !== 'ALL' && hiddenMapelIds.includes(selectedRankMapelId)) {
+      setSelectedRankMapelId('ALL')
+    }
+  }, [selectedRankMapelId, hiddenMapelIds])
+
+  const visibleGrades = useMemo(() => {
+    if (!effectiveDataset) return []
+    if (selectedTingkat === 'ALL') return effectiveDataset.grades
+    return effectiveDataset.grades.filter(g => g === selectedTingkat)
+  }, [effectiveDataset, selectedTingkat])
 
   // Classes matching selectedTingkat
   const visibleClasses = useMemo(() => {
@@ -487,6 +811,11 @@ export default function MasterLegerSection({ activeTa, onClose, initialSemesterI
         if (sortBy.key === 'total') return (((a.totalScore ?? -1) - (b.totalScore ?? -1)) * dir) || (((a.avgScore ?? -1) - (b.avgScore ?? -1)) * dir) || compareStudentsForRank(a, b, rankConfig)
         if (sortBy.key === 'rank') return (((a.displayRank ?? 9999) - (b.displayRank ?? 9999)) * dir) || ((Number(a.tingkat) || 99) - (Number(b.tingkat) || 99)) || compareStudentsForRank(a, b, rankConfig)
         if (sortBy.key === 'remedial') return (a.belowKkmCount - b.belowKkmCount) * dir
+        if (sortBy.key === 'ep') {
+          const sa = EP_SORT_ORDER[String(a.ekskulDetail?.englishPlus || '').trim().toUpperCase().replace(/\s+/g, '')] || 0
+          const sb = EP_SORT_ORDER[String(b.ekskulDetail?.englishPlus || '').trim().toUpperCase().replace(/\s+/g, '')] || 0
+          return (sa - sb) * dir
+        }
         if (sortBy.key.startsWith('mapel:')) {
           const mid = sortBy.key.slice(6)
           return ((a.mapelScores[mid] ?? -1) - (b.mapelScores[mid] ?? -1)) * dir
@@ -540,13 +869,119 @@ export default function MasterLegerSection({ activeTa, onClose, initialSemesterI
     })
   }
 
+  const openTopXModal = () => {
+    setExportMenuOpen(false)
+    if (!dataset) return
+    const hiddenSet = new Set(hiddenMapelIds || [])
+    const defaultIds = dataset.mapels.filter(m => !hiddenSet.has(m.id)).map(m => m.id)
+    setTopXMapelIds(defaultIds.length > 0 ? defaultIds : dataset.mapels.map(m => m.id))
+    setTopXTingkat(selectedTingkat || 'ALL')
+    setTopXKelas(selectedKelas || 'ALL')
+    setTopXModalOpen(true)
+  }
+
+  const openPptModal = () => {
+    setExportMenuOpen(false)
+    if (!dataset) return
+    const includedIds = (dataset.mapels || [])
+      .filter(m => !isDefaultExcludedMapel(m))
+      .map(m => m.id)
+    setPptMapelIds(includedIds.length > 0 ? includedIds : (dataset.mapels || []).map(m => m.id))
+    const curSem = semesters.find(s => s.id === selectedSemesterId)
+    const semWord = Number(curSem?.nomor) === 2 ? 'Genap' : 'Ganjil'
+    const taName = activeTa?.nama || dataset?.tahunAjaran || '2026/2027'
+    setPptSemesterLabel(`Semester ${semWord} ${taName}`)
+    setPptModalOpen(true)
+  }
+
+  const handleConfirmPptExport = async () => {
+    if (!dataset || exporting) return
+    if (!pptMapelIds || pptMapelIds.length === 0) {
+      alert('Pilih minimal 1 mata pelajaran untuk dihitung dalam peringkat apresiasi.')
+      return
+    }
+    setPptModalOpen(false)
+    setExporting(true)
+    setExportProgress('Menyiapkan PPT Apresiasi...')
+    try {
+      const res = await exportApresiasiPptx({
+        dataset,
+        activeTa,
+        selectedMapelIds: pptMapelIds,
+        schoolName: pptSchoolName.trim() || 'SMP BUDI MULIA JAKARTA',
+        semesterLabel: pptSemesterLabel.trim() || 'Semester Ganjil 2026/2027',
+        includeTop10Recap: pptIncludeTop10Recap,
+        backgroundMode: pptBackgroundMode,
+        decimalPlaces,
+        rankConfig,
+        onProgress: (txt) => setExportProgress(txt)
+      })
+      const bgInfo = pptBackgroundMode === 'greenscreen'
+        ? '\n\nMode Greenscreen (#00FF00): Semua slide menggunakan latar hijau chroma-key bersih, siap di-overlay di atas video background (OBS / CapCut / Premiere / Canva).'
+        : '\n\nTips Canva: Buka Canva → klik "Unggah / Upload" → pilih file .pptx ini, maka seluruh slide beserta foto murid langsung jadi desain Canva yang bisa diedit.'
+      alert(
+        `Berhasil membuat ${res.totalSlides} slide presentasi (${res.totalStudents} murid, ${res.photosLoaded} foto asli tertanam)!\n\nFile: ${res.fileName}${bgInfo}`
+      )
+    } catch (err) {
+      alert('Gagal mengekspor PPT Apresiasi: ' + (err?.message || 'Terjadi kesalahan'))
+    } finally {
+      setExporting(false)
+      setExportProgress('')
+    }
+  }
+
+  const handleConfirmTopXExport = async () => {
+    if (!dataset || exporting) return
+    if (!topXMapelIds || topXMapelIds.length === 0) {
+      alert('Pilih minimal 1 mata pelajaran untuk dicantumkan.')
+      return
+    }
+    const parsedN = Math.max(1, Math.min(500, parseInt(topXN, 10) || 10))
+    setTopXModalOpen(false)
+    setExporting(true)
+    setExportProgress('Menyiapkan Excel X Besar...')
+    try {
+      await exportTopXExcel({
+        dataset,
+        mode: topXMode,
+        topN: parsedN,
+        selectedMapelIds: topXMapelIds,
+        selectedTingkat: topXTingkat,
+        selectedKelas: topXMode === 'per_kelas' ? topXKelas : 'ALL',
+        decimalPlaces,
+        rankConfig,
+        onProgress: (txt) => setExportProgress(txt)
+      })
+    } catch (err) {
+      alert('Gagal mengekspor Peringkat X Besar: ' + (err?.message || 'Terjadi kesalahan'))
+    } finally {
+      setExporting(false)
+      setExportProgress('')
+    }
+  }
+
   const handleExport = async (scope) => {
     if (!effectiveDataset || exporting) return
     setExportMenuOpen(false)
     setExporting(true)
     setExportProgress('Menyiapkan Excel...')
     try {
-      if (scope === 'remedial') {
+      if (scope === 'official') {
+        await exportOfficialSchoolLegerExcel({
+          dataset,
+          activeTa,
+          decimalPlaces,
+          onProgress: (txt) => setExportProgress(txt)
+        })
+      } else if (scope === 'per_mapel') {
+        await exportLegerPerMapelExcel({
+          dataset: effectiveDataset,
+          selectedTingkat,
+          selectedKelas,
+          decimalPlaces,
+          onProgress: (txt) => setExportProgress(txt)
+        })
+      } else if (scope === 'remedial') {
         await exportRemedialExcel({ dataset: effectiveDataset, selectedTingkat, selectedKelas })
       } else if (scope === 'pdf') {
         await exportMasterLegerPdf({
@@ -586,6 +1021,13 @@ export default function MasterLegerSection({ activeTa, onClose, initialSemesterI
 
   const content = (
     <div className={`fixed inset-0 z-[9999] w-screen h-screen flex flex-col ${bgRoot} overflow-hidden`}>
+      {liveToast && (
+        <div className="fixed bottom-5 right-5 z-[10005] px-4 py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-extrabold shadow-lg flex items-center gap-2">
+          <span className="w-2 h-2 rounded-full bg-white animate-pulse" />
+          <span>{liveToast}</span>
+        </div>
+      )}
+
       {/* ─── TOP FULL-SCREEN HEADER ──────────────────────────────────────── */}
       <header className={`shrink-0 px-4 py-2.5 border-b flex flex-wrap items-center justify-between gap-3 ${bgHeader}`}>
         <div className="flex items-center gap-3 min-w-0">
@@ -593,7 +1035,7 @@ export default function MasterLegerSection({ activeTa, onClose, initialSemesterI
             <button
               type="button"
               onClick={onClose}
-              className="px-3 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 text-white text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
+              className="px-3 py-1.5 rounded-lg bg-[#16213E] hover:bg-[#1E293B] border border-slate-600 text-white text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
             >
               <span>←</span>
               <span>Kembali</span>
@@ -606,6 +1048,13 @@ export default function MasterLegerSection({ activeTa, onClose, initialSemesterI
               </h1>
               <span className="hidden sm:inline-block px-2 py-0.5 rounded bg-teal-500 text-slate-950 text-[10px] font-black uppercase">
                 Full Screen
+              </span>
+              <span
+                className={`hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-black uppercase ${realtimeConnected ? 'bg-emerald-700 text-white border border-emerald-500' : 'bg-[#16213E] text-slate-300 border border-slate-600'}`}
+                title={realtimeConnected ? 'Terhubung realtime ke database' : 'Menghubungkan realtime...'}
+              >
+                <span className={`w-1.5 h-1.5 rounded-full ${realtimeConnected ? 'bg-emerald-300 animate-pulse' : 'bg-slate-400'}`} />
+                Live
               </span>
             </div>
             <p className="text-[11px] text-sky-200 truncate">
@@ -628,7 +1077,7 @@ export default function MasterLegerSection({ activeTa, onClose, initialSemesterI
           </select>
 
           {/* KKM Input */}
-          <div className="flex items-center gap-1 bg-white/15 px-2.5 py-1 rounded-lg text-xs text-white font-bold">
+          <div className="flex items-center gap-1 bg-[#16213E] border border-slate-600 px-2.5 py-1 rounded-lg text-xs text-white font-bold">
             <span>KKM:</span>
             <input
               type="number"
@@ -641,7 +1090,7 @@ export default function MasterLegerSection({ activeTa, onClose, initialSemesterI
           </div>
 
           <div
-            className="flex items-center gap-1 bg-white/15 px-2.5 py-1 rounded-lg text-xs text-white font-bold"
+            className="flex items-center gap-1 bg-[#16213E] border border-slate-600 px-2.5 py-1 rounded-lg text-xs text-white font-bold"
             title="Atur jumlah angka di belakang koma untuk rerata & penentuan peringkat saat rapat guru"
           >
             <span>Desimal:</span>
@@ -661,7 +1110,7 @@ export default function MasterLegerSection({ activeTa, onClose, initialSemesterI
           {/* Refresh */}
           <button
             type="button"
-            onClick={fetchDataset}
+            onClick={() => fetchDataset(false)}
             disabled={loading}
             className="px-3 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-white text-xs font-bold transition-colors cursor-pointer disabled:opacity-50"
           >
@@ -686,6 +1135,74 @@ export default function MasterLegerSection({ activeTa, onClose, initialSemesterI
                 <div className="px-3 py-2 text-[10px] font-black uppercase tracking-wider text-slate-400 border-b border-slate-200/60">
                   Pilih Cakupan Export Excel
                 </div>
+                <button
+                  type="button"
+                  onClick={() => handleExport('official')}
+                  className="w-full text-left px-3.5 py-2.5 text-xs font-bold hover:bg-emerald-500/20 bg-emerald-500/10 transition-colors flex flex-col border-b border-slate-200/40 cursor-pointer"
+                >
+                  <span className="flex items-center gap-1.5 text-emerald-700 dark:text-emerald-300 font-extrabold">
+                    <span>Leger Resmi Sekolah (Format Rapor)</span>
+                    <span className="px-1.5 py-0.5 rounded bg-emerald-500 text-white text-[9px] font-black uppercase">Resmi</span>
+                  </span>
+                  <span className="text-[10px] font-normal text-slate-500 dark:text-slate-400">
+                    Sama persis format sekolah (7A-1..9C-1, 7-1..9-1, Chart, Rekap Rapor, Sem 1–2) • Mandarin gabung mapel
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setExportMenuOpen(false)
+                    setLiveStageOpen(true)
+                  }}
+                  className="w-full text-left px-3.5 py-2.5 text-xs font-bold hover:bg-amber-500/20 bg-amber-500/10 transition-colors flex flex-col border-b border-slate-200/40 cursor-pointer"
+                >
+                  <span className="flex items-center gap-1.5 text-amber-700 dark:text-amber-300 font-extrabold">
+                    <span>🎬 Live Stage Presenter</span>
+                    <span className="px-1.5 py-0.5 rounded bg-red-600 text-white text-[9px] font-black uppercase">Studio Mode</span>
+                  </span>
+                  <span className="text-[10px] font-normal text-slate-500 dark:text-slate-400">
+                    Presentasi langsung ala OBS (Preview/Program, Transisi, Confetti, Video MP4 &amp; Layar Proyektor)
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={openPptModal}
+                  className="w-full text-left px-3.5 py-2.5 text-xs font-bold hover:bg-indigo-500/20 bg-indigo-500/10 transition-colors flex flex-col border-b border-slate-200/40 cursor-pointer"
+                >
+                  <span className="flex items-center gap-1.5 text-indigo-700 dark:text-indigo-300 font-extrabold">
+                    <span>Export PPT Apresiasi Murid</span>
+                    <span className="px-1.5 py-0.5 rounded bg-indigo-600 text-white text-[9px] font-black uppercase">Canva PPTX</span>
+                  </span>
+                  <span className="text-[10px] font-normal text-slate-500 dark:text-slate-400">
+                    Full slide 20→11, Rekap, 10→1 (Kelas 7–9) + Juara 1 &amp; foto murid asli • Siap import ke Canva
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={openTopXModal}
+                  className="w-full text-left px-3.5 py-2.5 text-xs font-bold hover:bg-amber-500/20 bg-amber-500/10 transition-colors flex flex-col border-b border-slate-200/40 cursor-pointer"
+                >
+                  <span className="flex items-center gap-1.5 text-amber-700 dark:text-amber-300 font-extrabold">
+                    <span>Export Peringkat X Besar (Formal)</span>
+                    <span className="px-1.5 py-0.5 rounded bg-amber-500 text-slate-950 text-[9px] font-black uppercase">Top X</span>
+                  </span>
+                  <span className="text-[10px] font-normal text-slate-500 dark:text-slate-400">
+                    X Besar per Kelas / per Tingkat • Pilih mapel, No. Ujian, JML, Rata-rata, Predikat &amp; Rank
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleExport('per_mapel')}
+                  className="w-full text-left px-3.5 py-2.5 text-xs font-bold hover:bg-sky-500/20 bg-sky-500/10 transition-colors flex flex-col border-b border-slate-200/40 cursor-pointer"
+                >
+                  <span className="flex items-center gap-1.5 text-sky-700 dark:text-sky-300 font-extrabold">
+                    <span>Leger Per Mata Pelajaran (Excel)</span>
+                    <span className="px-1.5 py-0.5 rounded bg-sky-600 text-white text-[9px] font-black uppercase">Per Mapel</span>
+                  </span>
+                  <span className="text-[10px] font-normal text-slate-500 dark:text-slate-400">
+                    Rekap Per Mapel + 1 Sheet per Mapel (BAB, PSTS, PSAS, Akhir, Rank) + Sheet English Plus
+                  </span>
+                </button>
                 <button
                   type="button"
                   onClick={() => handleExport('all')}
@@ -1156,6 +1673,14 @@ export default function MasterLegerSection({ activeTa, onClose, initialSemesterI
                   >
                     {selectedKelas !== 'ALL' ? 'Rank' : selectedTingkat !== 'ALL' ? `Rank K${selectedTingkat}` : 'Rank Tkt'} {sortBy.key === 'rank' ? (sortBy.dir === 'asc' ? '▲' : '▼') : ''}
                   </th>
+                  <th
+                    onClick={() => toggleSort('ep')}
+                    className="px-2 py-2.5 border-r border-sky-700 bg-sky-900 text-center cursor-pointer hover:bg-sky-800"
+                    style={{ minWidth: 56 }}
+                    title="English Plus (Program Khusus Non-Ekskul — tidak dihitung ke Jml/Rerata)"
+                  >
+                    EP {sortBy.key === 'ep' ? (sortBy.dir === 'asc' ? '▲' : '▼') : ''}
+                  </th>
                   <th className="px-2 py-2.5 border-r border-teal-700 bg-teal-900 text-center" style={{ minWidth: 68 }} title="Sakit / Izin / Alpha">
                     S / I / A
                   </th>
@@ -1187,7 +1712,7 @@ export default function MasterLegerSection({ activeTa, onClose, initialSemesterI
               <tbody className={isDark ? 'divide-y divide-slate-800' : 'divide-y divide-slate-200'}>
                 {filteredRows.length === 0 ? (
                   <tr>
-                    <td colSpan={12 + effectiveDataset.mapels.length} className="py-14 text-center text-slate-400 font-semibold">
+                    <td colSpan={13 + effectiveDataset.mapels.length} className="py-14 text-center text-slate-400 font-semibold">
                       Tidak ada siswa yang cocok dengan filter.
                     </td>
                   </tr>
@@ -1265,12 +1790,24 @@ export default function MasterLegerSection({ activeTa, onClose, initialSemesterI
                         >
                           {s.displayRank ? `#${s.displayRank}` : '—'}
                         </td>
+                        <td
+                          className={`px-2 py-2 border-r ${isDark ? 'border-slate-800' : 'border-slate-200'} text-center`}
+                          title={s.ekskulDetail?.englishPlus ? `English Plus: ${s.ekskulDetail.englishPlus}` : 'English Plus belum dinilai'}
+                        >
+                          {s.ekskulDetail?.englishPlus ? (
+                            <span className={`inline-block px-1.5 py-0.5 rounded border text-[10px] font-black ${getEpBadgeClass(s.ekskulDetail.englishPlus, isDark)}`}>
+                              {s.ekskulDetail.englishPlus}
+                            </span>
+                          ) : (
+                            <span className="text-slate-400">—</span>
+                          )}
+                        </td>
                         <td className={`px-2 py-2 border-r ${isDark ? 'border-slate-800' : 'border-slate-200'} text-center font-mono text-[11px]`}>
                           {s.sakit}/{s.izin}/{s.alpha}
                         </td>
                         {showExtraCols && (
                           <>
-                            <td className={`px-2 py-2 border-r ${isDark ? 'border-slate-800' : 'border-slate-200'} text-center text-[11px] font-semibold truncate max-w-[110px]`} title={s.ekskulSummary}>
+                            <td className={`px-2 py-2 border-r ${isDark ? 'border-slate-800' : 'border-slate-200'} text-center text-[11px] font-semibold truncate max-w-[220px]`} title={s.ekskulSummary}>
                               {s.ekskulSummary || '—'}
                             </td>
                             <td className={`px-2 py-2 border-r ${isDark ? 'border-slate-800' : 'border-slate-200'} text-center font-bold ${s.totalPoin !== null && s.totalPoin < 50 ? 'text-rose-600' : ''}`}>
@@ -1313,7 +1850,7 @@ export default function MasterLegerSection({ activeTa, onClose, initialSemesterI
                     <td className="px-2 py-2 text-center border-r border-slate-300 dark:border-slate-600 text-indigo-700 dark:text-indigo-300">
                       {fmt2(kpi.avg)}
                     </td>
-                    <td colSpan={4 + (showExtraCols ? 2 : 0) + (effectiveDataset.hasPrevSemTrend ? 1 : 0)} className="px-2 py-2 text-center text-[11px]">
+                    <td colSpan={5 + (showExtraCols ? 2 : 0) + (effectiveDataset.hasPrevSemTrend ? 1 : 0)} className="px-2 py-2 text-center text-[11px]">
                       {kpi.tuntasPct}% Tuntas
                     </td>
                   </tr>
@@ -1322,59 +1859,239 @@ export default function MasterLegerSection({ activeTa, onClose, initialSemesterI
             </table>
           </div>
         ) : activeTab === 'peringkat' ? (
-          /* ─── TAB 2: PERINGKAT PARALEL (TOP 10 PER TINGKAT) ────────────── */
+          /* ─── TAB 2: PERINGKAT PARALEL (UMUM & PER MATA PELAJARAN) ──────── */
           <div className="flex-1 overflow-auto p-4 sm:p-6">
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 max-w-[1600px] mx-auto">
-              {effectiveDataset.grades.map(g => {
-                const topList = effectiveDataset.topByGrade[g] || []
-                return (
-                  <div key={g} className={`rounded-2xl border overflow-hidden ${bgCard}`}>
-                    <div className="px-4 py-3 bg-[#0F3460] text-white flex items-center justify-between">
-                      <div>
-                        <div className="text-sm font-extrabold">Top 10 Paralel — Kelas {g}</div>
-                        <div className="text-[11px] text-sky-200">Peringkat lintas rombel tingkat {g}</div>
-                      </div>
-                      <span className="px-2 py-0.5 rounded bg-amber-400 text-slate-950 text-[10px] font-black">
-                        ANGKATAN {g}
-                      </span>
+            <div className="max-w-[1600px] mx-auto space-y-5">
+              {/* Control Bar Mode Peringkat */}
+              <div className={`p-3.5 rounded-2xl border flex flex-col gap-3 ${bgCard}`}>
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className={`inline-flex p-1 rounded-xl ${isDark ? 'bg-slate-800' : 'bg-slate-100'}`}>
+                    <button
+                      type="button"
+                      onClick={() => setRankViewMode('umum')}
+                      className={`px-3.5 py-1.5 rounded-lg text-xs font-extrabold transition-colors cursor-pointer ${
+                        rankViewMode === 'umum'
+                          ? 'bg-[#0F3460] text-white shadow-xs'
+                          : isDark
+                          ? 'text-slate-300 hover:text-white'
+                          : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      Peringkat Umum (Semua Mapel)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setRankViewMode('mapel')}
+                      className={`px-3.5 py-1.5 rounded-lg text-xs font-extrabold transition-colors cursor-pointer ${
+                        rankViewMode === 'mapel'
+                          ? 'bg-[#0F3460] text-white shadow-xs'
+                          : isDark
+                          ? 'text-slate-300 hover:text-white'
+                          : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      Peringkat Paralel per Mapel
+                    </button>
+                  </div>
+
+                  {rankViewMode === 'mapel' && (
+                    <div className="flex items-center gap-2">
+                      <span className="text-[11px] font-bold text-slate-400">Tampilkan:</span>
+                      <select
+                        value={rankTopLimit}
+                        onChange={(e) => setRankTopLimit(Number(e.target.value) || 10)}
+                        className={`px-2.5 py-1.5 rounded-lg border text-xs font-extrabold outline-none cursor-pointer ${
+                          isDark ? 'bg-slate-800 border-slate-700 text-white' : 'bg-white border-slate-300 text-slate-800'
+                        }`}
+                      >
+                        <option value={3}>Top 3 per Tingkat</option>
+                        <option value={5}>Top 5 per Tingkat</option>
+                        <option value={10}>Top 10 per Tingkat</option>
+                        <option value={20}>Top 20 per Tingkat</option>
+                        <option value={999}>Semua Siswa</option>
+                      </select>
                     </div>
-                    <div className="divide-y divide-slate-200 dark:divide-slate-700">
-                      {topList.length === 0 ? (
-                        <div className="p-6 text-center text-xs text-slate-400">Belum ada nilai yang dapat diperingkatkan.</div>
-                      ) : (
-                        topList.map((s, idx) => (
-                          <div
-                            key={s.nisn}
-                            onClick={() => openStudentDrawer(s)}
-                            className="px-4 py-2.5 flex items-center justify-between gap-3 hover:bg-sky-500/10 cursor-pointer transition-colors"
-                          >
-                            <div className="flex items-center gap-3 min-w-0">
-                              <span className={`w-7 h-7 rounded-lg flex items-center justify-center text-xs font-black shrink-0 ${
-                                idx === 0 ? 'bg-amber-400 text-slate-950'
-                                : idx === 1 ? 'bg-slate-300 text-slate-900'
-                                : idx === 2 ? 'bg-amber-700 text-white'
-                                : isDark ? 'bg-slate-700 text-slate-200' : 'bg-slate-100 text-slate-700'
-                              }`}>
-                                #{s.rankAngkatan || idx + 1}
-                              </span>
-                              <div className="min-w-0">
-                                <div className="text-xs font-extrabold truncate">{s.nama}</div>
-                                <div className="text-[10px] text-slate-400 font-semibold">
-                                  Kelas {s.kelas} • NISN {s.nisn}
+                  )}
+                </div>
+
+                {rankViewMode === 'mapel' && (
+                  <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-slate-200/60 dark:border-slate-700/60">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedRankMapelId('ALL')}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-extrabold transition-colors cursor-pointer ${
+                        selectedRankMapelId === 'ALL'
+                          ? 'bg-emerald-600 text-white'
+                          : isDark
+                          ? 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+                          : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                      }`}
+                    >
+                      Semua Mapel ({effectiveDataset.mapels.length})
+                    </button>
+                    {effectiveDataset.mapels.map(m => (
+                      <button
+                        key={m.id}
+                        type="button"
+                        onClick={() => setSelectedRankMapelId(m.id)}
+                        title={m.nama}
+                        className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
+                          selectedRankMapelId === m.id
+                            ? 'bg-indigo-600 text-white'
+                            : isDark
+                            ? 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+                            : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                        }`}
+                      >
+                        {m.singkatan || m.nama}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {rankViewMode === 'umum' ? (
+                <div className={`grid grid-cols-1 gap-5 ${visibleGrades.length === 1 ? 'max-w-xl mx-auto' : 'lg:grid-cols-3'}`}>
+                  {visibleGrades.map(g => {
+                    const topList = effectiveDataset.topByGrade[g] || []
+                    return (
+                      <div key={g} className={`rounded-2xl border overflow-hidden ${bgCard}`}>
+                        <div className="px-4 py-3 bg-[#0F3460] text-white flex items-center justify-between">
+                          <div>
+                            <div className="text-sm font-extrabold">Top 10 Paralel — Kelas {g}</div>
+                            <div className="text-[11px] text-sky-200">Peringkat lintas rombel tingkat {g}</div>
+                          </div>
+                          <span className="px-2 py-0.5 rounded bg-amber-400 text-slate-950 text-[10px] font-black">
+                            ANGKATAN {g}
+                          </span>
+                        </div>
+                        <div className="divide-y divide-slate-200 dark:divide-slate-700">
+                          {topList.length === 0 ? (
+                            <div className="p-6 text-center text-xs text-slate-400">Belum ada nilai yang dapat diperingkatkan.</div>
+                          ) : (
+                            topList.map((s, idx) => (
+                              <div
+                                key={s.nisn}
+                                onClick={() => openStudentDrawer(s)}
+                                className="px-4 py-2.5 flex items-center justify-between gap-3 hover:bg-sky-500/10 cursor-pointer transition-colors"
+                              >
+                                <div className="flex items-center gap-3 min-w-0">
+                                  <span className={`w-7 h-7 rounded-lg flex items-center justify-center text-xs font-black shrink-0 ${
+                                    idx === 0 ? 'bg-amber-400 text-slate-950'
+                                    : idx === 1 ? 'bg-slate-300 text-slate-900'
+                                    : idx === 2 ? 'bg-amber-700 text-white'
+                                    : isDark ? 'bg-slate-700 text-slate-200' : 'bg-slate-100 text-slate-700'
+                                  }`}>
+                                    #{s.rankAngkatan || idx + 1}
+                                  </span>
+                                  <div className="min-w-0">
+                                    <div className="text-xs font-extrabold truncate">{s.nama}</div>
+                                    <div className="text-[10px] text-slate-400 font-semibold">
+                                      Kelas {s.kelas} • NISN {s.nisn}
+                                    </div>
+                                  </div>
+                                </div>
+                                <div className="text-right shrink-0">
+                                  <div className="text-sm font-black text-indigo-600 dark:text-indigo-400">{fmt2(s.avgScore)}</div>
+                                  <div className="text-[10px] text-slate-400 font-bold">Total {fmt2(s.totalScore)}</div>
                                 </div>
                               </div>
+                            ))
+                          )}
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
+              ) : (
+                <div className="space-y-6">
+                  {(selectedRankMapelId === 'ALL'
+                    ? effectiveDataset.mapels
+                    : effectiveDataset.mapels.filter(m => m.id === selectedRankMapelId)
+                  ).map(m => (
+                    <section key={m.id} className={`rounded-2xl border overflow-hidden ${bgCard}`}>
+                      <div className="px-4 py-3 bg-[#0F3460] text-white flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2.5">
+                          <span className="text-sm font-extrabold">{m.nama}</span>
+                          <span className="px-2 py-0.5 rounded bg-white/15 text-[10px] font-extrabold uppercase">
+                            {m.singkatan || m.nama}
+                          </span>
+                        </div>
+                        <span className="text-[11px] font-bold text-sky-200">
+                          Peringkat Paralel Lintas Rombel • {rankTopLimit >= 999 ? 'Semua Siswa' : `Top ${rankTopLimit}`}
+                        </span>
+                      </div>
+
+                      <div className={`p-4 grid grid-cols-1 gap-4 ${visibleGrades.length === 1 ? 'max-w-2xl' : 'lg:grid-cols-3'}`}>
+                        {visibleGrades.map(g => {
+                          const allRanked = effectiveDataset.mapelRanksByGrade?.[m.id]?.[g] || []
+                          const sliceList = allRanked.slice(0, rankTopLimit)
+                          return (
+                            <div
+                              key={g}
+                              className={`rounded-xl border overflow-hidden ${isDark ? 'border-slate-700 bg-slate-900/40' : 'border-slate-200 bg-slate-50/50'}`}
+                            >
+                              <div className={`px-3.5 py-2 border-b flex items-center justify-between ${isDark ? 'bg-slate-800/80 border-slate-700' : 'bg-slate-100 border-slate-200'}`}>
+                                <span className="text-xs font-black">Kelas {g}</span>
+                                <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400">
+                                  {allRanked.length} siswa dinilai
+                                </span>
+                              </div>
+                              <div className="divide-y divide-slate-200/70 dark:divide-slate-800">
+                                {sliceList.length === 0 ? (
+                                  <div className="p-5 text-center text-xs text-slate-400">Belum ada nilai pada mapel ini.</div>
+                                ) : (
+                                  sliceList.map((item, idx) => {
+                                    const st = item.student
+                                    return (
+                                      <div
+                                        key={`${m.id}_${g}_${st.nisn}`}
+                                        onClick={() => openStudentDrawer(st)}
+                                        className="px-3.5 py-2 flex items-center justify-between gap-2.5 hover:bg-sky-500/10 cursor-pointer transition-colors"
+                                      >
+                                        <div className="flex items-center gap-2.5 min-w-0">
+                                          <span className={`w-6 h-6 rounded-md flex items-center justify-center text-[11px] font-black shrink-0 ${
+                                            item.rank === 1 ? 'bg-amber-400 text-slate-950'
+                                            : item.rank === 2 ? 'bg-slate-300 text-slate-900'
+                                            : item.rank === 3 ? 'bg-amber-700 text-white'
+                                            : isDark ? 'bg-slate-800 text-slate-300' : 'bg-white border border-slate-200 text-slate-700'
+                                          }`}>
+                                            #{item.rank}
+                                          </span>
+                                          <div className="min-w-0">
+                                            <div className="text-xs font-extrabold truncate">{st.nama}</div>
+                                            <div className="text-[10px] text-slate-400 font-semibold">
+                                              Kelas {st.kelas} • NISN {st.nisn}
+                                            </div>
+                                          </div>
+                                        </div>
+                                        <div className="text-right shrink-0">
+                                          <div className={`text-sm font-black ${
+                                            item.score < kkm
+                                              ? 'text-rose-600 dark:text-rose-400'
+                                              : item.score >= 90
+                                              ? 'text-emerald-600 dark:text-emerald-400'
+                                              : 'text-indigo-600 dark:text-indigo-400'
+                                          }`}>
+                                            {fmt2(item.score)}
+                                          </div>
+                                          <div className="text-[10px] text-slate-400 font-semibold">
+                                            Rerata {fmt2(st.avgScore)}
+                                          </div>
+                                        </div>
+                                      </div>
+                                    )
+                                  })
+                                )}
+                              </div>
                             </div>
-                            <div className="text-right shrink-0">
-                              <div className="text-sm font-black text-indigo-600 dark:text-indigo-400">{fmt2(s.avgScore)}</div>
-                              <div className="text-[10px] text-slate-400 font-bold">Total {fmt2(s.totalScore)}</div>
-                            </div>
-                          </div>
-                        ))
-                      )}
-                    </div>
-                  </div>
-                )
-              })}
+                          )
+                        })}
+                      </div>
+                    </section>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
         ) : (
@@ -1454,8 +2171,22 @@ export default function MasterLegerSection({ activeTa, onClose, initialSemesterI
         )}
       </main>
 
-      {/* ─── SLIDE-OVER STUDENT DETAIL DRAWER (SMOOTH ANIMATED) ─────────── */}
-      {selectedStudent && effectiveDataset && (
+      {/* ─── SLIDE-OVER STUDENT DETAIL DRAWER (SOLID PEKAT EBUDIMULIA) ───── */}
+      {selectedStudent && effectiveDataset && (() => {
+        const drawerStudent = effectiveDataset.studentRows.find(r => r.nisn === selectedStudent.nisn) || selectedStudent
+        const det = drawerStudent.ekskulDetail || {}
+        const ekskulItems = []
+        if (det.pramuka && det.pramuka !== '-') {
+          ekskulItems.push({ nama: 'Pramuka', predikat: det.pramuka, keterangan: det.pramukaKeterangan })
+        }
+        if (det.utamaNilai && det.utamaNilai !== '-') {
+          ekskulItems.push({ nama: det.utamaNama || 'Ekstrakurikuler Utama', predikat: det.utamaNilai, keterangan: det.utamaKeterangan })
+        }
+        if (det.pilihanNilai && det.pilihanNilai !== '-') {
+          ekskulItems.push({ nama: det.pilihanNama || 'Ekstrakurikuler Pilihan', predikat: det.pilihanNilai, keterangan: det.pilihanKeterangan })
+        }
+
+        return (
         <div
           className={`fixed inset-0 z-[100] flex justify-end transition-opacity duration-300 ease-out ${
             drawerOpen ? 'bg-slate-950/60 opacity-100' : 'bg-slate-950/0 opacity-0 pointer-events-none'
@@ -1463,36 +2194,36 @@ export default function MasterLegerSection({ activeTa, onClose, initialSemesterI
           onClick={closeStudentDrawer}
         >
           <div
-            className={`w-full max-w-lg h-full flex flex-col border-l shadow-2xl transform transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+            className={`w-full max-w-2xl h-full flex flex-col border-l transform transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
               drawerOpen ? 'translate-x-0' : 'translate-x-full'
-            } ${bgCard}`}
+            } ${isDark ? 'bg-[#0F172A] border-slate-700 text-slate-100' : 'bg-[#F8FAFC] border-slate-300 text-slate-900'}`}
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="px-5 py-4 bg-[#0F3460] text-white flex items-start justify-between gap-3 shrink-0">
+            <div className="px-5 py-4 bg-[#0F3460] text-white border-b border-[#0A2540] flex items-start justify-between gap-3 shrink-0">
               <div className="flex items-center gap-3.5 min-w-0">
                 {/* Foto Siswa (on-demand thumbnail, nol beban tabel utama) */}
-                <div className="w-14 h-14 rounded-2xl overflow-hidden border-2 border-white/25 bg-slate-800 shrink-0 flex items-center justify-center">
+                <div className="w-14 h-14 rounded-2xl overflow-hidden border-2 border-slate-500 bg-[#16213E] shrink-0 flex items-center justify-center">
                   {photoLoading ? (
-                    <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                    <div className="w-5 h-5 border-2 border-slate-400 border-t-white rounded-full animate-spin" />
                   ) : studentPhotoUrl ? (
-                    <img src={studentPhotoUrl} alt={selectedStudent.nama} className="w-full h-full object-cover" />
+                    <img src={studentPhotoUrl} alt={drawerStudent.nama} className="w-full h-full object-cover" />
                   ) : (
                     <span className="text-lg font-black text-sky-200">
-                      {String(selectedStudent.nama || '?').charAt(0).toUpperCase()}
+                      {String(drawerStudent.nama || '?').charAt(0).toUpperCase()}
                     </span>
                   )}
                 </div>
                 <div className="min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
-                    <h3 className="text-base font-extrabold truncate">{selectedStudent.nama}</h3>
-                    {selectedStudent.needsAttention && (
-                      <span className="px-2 py-0.5 rounded bg-rose-500 text-white text-[10px] font-black uppercase">
+                    <h3 className="text-base font-extrabold truncate">{drawerStudent.nama}</h3>
+                    {drawerStudent.needsAttention && (
+                      <span className="px-2 py-0.5 rounded bg-rose-600 text-white text-[10px] font-black uppercase">
                         Perhatian Khusus
                       </span>
                     )}
                   </div>
                   <p className="text-xs text-sky-200 mt-0.5">
-                    Kelas {selectedStudent.kelas} ({selectedStudent.jk}) • NISN {selectedStudent.nisn} • NIPD {selectedStudent.nipd}
+                    Kelas {drawerStudent.kelas} ({drawerStudent.jk}) • NISN {drawerStudent.nisn} • NIPD {drawerStudent.nipd}
                   </p>
                   {selectedStudentClassSummary?.waliKelas && (
                     <p className="text-[11px] text-sky-300 mt-0.5 truncate">
@@ -1504,7 +2235,7 @@ export default function MasterLegerSection({ activeTa, onClose, initialSemesterI
               <button
                 type="button"
                 onClick={closeStudentDrawer}
-                className="px-2.5 py-1 rounded-lg bg-white/15 hover:bg-white/25 text-xs font-bold cursor-pointer transition-colors shrink-0"
+                className="px-3 py-1.5 rounded-lg bg-[#16213E] hover:bg-[#1E293B] border border-slate-600 text-white text-xs font-bold cursor-pointer transition-colors shrink-0"
               >
                 Tutup
               </button>
@@ -1515,10 +2246,10 @@ export default function MasterLegerSection({ activeTa, onClose, initialSemesterI
               <div className="grid grid-cols-4 gap-2">
                 <div className={`p-2.5 rounded-xl border text-center ${bgCard}`}>
                   <div className="text-[10px] font-bold text-slate-400 uppercase">Rerata</div>
-                  <div className="text-lg font-black text-indigo-600 dark:text-indigo-400">{fmt2(selectedStudent.avgScore)}</div>
-                  {selectedStudent.trendDelta !== null ? (
-                    <div className={`text-[10px] font-extrabold ${selectedStudent.trendDelta >= 0 ? 'text-emerald-600' : 'text-rose-600'}`}>
-                      {selectedStudent.trendDelta >= 0 ? `▲ +${fmt2(selectedStudent.trendDelta)}` : `▼ ${fmt2(selectedStudent.trendDelta)}`} vs S{effectiveDataset.compareSemNomor || 1}
+                  <div className="text-lg font-black text-indigo-600 dark:text-indigo-400">{fmt2(drawerStudent.avgScore)}</div>
+                  {drawerStudent.trendDelta !== null ? (
+                    <div className={`text-[10px] font-extrabold ${drawerStudent.trendDelta >= 0 ? 'text-emerald-600' : 'text-rose-600'}`}>
+                      {drawerStudent.trendDelta >= 0 ? `▲ +${fmt2(drawerStudent.trendDelta)}` : `▼ ${fmt2(drawerStudent.trendDelta)}`} vs S{effectiveDataset.compareSemNomor || 1}
                     </div>
                   ) : effectiveDataset.compareSemNomor ? (
                     <div className="text-[9.5px] font-semibold text-slate-400">
@@ -1528,44 +2259,92 @@ export default function MasterLegerSection({ activeTa, onClose, initialSemesterI
                 </div>
                 <div className={`p-2.5 rounded-xl border text-center ${bgCard}`}>
                   <div className="text-[10px] font-bold text-slate-400 uppercase">Rank Kelas</div>
-                  <div className="text-lg font-black">#{selectedStudent.rankKelas ?? '—'}</div>
+                  <div className="text-lg font-black">#{drawerStudent.rankKelas ?? '—'}</div>
                 </div>
                 <div className={`p-2.5 rounded-xl border text-center ${bgCard}`}>
-                  <div className="text-[10px] font-bold text-slate-400 uppercase">Rank Tk.{selectedStudent.tingkat}</div>
-                  <div className="text-lg font-black">#{selectedStudent.rankAngkatan ?? '—'}</div>
+                  <div className="text-[10px] font-bold text-slate-400 uppercase">Rank Tk.{drawerStudent.tingkat}</div>
+                  <div className="text-lg font-black">#{drawerStudent.rankAngkatan ?? '—'}</div>
                 </div>
                 <div className={`p-2.5 rounded-xl border text-center ${bgCard}`}>
                   <div className="text-[10px] font-bold text-slate-400 uppercase">S / I / A</div>
-                  <div className="text-sm font-black mt-1">{selectedStudent.sakit}/{selectedStudent.izin}/{selectedStudent.alpha}</div>
+                  <div className="text-sm font-black mt-1">{drawerStudent.sakit}/{drawerStudent.izin}/{drawerStudent.alpha}</div>
                 </div>
               </div>
 
-              {/* Strip Ekskul & Poin Kedisiplinan */}
+              {/* Strip English Plus & Poin Kedisiplinan */}
               <div className="grid grid-cols-2 gap-2">
-                <div className={`px-3 py-2 rounded-xl border flex items-center justify-between ${bgCard}`}>
+                <div className={`px-3.5 py-2.5 rounded-xl border flex items-center justify-between ${bgCard}`}>
                   <div>
-                    <div className="text-[10px] font-bold text-slate-400 uppercase">Ekstrakurikuler</div>
-                    <div className="text-xs font-extrabold mt-0.5 truncate max-w-[180px]">{selectedStudent.ekskulSummary || '—'}</div>
+                    <div className="text-[10px] font-bold text-slate-400 uppercase">English Plus</div>
+                    <div className="text-[11px] text-slate-400">Program Khusus</div>
+                  </div>
+                  <div>
+                    {det.englishPlus ? (
+                      <span className={`inline-block px-2.5 py-0.5 rounded border text-xs font-black ${getEpBadgeClass(det.englishPlus, isDark)}`}>
+                        {det.englishPlus}
+                      </span>
+                    ) : (
+                      <span className="text-sm font-black text-slate-400">—</span>
+                    )}
                   </div>
                 </div>
-                <div className={`px-3 py-2 rounded-xl border flex items-center justify-between ${bgCard}`}>
+                <div className={`px-3.5 py-2.5 rounded-xl border flex items-center justify-between ${bgCard}`}>
                   <div>
                     <div className="text-[10px] font-bold text-slate-400 uppercase">Poin Kedisiplinan</div>
-                    <div className={`text-sm font-black mt-0.5 ${selectedStudent.totalPoin !== null && selectedStudent.totalPoin < 50 ? 'text-rose-600' : 'text-emerald-600'}`}>
-                      {selectedStudent.totalPoin ?? '—'}
-                    </div>
+                    <div className="text-[11px] text-slate-400">Akumulasi Semester</div>
+                  </div>
+                  <div className={`text-base font-black ${drawerStudent.totalPoin !== null && drawerStudent.totalPoin < 50 ? 'text-rose-600' : 'text-emerald-600'}`}>
+                    {drawerStudent.totalPoin ?? '—'}
                   </div>
                 </div>
+              </div>
+
+              {/* Ekstrakurikuler Full Display */}
+              <div className={`p-3.5 rounded-xl border ${bgCard}`}>
+                <div className="flex items-center justify-between mb-2">
+                  <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
+                    Ekstrakurikuler
+                  </div>
+                  <span className="text-[10px] font-semibold text-slate-400">
+                    {ekskulItems.length > 0 ? `${ekskulItems.length} kegiatan` : 'Belum ada data'}
+                  </span>
+                </div>
+                {ekskulItems.length > 0 ? (
+                  <div className="space-y-2">
+                    {ekskulItems.map((eks, idx) => (
+                      <div
+                        key={`${eks.nama}-${idx}`}
+                        className={`px-3 py-2.5 rounded-lg border ${
+                          isDark ? 'bg-[#0F172A] border-slate-700' : 'bg-[#F8FAFC] border-slate-200'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-extrabold">{eks.nama}</span>
+                          <span className={`inline-block px-2 py-0.5 rounded border text-[11px] font-black shrink-0 ${getEpBadgeClass(eks.predikat, isDark)}`}>
+                            Predikat {eks.predikat}
+                          </span>
+                        </div>
+                        {eks.keterangan && (
+                          <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1.5 leading-relaxed">
+                            {eks.keterangan}
+                          </p>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="text-xs text-slate-400">Belum ada nilai ekstrakurikuler yang diisi.</div>
+                )}
               </div>
 
               {/* Remedial Alert */}
-              {selectedStudent.belowKkmMapels.length > 0 && (
-                <div className="p-3.5 rounded-xl border border-rose-300 bg-rose-50 dark:bg-rose-950/50 dark:border-rose-800">
+              {drawerStudent.belowKkmMapels.length > 0 && (
+                <div className={`p-3.5 rounded-xl border ${isDark ? 'bg-rose-950 border-rose-800' : 'bg-rose-50 border-rose-300'}`}>
                   <div className="text-xs font-extrabold text-rose-700 dark:text-rose-300 mb-1.5">
-                    Perlu Tindak Lanjut / Remedial ({selectedStudent.belowKkmMapels.length} Mapel &lt; KKM {kkm}):
+                    Perlu Tindak Lanjut / Remedial ({drawerStudent.belowKkmMapels.length} Mapel &lt; KKM {kkm}):
                   </div>
                   <div className="flex flex-wrap gap-1.5">
-                    {selectedStudent.belowKkmMapels.map(m => (
+                    {drawerStudent.belowKkmMapels.map(m => (
                       <span key={m.mapelId} className="px-2 py-0.5 rounded bg-rose-600 text-white text-[11px] font-bold">
                         {m.singkatan}: {fmt2(m.score)}
                       </span>
@@ -1574,47 +2353,112 @@ export default function MasterLegerSection({ activeTa, onClose, initialSemesterI
                 </div>
               )}
 
-              {/* Mapel Breakdown vs Rata-rata Kelas */}
+              {/* Mapel Breakdown vs Rata-rata Kelas + Deskripsi Rapor */}
               <div>
-                <h4 className="text-xs font-extrabold uppercase tracking-wider text-slate-400 mb-2">
-                  Rincian Nilai per Mata Pelajaran (vs Rata-rata Kelas)
-                </h4>
+                <div className="flex items-center justify-between gap-2 mb-2">
+                  <h4 className="text-xs font-extrabold uppercase tracking-wider text-slate-400">
+                    Rincian Nilai per Mata Pelajaran (vs Rata-rata Kelas)
+                  </h4>
+                  <button
+                    type="button"
+                    onClick={() => setShowRaporDesc(prev => !prev)}
+                    className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold transition-colors cursor-pointer ${
+                      showRaporDesc
+                        ? 'bg-[#0F3460] border-[#0F3460] text-white'
+                        : isDark
+                        ? 'bg-[#1E293B] border-slate-600 text-slate-200'
+                        : 'bg-white border-slate-300 text-slate-700'
+                    }`}
+                  >
+                    {konfirmasiLoading ? 'Memuat Deskripsi...' : showRaporDesc ? 'Deskripsi Rapor: Aktif' : 'Deskripsi Rapor: Nonaktif'}
+                  </button>
+                </div>
                 <div className={`rounded-xl border overflow-hidden ${bgCard}`}>
                   <table className="w-full text-xs border-collapse">
                     <thead>
-                      <tr className={isDark ? 'bg-slate-800 text-slate-300' : 'bg-slate-100 text-slate-600'}>
+                      <tr className="bg-[#0F3460] text-white">
                         <th className="px-3 py-2 text-left font-bold">Mapel</th>
                         <th className="px-2 py-2 text-center font-bold">Nilai</th>
+                        <th className="px-2 py-2 text-center font-bold">Rank Tk.{drawerStudent.tingkat}</th>
                         <th className="px-2 py-2 text-center font-bold">Rerata Kls</th>
                         <th className="px-2 py-2 text-center font-bold">Selisih</th>
                       </tr>
                     </thead>
                     <tbody className={isDark ? 'divide-y divide-slate-800' : 'divide-y divide-slate-200'}>
                       {effectiveDataset.mapels.map(m => {
-                        const val = selectedStudent.mapelScores[m.id]
+                        const val = drawerStudent.mapelScores[m.id]
                         const cAvg = selectedStudentClassSummary?.mapelAvgs?.[m.id] ?? null
                         const diff = (val !== null && cAvg !== null) ? +(val - cAvg).toFixed(2) : null
-                        const det = selectedStudent.mapelDetails?.[m.id]
+                        const detMapel = drawerStudent.mapelDetails?.[m.id]
+                        const rankInfo = effectiveDataset.studentMapelRankMap?.[drawerStudent.nisn]?.[m.id] || null
+                        const descInfo = studentKonfirmasiMap[String(m.id)] || null
                         return (
-                          <tr key={m.id}>
-                            <td className="px-3 py-2">
-                              <div className="font-bold">{m.nama}</div>
-                              {det && (
-                                <div className="text-[10px] text-slate-400">
-                                  Bab: {det.nilaiAkhirBab ?? '-'} • PSTS: {det.psts ?? '-'} • PSAS: {det.psas ?? '-'}
-                                </div>
-                              )}
-                            </td>
-                            <td className={`px-2 py-2 text-center font-black ${val !== null && val < kkm ? 'text-rose-600' : val !== null && val >= 90 ? 'text-emerald-600' : ''}`}>
-                              {fmt2(val)}
-                            </td>
-                            <td className="px-2 py-2 text-center font-semibold text-slate-500">
-                              {fmt2(cAvg)}
-                            </td>
-                            <td className={`px-2 py-2 text-center font-bold ${diff === null ? 'text-slate-400' : diff >= 0 ? 'text-emerald-600' : 'text-rose-600'}`}>
-                              {diff === null ? '—' : `${diff >= 0 ? '+' : ''}${fmt2(diff)}`}
-                            </td>
-                          </tr>
+                          <React.Fragment key={m.id}>
+                            <tr>
+                              <td className="px-3 py-2">
+                                <div className="font-bold">{m.nama}</div>
+                                {detMapel && (
+                                  <div className="text-[10px] text-slate-400">
+                                    Bab: {detMapel.nilaiAkhirBab ?? '-'} • PSTS: {detMapel.psts ?? '-'} • PSAS: {detMapel.psas ?? '-'}
+                                  </div>
+                                )}
+                              </td>
+                              <td
+                                className={`px-2 py-2 text-center font-black ${val !== null && val < kkm ? 'text-rose-600' : val !== null && val >= 90 ? 'text-emerald-600' : ''}`}
+                                title={detMapel?.akhirRaw !== null && detMapel?.akhirRaw !== undefined ? `Nilai asli: ${Number(Number(detMapel.akhirRaw).toFixed(10))} → Dibulatkan: ${val} (berantai)` : undefined}
+                              >
+                                {fmt2(val)}
+                              </td>
+                              <td
+                                className="px-2 py-2 text-center font-extrabold"
+                                title={rankInfo ? `Peringkat paralel #${rankInfo.rank} dari ${rankInfo.total} siswa Kelas ${drawerStudent.tingkat} pada ${m.nama}` : ''}
+                              >
+                                {rankInfo ? (
+                                  <span className={rankInfo.rank <= 3
+                                    ? (isDark ? 'px-1.5 py-0.5 rounded bg-amber-950 text-amber-300 border border-amber-700 font-black' : 'px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-300 font-black')
+                                    : 'text-indigo-600 dark:text-indigo-400'}
+                                  >
+                                    #{rankInfo.rank}
+                                  </span>
+                                ) : '—'}
+                              </td>
+                              <td className="px-2 py-2 text-center font-semibold text-slate-500">
+                                {fmt2(cAvg)}
+                              </td>
+                              <td className={`px-2 py-2 text-center font-bold ${diff === null ? 'text-slate-400' : diff >= 0 ? 'text-emerald-600' : 'text-rose-600'}`}>
+                                {diff === null ? '—' : `${diff >= 0 ? '+' : ''}${fmt2(diff)}`}
+                              </td>
+                            </tr>
+                            {showRaporDesc && (
+                              <tr className={isDark ? 'bg-[#0F172A]' : 'bg-[#F8FAFC]'}>
+                                <td colSpan={5} className="px-3 py-2">
+                                  {descInfo ? (
+                                    <div className="space-y-1.5">
+                                      {descInfo.tertinggi && (
+                                        <div className={`text-[11px] leading-relaxed pl-2.5 border-l-2 border-emerald-600 ${isDark ? 'text-slate-200' : 'text-slate-700'}`}>
+                                          {descInfo.tertinggi}
+                                        </div>
+                                      )}
+                                      {descInfo.terendah && (
+                                        <div className={`text-[11px] leading-relaxed pl-2.5 border-l-2 border-amber-500 ${isDark ? 'text-slate-300' : 'text-slate-600'}`}>
+                                          {descInfo.terendah}
+                                        </div>
+                                      )}
+                                      {!descInfo.tertinggi && !descInfo.terendah && (
+                                        <div className="text-[10.5px] italic text-slate-400">
+                                          Ceklist T/R belum terisi untuk mapel ini.
+                                        </div>
+                                      )}
+                                    </div>
+                                  ) : (
+                                    <div className="text-[10.5px] italic text-slate-400">
+                                      {konfirmasiLoading ? 'Memuat deskripsi rapor...' : 'Belum ada ceklist deskripsi e-Rapor untuk mapel ini.'}
+                                    </div>
+                                  )}
+                                </td>
+                              </tr>
+                            )}
+                          </React.Fragment>
                         )
                       })}
                     </tbody>
@@ -1624,7 +2468,497 @@ export default function MasterLegerSection({ activeTa, onClose, initialSemesterI
             </div>
           </div>
         </div>
-      )}
+        )
+      })()}
+
+      {/* ─── MODAL EXPORT PERINGKAT X BESAR (EXCEL FORMAL) ─────────────────── */}
+      {topXModalOpen && dataset && (() => {
+        const availableClassesForTopX = (dataset.classes || []).filter(c =>
+          topXTingkat === 'ALL' ? true : c.replace(/\D/g, '') === topXTingkat
+        )
+        const selectedMapelSet = new Set(topXMapelIds)
+        const toggleTopXMapel = (id) => {
+          setTopXMapelIds(prev =>
+            prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]
+          )
+        }
+        const selectAllMapels = () => setTopXMapelIds(dataset.mapels.map(m => m.id))
+        const clearAllMapels = () => setTopXMapelIds([])
+        const matchTableFilter = () => {
+          const hiddenSet = new Set(hiddenMapelIds || [])
+          setTopXMapelIds(dataset.mapels.filter(m => !hiddenSet.has(m.id)).map(m => m.id))
+        }
+
+        return (
+          <div
+            className="fixed inset-0 z-[10010] bg-black/60 flex items-center justify-center p-4"
+            onClick={() => setTopXModalOpen(false)}
+          >
+            <div
+              className={`w-full max-w-2xl max-h-[90vh] rounded-2xl border shadow-2xl flex flex-col overflow-hidden ${isDark ? 'bg-[#1E293B] border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-900'}`}
+              onClick={e => e.stopPropagation()}
+            >
+              {/* Modal Header */}
+              <div className="px-5 py-3.5 bg-[#0F294A] text-white flex items-center justify-between gap-3 shrink-0">
+                <div>
+                  <h3 className="text-sm font-black tracking-tight">Export Peringkat X Besar (Excel Formal)</h3>
+                  <p className="text-[11px] text-slate-300 mt-0.5">
+                    Pilih jenis peringkat, jumlah X besar, dan mata pelajaran yang dicantumkan
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setTopXModalOpen(false)}
+                  className="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-white text-xs font-bold cursor-pointer"
+                >
+                  ✕
+                </button>
+              </div>
+
+              {/* Modal Body */}
+              <div className="flex-1 overflow-y-auto p-5 space-y-4">
+                {/* 1. Mode X Besar */}
+                <div>
+                  <label className="block text-[11px] font-black uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">
+                    1. Pilih Jenis Peringkat X Besar
+                  </label>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => setTopXMode('per_kelas')}
+                      className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                        topXMode === 'per_kelas'
+                          ? 'border-amber-500 bg-amber-500/15 ring-1 ring-amber-500'
+                          : isDark
+                          ? 'border-slate-700 bg-slate-800/60 hover:bg-slate-800'
+                          : 'border-slate-200 bg-slate-50 hover:bg-slate-100'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-extrabold">X Besar Per Kelas</span>
+                        <span className={`w-4 h-4 rounded-full border-2 flex items-center justify-center ${topXMode === 'per_kelas' ? 'border-amber-500 bg-amber-500' : 'border-slate-400'}`}>
+                          {topXMode === 'per_kelas' && <span className="w-1.5 h-1.5 rounded-full bg-white" />}
+                        </span>
+                      </div>
+                      <p className="text-[10.5px] text-slate-500 dark:text-slate-400 mt-1">
+                        Peringkat terbaik di masing-masing rombel (7A, 7B, ..., 9D) lengkap dengan Wali Kelas.
+                      </p>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setTopXMode('per_tingkat')}
+                      className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                        topXMode === 'per_tingkat'
+                          ? 'border-amber-500 bg-amber-500/15 ring-1 ring-amber-500'
+                          : isDark
+                          ? 'border-slate-700 bg-slate-800/60 hover:bg-slate-800'
+                          : 'border-slate-200 bg-slate-50 hover:bg-slate-100'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-extrabold">X Besar Per Tingkat</span>
+                        <span className={`w-4 h-4 rounded-full border-2 flex items-center justify-center ${topXMode === 'per_tingkat' ? 'border-amber-500 bg-amber-500' : 'border-slate-400'}`}>
+                          {topXMode === 'per_tingkat' && <span className="w-1.5 h-1.5 rounded-full bg-white" />}
+                        </span>
+                      </div>
+                      <p className="text-[10.5px] text-slate-500 dark:text-slate-400 mt-1">
+                        Peringkat paralel terbaik per jenjang (Kelas VII, Kelas VIII, Kelas IX).
+                      </p>
+                    </button>
+                  </div>
+                </div>
+
+                {/* 2. Jumlah X & Cakupan Filter */}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div>
+                    <label className="block text-[11px] font-black uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">
+                      2. Jumlah X Besar
+                    </label>
+                    <input
+                      type="number"
+                      min="1"
+                      max="500"
+                      value={topXN}
+                      onChange={e => setTopXN(e.target.value)}
+                      className={`w-full px-3 py-2 rounded-lg border text-xs font-extrabold outline-none ${isDark ? 'bg-slate-800 border-slate-600 text-white' : 'bg-white border-slate-300 text-slate-900'}`}
+                      placeholder="Contoh: 10"
+                    />
+                    <div className="flex flex-wrap gap-1 mt-1.5">
+                      {[3, 5, 10, 15, 20].map(n => (
+                        <button
+                          key={n}
+                          type="button"
+                          onClick={() => setTopXN(n)}
+                          className={`px-2 py-0.5 rounded text-[10px] font-bold cursor-pointer ${
+                            Number(topXN) === n
+                              ? 'bg-[#0F294A] text-white'
+                              : isDark
+                              ? 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+                              : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                          }`}
+                        >
+                          Top {n}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-black uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">
+                      Filter Tingkat
+                    </label>
+                    <select
+                      value={topXTingkat}
+                      onChange={e => {
+                        const v = e.target.value
+                        setTopXTingkat(v)
+                        if (v !== 'ALL' && topXKelas !== 'ALL' && topXKelas.replace(/\D/g, '') !== v) {
+                          setTopXKelas('ALL')
+                        }
+                      }}
+                      className={`w-full px-3 py-2 rounded-lg border text-xs font-bold outline-none cursor-pointer ${isDark ? 'bg-slate-800 border-slate-600 text-white' : 'bg-white border-slate-300 text-slate-900'}`}
+                    >
+                      <option value="ALL">Semua Tingkat</option>
+                      {(dataset.grades || []).map(g => (
+                        <option key={g} value={g}>Kelas {g}</option>
+                      ))}
+                    </select>
+                  </div>
+
+                  {topXMode === 'per_kelas' && (
+                    <div>
+                      <label className="block text-[11px] font-black uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">
+                        Filter Rombel
+                      </label>
+                      <select
+                        value={topXKelas}
+                        onChange={e => setTopXKelas(e.target.value)}
+                        className={`w-full px-3 py-2 rounded-lg border text-xs font-bold outline-none cursor-pointer ${isDark ? 'bg-slate-800 border-slate-600 text-white' : 'bg-white border-slate-300 text-slate-900'}`}
+                      >
+                        <option value="ALL">Semua Rombel ({availableClassesForTopX.length})</option>
+                        {availableClassesForTopX.map(c => (
+                          <option key={c} value={c}>Kelas {c}</option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+                </div>
+
+                {/* 3. Pilih Mapel */}
+                <div>
+                  <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+                    <label className="text-[11px] font-black uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                      3. Pilih Mata Pelajaran ({topXMapelIds.length}/{dataset.mapels.length})
+                    </label>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={selectAllMapels}
+                        className="px-2 py-0.5 rounded bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-bold cursor-pointer"
+                      >
+                        Pilih Semua
+                      </button>
+                      <button
+                        type="button"
+                        onClick={matchTableFilter}
+                        className="px-2 py-0.5 rounded bg-sky-600 hover:bg-sky-700 text-white text-[10px] font-bold cursor-pointer"
+                      >
+                        Ikuti Tabel
+                      </button>
+                      <button
+                        type="button"
+                        onClick={clearAllMapels}
+                        className="px-2 py-0.5 rounded bg-slate-500 hover:bg-slate-600 text-white text-[10px] font-bold cursor-pointer"
+                      >
+                        Kosongkan
+                      </button>
+                    </div>
+                  </div>
+                  <p className="text-[10.5px] text-slate-500 dark:text-slate-400 mb-2">
+                    JML, Rata-rata, Predikat, dan Rank dihitung ulang otomatis hanya dari mata pelajaran yang dicentang.
+                  </p>
+                  <div className={`grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-52 overflow-y-auto p-2.5 rounded-xl border ${isDark ? 'bg-slate-900/60 border-slate-700' : 'bg-slate-50 border-slate-200'}`}>
+                    {dataset.mapels.map(m => {
+                      const checked = selectedMapelSet.has(m.id)
+                      return (
+                        <label
+                          key={m.id}
+                          className={`flex items-center gap-2 px-2.5 py-1.5 rounded-lg border text-xs cursor-pointer transition-colors ${
+                            checked
+                              ? isDark
+                                ? 'bg-emerald-950/50 border-emerald-700 text-emerald-200'
+                                : 'bg-emerald-50 border-emerald-300 text-emerald-900'
+                              : isDark
+                              ? 'bg-slate-800/40 border-slate-700/70 text-slate-400'
+                              : 'bg-white border-slate-200 text-slate-600'
+                          }`}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() => toggleTopXMapel(m.id)}
+                            className="w-3.5 h-3.5 accent-emerald-600 cursor-pointer"
+                          />
+                          <span className="font-extrabold shrink-0">{m.singkatan || m.nama}</span>
+                          <span className="text-[10.5px] truncate opacity-80">{m.nama}</span>
+                        </label>
+                      )
+                    })}
+                  </div>
+                </div>
+
+                {/* Preview Kolom Output */}
+                <div className={`p-3 rounded-xl border text-[11px] ${isDark ? 'bg-slate-800/70 border-slate-700 text-slate-300' : 'bg-slate-50 border-slate-200 text-slate-700'}`}>
+                  <div className="font-extrabold text-[10.5px] uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">
+                    Kolom Excel Formal yang Dihasilkan:
+                  </div>
+                  <div className="font-mono text-[10.5px] leading-relaxed">
+                    NO • NISN • NO. UJIAN • NAMA SISWA • KELAS • [{topXMapelIds.length} Mapel Terpilih] • JML • RATA-RATA • PREDIKAT • RANK
+                  </div>
+                </div>
+              </div>
+
+              {/* Modal Footer */}
+              <div className={`px-5 py-3 border-t flex items-center justify-end gap-2 shrink-0 ${isDark ? 'bg-slate-900/60 border-slate-700' : 'bg-slate-50 border-slate-200'}`}>
+                <button
+                  type="button"
+                  onClick={() => setTopXModalOpen(false)}
+                  className={`px-3.5 py-2 rounded-lg text-xs font-bold cursor-pointer ${isDark ? 'bg-slate-700 hover:bg-slate-600 text-slate-200' : 'bg-slate-200 hover:bg-slate-300 text-slate-800'}`}
+                >
+                  Batal
+                </button>
+                <button
+                  type="button"
+                  onClick={handleConfirmTopXExport}
+                  disabled={topXMapelIds.length === 0 || exporting}
+                  className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold cursor-pointer disabled:opacity-50"
+                >
+                  Download Excel Formal (.xlsx)
+                </button>
+              </div>
+            </div>
+          </div>
+        )
+      })()}
+
+      {/* ─── MODAL EXPORT PPT APRESIASI SISWA BERPRESTASI (SIAP CANVA) ─────── */}
+      {pptModalOpen && dataset && (() => {
+        const selectedSet = new Set(pptMapelIds)
+        const togglePptMapel = (id) => {
+          setPptMapelIds(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id])
+        }
+        const resetDefaultMapels = () => {
+          setPptMapelIds((dataset.mapels || []).filter(m => !isDefaultExcludedMapel(m)).map(m => m.id))
+        }
+        const selectAllPptMapels = () => setPptMapelIds((dataset.mapels || []).map(m => m.id))
+
+        return (
+          <div
+            className="fixed inset-0 z-[10010] bg-black/60 flex items-center justify-center p-4"
+            onClick={() => setPptModalOpen(false)}
+          >
+            <div
+              className={`w-full max-w-2xl max-h-[90vh] rounded-2xl border shadow-2xl flex flex-col overflow-hidden ${isDark ? 'bg-[#1E293B] border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-900'}`}
+              onClick={e => e.stopPropagation()}
+            >
+              <div className="px-5 py-3.5 bg-[#0B1E75] text-white flex items-center justify-between gap-3 shrink-0 border-b-2 border-[#F5C518]">
+                <div>
+                  <h3 className="text-sm font-black tracking-tight flex items-center gap-2">
+                    <span>Export PPT Apresiasi Murid Berprestasi</span>
+                    <span className="px-1.5 py-0.5 rounded bg-[#F5C518] text-[#0B1E75] text-[9px] font-black uppercase">Siap Canva</span>
+                  </h3>
+                  <p className="text-[11px] text-indigo-200 mt-0.5">
+                    Otomatis menarik nilai Master Leger + foto asli murid dari eBudimulia untuk Kelas 7, 8, &amp; 9
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setPptModalOpen(false)}
+                  className="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-white text-xs font-bold cursor-pointer"
+                >
+                  ✕
+                </button>
+              </div>
+
+              <div className="p-5 overflow-y-auto space-y-4 text-xs">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[11px] font-bold mb-1 text-slate-500 dark:text-slate-300">
+                      Nama Sekolah
+                    </label>
+                    <input
+                      type="text"
+                      value={pptSchoolName}
+                      onChange={e => setPptSchoolName(e.target.value)}
+                      className={`w-full px-3 py-2 rounded-lg border text-xs font-semibold ${isDark ? 'bg-slate-800 border-slate-600 text-white' : 'bg-white border-slate-300 text-slate-900'}`}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold mb-1 text-slate-500 dark:text-slate-300">
+                      Semester &amp; Tahun Ajaran
+                    </label>
+                    <input
+                      type="text"
+                      value={pptSemesterLabel}
+                      onChange={e => setPptSemesterLabel(e.target.value)}
+                      className={`w-full px-3 py-2 rounded-lg border text-xs font-semibold ${isDark ? 'bg-slate-800 border-slate-600 text-white' : 'bg-white border-slate-300 text-slate-900'}`}
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <div className="flex items-center justify-between gap-2 mb-1.5">
+                    <label className="text-[11px] font-bold text-slate-500 dark:text-slate-300">
+                      Mata Pelajaran yang Dihitung ({pptMapelIds.length}/{dataset.mapels.length})
+                    </label>
+                    <div className="flex items-center gap-2 text-[10.5px]">
+                      <button
+                        type="button"
+                        onClick={resetDefaultMapels}
+                        className="text-indigo-500 hover:underline font-bold cursor-pointer"
+                      >
+                        Default (Tanpa Mandarin, BK, PSBM, English Plus)
+                      </button>
+                      <span className="text-slate-400">•</span>
+                      <button
+                        type="button"
+                        onClick={selectAllPptMapels}
+                        className="text-emerald-500 hover:underline font-bold cursor-pointer"
+                      >
+                        Semua
+                      </button>
+                    </div>
+                  </div>
+                  <div className={`grid grid-cols-2 gap-1.5 p-3 rounded-xl border max-h-44 overflow-y-auto ${isDark ? 'bg-slate-800/70 border-slate-700' : 'bg-slate-50 border-slate-200'}`}>
+                    {(dataset.mapels || []).map(m => {
+                      const checked = selectedSet.has(m.id)
+                      return (
+                        <label
+                          key={m.id}
+                          className={`flex items-center gap-2 px-2 py-1.5 rounded-lg cursor-pointer text-[11px] font-semibold transition-colors ${checked ? (isDark ? 'bg-indigo-500/20 text-indigo-200' : 'bg-indigo-50 text-indigo-900') : (isDark ? 'text-slate-400 hover:bg-slate-700/50' : 'text-slate-500 hover:bg-slate-100')}`}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() => togglePptMapel(m.id)}
+                            className="rounded accent-indigo-600"
+                          />
+                          <span className="truncate">{m.nama}</span>
+                        </label>
+                      )
+                    })}
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold mb-1.5 text-slate-500 dark:text-slate-300">
+                    Background Slide
+                  </label>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => setPptBackgroundMode('gold')}
+                      className={`text-left p-2.5 rounded-xl border-2 transition-all cursor-pointer flex items-start gap-2.5 ${
+                        pptBackgroundMode === 'gold'
+                          ? (isDark ? 'border-amber-400 bg-amber-500/15' : 'border-amber-500 bg-amber-50')
+                          : (isDark ? 'border-slate-700 bg-slate-800/60 hover:border-slate-600' : 'border-slate-200 bg-white hover:border-slate-300')
+                      }`}
+                    >
+                      <span
+                        className="w-7 h-7 rounded-lg shrink-0 border border-amber-400/70 mt-0.5"
+                        style={{ background: 'linear-gradient(180deg, #5C3D0A 0%, #140E04 55%, #050402 100%)' }}
+                      />
+                      <div className="min-w-0">
+                        <div className="text-[11.5px] font-extrabold leading-tight">
+                          Hujan Cahaya Emas
+                        </div>
+                        <div className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5 leading-snug">
+                          Latar gala hitam-emas HD siap langsung ditayangkan
+                        </div>
+                      </div>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setPptBackgroundMode('greenscreen')}
+                      className={`text-left p-2.5 rounded-xl border-2 transition-all cursor-pointer flex items-start gap-2.5 ${
+                        pptBackgroundMode === 'greenscreen'
+                          ? (isDark ? 'border-emerald-400 bg-emerald-500/15' : 'border-emerald-500 bg-emerald-50')
+                          : (isDark ? 'border-slate-700 bg-slate-800/60 hover:border-slate-600' : 'border-slate-200 bg-white hover:border-slate-300')
+                      }`}
+                    >
+                      <span
+                        className="w-7 h-7 rounded-lg shrink-0 border border-emerald-700/40 mt-0.5"
+                        style={{ backgroundColor: '#00FF00' }}
+                      />
+                      <div className="min-w-0">
+                        <div className="text-[11.5px] font-extrabold leading-tight flex items-center gap-1.5">
+                          <span>Greenscreen</span>
+                          <span className="px-1 py-0.5 rounded bg-emerald-600 text-white text-[8.5px] font-black uppercase">Chroma Key</span>
+                        </div>
+                        <div className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5 leading-snug">
+                          Latar hijau #00FF00 di semua slide, siap overlay video
+                        </div>
+                      </div>
+                    </button>
+                  </div>
+                </div>
+
+                <label className="flex items-center gap-2 text-[11.5px] font-semibold cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={pptIncludeTop10Recap}
+                    onChange={e => setPptIncludeTop10Recap(e.target.checked)}
+                    className="rounded accent-indigo-600"
+                  />
+                  <span>Sertakan juga Slide Rekap 10 Besar (Peringkat 1–10) setelah Peringkat 1 tiap tingkat</span>
+                </label>
+
+                <div className={`p-3 rounded-xl border text-[11px] space-y-1 ${isDark ? 'bg-slate-800/70 border-slate-700 text-slate-300' : 'bg-indigo-50/70 border-indigo-200 text-slate-700'}`}>
+                  <div className="font-extrabold text-[10.5px] uppercase tracking-wider text-indigo-600 dark:text-indigo-300">
+                    Susunan Slide Otomatis (1 File PPTX • Tema Gala Hitam-Emas{pptBackgroundMode === 'greenscreen' ? ' + Greenscreen' : ''}):
+                  </div>
+                  <ul className="list-disc pl-4 space-y-0.5 text-[11px]">
+                    <li>Slide Cover + Logo SMP Budi Mulia Jakarta</li>
+                    <li><strong>Kelas 7, 8, &amp; 9:</strong> Slide individu satu per satu <strong>Peringkat 20 → 11</strong> (foto melingkar, nama, kelas, total nilai, rata-rata) → <strong>Rekap 11–20</strong> → Slide individu satu per satu <strong>Peringkat 10 → 1</strong>{pptIncludeTop10Recap ? ' → Rekap 1–10' : ''}</li>
+                    <li><strong>Slide Grand Finale:</strong> Juara Terbaik 1 dari masing-masing tingkat (Kelas 7, 8, &amp; 9) beserta foto &amp; nilai + Slide Penutup</li>
+                    <li><strong>{pptBackgroundMode === 'greenscreen' ? 'Mode Greenscreen:' : 'Import ke Canva:'}</strong> {pptBackgroundMode === 'greenscreen' ? 'Semua slide menggunakan background hijau murni #00FF00 tanpa halo agar mudah di-chroma key di atas video hujan emas.' : <>Upload file <code>.pptx</code> hasil download ke Canva agar semua slide &amp; foto tetap 100% bisa diedit</>}</li>
+                  </ul>
+                </div>
+              </div>
+
+              <div className={`px-5 py-3 border-t flex items-center justify-end gap-2 shrink-0 ${isDark ? 'bg-slate-900/60 border-slate-700' : 'bg-slate-50 border-slate-200'}`}>
+                <button
+                  type="button"
+                  onClick={() => setPptModalOpen(false)}
+                  className={`px-3.5 py-2 rounded-lg text-xs font-bold cursor-pointer ${isDark ? 'bg-slate-700 hover:bg-slate-600 text-slate-200' : 'bg-slate-200 hover:bg-slate-300 text-slate-800'}`}
+                >
+                  Batal
+                </button>
+                <button
+                  type="button"
+                  onClick={handleConfirmPptExport}
+                  disabled={pptMapelIds.length === 0 || exporting}
+                  className="px-4 py-2 rounded-lg bg-[#0B1E75] hover:bg-[#13298C] text-[#F5C518] border border-[#F5C518]/60 text-xs font-extrabold cursor-pointer disabled:opacity-50"
+                >
+                  Generate &amp; Download PPT (.pptx)
+                </button>
+              </div>
+            </div>
+          </div>
+        )
+      })()}
+      <LiveStageStudioModal
+        open={liveStageOpen}
+        onClose={() => setLiveStageOpen(false)}
+        dataset={dataset}
+        activeTa={activeTa}
+        decimalPlaces={decimalPlaces}
+        rankConfig={rankConfig}
+        initialSchoolName={pptSchoolName}
+        initialSemesterLabel={pptSemesterLabel}
+      />
     </div>
   )
 

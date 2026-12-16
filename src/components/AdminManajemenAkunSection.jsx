@@ -99,24 +99,32 @@ export default function AdminManajemenAkunSection({
 
     const listEnrollment = uniqueEnrollment.map(cls => {
       const mk = masterMap.get(String(cls || '').trim().toUpperCase())
+      const isDemo = Boolean(mk?.is_demo)
+      const tampilDiAplikasi = typeof mk?.tampil_di_aplikasi === 'boolean' ? mk.tampil_di_aplikasi : !isDemo
       return {
         id: mk?.id || `enroll-${cls}`,
         nama_kelas: cls,
         source: 'siswa',
         is_deletable: false,
-        is_demo: Boolean(mk?.is_demo)
+        is_demo: isDemo,
+        tampil_di_aplikasi: tampilDiAplikasi
       }
     })
 
     const listMaster = masterKelasList
       .filter(mk => !uniqueEnrollment.includes(mk.nama_kelas))
-      .map(mk => ({
-        id: mk.id,
-        nama_kelas: mk.nama_kelas,
-        source: 'master',
-        is_deletable: true,
-        is_demo: Boolean(mk.is_demo)
-      }))
+      .map(mk => {
+        const isDemo = Boolean(mk.is_demo)
+        const tampilDiAplikasi = typeof mk.tampil_di_aplikasi === 'boolean' ? mk.tampil_di_aplikasi : !isDemo
+        return {
+          id: mk.id,
+          nama_kelas: mk.nama_kelas,
+          source: 'master',
+          is_deletable: true,
+          is_demo: isDemo,
+          tampil_di_aplikasi: tampilDiAplikasi
+        }
+      })
 
     return [...listEnrollment, ...listMaster].sort((a, b) => a.nama_kelas.localeCompare(b.nama_kelas))
   }
@@ -128,6 +136,7 @@ export default function AdminManajemenAkunSection({
   const [masterKelasList, setMasterKelasList] = useState([])
   const [newClassNameInput, setNewClassNameInput] = useState('')
   const [newClassIsDemo, setNewClassIsDemo] = useState(false)
+  const [newClassTampilDiAplikasi, setNewClassTampilDiAplikasi] = useState(true)
   const [siswaPermanentMap, setSiswaPermanentMap] = useState(new Map())
 
   const fetchMasterKelas = async () => {
@@ -151,13 +160,24 @@ export default function AdminManajemenAkunSection({
     setIsProcessing(true)
     setProgressText('Menambahkan kelas baru...')
     try {
-      const { error } = await supabase
+      let { error } = await supabase
         .from('master_kelas')
         .insert([{
           tahun_ajaran_id: activeTa.id,
           nama_kelas: newClassNameInput.trim().toUpperCase(),
-          is_demo: Boolean(newClassIsDemo)
+          is_demo: Boolean(newClassIsDemo),
+          tampil_di_aplikasi: Boolean(newClassTampilDiAplikasi)
         }])
+      if (error && String(error.message || '').includes('tampil_di_aplikasi')) {
+        const retry = await supabase
+          .from('master_kelas')
+          .insert([{
+            tahun_ajaran_id: activeTa.id,
+            nama_kelas: newClassNameInput.trim().toUpperCase(),
+            is_demo: Boolean(newClassIsDemo)
+          }])
+        error = retry.error
+      }
       if (error) {
         if (error.code === '23505') {
           alert('Kelas tersebut sudah terdaftar untuk Tahun Ajaran aktif.')
@@ -167,6 +187,7 @@ export default function AdminManajemenAkunSection({
       } else {
         setNewClassNameInput('')
         setNewClassIsDemo(false)
+        setNewClassTampilDiAplikasi(true)
         await fetchMasterKelas()
       }
     } catch (err) {
@@ -180,19 +201,61 @@ export default function AdminManajemenAkunSection({
   const handleToggleDemoKelas = async (clsItem) => {
     if (!activeTa?.id || !clsItem?.nama_kelas) return
     const nextDemo = !clsItem.is_demo
+    const nextTampil = nextDemo ? false : true
     setIsProcessing(true)
-    setProgressText(nextDemo ? `Menandai ${clsItem.nama_kelas} sebagai Kelas Demo...` : `Mengembalikan ${clsItem.nama_kelas} ke Kelas Resmi...`)
+    setProgressText(nextDemo ? `Menandai ${clsItem.nama_kelas} sebagai Kelas Demo & menyembunyikan dari aplikasi...` : `Mengembalikan ${clsItem.nama_kelas} ke Kelas Resmi...`)
+    try {
+      let { error } = await supabase
+        .from('master_kelas')
+        .upsert(
+          [{
+            tahun_ajaran_id: activeTa.id,
+            nama_kelas: clsItem.nama_kelas.trim().toUpperCase(),
+            is_demo: nextDemo,
+            tampil_di_aplikasi: nextTampil
+          }],
+          { onConflict: 'tahun_ajaran_id,nama_kelas' }
+        )
+      if (error && String(error.message || '').includes('tampil_di_aplikasi')) {
+        const retry = await supabase
+          .from('master_kelas')
+          .upsert(
+            [{ tahun_ajaran_id: activeTa.id, nama_kelas: clsItem.nama_kelas.trim().toUpperCase(), is_demo: nextDemo }],
+            { onConflict: 'tahun_ajaran_id,nama_kelas' }
+          )
+        error = retry.error
+      }
+      if (error) throw error
+      await fetchMasterKelas()
+    } catch (err) {
+      alert('Gagal mengubah status Kelas Demo (pastikan SQL ADD_IS_DEMO_MASTER_KELAS sudah dijalankan): ' + err.message)
+    } finally {
+      setIsProcessing(false)
+      setProgressText('')
+    }
+  }
+
+  const handleToggleTampilKelas = async (clsItem) => {
+    if (!activeTa?.id || !clsItem?.nama_kelas) return
+    const nextTampil = !clsItem.tampil_di_aplikasi
+    setIsProcessing(true)
+    setProgressText(nextTampil ? `Menampilkan kelas ${clsItem.nama_kelas} di aplikasi...` : `Menyembunyikan kelas ${clsItem.nama_kelas} dari aplikasi...`)
     try {
       const { error } = await supabase
         .from('master_kelas')
         .upsert(
-          [{ tahun_ajaran_id: activeTa.id, nama_kelas: clsItem.nama_kelas.trim().toUpperCase(), is_demo: nextDemo }],
+          [{
+            tahun_ajaran_id: activeTa.id,
+            nama_kelas: clsItem.nama_kelas.trim().toUpperCase(),
+            is_demo: Boolean(clsItem.is_demo),
+            tampil_di_aplikasi: nextTampil
+          }],
           { onConflict: 'tahun_ajaran_id,nama_kelas' }
         )
       if (error) throw error
       await fetchMasterKelas()
     } catch (err) {
-      alert('Gagal mengubah status Kelas Demo (pastikan SQL ADD_IS_DEMO_MASTER_KELAS sudah dijalankan): ' + err.message)
+      alert('Gagal mengubah visibilitas kelas (pastikan SQL ADD_TAMPIL_DI_APLIKASI_MASTER_KELAS_20261216.sql sudah dijalankan): ' + err.message)
     } finally {
       setIsProcessing(false)
       setProgressText('')
@@ -3485,47 +3548,83 @@ export default function AdminManajemenAkunSection({
                   <input
                     type="checkbox"
                     checked={newClassIsDemo}
-                    onChange={e => setNewClassIsDemo(e.target.checked)}
+                    onChange={e => {
+                      const checked = e.target.checked
+                      setNewClassIsDemo(checked)
+                      if (checked) setNewClassTampilDiAplikasi(false)
+                    }}
                     className="mt-0.5 w-4 h-4 accent-amber-600 cursor-pointer"
                   />
                   <div>
                     <span className="text-xs font-extrabold text-amber-900 block">Kelas Demo / Percobaan</span>
-                    <span className="text-[11px] text-amber-800 block">Tidak muncul di data resmi sekolah (Master Leger, Leger Nilai, Rapor &amp; Export Excel), tetapi tetap bisa digunakan untuk uji coba.</span>
+                    <span className="text-[11px] text-amber-800 block">Tidak muncul di data resmi sekolah (Master Leger, Leger Nilai, Rapor &amp; Export Excel) dan otomatis disembunyikan dari aplikasi.</span>
+                  </div>
+                </label>
+                <label className="flex items-start gap-2.5 p-2.5 rounded-xl border border-slate-200 bg-white cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={newClassTampilDiAplikasi}
+                    onChange={e => setNewClassTampilDiAplikasi(e.target.checked)}
+                    className="mt-0.5 w-4 h-4 accent-indigo-600 cursor-pointer"
+                  />
+                  <div>
+                    <span className="text-xs font-extrabold text-slate-800 block">Tampilkan di Aplikasi</span>
+                    <span className="text-[11px] text-slate-600 block">Jika tidak dicentang, kelas &amp; siswanya disembunyikan dari Presensi, Piket, Dashboard, Kesiswaan, Nilai, CBT, dan menu lainnya.</span>
                   </div>
                 </label>
               </form>
             </div>
 
-            <div className="border border-slate-200 rounded-2xl overflow-hidden max-w-2xl bg-white shadow-xs">
+            <div className="border border-slate-200 rounded-2xl overflow-hidden max-w-4xl bg-white shadow-xs">
               <table className="w-full text-sm text-left">
                 <thead className="bg-slate-50 text-slate-600">
                   <tr>
                     <th className="px-5 py-3.5 font-bold">No</th>
                     <th className="px-5 py-3.5 font-bold">Nama Rombel / Kelas</th>
                     <th className="px-5 py-3.5 font-bold">Tahun Ajaran</th>
+                    <th className="px-5 py-3.5 font-bold text-center">Tampil di Aplikasi</th>
                     <th className="px-5 py-3.5 font-bold text-center">Aksi</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {getAllClassesList().length === 0 ? (
                     <tr>
-                      <td colSpan="4" className="p-6 text-center text-slate-400 italic">Belum ada kelas yang didaftarkan.</td>
+                      <td colSpan="5" className="p-6 text-center text-slate-400 italic">Belum ada kelas yang didaftarkan.</td>
                     </tr>
                   ) : (
                     getAllClassesList().map((clsItem, idx) => (
-                      <tr key={clsItem.id} className="hover:bg-slate-50/50">
+                      <tr key={clsItem.id} className={`hover:bg-slate-50/50 ${!clsItem.tampil_di_aplikasi ? 'bg-slate-50/70' : ''}`}>
                         <td className="px-5 py-3 font-mono">{idx + 1}</td>
                         <td className="px-5 py-3 font-bold text-slate-800">
-                          <div className="flex items-center gap-2">
+                          <div className="flex items-center flex-wrap gap-1.5">
                             <span>{clsItem.nama_kelas}</span>
                             {clsItem.is_demo && (
                               <span className="px-2 py-0.5 rounded bg-amber-100 border border-amber-300 text-amber-900 text-[10px] font-black uppercase">
                                 DEMO
                               </span>
                             )}
+                            {!clsItem.tampil_di_aplikasi && (
+                              <span className="px-2 py-0.5 rounded bg-rose-100 border border-rose-200 text-rose-700 text-[10px] font-black uppercase">
+                                TERSEMBUNYI
+                              </span>
+                            )}
                           </div>
                         </td>
                         <td className="px-5 py-3 text-slate-600">{activeTa?.nama}</td>
+                        <td className="px-5 py-3 text-center">
+                          <button
+                            type="button"
+                            onClick={() => handleToggleTampilKelas(clsItem)}
+                            className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-lg border transition-all cursor-pointer ${
+                              clsItem.tampil_di_aplikasi
+                                ? 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border-emerald-200'
+                                : 'bg-rose-50 hover:bg-rose-100 text-rose-700 border-rose-200'
+                            }`}
+                            title={clsItem.tampil_di_aplikasi ? 'Klik untuk menyembunyikan kelas ini dari seluruh menu aplikasi' : 'Klik untuk menampilkan kembali kelas ini di aplikasi'}
+                          >
+                            <span>{clsItem.tampil_di_aplikasi ? '👁️ Tampil' : '🙈 Disembunyikan'}</span>
+                          </button>
+                        </td>
                         <td className="px-5 py-3 text-center">
                           <div className="flex items-center justify-center gap-2">
                             <button
@@ -3536,7 +3635,7 @@ export default function AdminManajemenAkunSection({
                                   ? 'bg-amber-100 hover:bg-amber-200 text-amber-900 border-amber-300'
                                   : 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-200'
                               }`}
-                              title={clsItem.is_demo ? 'Kembalikan ke kelas resmi sekolah' : 'Tandai sebagai kelas demo agar tidak muncul di laporan resmi'}
+                              title={clsItem.is_demo ? 'Kembalikan ke kelas resmi sekolah' : 'Tandai sebagai kelas demo agar tidak muncul di laporan resmi & disembunyikan'}
                             >
                               {clsItem.is_demo ? 'Jadikan Resmi' : 'Jadikan Demo'}
                             </button>

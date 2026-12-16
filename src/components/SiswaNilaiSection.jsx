@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react'
 import { supabase } from '../supabaseClient'
 import { getSemesterAktif } from '../utils/semesterUtils'
-import { METODE_BOBOT_KOMPONEN, parseBobotKomponen, hitungBobotKomponen, roundNilaiAkhir } from '../utils/nilaiAkhirKomponen'
+import { METODE_BOBOT_KOMPONEN, parseBobotKomponen, parsePresisiDesimal, hitungBobotKomponen, roundNilaiAkhir, isKarakterKomponen } from '../utils/nilaiAkhirKomponen'
 
 export default function SiswaNilaiSection({ studentData }) {
   const [semesters, setSemesters] = useState([])
@@ -11,7 +11,7 @@ export default function SiswaNilaiSection({ studentData }) {
   const [komponens, setKomponens] = useState([])
   const [grades, setGrades] = useState([])
   const [configs, setConfigs] = useState({})
-  const [masterNilaiAkhir, setMasterNilaiAkhir] = useState({ metode: 'rata_rata', bobot: parseBobotKomponen({}), showNilaiAkhir: false })
+  const [masterNilaiAkhir, setMasterNilaiAkhir] = useState({ metode: 'rata_rata', includeKarakter: false, bobot: parseBobotKomponen({}), showNilaiAkhir: false })
   
   const [loading, setLoading] = useState(true)
   const [expandedMapels, setExpandedMapels] = useState({})
@@ -98,15 +98,19 @@ export default function SiswaNilaiSection({ studentData }) {
     // 4. Standar metode nilai akhir & kunci visibilitas dari Admin (default terkunci = false)
     let showNilaiAkhir = false
     let metode = 'rata_rata'
+    let includeKarakter = false
     let bobot = parseBobotKomponen({})
+    let presisi = parsePresisiDesimal({})
     try {
       const { data: setts } = await supabase.from('pengaturan_sekolah')
         .select('setting_key, setting_value')
-        .in('setting_key', ['metode_hitung_nilai_akhir', 'bobot_nilai_akhir_bab', 'bobot_nilai_akhir_psts', 'bobot_nilai_akhir_psas', 'show_nilai_akhir_siswa_ortu'])
+        .in('setting_key', ['metode_hitung_nilai_akhir', 'include_karakter_nilai_akhir', 'bobot_nilai_akhir_bab', 'bobot_nilai_akhir_psts', 'bobot_nilai_akhir_psas', 'desimal_nilai_akhir_bab', 'desimal_nilai_akhir', 'show_nilai_akhir_siswa_ortu'])
       const smap = {}
       ;(setts || []).forEach(s => { smap[s.setting_key] = s.setting_value })
       metode = smap.metode_hitung_nilai_akhir || 'rata_rata'
+      includeKarakter = smap.include_karakter_nilai_akhir === 'true'
       bobot = parseBobotKomponen(smap)
+      presisi = parsePresisiDesimal(smap)
       showNilaiAkhir = smap.show_nilai_akhir_siswa_ortu === 'true'
     } catch (e) {
       console.warn('Gagal memuat pengaturan nilai akhir:', e)
@@ -126,7 +130,7 @@ export default function SiswaNilaiSection({ studentData }) {
       }
     }
 
-    setMasterNilaiAkhir({ metode, bobot, showNilaiAkhir })
+    setMasterNilaiAkhir({ metode, includeKarakter, bobot, presisi, showNilaiAkhir })
     setMapels(mapelsData || [])
     setKomponens(validKomps)
     setGrades(gradeData || [])
@@ -245,7 +249,12 @@ export default function SiswaNilaiSection({ studentData }) {
                 const config = configs[mapel.id] || { metode_hitung: 'rata_rata', bobot_detail: {} }
                 const babAveragesMap = {}
                 Object.keys(babs).forEach(bab => {
-                  const items = babs[bab].filter(i => i.komponen.is_nilai_visible && i.nilai !== null && i.nilai !== undefined)
+                  const items = babs[bab].filter(i =>
+                    i.komponen.is_nilai_visible &&
+                    i.nilai !== null &&
+                    i.nilai !== undefined &&
+                    (masterNilaiAkhir.includeKarakter || !isKarakterKomponen(i.komponen.nama, i.komponen.deskripsi))
+                  )
                   if (items.length > 0) {
                     const metodeBab = items[0].komponen.metode_hitung || 'rata_rata'
                     let tBobot = 0, tNilai = 0
@@ -267,7 +276,7 @@ export default function SiswaNilaiSection({ studentData }) {
                   let finalRaw = null
                   if (masterNilaiAkhir.metode === METODE_BOBOT_KOMPONEN) {
                     const babRata = babList.map(bab => ({ bab, rata: babAveragesMap[bab] }))
-                    finalRaw = hitungBobotKomponen(babRata, masterNilaiAkhir.bobot).akhirRaw
+                    finalRaw = hitungBobotKomponen(babRata, masterNilaiAkhir.bobot, masterNilaiAkhir.presisi).akhirRaw
                   } else if (masterNilaiAkhir.metode === 'bobot_manual') {
                     let tNilai = 0, tBobot = 0
                     babList.forEach(bab => {
@@ -279,7 +288,7 @@ export default function SiswaNilaiSection({ studentData }) {
                   } else {
                     finalRaw = babList.reduce((acc, bab) => acc + babAveragesMap[bab], 0) / babList.length
                   }
-                  const rounded = roundNilaiAkhir(finalRaw)
+                  const rounded = roundNilaiAkhir(finalRaw, masterNilaiAkhir.presisi?.akhir ?? 0)
                   if (rounded !== null) {
                     mapelAvgStr = String(rounded)
                     mapelPred = getPredikat(rounded)
@@ -367,7 +376,12 @@ export default function SiswaNilaiSection({ studentData }) {
                                   <h4 className="font-bold text-xs sm:text-sm text-slate-800">{bab}</h4>
                                 </div>
                                 {(() => {
-                                  const items = babs[bab].filter(i => i.komponen.is_nilai_visible && i.nilai !== null && i.nilai !== undefined);
+                                  const items = babs[bab].filter(i =>
+                    i.komponen.is_nilai_visible &&
+                    i.nilai !== null &&
+                    i.nilai !== undefined &&
+                    (masterNilaiAkhir.includeKarakter || !isKarakterKomponen(i.komponen.nama, i.komponen.deskripsi))
+                  );
                                   if (items.length === 0) return null;
                                   
                                   const metode = items[0].komponen.metode_hitung || 'rata_rata'

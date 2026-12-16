@@ -1,11 +1,14 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react'
+import { createPortal } from 'react-dom'
 import { supabase } from '../supabaseClient'
 // ExcelJS di-lazy-load saat export (hemat ~920KB dari initial load)
 import { downloadFile } from '../utils/fileDownloader'
 import { getSemesterAktif } from '../utils/semesterUtils'
-import { METODE_BOBOT_KOMPONEN, parseBobotKomponen, hitungBobotKomponen, describeBobotKomponen, isRegularBab, isPstsBab, roundNilaiAkhir } from '../utils/nilaiAkhirKomponen'
-import { loadMasterLegerDataset, exportMasterLegerExcel } from '../utils/masterLegerEngine'
+import { METODE_BOBOT_KOMPONEN, parseBobotKomponen, parsePresisiDesimal, hitungBobotKomponen, describeBobotKomponen, isRegularBab, isPstsBab, roundNilaiAkhir, excelCascadeRoundFormula, isKarakterKomponen } from '../utils/nilaiAkhirKomponen'
+import { loadMasterLegerDataset, exportMasterLegerExcel, exportLegerPerMapelExcel } from '../utils/masterLegerEngine'
+import { exportOfficialSchoolLegerExcel } from '../utils/officialLegerExcel'
 import { fetchDemoKelasSet, isDemoKelas } from '../utils/kelasHelper'
+import { syncEraporKonfirmasiForTeacher } from '../utils/eraporKonfirmasiSync'
 
 // ─── Theme Colors for BABs (matching NilaiGuruSection) ────────────────────────
 const BAB_BG = [
@@ -24,11 +27,6 @@ const BAB_TEXT = [
   'text-rose-800',
   'text-cyan-800'
 ]
-
-const isKarakterKomponen = (nama) => {
-  const n = (nama || '').toUpperCase().trim()
-  return n.includes('KARAKTER') || n === 'NK' || n.startsWith('NK ') || n.startsWith('N. KARAKTER')
-}
 
 const isSumatif = (name) => {
   const u = (name || '').toUpperCase().trim()
@@ -97,9 +95,16 @@ const IconSearch = () => (
 )
 
 const IconLock = () => (
-  <svg className="w-3 h-3 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+  <svg className="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
     <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
     <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+  </svg>
+)
+
+const IconUnlock = () => (
+  <svg className="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+    <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
+    <path d="M7 11V7a5 5 0 0 1 9.9-1" />
   </svg>
 )
 
@@ -171,9 +176,47 @@ export default function LegerNilaiKurikulumSection({ session, activeTa, onNaviga
     bobot_nilai_akhir_bab: '2',
     bobot_nilai_akhir_psts: '1',
     bobot_nilai_akhir_psas: '1',
-    show_nilai_akhir_siswa_ortu: 'false'
+    desimal_nilai_akhir_bab: 'raw',
+    desimal_nilai_akhir: '0',
+    show_nilai_akhir_siswa_ortu: 'false',
+    kunci_input_nilai_guru: 'false',
+    kunci_input_nilai_guru_semesters: {}
   })
   const [tempSettings, setTempSettings] = useState({ ...raporSettings })
+  const [togglingTeacherLock, setTogglingTeacherLock] = useState(false)
+  const [teacherLockConfirmOpen, setTeacherLockConfirmOpen] = useState(false)
+  const [deleteTpConfirmOpen, setDeleteTpConfirmOpen] = useState(false)
+
+  const selectedSemObj = useMemo(
+    () => (semesters || []).find(s => String(s.id) === String(selectedSemesterId)) || null,
+    [semesters, selectedSemesterId]
+  )
+  const selectedSemNomor = selectedSemObj?.nomor || 1
+  const isTeacherInputLockedCurrentSem = useMemo(() => {
+    const semMap = raporSettings.kunci_input_nilai_guru_semesters || {}
+    if (selectedSemesterId && Object.prototype.hasOwnProperty.call(semMap, selectedSemesterId)) {
+      return Boolean(semMap[selectedSemesterId])
+    }
+    return raporSettings.kunci_input_nilai_guru === 'true'
+  }, [raporSettings.kunci_input_nilai_guru, raporSettings.kunci_input_nilai_guru_semesters, selectedSemesterId])
+
+  // ─── Lock #2: Gembok Edit Nilai & TP Admin/Kurikulum (terpisah dari kunci guru) ──
+  const [isAdminEditUnlocked, setIsAdminEditUnlocked] = useState(false)
+  const [savingAdminCells, setSavingAdminCells] = useState(() => new Set())
+  const [editingTpModal, setEditingTpModal] = useState(null) // { id, nama, bab_nama, deskripsi, bobot, isNew }
+  const [savingTpModal, setSavingTpModal] = useState(false)
+  const adminSaveTimersRef = useRef({})
+  const adminEraporSyncTimerRef = useRef(null)
+  const lastAdminEditAtRef = useRef(0)
+  const savingAdminCellsRef = useRef(new Set())
+  savingAdminCellsRef.current = savingAdminCells
+
+  useEffect(() => {
+    return () => {
+      Object.values(adminSaveTimersRef.current || {}).forEach(t => { if (t) clearTimeout(t) })
+      if (adminEraporSyncTimerRef.current) clearTimeout(adminEraporSyncTimerRef.current)
+    }
+  }, [])
 
   // ─── Active Nilai Akhir Method & Include Karakter (Centralized School Standard) ──
   // Pengaturan Kurikulum di pengaturan_sekolah selalu menjadi standar tunggal untuk SEMUA guru & mapel
@@ -184,6 +227,11 @@ export default function LegerNilaiKurikulumSection({ session, activeTa, onNaviga
   // Bobot komponen (Nilai Akhir Bab : PSTS : PSAS) — diatur Kurikulum di pengaturan_sekolah
   const bobotKomponen = useMemo(() => parseBobotKomponen(raporSettings), [
     raporSettings.bobot_nilai_akhir_bab, raporSettings.bobot_nilai_akhir_psts, raporSettings.bobot_nilai_akhir_psas
+  ])
+
+  // Presisi desimal pembulatan berantai (Nilai Akhir Bab & Nilai Akhir) — diatur Admin/Kurikulum
+  const presisiDesimal = useMemo(() => parsePresisiDesimal(raporSettings), [
+    raporSettings.desimal_nilai_akhir_bab, raporSettings.desimal_nilai_akhir
   ])
 
   const effectiveIncludeKar = useMemo(() => {
@@ -276,11 +324,11 @@ export default function LegerNilaiKurikulumSection({ session, activeTa, onNaviga
           const unique = [...new Set(classData.map(c => (c.kelas || '').trim()).filter(Boolean))]
             .filter(c => !isDemoKelas(c, demoSet))
             .sort((a, b) => {
-            const numA = parseInt(a.replace(/\D/g, '') || '0', 10)
-            const numB = parseInt(b.replace(/\D/g, '') || '0', 10)
-            if (numA !== numB) return numA - numB
-            return a.localeCompare(b)
-          })
+              const numA = parseInt(a.replace(/\D/g, '') || '0', 10)
+              const numB = parseInt(b.replace(/\D/g, '') || '0', 10)
+              if (numA !== numB) return numA - numB
+              return a.localeCompare(b)
+            })
           setAllKelasList(unique)
 
           if (unique.length > 0) {
@@ -316,11 +364,22 @@ export default function LegerNilaiKurikulumSection({ session, activeTa, onNaviga
           'bobot_nilai_akhir_bab',
           'bobot_nilai_akhir_psts',
           'bobot_nilai_akhir_psas',
-          'show_nilai_akhir_siswa_ortu'
+          'desimal_nilai_akhir_bab',
+          'desimal_nilai_akhir',
+          'show_nilai_akhir_siswa_ortu',
+          'kunci_input_nilai_guru',
+          'kunci_input_nilai_guru_semesters'
         ])
       if (data && data.length > 0) {
         const map = {}
         data.forEach(d => { map[d.setting_key] = d.setting_value })
+        let parsedSemMap = {}
+        if (map.kunci_input_nilai_guru_semesters) {
+          try {
+            const p = JSON.parse(map.kunci_input_nilai_guru_semesters)
+            if (p && typeof p === 'object') parsedSemMap = p
+          } catch { }
+        }
         const loaded = {
           status_rapor_pts: map.status_rapor_pts || 'tutup',
           show_kolom_psts: map.show_kolom_psts !== undefined ? map.show_kolom_psts : 'true',
@@ -332,7 +391,11 @@ export default function LegerNilaiKurikulumSection({ session, activeTa, onNaviga
           bobot_nilai_akhir_bab: map.bobot_nilai_akhir_bab || '2',
           bobot_nilai_akhir_psts: map.bobot_nilai_akhir_psts || '1',
           bobot_nilai_akhir_psas: map.bobot_nilai_akhir_psas || '1',
-          show_nilai_akhir_siswa_ortu: map.show_nilai_akhir_siswa_ortu === 'true' ? 'true' : 'false'
+          desimal_nilai_akhir_bab: map.desimal_nilai_akhir_bab ?? 'raw',
+          desimal_nilai_akhir: map.desimal_nilai_akhir ?? '0',
+          show_nilai_akhir_siswa_ortu: map.show_nilai_akhir_siswa_ortu === 'true' ? 'true' : 'false',
+          kunci_input_nilai_guru: map.kunci_input_nilai_guru === 'true' ? 'true' : 'false',
+          kunci_input_nilai_guru_semesters: parsedSemMap
         }
         setRaporSettings(loaded)
         setTempSettings(loaded)
@@ -419,11 +482,11 @@ export default function LegerNilaiKurikulumSection({ session, activeTa, onNaviga
         .select('*')
         .eq('mata_pelajaran_id', selectedMapelId)
         .order('urutan', { ascending: true })
-      
+
       if (assignedGuruId) {
-        kompQuery = kompQuery.eq('guru_id', assignedGuruId)
+        kompQuery = kompQuery.or(`guru_id.eq.${assignedGuruId},guru_id.is.null`)
       }
-      if (taId) kompQuery = kompQuery.eq('tahun_ajaran_id', taId)
+      if (taId) kompQuery = kompQuery.or(`tahun_ajaran_id.eq.${taId},tahun_ajaran_id.is.null`)
       let { data: kData } = await kompQuery
 
       if (!kData || kData.length === 0) {
@@ -509,19 +572,36 @@ export default function LegerNilaiKurikulumSection({ session, activeTa, onNaviga
       })
 
       const kompIds = validKomps.map(k => k.id)
-      const nisnList = (stdData || []).map(s => String(s.nisn))
+      const queryNisns = Array.from(new Set((stdData || []).flatMap(s => {
+        const raw = String(s.nisn || '').trim()
+        if (!raw) return []
+        const noZero = raw.replace(/^0+/, '')
+        return [raw, noZero, noZero ? '0' + noZero : ''].filter(Boolean)
+      })))
 
-      if (kompIds.length > 0 && nisnList.length > 0) {
-        const { data: nData } = await supabase.from('nilai_siswa')
-          .select('komponen_id, siswa_nisn, nilai')
-          .in('komponen_id', kompIds)
-          .in('siswa_nisn', nisnList)
-
+      if (kompIds.length > 0 && queryNisns.length > 0) {
         const map = {}
-        ;(nData || []).forEach(n => {
-          if (!map[n.komponen_id]) map[n.komponen_id] = {}
-          map[n.komponen_id][String(n.siswa_nisn)] = n.nilai
-        })
+        const pageSize = 1000
+        let from = 0
+        while (true) {
+          const { data: nData, error: nErr } = await supabase.from('nilai_siswa')
+            .select('komponen_id, siswa_nisn, nilai')
+            .in('komponen_id', kompIds)
+            .in('siswa_nisn', queryNisns)
+            .range(from, from + pageSize - 1)
+          if (nErr || !nData || nData.length === 0) break
+          nData.forEach(n => {
+            if (!map[n.komponen_id]) map[n.komponen_id] = {}
+            const sn = String(n.siswa_nisn || '').trim()
+            map[n.komponen_id][sn] = n.nilai
+            const noZero = sn.replace(/^0+/, '')
+            if (noZero && noZero !== sn && map[n.komponen_id][noZero] === undefined) {
+              map[n.komponen_id][noZero] = n.nilai
+            }
+          })
+          if (nData.length < pageSize) break
+          from += pageSize
+        }
         setNilaiData(map)
       } else {
         setNilaiData({})
@@ -549,28 +629,35 @@ export default function LegerNilaiKurikulumSection({ session, activeTa, onNaviga
   useEffect(() => {
     if (!activeTabKelas || !selectedSemesterId) return
 
+    let lastSyncTs = Date.now()
+    const triggerSilentSync = (toastMsg = null) => {
+      if (savingAdminCellsRef.current.size > 0 || Date.now() - lastAdminEditAtRef.current < 2500) {
+        return
+      }
+      lastSyncTs = Date.now()
+      if (toastMsg) setRealtimeToast(toastMsg)
+      if (refreshTimeoutRef.current) clearTimeout(refreshTimeoutRef.current)
+      refreshTimeoutRef.current = setTimeout(() => {
+        if (savingAdminCellsRef.current.size > 0 || Date.now() - lastAdminEditAtRef.current < 2500) return
+        fetchClassSheetData(true)
+        if (toastMsg) setTimeout(() => setRealtimeToast(null), 3500)
+      }, 1500)
+    }
+
     const channel = supabase
       .channel(`leger-live-${activeTabKelas}-${selectedSemesterId}-${selectedMapelId}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'nilai_siswa' }, () => {
-        setRealtimeToast('Nilai guru baru saja tersinkronisasi realtime!')
-        if (refreshTimeoutRef.current) clearTimeout(refreshTimeoutRef.current)
-        refreshTimeoutRef.current = setTimeout(() => {
-          fetchClassSheetData(true)
-          setTimeout(() => setRealtimeToast(null), 3500)
-        }, 600)
+        triggerSilentSync('Nilai guru baru saja tersinkronisasi realtime!')
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'nilai_komponen' }, () => {
-        if (refreshTimeoutRef.current) clearTimeout(refreshTimeoutRef.current)
-        refreshTimeoutRef.current = setTimeout(() => {
-          fetchClassSheetData(true)
-        }, 800)
+        triggerSilentSync()
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'pengaturan_sekolah' }, () => {
         fetchRaporSettings()
-        fetchClassSheetData(true)
+        triggerSilentSync()
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'nilai_akhir_config' }, () => {
-        fetchClassSheetData(true)
+        triggerSilentSync()
       })
       .subscribe(status => {
         if (status === 'SUBSCRIBED') setRealtimeConnected(true)
@@ -579,12 +666,22 @@ export default function LegerNilaiKurikulumSection({ session, activeTa, onNaviga
 
     const handleWindowNilaiUpdated = () => {
       fetchRaporSettings()
-      fetchClassSheetData(true)
+      triggerSilentSync()
+    }
+    const handleVisibilityOrFocus = () => {
+      if (document.visibilityState === 'hidden') return
+      if (Date.now() - lastSyncTs < 3000) return
+      fetchRaporSettings()
+      triggerSilentSync()
     }
     window.addEventListener('ebudimulia:nilai_updated', handleWindowNilaiUpdated)
+    window.addEventListener('focus', handleVisibilityOrFocus)
+    document.addEventListener('visibilitychange', handleVisibilityOrFocus)
 
     return () => {
       window.removeEventListener('ebudimulia:nilai_updated', handleWindowNilaiUpdated)
+      window.removeEventListener('focus', handleVisibilityOrFocus)
+      document.removeEventListener('visibilitychange', handleVisibilityOrFocus)
       supabase.removeChannel(channel)
       if (refreshTimeoutRef.current) clearTimeout(refreshTimeoutRef.current)
     }
@@ -605,7 +702,11 @@ export default function LegerNilaiKurikulumSection({ session, activeTa, onNaviga
         { setting_key: 'bobot_nilai_akhir_bab', setting_value: String(tempSettings.bobot_nilai_akhir_bab ?? '2') },
         { setting_key: 'bobot_nilai_akhir_psts', setting_value: String(tempSettings.bobot_nilai_akhir_psts ?? '1') },
         { setting_key: 'bobot_nilai_akhir_psas', setting_value: String(tempSettings.bobot_nilai_akhir_psas ?? '1') },
-        { setting_key: 'show_nilai_akhir_siswa_ortu', setting_value: tempSettings.show_nilai_akhir_siswa_ortu === 'true' ? 'true' : 'false' }
+        { setting_key: 'desimal_nilai_akhir_bab', setting_value: String(tempSettings.desimal_nilai_akhir_bab ?? 'raw') },
+        { setting_key: 'desimal_nilai_akhir', setting_value: String(tempSettings.desimal_nilai_akhir ?? '0') },
+        { setting_key: 'show_nilai_akhir_siswa_ortu', setting_value: tempSettings.show_nilai_akhir_siswa_ortu === 'true' ? 'true' : 'false' },
+        { setting_key: 'kunci_input_nilai_guru', setting_value: 'false' },
+        { setting_key: 'kunci_input_nilai_guru_semesters', setting_value: JSON.stringify(tempSettings.kunci_input_nilai_guru_semesters || {}) }
       ]
       for (const item of updates) {
         await supabase.from('pengaturan_sekolah').upsert(item, { onConflict: 'setting_key' })
@@ -643,6 +744,241 @@ export default function LegerNilaiKurikulumSection({ session, activeTa, onNaviga
       alert('Gagal menyimpan pengaturan: ' + err.message)
     } finally {
       setSavingSettings(false)
+    }
+  }
+
+  // ─── Lock #1 Handler: Kunci Input Nilai & TP Semua Guru ─────────────────────
+  const handleToggleTeacherInputLock = () => {
+    if (!isKurikulumOrAdmin || togglingTeacherLock) return
+    setTeacherLockConfirmOpen(true)
+  }
+
+  const executeToggleTeacherInputLock = async () => {
+    if (!isKurikulumOrAdmin || togglingTeacherLock) return
+    const nextLocked = !isTeacherInputLockedCurrentSem
+
+    setTogglingTeacherLock(true)
+    try {
+      const nextMap = { ...(raporSettings.kunci_input_nilai_guru_semesters || {}) }
+      if (selectedSemesterId) {
+        nextMap[selectedSemesterId] = nextLocked
+      }
+      const nextLegacyVal = selectedSemesterId ? 'false' : (nextLocked ? 'true' : 'false')
+      const updates = [
+        { setting_key: 'kunci_input_nilai_guru_semesters', setting_value: JSON.stringify(nextMap) },
+        { setting_key: 'kunci_input_nilai_guru', setting_value: nextLegacyVal }
+      ]
+      for (const item of updates) {
+        const { error } = await supabase
+          .from('pengaturan_sekolah')
+          .upsert(item, { onConflict: 'setting_key' })
+        if (error) throw error
+      }
+
+      setRaporSettings(prev => ({
+        ...prev,
+        kunci_input_nilai_guru: nextLegacyVal,
+        kunci_input_nilai_guru_semesters: nextMap
+      }))
+      setTempSettings(prev => ({
+        ...prev,
+        kunci_input_nilai_guru: nextLegacyVal,
+        kunci_input_nilai_guru_semesters: nextMap
+      }))
+      setTeacherLockConfirmOpen(false)
+      setRealtimeToast(
+        nextLocked
+          ? `🔒 Penginputan Guru Semester ${selectedSemNomor} resmi DIKUNCI.`
+          : `🔓 Penginputan Guru Semester ${selectedSemNomor} kembali DIBUKA.`
+      )
+      setTimeout(() => setRealtimeToast(null), 3500)
+      window.dispatchEvent(new CustomEvent('ebudimulia:nilai_updated'))
+    } catch (err) {
+      alert('Gagal mengubah status kunci input guru: ' + (err?.message || 'Terjadi kesalahan'))
+    } finally {
+      setTogglingTeacherLock(false)
+    }
+  }
+
+  // ─── Lock #2 Handlers: Edit Inline Nilai & TP oleh Admin/Kurikulum ────────
+  const scheduleAdminKonfirmasiSync = useCallback(() => {
+    if (!selectedSemesterId || !selectedMapelId) return
+    if (adminEraporSyncTimerRef.current) clearTimeout(adminEraporSyncTimerRef.current)
+    const semId = selectedSemesterId
+    const mapId = selectedMapelId
+    const gId = currentGuruPengampu?.id || session?.id || null
+    const kls = activeTabKelas
+    const taId = activeTa?.id || null
+    adminEraporSyncTimerRef.current = setTimeout(() => {
+      syncEraporKonfirmasiForTeacher({
+        semesterId: semId,
+        guruId: gId,
+        mapelId: mapId,
+        kelas: kls,
+        activeTaId: taId
+      })
+    }, 1200)
+  }, [selectedSemesterId, selectedMapelId, currentGuruPengampu?.id, session?.id, activeTabKelas, activeTa?.id])
+
+  const handleAdminCellChange = useCallback((kompId, nisn, rawVal) => {
+    if (!isKurikulumOrAdmin || !isAdminEditUnlocked) return
+
+    let normalized = String(rawVal ?? '').replace(',', '.')
+    if (normalized !== '') {
+      if (!/^\d*\.?\d{0,2}$/.test(normalized)) return
+      const numCheck = Number(normalized)
+      if (!Number.isNaN(numCheck) && numCheck > 100) normalized = '100'
+    }
+
+    const rawNisn = String(nisn).trim()
+    const noZero = rawNisn.replace(/^0+/, '')
+    const cellKey = `${kompId}_${rawNisn}`
+    lastAdminEditAtRef.current = Date.now()
+
+    setNilaiData(prev => {
+      const next = { ...prev }
+      const kompMap = { ...(next[kompId] || {}) }
+      if (normalized === '') {
+        delete kompMap[rawNisn]
+        if (noZero && noZero !== rawNisn) delete kompMap[noZero]
+      } else {
+        kompMap[rawNisn] = normalized
+        if (noZero && noZero !== rawNisn) kompMap[noZero] = normalized
+      }
+      next[kompId] = kompMap
+      return next
+    })
+
+    if (adminSaveTimersRef.current[cellKey]) {
+      clearTimeout(adminSaveTimersRef.current[cellKey])
+    }
+
+    adminSaveTimersRef.current[cellKey] = setTimeout(async () => {
+      setSavingAdminCells(prev => {
+        const s = new Set(prev)
+        s.add(cellKey)
+        return s
+      })
+      try {
+        lastAdminEditAtRef.current = Date.now()
+        if (normalized === '' || normalized === '.') {
+          const { error } = await supabase
+            .from('nilai_siswa')
+            .delete()
+            .eq('komponen_id', kompId)
+            .eq('siswa_nisn', rawNisn)
+          if (error) throw error
+        } else {
+          const finalNum = Math.max(0, Math.min(100, Number(normalized)))
+          if (Number.isNaN(finalNum)) return
+          const { error } = await supabase
+            .from('nilai_siswa')
+            .upsert({
+              komponen_id: kompId,
+              siswa_nisn: rawNisn,
+              nilai: finalNum,
+              diinput_oleh: session?.id || currentGuruPengampu?.id || null,
+              updated_at: new Date().toISOString()
+            }, { onConflict: 'komponen_id,siswa_nisn' })
+          if (error) throw error
+        }
+        window.dispatchEvent(new CustomEvent('ebudimulia:nilai_updated', { detail: { komponenId: kompId, nisn: rawNisn } }))
+        scheduleAdminKonfirmasiSync()
+      } catch (err) {
+        console.error('[LegerKurikulum] Admin inline save failed:', err)
+        setRealtimeToast('Gagal menyimpan nilai: ' + (err?.message || 'Terjadi kesalahan'))
+        setTimeout(() => setRealtimeToast(null), 3500)
+      } finally {
+        setSavingAdminCells(prev => {
+          const s = new Set(prev)
+          s.delete(cellKey)
+          return s
+        })
+        delete adminSaveTimersRef.current[cellKey]
+      }
+    }, 500)
+  }, [isKurikulumOrAdmin, isAdminEditUnlocked, session?.id, currentGuruPengampu?.id, scheduleAdminKonfirmasiSync])
+
+  const handleSaveEditingTp = async () => {
+    if (!editingTpModal || !isKurikulumOrAdmin || !isAdminEditUnlocked) return
+    const namaTrim = String(editingTpModal.nama || '').trim()
+    const babTrim = String(editingTpModal.bab_nama || '').trim()
+    const descTrim = String(editingTpModal.deskripsi || '').trim()
+    const bobotNum = parseFloat(editingTpModal.bobot) || 1
+
+    if (!namaTrim || !babTrim) {
+      alert('Nama BAB dan Nama TP harus diisi.')
+      return
+    }
+    setSavingTpModal(true)
+    lastAdminEditAtRef.current = Date.now()
+    try {
+      if (editingTpModal.isNew) {
+        const existingInBab = classKomponen.find(k => String(k.bab_nama || '').trim() === babTrim)
+        const { error } = await supabase.from('nilai_komponen').insert({
+          guru_id: currentGuruPengampu?.id || session?.id || null,
+          tahun_ajaran_id: activeTa?.id || null,
+          semester_id: selectedSemesterId,
+          mata_pelajaran_id: selectedMapelId,
+          bab_nama: babTrim,
+          nama: namaTrim,
+          deskripsi: descTrim || null,
+          bobot: bobotNum,
+          kelas: activeTabKelas,
+          target_kelas: [activeTabKelas],
+          metode_hitung: existingInBab?.metode_hitung || 'rata_rata',
+          urutan: classKomponen.length + 1,
+          is_nilai_visible: true
+        })
+        if (error) throw error
+      } else {
+        const { error } = await supabase
+          .from('nilai_komponen')
+          .update({
+            nama: namaTrim,
+            bab_nama: babTrim,
+            deskripsi: descTrim || null,
+            bobot: bobotNum
+          })
+          .eq('id', editingTpModal.id)
+        if (error) throw error
+      }
+      setEditingTpModal(null)
+      await fetchClassSheetData(true)
+      window.dispatchEvent(new CustomEvent('ebudimulia:nilai_updated'))
+      scheduleAdminKonfirmasiSync()
+      setRealtimeToast(editingTpModal.isNew ? 'TP baru berhasil ditambahkan!' : 'Perubahan TP berhasil disimpan!')
+      setTimeout(() => setRealtimeToast(null), 3500)
+    } catch (err) {
+      alert('Gagal menyimpan TP: ' + (err?.message || 'Terjadi kesalahan'))
+    } finally {
+      setSavingTpModal(false)
+    }
+  }
+
+  const handleDeleteEditingTp = () => {
+    if (!editingTpModal || editingTpModal.isNew || !isKurikulumOrAdmin || !isAdminEditUnlocked) return
+    setDeleteTpConfirmOpen(true)
+  }
+
+  const executeDeleteEditingTp = async () => {
+    if (!editingTpModal || editingTpModal.isNew || !isKurikulumOrAdmin || !isAdminEditUnlocked) return
+    setSavingTpModal(true)
+    lastAdminEditAtRef.current = Date.now()
+    try {
+      const { error } = await supabase.from('nilai_komponen').delete().eq('id', editingTpModal.id)
+      if (error) throw error
+      setDeleteTpConfirmOpen(false)
+      setEditingTpModal(null)
+      await fetchClassSheetData(true)
+      window.dispatchEvent(new CustomEvent('ebudimulia:nilai_updated'))
+      scheduleAdminKonfirmasiSync()
+      setRealtimeToast('TP berhasil dihapus!')
+      setTimeout(() => setRealtimeToast(null), 3500)
+    } catch (err) {
+      alert('Gagal menghapus TP: ' + (err?.message || 'Terjadi kesalahan'))
+    } finally {
+      setSavingTpModal(false)
     }
   }
 
@@ -698,10 +1034,14 @@ export default function LegerNilaiKurikulumSection({ session, activeTa, onNaviga
           { setting_key: 'bobot_nilai_akhir_psts', setting_value: String(kkBobot.psts) },
           { setting_key: 'bobot_nilai_akhir_psas', setting_value: String(kkBobot.psas) }
         ] : []
+        const nextDesBab = String(tempSettings.desimal_nilai_akhir_bab ?? raporSettings.desimal_nilai_akhir_bab ?? 'raw')
+        const nextDesAkhir = String(tempSettings.desimal_nilai_akhir ?? raporSettings.desimal_nilai_akhir ?? '0')
         await supabase.from('pengaturan_sekolah').upsert([
           { setting_key: 'metode_hitung_nilai_akhir', setting_value: newConfig.metode_hitung },
           { setting_key: 'include_karakter_nilai_akhir', setting_value: String(Boolean(newConfig.include_karakter)) },
           { setting_key: 'show_nilai_akhir_siswa_ortu', setting_value: tempSettings.show_nilai_akhir_siswa_ortu === 'true' ? 'true' : 'false' },
+          { setting_key: 'desimal_nilai_akhir_bab', setting_value: nextDesBab },
+          { setting_key: 'desimal_nilai_akhir', setting_value: nextDesAkhir },
           ...kkRows
         ], { onConflict: 'setting_key' })
 
@@ -710,6 +1050,8 @@ export default function LegerNilaiKurikulumSection({ session, activeTa, onNaviga
           metode_hitung_nilai_akhir: newConfig.metode_hitung,
           include_karakter_nilai_akhir: String(Boolean(newConfig.include_karakter)),
           show_nilai_akhir_siswa_ortu: tempSettings.show_nilai_akhir_siswa_ortu === 'true' ? 'true' : 'false',
+          desimal_nilai_akhir_bab: nextDesBab,
+          desimal_nilai_akhir: nextDesAkhir,
           ...(kkRows.length ? { bobot_nilai_akhir_bab: String(kkBobot.bab), bobot_nilai_akhir_psts: String(kkBobot.psts), bobot_nilai_akhir_psas: String(kkBobot.psas) } : {})
         }))
       }
@@ -784,16 +1126,16 @@ export default function LegerNilaiKurikulumSection({ session, activeTa, onNaviga
             .in('komponen_id', chunkIds)
             .in('siswa_nisn', queryNisns)
 
-          ;(nData || []).forEach(n => {
-            if (!gradesMap[n.komponen_id]) gradesMap[n.komponen_id] = {}
-            const sNisn = String(n.siswa_nisn ?? '').trim()
-            gradesMap[n.komponen_id][sNisn] = n.nilai
-            const noZero = sNisn.replace(/^0+/, '')
-            if (noZero) {
-              gradesMap[n.komponen_id][noZero] = n.nilai
-              gradesMap[n.komponen_id]['0' + noZero] = n.nilai
-            }
-          })
+            ; (nData || []).forEach(n => {
+              if (!gradesMap[n.komponen_id]) gradesMap[n.komponen_id] = {}
+              const sNisn = String(n.siswa_nisn ?? '').trim()
+              gradesMap[n.komponen_id][sNisn] = n.nilai
+              const noZero = sNisn.replace(/^0+/, '')
+              if (noZero) {
+                gradesMap[n.komponen_id][noZero] = n.nilai
+                gradesMap[n.komponen_id]['0' + noZero] = n.nilai
+              }
+            })
         }
       }
 
@@ -835,8 +1177,8 @@ export default function LegerNilaiKurikulumSection({ session, activeTa, onNaviga
         const guruId = assignedGm?.guru_id || null
 
         // Komponen for this mapel in this class
-        const mKomps = (kData || []).filter(k => 
-          k.mata_pelajaran_id === m.id && 
+        const mKomps = (kData || []).filter(k =>
+          k.mata_pelajaran_id === m.id &&
           (isClassMatch(k.target_kelas, cls) || isClassMatch(k.kelas, cls))
         )
 
@@ -853,13 +1195,13 @@ export default function LegerNilaiKurikulumSection({ session, activeTa, onNaviga
         })
 
         // Config matching: exact class first, fallback to same rombel
-        const exactCfg = (cfgData || []).find(c => 
-          c.mata_pelajaran_id === m.id && 
+        const exactCfg = (cfgData || []).find(c =>
+          c.mata_pelajaran_id === m.id &&
           c.kelas === cls &&
           (!guruId || !c.guru_id || c.guru_id === guruId)
         )
-        const siblingCfg = !exactCfg ? (cfgData || []).find(c => 
-          c.mata_pelajaran_id === m.id && 
+        const siblingCfg = !exactCfg ? (cfgData || []).find(c =>
+          c.mata_pelajaran_id === m.id &&
           c.kelas && c.kelas.replace(/\D/g, '') === targetRombel &&
           (!guruId || !c.guru_id || c.guru_id === guruId) &&
           Array.isArray(c.bobot_detail?.pts_selected_babs) &&
@@ -883,7 +1225,7 @@ export default function LegerNilaiKurikulumSection({ session, activeTa, onNaviga
           return selectedBabs.some(b => isBabMatchingCheck(b, babName))
         }
 
-        const describedTps = mKomps.filter(k => 
+        const describedTps = mKomps.filter(k =>
           !isSumatif(k.bab_nama || k.nama) &&
           Boolean(k.deskripsi && k.deskripsi.trim()) &&
           isBabIncludedInPts(k.bab_nama)
@@ -1071,7 +1413,7 @@ export default function LegerNilaiKurikulumSection({ session, activeTa, onNaviga
       if (hasPsasOrPsat && k.bab_nama === 'PSAS/PSAT') return false
       if (k.bab_nama === 'PSTS' && k.nama === 'Nilai PSTS') return false
 
-      if (isKarakterKomponen(k.nama)) {
+      if (isKarakterKomponen(k.nama, k.deskripsi)) {
         const babKey = (k.bab_nama || '').trim().toUpperCase()
         if (seenBabKarakter.has(babKey)) {
           duplicateKompIds.push(k.id)
@@ -1150,23 +1492,26 @@ export default function LegerNilaiKurikulumSection({ session, activeTa, onNaviga
 
   // Ordered list of components (N. KARAKTER at the end of each BAB)
   const orderedKomponen = useMemo(() => {
-    return uniqueBabsClass.flatMap(bab => 
+    return uniqueBabsClass.flatMap(bab =>
       classKomponen.filter(k => (k.bab_nama || 'Lainnya') === bab).sort(sortBabKomponen)
     )
   }, [uniqueBabsClass, classKomponen])
 
-  // ─── Calculation Engine (Matching NilaiGuruSection) ────────────────────────
-  const hitungRataBAB = useCallback((bab, nisn) => {
+  // ─── Calculation Engine (Matching NilaiGuruSection & MasterLeger) ─────────
+  const hitungRataBABRaw = useCallback((bab, nisn) => {
     const komp = classKomponen.filter(k => (k.bab_nama || 'Lainnya') === bab)
     if (komp.length === 0) return null
     const metode = komp[0]?.metode_hitung || 'rata_rata'
     let totalBobot = 0, totalNilai = 0, hasVal = false
 
     const includeKarakter = effectiveIncludeKar
+    const rawNisn = String(nisn)
+    const noZero = rawNisn.replace(/^0+/, '')
 
     komp.forEach(k => {
-      if (!includeKarakter && isKarakterKomponen(k.nama)) return
-      const val = nilaiData[k.id]?.[String(nisn)]
+      if (!includeKarakter && isKarakterKomponen(k.nama, k.deskripsi)) return
+      const mapK = nilaiData[k.id] || {}
+      const val = mapK[rawNisn] !== undefined ? mapK[rawNisn] : (noZero ? mapK[noZero] : undefined)
       if (val !== undefined && val !== null && val !== '' && !isNaN(Number(val)) && String(val).trim() !== '-') {
         if (metode === 'bobot_manual') {
           totalNilai += Number(val) * (k.bobot || 1)
@@ -1179,35 +1524,43 @@ export default function LegerNilaiKurikulumSection({ session, activeTa, onNaviga
       }
     })
     if (!hasVal || totalBobot === 0) return null
-    return +(totalNilai / totalBobot).toFixed(1)
+    return totalNilai / totalBobot
   }, [classKomponen, nilaiData, effectiveIncludeKar])
 
-  const hitungRataRataAkhir = useCallback((nisn) => {
+  const hitungRataBAB = useCallback((bab, nisn) => {
+    const raw = hitungRataBABRaw(bab, nisn)
+    return raw === null ? null : +raw.toFixed(1)
+  }, [hitungRataBABRaw])
+
+  const hitungRataRataAkhirRaw = useCallback((nisn) => {
     if (uniqueBabsClass.length === 0) return null
 
     const metode = effectiveMetode
     const includeKarakter = effectiveIncludeKar
+    const rawNisn = String(nisn)
+    const noZero = rawNisn.replace(/^0+/, '')
 
     // METODE 1: RATA-RATA LANGSUNG SEMUA NILAI (TANPA DIRATA-RATA PER BAB)
     if (metode === 'rata_rata_langsung') {
       let totalNilai = 0
       let count = 0
       orderedKomponen.forEach(k => {
-        if (!includeKarakter && isKarakterKomponen(k.nama)) return
-        const val = nilaiData[k.id]?.[String(nisn)]
+        if (!includeKarakter && isKarakterKomponen(k.nama, k.deskripsi)) return
+        const mapK = nilaiData[k.id] || {}
+        const val = mapK[rawNisn] !== undefined ? mapK[rawNisn] : (noZero ? mapK[noZero] : undefined)
         if (val !== undefined && val !== null && val !== '' && !isNaN(Number(val)) && String(val).trim() !== '-') {
           totalNilai += Number(val)
           count += 1
         }
       })
       if (count === 0) return null
-      return roundNilaiAkhir(totalNilai / count)
+      return totalNilai / count
     }
 
     // METODE 4: RATA-RATA BAB + BOBOT KOMPONEN (Nilai Akhir Bab : PSTS : PSAS)
     if (metode === METODE_BOBOT_KOMPONEN) {
-      const babRata = uniqueBabsClass.map(bab => ({ bab, rata: hitungRataBAB(bab, nisn) }))
-      return roundNilaiAkhir(hitungBobotKomponen(babRata, bobotKomponen).akhirRaw)
+      const babRata = uniqueBabsClass.map(bab => ({ bab, rata: hitungRataBABRaw(bab, nisn) }))
+      return hitungBobotKomponen(babRata, bobotKomponen, presisiDesimal).akhirRaw
     }
 
     // METODE 3: BOBOT MANUAL PER BAB
@@ -1215,7 +1568,7 @@ export default function LegerNilaiKurikulumSection({ session, activeTa, onNaviga
       let totalNilai = 0
       let totalBobot = 0
       uniqueBabsClass.forEach(bab => {
-        const rataBab = hitungRataBAB(bab, nisn)
+        const rataBab = hitungRataBABRaw(bab, nisn)
         if (rataBab !== null) {
           const bobot = Number(configAkhir.bobot_detail?.[bab] || 0)
           totalNilai += rataBab * bobot
@@ -1223,20 +1576,22 @@ export default function LegerNilaiKurikulumSection({ session, activeTa, onNaviga
         }
       })
       if (totalBobot === 0) return null
-      return roundNilaiAkhir(totalNilai / totalBobot)
+      return totalNilai / totalBobot
     }
 
     // METODE 2: RATA-RATA BERTINGKAT PER BAB (DEFAULT)
-    const vals = uniqueBabsClass.map(bab => hitungRataBAB(bab, nisn)).filter(v => v !== null)
+    const vals = uniqueBabsClass.map(bab => hitungRataBABRaw(bab, nisn)).filter(v => v !== null)
     if (vals.length === 0) return null
-    return roundNilaiAkhir(vals.reduce((a, b) => a + b, 0) / vals.length)
-  }, [uniqueBabsClass, effectiveMetode, effectiveIncludeKar, configAkhir.bobot_detail, hitungRataBAB, orderedKomponen, nilaiData, bobotKomponen])
+    return vals.reduce((a, b) => a + b, 0) / vals.length
+  }, [uniqueBabsClass, effectiveMetode, effectiveIncludeKar, configAkhir.bobot_detail, hitungRataBABRaw, orderedKomponen, nilaiData, bobotKomponen, presisiDesimal])
+
+  const hitungRataRataAkhir = useCallback((nisn) => roundNilaiAkhir(hitungRataRataAkhirRaw(nisn), presisiDesimal.akhir), [hitungRataRataAkhirRaw, presisiDesimal.akhir])
 
   // Nilai Akhir Bab = rata-rata dari rata-rata tiap BAB reguler (tanpa PSTS/PSAS)
   const hitungNilaiAkhirBab = useCallback((nisn) => {
-    const babRata = uniqueBabsClass.map(bab => ({ bab, rata: hitungRataBAB(bab, nisn) }))
-    return hitungBobotKomponen(babRata, bobotKomponen).nilaiAkhirBab
-  }, [uniqueBabsClass, hitungRataBAB, bobotKomponen])
+    const babRata = uniqueBabsClass.map(bab => ({ bab, rata: hitungRataBABRaw(bab, nisn) }))
+    return hitungBobotKomponen(babRata, bobotKomponen, presisiDesimal).nilaiAkhirBab
+  }, [uniqueBabsClass, hitungRataBABRaw, bobotKomponen, presisiDesimal])
 
   const showNilaiAkhirBabCol = effectiveMetode === METODE_BOBOT_KOMPONEN
   // Kolom Nilai Akhir Bab disisipkan tepat sebelum BAB sumatif pertama (PSTS), atau di akhir jika tidak ada
@@ -1302,8 +1657,8 @@ export default function LegerNilaiKurikulumSection({ session, activeTa, onNaviga
     }
     if (!searchQuery.trim()) return list
     const q = searchQuery.toLowerCase()
-    return list.filter(s => 
-      (s.nama_lengkap || '').toLowerCase().includes(q) || 
+    return list.filter(s =>
+      (s.nama_lengkap || '').toLowerCase().includes(q) ||
       String(s.nisn).includes(q)
     )
   }, [students, searchQuery, filterOnlyMissing, activeSheetMissingAudit.studentNisns])
@@ -1314,8 +1669,8 @@ export default function LegerNilaiKurikulumSection({ session, activeTa, onNaviga
       .map(s => hitungRataRataAkhir(s.nisn))
       .filter(v => v !== null)
 
-    const avg = validScores.length > 0 
-      ? +(validScores.reduce((a, b) => a + b, 0) / validScores.length).toFixed(1) 
+    const avg = validScores.length > 0
+      ? +(validScores.reduce((a, b) => a + b, 0) / validScores.length).toFixed(1)
       : 0
     const tuntas = validScores.filter(v => v >= kkm).length
     const tuntasPercent = validScores.length > 0 ? Math.round((tuntas / validScores.length) * 100) : 0
@@ -1439,11 +1794,11 @@ export default function LegerNilaiKurikulumSection({ session, activeTa, onNaviga
 
     // Info rows
     setCell(3, 0, 'Mata Pelajaran', styleInfo); setCell(3, 2, `: ${mapelNama}`, styleInfo)
-    setCell(4, 0, 'Kelas', styleInfo);          setCell(4, 2, `: ${kelas}`, styleInfo)
-    setCell(5, 0, 'Semester', styleInfo);       setCell(5, 2, `: ${sem?.nomor || '-'}`, styleInfo)
-    setCell(6, 0, 'Tahun Ajaran', styleInfo);   setCell(6, 2, `: ${tahunAjaran}`, styleInfo)
-    setCell(7, 0, 'KKM', styleInfo);            setCell(7, 2, `: ${kkm}`, styleInfo)
-    setCell(8, 0, 'Guru Pengampu', styleInfo);  setCell(8, 2, `: ${teacherName || 'Guru Pengampu'}`, styleInfo)
+    setCell(4, 0, 'Kelas', styleInfo); setCell(4, 2, `: ${kelas}`, styleInfo)
+    setCell(5, 0, 'Semester', styleInfo); setCell(5, 2, `: ${sem?.nomor || '-'}`, styleInfo)
+    setCell(6, 0, 'Tahun Ajaran', styleInfo); setCell(6, 2, `: ${tahunAjaran}`, styleInfo)
+    setCell(7, 0, 'KKM', styleInfo); setCell(7, 2, `: ${kkm}`, styleInfo)
+    setCell(8, 0, 'Guru Pengampu', styleInfo); setCell(8, 2, `: ${teacherName || 'Guru Pengampu'}`, styleInfo)
 
     const fillEmptyBorders = (rStart, rEnd, cStart, cEnd, style) => {
       for (let r = rStart; r <= rEnd; r++) {
@@ -1539,8 +1894,10 @@ export default function LegerNilaiKurikulumSection({ session, activeTa, onNaviga
       babList.forEach(bab => {
         const komp = babKomponenMap[bab] || []
         const start = babColStart[bab]
-        const tpKomp = komp
-        const tpColLetters = tpKomp.map((k, ki) => getColLetter(start + ki))
+        const tpKomp = (classConfigAkhir.include_karakter === true)
+          ? komp
+          : komp.filter(k => !isKarakterKomponen(k.nama, k.deskripsi))
+        const tpColLetters = tpKomp.map((k) => getColLetter(start + komp.indexOf(k)))
 
         komp.forEach((k, ki) => {
           const val = classNilaiData[k.id]?.[String(s.nisn)]
@@ -1556,9 +1913,9 @@ export default function LegerNilaiKurikulumSection({ session, activeTa, onNaviga
             const rangeBobot = `${tpColLetters[0]}13:${tpColLetters[tpColLetters.length - 1]}13`
 
             if (metode === 'rata_rata') {
-              formulaRata = `IF(COUNT(${rangeNilai})=0, "", IFERROR(ROUND(AVERAGE(${rangeNilai}), 2), ""))`
+              formulaRata = `IF(COUNT(${rangeNilai})=0, "", IFERROR(AVERAGE(${rangeNilai}), ""))`
             } else {
-              formulaRata = `IF(COUNT(${rangeNilai})=0, "", IFERROR(ROUND(SUMPRODUCT(${rangeNilai}, ${rangeBobot}) / SUMIF(${rangeNilai}, ">=0", ${rangeBobot}), 2), ""))`
+              formulaRata = `IF(COUNT(${rangeNilai})=0, "", IFERROR(SUMPRODUCT(${rangeNilai}, ${rangeBobot}) / SUMIF(${rangeNilai}, ">=0", ${rangeBobot}), ""))`
             }
           }
 
@@ -1599,13 +1956,14 @@ export default function LegerNilaiKurikulumSection({ session, activeTa, onNaviga
       let formulaRataSumatif = `""`
       if (isNabMode) {
         const avgExpr = (refs) => refs.length ? `IFERROR(AVERAGE(${refs.join(',')}), "")` : `""`
-        const nabExpr = avgExpr(nabRegRefs)
+        const nabExprRaw = avgExpr(nabRegRefs)
+        const nabExprUsed = presisiDesimal.bab === 'raw' ? nabExprRaw : excelCascadeRoundFormula(nabExprRaw, presisiDesimal.bab)
         const pstsExpr = avgExpr(nabPstsRefs)
         const psasExpr = avgExpr(nabPsasRefs)
-        setCell(r, nabCol, null, styleDataCenter, 'n', `IFERROR(ROUND(${nabExpr}, 1), "")`)
-        const num = `IF(ISNUMBER(${nabExpr}), ${nabExpr}*${bobotKomponen.bab}, 0) + IF(ISNUMBER(${pstsExpr}), ${pstsExpr}*${bobotKomponen.psts}, 0) + IF(ISNUMBER(${psasExpr}), ${psasExpr}*${bobotKomponen.psas}, 0)`
-        const den = `IF(ISNUMBER(${nabExpr}), ${bobotKomponen.bab}, 0) + IF(ISNUMBER(${pstsExpr}), ${bobotKomponen.psts}, 0) + IF(ISNUMBER(${psasExpr}), ${bobotKomponen.psas}, 0)`
-        formulaRataSumatif = `IF((${den})=0, "", IFERROR(ROUND((${num}) / (${den}), 0), ""))`
+        setCell(r, nabCol, null, styleDataCenter, 'n', presisiDesimal.bab === 'raw' ? `IFERROR(ROUND(${nabExprRaw}, 1), "")` : nabExprUsed)
+        const num = `IF(ISNUMBER(${nabExprUsed}), ${nabExprUsed}*${bobotKomponen.bab}, 0) + IF(ISNUMBER(${pstsExpr}), ${pstsExpr}*${bobotKomponen.psts}, 0) + IF(ISNUMBER(${psasExpr}), ${psasExpr}*${bobotKomponen.psas}, 0)`
+        const den = `IF(ISNUMBER(${nabExprUsed}), ${bobotKomponen.bab}, 0) + IF(ISNUMBER(${pstsExpr}), ${bobotKomponen.psts}, 0) + IF(ISNUMBER(${psasExpr}), ${bobotKomponen.psas}, 0)`
+        formulaRataSumatif = `IF((${den})=0, "", ${excelCascadeRoundFormula(`(${num}) / (${den})`, presisiDesimal.akhir)})`
       } else if (rataBabFormulaRefs.length > 0) {
         if (classConfigAkhir.metode_hitung === 'bobot_manual') {
           let numParts = []
@@ -1618,14 +1976,14 @@ export default function LegerNilaiKurikulumSection({ session, activeTa, onNaviga
             }
           })
           if (numParts.length > 0) {
-            formulaRataSumatif = `IF((${denParts.join(' + ')})=0, "", IFERROR(ROUND((${numParts.join(' + ')}) / (${denParts.join(' + ')}), 0), ""))`
+            formulaRataSumatif = `IF((${denParts.join(' + ')})=0, "", ${excelCascadeRoundFormula(`(${numParts.join(' + ')}) / (${denParts.join(' + ')})`, presisiDesimal.akhir)})`
           }
         } else if (classConfigAkhir.metode_hitung === 'rata_rata_langsung') {
           const allCompRefs = []
           babList.forEach(bab => {
             const komp = babKomponenMap[bab] || []
             komp.forEach(k => {
-              if (classConfigAkhir.include_karakter !== true && isKarakterKomponen(k.nama)) return
+              if (classConfigAkhir.include_karakter !== true && isKarakterKomponen(k.nama, k.deskripsi)) return
               const colIdx = kompColMap[k.id]
               if (colIdx !== undefined) {
                 allCompRefs.push(`${getColLetter(colIdx)}${excelRow}`)
@@ -1633,10 +1991,10 @@ export default function LegerNilaiKurikulumSection({ session, activeTa, onNaviga
             })
           })
           if (allCompRefs.length > 0) {
-            formulaRataSumatif = `IFERROR(ROUND(AVERAGE(${allCompRefs.join(',')}), 0), "")`
+            formulaRataSumatif = excelCascadeRoundFormula(`AVERAGE(${allCompRefs.join(',')})`, presisiDesimal.akhir)
           }
         } else {
-          formulaRataSumatif = `IFERROR(ROUND(AVERAGE(${rataBabFormulaRefs.join(',')}), 0), "")`
+          formulaRataSumatif = excelCascadeRoundFormula(`AVERAGE(${rataBabFormulaRefs.join(',')})`, presisiDesimal.akhir)
         }
       }
       setCell(r, nilaiAkhirCol, null, styleDataCenter, 'n', formulaRataSumatif)
@@ -1720,12 +2078,12 @@ export default function LegerNilaiKurikulumSection({ session, activeTa, onNaviga
 
     // Merges
     const merges = []
-    ;[0, 1, 2].forEach(r => {
-      if (predikatCol > 1) merges.push({ s: { r, c: 0 }, e: { r, c: predikatCol } })
-    })
-    ;[4, 5, 6, 7, 8].forEach(r => {
-      if (predikatCol > 2) merges.push({ s: { r, c: 2 }, e: { r, c: predikatCol } })
-    })
+      ;[0, 1, 2].forEach(r => {
+        if (predikatCol > 1) merges.push({ s: { r, c: 0 }, e: { r, c: predikatCol } })
+      })
+      ;[4, 5, 6, 7, 8].forEach(r => {
+        if (predikatCol > 2) merges.push({ s: { r, c: 2 }, e: { r, c: predikatCol } })
+      })
 
     babList.forEach(bab => {
       const komp = babKomponenMap[bab] || []
@@ -1744,10 +2102,10 @@ export default function LegerNilaiKurikulumSection({ session, activeTa, onNaviga
       }
     })
 
-    ;[0, 1, 2].forEach(c => merges.push({ s: { r: 10, c }, e: { r: 12, c } }))
-    ;[nilaiAkhirCol, predikatCol].forEach(c => {
-      merges.push({ s: { r: 10, c }, e: { r: 12, c } })
-    })
+      ;[0, 1, 2].forEach(c => merges.push({ s: { r: 10, c }, e: { r: 12, c } }))
+      ;[nilaiAkhirCol, predikatCol].forEach(c => {
+        merges.push({ s: { r: 10, c }, e: { r: 12, c } })
+      })
 
     babList.forEach((bab, bi) => {
       const startLCol = lingkupStartCol + bi * 2
@@ -2078,7 +2436,7 @@ export default function LegerNilaiKurikulumSection({ session, activeTa, onNaviga
           classConfigAkhir = {
             metode_hitung: masterMetodeExp,
             bobot_detail: cfgRow.bobot_detail || {},
-            include_karakter: cfgRow.bobot_detail?.include_karakter ?? masterIncKarExp,
+            include_karakter: masterIncKarExp,
             is_visible: cfgRow.is_visible ?? false
           }
         }
@@ -2091,8 +2449,8 @@ export default function LegerNilaiKurikulumSection({ session, activeTa, onNaviga
       const clsName = selectedExportClasses.length === allKelasList.length
         ? 'Seluruh_Kelas'
         : selectedExportClasses.length > 1
-        ? 'MultiKelas'
-        : `Kelas_${selectedExportClasses[0]}`
+          ? 'MultiKelas'
+          : `Kelas_${selectedExportClasses[0]}`
       const cleanMapelName = mapelNama.trim().replace(/\s+/g, '_')
       const fileName = `Leger_Nilai_${cleanMapelName}_${clsName}_Sem${sem?.nomor || 1}.xlsx`
       await downloadFile(buffer, fileName, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
@@ -2127,6 +2485,59 @@ export default function LegerNilaiKurikulumSection({ session, activeTa, onNaviga
     } catch (err) {
       console.error('Error generating master leger excel:', err)
       alert('Gagal mengekspor Master Leger: ' + (err.message || 'Terjadi kesalahan'))
+    } finally {
+      setIsExporting(false)
+      setExportProgressText('')
+    }
+  }
+
+  // ─── Export Leger Resmi Sekolah (Format Persis Template Rapor Sekolah, Mandarin Digabung) ───
+  const handleDownloadOfficialSchoolLegerExcel = async () => {
+    try {
+      setIsExporting(true)
+      setShowExportModal(false)
+      setExportProgressText('Memuat data Leger Resmi Sekolah...')
+
+      const dataset = await loadMasterLegerDataset({
+        semesterId: selectedSemesterId,
+        activeTa,
+        kkm,
+        onProgress: (txt) => setExportProgressText(txt)
+      })
+      await exportOfficialSchoolLegerExcel({
+        dataset,
+        activeTa,
+        onProgress: (txt) => setExportProgressText(txt)
+      })
+    } catch (err) {
+      console.error('Error generating official school leger excel:', err)
+      alert('Gagal mengekspor Leger Resmi Sekolah: ' + (err.message || 'Terjadi kesalahan'))
+    } finally {
+      setIsExporting(false)
+      setExportProgressText('')
+    }
+  }
+
+  // ─── Export Leger Per Mata Pelajaran (1 Sheet Rekap + 1 Sheet per Mapel + English Plus) ───
+  const handleDownloadLegerPerMapelExcel = async () => {
+    try {
+      setIsExporting(true)
+      setShowExportModal(false)
+      setExportProgressText('Memuat data Leger Per Mapel...')
+
+      const dataset = await loadMasterLegerDataset({
+        semesterId: selectedSemesterId,
+        activeTa,
+        kkm,
+        onProgress: (txt) => setExportProgressText(txt)
+      })
+      await exportLegerPerMapelExcel({
+        dataset,
+        onProgress: (txt) => setExportProgressText(txt)
+      })
+    } catch (err) {
+      console.error('Error generating leger per mapel excel:', err)
+      alert('Gagal mengekspor Leger Per Mapel: ' + (err.message || 'Terjadi kesalahan'))
     } finally {
       setIsExporting(false)
       setExportProgressText('')
@@ -2230,9 +2641,9 @@ export default function LegerNilaiKurikulumSection({ session, activeTa, onNaviga
       if (taId) cfgQuery = cfgQuery.eq('tahun_ajaran_id', taId)
       const { data: rawConfigs } = await cfgQuery
       const configMap = {}
-      ;(rawConfigs || []).forEach(c => {
-        configMap[`${c.mata_pelajaran_id}_${c.kelas}`] = c
-      })
+        ; (rawConfigs || []).forEach(c => {
+          configMap[`${c.mata_pelajaran_id}_${c.kelas}`] = c
+        })
 
       // 5b. Fetch Guru Mapel assignments
       let gmExportQuery = supabase.from('guru_mapel').select('guru_id, kelas, mata_pelajaran_id')
@@ -2349,12 +2760,52 @@ export default function LegerNilaiKurikulumSection({ session, activeTa, onNaviga
                 Tersinkron
               </span>
             )}
-            <span className="inline-flex items-center gap-1 text-[11px] font-bold bg-amber-50 text-amber-700 border border-amber-200 px-2.5 py-0.5 rounded-full">
-              <IconLock /> Mode Baca
-            </span>
+            {isKurikulumOrAdmin ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setIsAdminEditUnlocked(prev => !prev)}
+                  className={`inline-flex items-center gap-1.5 text-[11px] font-extrabold border px-2.5 py-0.5 rounded-full transition-all cursor-pointer ${isAdminEditUnlocked
+                      ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
+                      : 'bg-amber-50 text-amber-800 border-amber-300 hover:bg-amber-100'
+                    }`}
+                  title={
+                    isAdminEditUnlocked
+                      ? 'Mode Edit Admin/Kurikulum aktif — klik lagi untuk mengunci agar tidak sengaja mengubah nilai atau TP'
+                      : 'Klik gembok untuk membuka kunci edit nilai & TP dari Admin/Kurikulum (terpisah dari kunci input guru)'
+                  }
+                >
+                  {isAdminEditUnlocked ? <IconUnlock /> : <IconLock />}
+                  <span>{isAdminEditUnlocked ? 'Mode Edit Aktif (Klik Kunci)' : 'Mode Baca (Terkunci)'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleToggleTeacherInputLock}
+                  disabled={togglingTeacherLock}
+                  className={`inline-flex items-center gap-1.5 text-[11px] font-extrabold border px-2.5 py-0.5 rounded-full transition-all cursor-pointer disabled:opacity-50 ${isTeacherInputLockedCurrentSem
+                      ? 'bg-rose-600 text-white border-rose-600 shadow-xs hover:bg-rose-700'
+                      : 'bg-slate-100 text-slate-700 border-slate-300 hover:bg-slate-200'
+                    }`}
+                  title={`Kunci / Buka akses input nilai & TP Semester ${selectedSemNomor} bagi guru`}
+                >
+                  {isTeacherInputLockedCurrentSem ? <IconLock /> : <IconUnlock />}
+                  <span>
+                    {isTeacherInputLockedCurrentSem
+                      ? `Input Guru Sem ${selectedSemNomor}: Dikunci`
+                      : `Input Guru Sem ${selectedSemNomor}: Terbuka`}
+                  </span>
+                </button>
+              </>
+            ) : (
+              <span className="inline-flex items-center gap-1 text-[11px] font-bold bg-amber-50 text-amber-700 border border-amber-200 px-2.5 py-0.5 rounded-full">
+                <IconLock /> Mode Baca
+              </span>
+            )}
           </div>
           <p className="text-xs text-slate-500 mt-1">
-            Sistem Inspeksi Nilai Berbasis Target Kelas (Read-Only)
+            {isAdminEditUnlocked
+              ? 'Mode Edit Admin/Kurikulum Aktif — Klik angka untuk mengubah nilai atau klik judul TP untuk mengedit/menambah TP.'
+              : 'Sistem Inspeksi Nilai Berbasis Target Kelas (Mode Baca Aman — klik Gembok di atas jika perlu mengedit)'}
           </p>
         </div>
 
@@ -2582,24 +3033,23 @@ export default function LegerNilaiKurikulumSection({ session, activeTa, onNaviga
               </div>
             </div>
             {isKurikulumOrAdmin && (
-              <div 
+              <div
                 onClick={() => {
                   if (activeSheetMissingAudit.count > 0) {
                     setFilterOnlyMissing(prev => !prev)
                   }
                 }}
-                className={`px-3.5 py-2 rounded-xl border shadow-2xs flex items-center justify-between transition-all ${
-                  activeSheetMissingAudit.count > 0
+                className={`px-3.5 py-2 rounded-xl border shadow-2xs flex items-center justify-between transition-all ${activeSheetMissingAudit.count > 0
                     ? 'bg-rose-50/90 border-rose-300 hover:bg-rose-100 text-rose-800 cursor-pointer'
                     : 'bg-emerald-50/70 border-emerald-200 text-emerald-800'
-                }`}
+                  }`}
                 title={activeSheetMissingAudit.count > 0 ? "Klik untuk memfilter siswa dengan nilai kosong pada TP berdeskripsi" : "Semua TP berdeskripsi telah dinilai"}
               >
                 <span className="text-xs font-bold flex items-center gap-1">
                   {activeSheetMissingAudit.count > 0 ? '🚨 Audit Nilai (-)' : '✓ Audit Nilai'}
                 </span>
                 <span className="text-xs font-black">
-                  {activeSheetMissingAudit.count > 0 
+                  {activeSheetMissingAudit.count > 0
                     ? `${activeSheetMissingAudit.count} Nilai (${activeSheetMissingAudit.studentCount} Siswa)`
                     : 'Lengkap'}
                 </span>
@@ -2638,11 +3088,10 @@ export default function LegerNilaiKurikulumSection({ session, activeTa, onNaviga
                 <button
                   type="button"
                   onClick={() => setFilterOnlyMissing(prev => !prev)}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all border flex items-center gap-1.5 cursor-pointer shadow-2xs ${
-                    filterOnlyMissing
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all border flex items-center gap-1.5 cursor-pointer shadow-2xs ${filterOnlyMissing
                       ? 'bg-rose-600 text-white border-rose-700 ring-2 ring-rose-300'
                       : 'bg-white hover:bg-rose-50 text-rose-900 border-rose-300'
-                  }`}
+                    }`}
                   title="Filter tabel agar hanya menampilkan siswa yang memiliki nilai kosong"
                 >
                   <span>{filterOnlyMissing ? '✓ Filter Siswa Kosong Aktif' : '🔍 Filter Siswa Nilai (-) Saja'}</span>
@@ -2727,6 +3176,26 @@ export default function LegerNilaiKurikulumSection({ session, activeTa, onNaviga
 
                 <button
                   type="button"
+                  onClick={handleDownloadOfficialSchoolLegerExcel}
+                  disabled={isExporting}
+                  className="px-5 py-3 text-xs sm:text-sm font-extrabold text-amber-950 bg-amber-300 hover:bg-amber-200 rounded-xl transition-all shadow-md flex items-center gap-2 cursor-pointer disabled:opacity-50"
+                  title="Format resmi sekolah (7A-1..9C-1, 7-1..9-1, Chart, Rekap Rapor, Sem 1-2) dengan Mandarin digabung ke mapel"
+                >
+                  <span>📥 Leger Resmi Sekolah (Format Rapor)</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleDownloadLegerPerMapelExcel}
+                  disabled={isExporting}
+                  className="px-4 py-3 text-xs sm:text-sm font-extrabold text-sky-950 bg-sky-300 hover:bg-sky-200 rounded-xl transition-all shadow-md flex items-center gap-2 cursor-pointer disabled:opacity-50"
+                  title="Export Leger terpisah per Mata Pelajaran (BAB, PSTS, PSAS, Nilai Akhir, Rank Kelas & Paralel) + English Plus"
+                >
+                  <span>📥 Leger Per Mapel</span>
+                </button>
+
+                <button
+                  type="button"
                   onClick={handleDownloadAllSchoolDetailExcel}
                   disabled={isExporting}
                   className="px-4 py-3 text-xs sm:text-sm font-bold text-white bg-white/20 hover:bg-white/30 backdrop-blur-md rounded-xl transition-all border border-white/30 flex items-center gap-2 cursor-pointer disabled:opacity-50"
@@ -2801,367 +3270,470 @@ export default function LegerNilaiKurikulumSection({ session, activeTa, onNaviga
         </div>
       ) : (
         <div className="bg-white border border-slate-100 rounded-2xl shadow-sm overflow-hidden flex flex-col min-h-[500px]">
-        {loading ? (
-          <div className="p-20 flex flex-col items-center justify-center text-slate-400 gap-3">
-            <div className="w-9 h-9 border-3 border-indigo-200 border-t-indigo-600 rounded-full animate-spin" />
-            <span className="text-xs font-bold text-slate-600">Memuat lembar nilai Kelas {activeTabKelas}...</span>
-          </div>
-        ) : students.length === 0 ? (
-          <div className="p-20 flex flex-col items-center justify-center text-slate-400 gap-2">
-            <div className="text-3xl">👥</div>
-            <h3 className="font-bold text-slate-700 text-sm">Tidak Ada Siswa di Kelas {activeTabKelas}</h3>
-            <p className="text-xs text-slate-400">Pastikan data siswa pada tahun ajaran aktif sudah di-enroll.</p>
-          </div>
-        ) : orderedKomponen.length === 0 ? (
-          <div className="p-20 flex flex-col items-center justify-center text-slate-400 gap-2 text-center max-w-lg mx-auto">
-            <div className="text-4xl mb-1">📚</div>
-            <h3 className="font-bold text-slate-700 text-sm">Belum Ada Materi BAB di Kelas {activeTabKelas}</h3>
-            <p className="text-xs text-slate-400">
-              Guru pengampu mata pelajaran <strong className="text-indigo-600">{mapels.find(m => m.id === selectedMapelId)?.nama}</strong> belum membuat BAB atau TP untuk Kelas {activeTabKelas}.
-            </p>
-          </div>
-        ) : (
-          <div className="overflow-auto max-h-[calc(100vh-250px)] custom-scrollbar">
-            <table className="w-full min-w-max text-xs whitespace-nowrap border-collapse">
-              {/* Sticky Double Headers */}
-              <thead className="sticky top-0 z-30 bg-slate-50 shadow-sm">
-                {/* Level 1 Header: NO, NAMA, NISN, BAB 1, PSTS, PSAS, NILAI AKHIR */}
-                <tr className="bg-slate-100 border-b border-slate-200 text-slate-700 text-xs uppercase tracking-wider font-extrabold">
-                  <th
-                    className="border-r border-slate-200 bg-indigo-50 text-indigo-700 p-0 align-top"
-                    rowSpan={2}
-                    style={{ position: 'sticky', top: 0, left: 0, zIndex: 30, minWidth: 40, maxWidth: 40, width: 40 }}
+          {loading ? (
+            <div className="p-20 flex flex-col items-center justify-center text-slate-400 gap-3">
+              <div className="w-9 h-9 border-3 border-indigo-200 border-t-indigo-600 rounded-full animate-spin" />
+              <span className="text-xs font-bold text-slate-600">Memuat lembar nilai Kelas {activeTabKelas}...</span>
+            </div>
+          ) : students.length === 0 ? (
+            <div className="p-20 flex flex-col items-center justify-center text-slate-400 gap-2">
+              <div className="text-3xl">👥</div>
+              <h3 className="font-bold text-slate-700 text-sm">Tidak Ada Siswa di Kelas {activeTabKelas}</h3>
+              <p className="text-xs text-slate-400">Pastikan data siswa pada tahun ajaran aktif sudah di-enroll.</p>
+            </div>
+          ) : orderedKomponen.length === 0 ? (
+            <div className="p-20 flex flex-col items-center justify-center text-slate-400 gap-2 text-center max-w-lg mx-auto">
+              <div className="text-4xl mb-1">📚</div>
+              <h3 className="font-bold text-slate-700 text-sm">Belum Ada Materi BAB di Kelas {activeTabKelas}</h3>
+              <p className="text-xs text-slate-400">
+                Guru pengampu mata pelajaran <strong className="text-indigo-600">{mapels.find(m => m.id === selectedMapelId)?.nama}</strong> belum membuat BAB atau TP untuk Kelas {activeTabKelas}.
+              </p>
+            </div>
+          ) : (
+            <>
+              {isKurikulumOrAdmin && isAdminEditUnlocked && (
+                <div className="px-4 py-2 bg-indigo-50/90 border-b border-indigo-200 flex flex-wrap items-center justify-between gap-2 text-xs text-indigo-900">
+                  <div className="flex items-center gap-2">
+                    <IconUnlock />
+                    <span>
+                      <strong>Mode Edit Admin/Kurikulum Aktif:</strong> klik langsung kotak nilai (0–100) untuk mengedit atau klik judul TP untuk mengubah teks/bobot TP.
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setEditingTpModal({
+                      id: null,
+                      nama: `TP ${orderedKomponen.length + 1}`,
+                      bab_nama: uniqueBabsClass.find(b => !isSumatif(b)) || uniqueBabsClass[0] || 'BAB 1',
+                      deskripsi: '',
+                      bobot: 1,
+                      isNew: true
+                    })}
+                    className="px-3 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-extrabold transition-colors cursor-pointer shrink-0"
                   >
-                    <div className="pt-4 flex items-start justify-center h-full">No</div>
-                  </th>
-
-                  <th
-                    className="border-r border-slate-200 bg-indigo-50 text-indigo-700 p-0 align-top"
-                    rowSpan={2}
-                    style={{ position: 'sticky', top: 0, left: 40, zIndex: 30, minWidth: maxNamaWidth, maxWidth: maxNamaWidth, width: maxNamaWidth }}
-                  >
-                    <div className="pt-4 flex items-start justify-center h-full">Nama Siswa</div>
-                  </th>
-
-                  <th
-                    className="border-r border-slate-200 bg-indigo-50 text-indigo-700 p-0 align-top"
-                    rowSpan={2}
-                    style={{ position: 'sticky', top: 0, left: 40 + maxNamaWidth, zIndex: 30, minWidth: 90, maxWidth: 90, width: 90 }}
-                  >
-                    <div className="pt-4 flex items-start justify-center h-full">NISN</div>
-                  </th>
-
-                  {/* BAB Group Headers (matching Input Nilai color themes) */}
-                  {uniqueBabsClass.map((bab, bIdx) => {
-                    const kompsInBab = classKomponen.filter(k => (k.bab_nama || 'Lainnya') === bab)
-                    const babCount = kompsInBab.length
-                    // Tampilkan nama babnya saja (hilangkan prefix Lingkup 1 :, Bab 1 :, dll jika ada)
-                    const cleanBabName = bab.replace(/^(?:lingkup\s*(?:materi)?\s*\d*\s*[:\-]\s*|bab\s*\d*\s*[:\-]\s*)/i, '').trim() || bab
-
-                    return (
-                      <React.Fragment key={bab}>
-                      {showNilaiAkhirBabCol && bab === nabInsertBab && (
-                        <th
-                          rowSpan={2}
-                          onClick={() => setShowNabInfo(true)}
-                          className="px-3 py-2 min-w-[105px] bg-teal-50 border-r border-teal-200 text-center text-teal-800 align-middle font-extrabold text-xs cursor-pointer hover:bg-teal-100 select-none"
-                          title="Klik untuk melihat penjelasan Nilai Akhir Bab"
-                        >
-                          <div className="flex flex-col items-center gap-0.5">
-                            <span>Nilai Akhir Bab</span>
-                            <span className="text-[9px] font-black px-1.5 py-0.5 rounded border border-teal-300 bg-teal-100 normal-case">ⓘ Bobot ×{bobotKomponen.bab}</span>
-                          </div>
-                        </th>
-                      )}
+                    + Tambah TP
+                  </button>
+                </div>
+              )}
+              <div className="overflow-auto max-h-[calc(100vh-250px)] custom-scrollbar">
+                <table className="w-full min-w-max text-xs whitespace-nowrap border-collapse">
+                  {/* Sticky Double Headers */}
+                  <thead className="sticky top-0 z-30 bg-slate-50 shadow-sm">
+                    {/* Level 1 Header: NO, NAMA, NISN, BAB 1, PSTS, PSAS, NILAI AKHIR */}
+                    <tr className="bg-slate-100 border-b border-slate-200 text-slate-700 text-xs uppercase tracking-wider font-extrabold">
                       <th
-                        colSpan={babCount}
-                        className={`text-center px-2 py-1.5 border-r border-slate-200 font-extrabold text-xs leading-snug align-middle whitespace-normal break-words ${BAB_BG[bIdx % BAB_BG.length]} ${BAB_TEXT[bIdx % BAB_TEXT.length]}`}
-                        title={bab}
+                        className="border-r border-slate-200 bg-indigo-50 text-indigo-700 p-0 align-top"
+                        rowSpan={2}
+                        style={{ position: 'sticky', top: 0, left: 0, zIndex: 30, minWidth: 40, maxWidth: 40, width: 40 }}
                       >
-                        <div className="flex items-center justify-center text-center whitespace-normal break-words max-w-full mx-auto">
-                          <span className="text-center block">{cleanBabName}</span>
-                        </div>
+                        <div className="pt-4 flex items-start justify-center h-full">No</div>
                       </th>
-                      </React.Fragment>
-                    )
-                  })}
-                  {showNilaiAkhirBabCol && !nabInsertBab && (
-                    <th
-                      rowSpan={2}
-                      onClick={() => setShowNabInfo(true)}
-                      className="px-3 py-2 min-w-[105px] bg-teal-50 border-r border-teal-200 text-center text-teal-800 align-middle font-extrabold text-xs cursor-pointer hover:bg-teal-100 select-none"
-                      title="Klik untuk melihat penjelasan Nilai Akhir Bab"
-                    >
-                      <div className="flex flex-col items-center gap-0.5">
-                        <span>Nilai Akhir Bab</span>
-                        <span className="text-[9px] font-black px-1.5 py-0.5 rounded border border-teal-300 bg-teal-100 normal-case">ⓘ Bobot ×{bobotKomponen.bab}</span>
-                      </div>
-                    </th>
-                  )}
 
-                  {/* Nilai Akhir Group Header */}
-                  <th
-                    className="px-4 py-2 min-w-[125px] bg-indigo-50 border-l border-indigo-200 text-center text-indigo-800 align-middle font-extrabold text-xs"
-                    rowSpan={2}
-                  >
-                    <div className="flex flex-col items-center justify-center gap-1">
-                      <div className="flex items-center gap-1.5">
-                        <span>Nilai Akhir</span>
-                        {isKurikulumOrAdmin && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setTempConfigAkhir({
-                                metode_hitung: effectiveMetode,
-                                bobot_detail: { ...(configAkhir.bobot_detail || {}) },
-                                include_karakter: effectiveIncludeKar
-                              })
-                              setTempSettings(prev => ({ ...prev, show_nilai_akhir_siswa_ortu: raporSettings.show_nilai_akhir_siswa_ortu }))
-                              setShowConfigAkhirModal(true)
-                            }}
-                            className="p-1 rounded-md text-indigo-600 hover:text-indigo-800 hover:bg-indigo-100 transition-colors"
-                            title="Atur Metode & Bobot Nilai Akhir (Admin & Kurikulum)"
-                          >
-                            <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                              <circle cx="12" cy="12" r="3" />
-                              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z" />
-                            </svg>
-                          </button>
-                        )}
-                      </div>
-                      <span
-                        className={`text-[9px] font-black px-2 py-0.5 rounded uppercase border transition-all ${
-                          isKurikulumOrAdmin ? 'cursor-pointer hover:scale-105 active:scale-95' : ''
-                        } ${
-                          effectiveMetode === 'bobot_manual'
-                            ? 'bg-amber-100 text-amber-800 border-amber-300'
-                            : effectiveMetode === METODE_BOBOT_KOMPONEN
-                            ? 'bg-teal-100 text-teal-800 border-teal-300'
-                            : effectiveMetode === 'rata_rata_langsung'
-                            ? 'bg-purple-100 text-purple-800 border-purple-300'
-                            : 'bg-indigo-100 text-indigo-700 border-indigo-200'
-                        }`}
-                        onClick={() => {
-                          if (isKurikulumOrAdmin) {
-                            setTempConfigAkhir({
-                              metode_hitung: effectiveMetode,
-                              bobot_detail: { ...(configAkhir.bobot_detail || {}) },
-                              include_karakter: effectiveIncludeKar
-                            })
-                            setTempSettings(prev => ({ ...prev, show_nilai_akhir_siswa_ortu: raporSettings.show_nilai_akhir_siswa_ortu }))
-                            setShowConfigAkhirModal(true)
-                          }
-                        }}
-                        title={isKurikulumOrAdmin ? 'Klik untuk mengubah metode perhitungan Nilai Akhir' : undefined}
+                      <th
+                        className="border-r border-slate-200 bg-indigo-50 text-indigo-700 p-0 align-top"
+                        rowSpan={2}
+                        style={{ position: 'sticky', top: 0, left: 40, zIndex: 30, minWidth: maxNamaWidth, maxWidth: maxNamaWidth, width: maxNamaWidth }}
                       >
-                        {effectiveMetode === 'bobot_manual'
-                          ? 'Bobot Manual'
-                          : effectiveMetode === METODE_BOBOT_KOMPONEN
-                          ? `Bab×${bobotKomponen.bab} : PSTS×${bobotKomponen.psts} : PSAS×${bobotKomponen.psas}`
-                          : effectiveMetode === 'rata_rata_langsung'
-                          ? 'Rerata Langsung'
-                          : 'Rerata BAB'}
-                      </span>
-                    </div>
-                  </th>
-                </tr>
+                        <div className="pt-4 flex items-start justify-center h-full">Nama Siswa</div>
+                      </th>
 
-                {/* Level 2 Header: TP 1, N. Karakter, Nilai, Nilai (Compact columns) */}
-                <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 text-[11px]">
-                  {uniqueBabsClass.flatMap((bab, bIdx) => {
-                    return classKomponen
-                      .filter(k => (k.bab_nama || 'Lainnya') === bab)
-                      .sort(sortBabKomponen)
-                      .map(k => {
-                        const hasDesc = Boolean(k.deskripsi && k.deskripsi.trim() !== '')
-                        return (
-                          <th
-                            key={k.id}
-                            className={`text-center px-2 py-1.5 min-w-[70px] max-w-[85px] border-r border-slate-200 font-bold align-middle truncate ${BAB_BG[bIdx % BAB_BG.length]} ${BAB_TEXT[bIdx % BAB_TEXT.length]}`}
-                            title={`${k.nama} (Bobot: ${k.bobot || 1})${hasDesc ? `\nDeskripsi Capaian: ${k.deskripsi}` : '\n(Belum ada deskripsi)'}`}
-                          >
-                            <div className="flex items-center justify-center gap-1">
-                              <span className="truncate">{k.nama}</span>
-                              {hasDesc && (
-                                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" title="TP sudah memiliki deskripsi capaian" />
-                              )}
-                            </div>
-                          </th>
-                        )
-                      })
-                  })}
-                </tr>
-              </thead>
-
-              {/* Table Body: Alternating Rows (bg-sky-50 & bg-white, matching NilaiGuruSection) */}
-              <tbody className="divide-y divide-slate-100">
-                {filteredStudents.map((s, idx) => {
-                  const finalScore = hitungRataRataAkhir(s.nisn)
-                  const nabScore = showNilaiAkhirBabCol ? hitungNilaiAkhirBab(s.nisn) : null
-                  const isFinalTuntas = finalScore !== null && finalScore >= kkm
-                  const rowBg = idx % 2 === 1 ? 'bg-sky-50' : 'bg-white'
-
-                  return (
-                    <tr key={s.nisn} className={`hover:bg-slate-200/70 transition-colors ${rowBg}`}>
-                      {/* Sticky No */}
-                      <td
-                        className={`text-center px-2 py-2 text-slate-400 border-r border-slate-100 font-medium ${rowBg}`}
-                        style={{ position: 'sticky', left: 0, zIndex: 10, minWidth: 40, maxWidth: 40, width: 40 }}
+                      <th
+                        className="border-r border-slate-200 bg-indigo-50 text-indigo-700 p-0 align-top"
+                        rowSpan={2}
+                        style={{ position: 'sticky', top: 0, left: 40 + maxNamaWidth, zIndex: 30, minWidth: 90, maxWidth: 90, width: 90 }}
                       >
-                        {idx + 1}
-                      </td>
+                        <div className="pt-4 flex items-start justify-center h-full">NISN</div>
+                      </th>
 
-                      {/* Sticky Nama Siswa */}
-                      <td
-                        className={`px-4 py-2 font-bold text-slate-800 text-[13px] border-r border-slate-100 truncate ${rowBg}`}
-                        style={{ position: 'sticky', left: 40, zIndex: 10, minWidth: maxNamaWidth, maxWidth: maxNamaWidth, width: maxNamaWidth }}
-                        title={s.nama_lengkap}
-                      >
-                        <div className="truncate">{s.nama_lengkap}</div>
-                      </td>
-
-                      {/* Sticky NISN */}
-                      <td
-                        className={`px-3 py-2 text-slate-500 font-mono text-[12px] border-r border-slate-100 ${rowBg}`}
-                        style={{ position: 'sticky', left: 40 + maxNamaWidth, zIndex: 10, minWidth: 90, maxWidth: 90, width: 90 }}
-                      >
-                        {s.nisn}
-                      </td>
-
-                      {/* Grade Cells: Compact rounded box matching the input styling from screenshot */}
-                      {orderedKomponen.map((k, kIdx) => {
-                        const val = nilaiData[k.id]?.[String(s.nisn)]
-                        const hasVal = val !== undefined && val !== null && val !== '' && String(val).trim() !== '-'
-                        const isUnderKkm = hasVal && Number(val) < kkm
-                        const isDescribed = Boolean(k.deskripsi && k.deskripsi.trim() !== '')
-                        const isMissingWithDesc = !hasVal && isDescribed && !isSumatif(k.bab_nama || k.nama) && !isKarakterKomponen(k.nama) && isKurikulumOrAdmin
+                      {/* BAB Group Headers (matching Input Nilai color themes) */}
+                      {uniqueBabsClass.map((bab, bIdx) => {
+                        const kompsInBab = classKomponen.filter(k => (k.bab_nama || 'Lainnya') === bab)
+                        const babCount = kompsInBab.length
+                        // Tampilkan nama babnya saja (hilangkan prefix Lingkup 1 :, Bab 1 :, dll jika ada)
+                        const cleanBabName = bab.replace(/^(?:lingkup\s*(?:materi)?\s*\d*\s*[:\-]\s*|bab\s*\d*\s*[:\-]\s*)/i, '').trim() || bab
 
                         return (
-                          <React.Fragment key={k.id}>
-                          {showNilaiAkhirBabCol && nabInsertBab && (k.bab_nama || 'Lainnya') === nabInsertBab && kIdx === orderedKomponen.findIndex(x => (x.bab_nama || 'Lainnya') === nabInsertBab) && (
-                            <td className="text-center px-2 py-1.5 border-r border-teal-100 bg-teal-50/40 font-black text-xs">
-                              {nabScore !== null ? <span className={nabScore >= kkm ? 'text-emerald-700' : 'text-rose-600'}>{nabScore}</span> : <span className="text-slate-300">—</span>}
-                            </td>
-                          )}
-                          <td key={k.id} className={`text-center px-1.5 py-1.5 border-r border-slate-100 ${isMissingWithDesc ? 'bg-rose-50/20' : ''}`}>
-                            <div className="relative flex justify-center">
-                              <div
-                                className={`w-14 h-7 mx-auto rounded-xl border text-center flex items-center justify-center font-black text-xs select-none transition-all relative ${
-                                  isMissingWithDesc
-                                    ? 'bg-rose-50/90 border-rose-400 text-rose-600 border-dashed font-black ring-1 ring-rose-200'
-                                    : !hasVal
-                                    ? 'bg-slate-50/70 border-slate-200 text-slate-300 font-bold'
-                                    : isUnderKkm
-                                    ? 'bg-rose-50 border-rose-200 text-rose-600 font-black'
-                                    : 'bg-emerald-50/70 border-emerald-200 text-emerald-700 font-black'
-                                }`}
-                                title={
-                                  isMissingWithDesc
-                                    ? `⚠️ PERINGATAN AUDIT: TP "${k.nama}" sudah ada deskripsi capaian, tetapi nilai siswa ini masih kosong (-)!`
-                                    : hasVal
-                                    ? `Nilai: ${val}`
-                                    : 'Belum dinilai'
-                                }
+                          <React.Fragment key={bab}>
+                            {showNilaiAkhirBabCol && bab === nabInsertBab && (
+                              <th
+                                rowSpan={2}
+                                onClick={() => setShowNabInfo(true)}
+                                className="px-3 py-2 min-w-[115px] bg-teal-50 border-r border-teal-200 text-center text-teal-800 align-middle font-extrabold text-xs cursor-pointer hover:bg-teal-100 select-none"
+                                title={isKurikulumOrAdmin ? 'Klik untuk melihat penjelasan & mengatur jumlah desimal Nilai Akhir Bab' : 'Klik untuk melihat penjelasan Nilai Akhir Bab'}
                               >
-                                {hasVal ? val : '—'}
-                                {isMissingWithDesc && (
-                                  <span
-                                    className="absolute -top-1 -right-1 w-2.5 h-2.5 bg-rose-500 rounded-full border border-white animate-pulse"
-                                    title="Nilai belum diisi guru pengampu"
-                                  />
-                                )}
+                                <div className="flex flex-col items-center gap-0.5">
+                                  <span>Nilai Akhir Bab</span>
+                                  <span className="text-[9px] font-black px-1.5 py-0.5 rounded border border-teal-300 bg-teal-100 normal-case">
+                                    ⚙ Bobot ×{bobotKomponen.bab} • {presisiDesimal.bab === 'raw' ? 'Eksak' : `${presisiDesimal.bab} Des`}
+                                  </span>
+                                </div>
+                              </th>
+                            )}
+                            <th
+                              colSpan={babCount}
+                              className={`text-center px-2 py-1.5 border-r border-slate-200 font-extrabold text-xs leading-snug align-middle whitespace-normal break-words ${BAB_BG[bIdx % BAB_BG.length]} ${BAB_TEXT[bIdx % BAB_TEXT.length]}`}
+                              title={bab}
+                            >
+                              <div className="flex items-center justify-center text-center whitespace-normal break-words max-w-full mx-auto">
+                                <span className="text-center block">{cleanBabName}</span>
                               </div>
-                            </div>
-                          </td>
+                            </th>
                           </React.Fragment>
                         )
                       })}
                       {showNilaiAkhirBabCol && !nabInsertBab && (
-                        <td className="text-center px-2 py-1.5 border-r border-teal-100 bg-teal-50/40 font-black text-xs">
-                          {nabScore !== null ? <span className={nabScore >= kkm ? 'text-emerald-700' : 'text-rose-600'}>{nabScore}</span> : <span className="text-slate-300">—</span>}
-                        </td>
-                      )}
-
-                      {/* Nilai Akhir Cell */}
-                      <td className="text-center px-3 py-1.5 border-l border-indigo-100 bg-indigo-50/30 font-black text-xs">
-                        {finalScore !== null ? (
-                          <div className="flex items-center justify-center gap-1.5">
-                            <span className={`font-black text-xs ${isFinalTuntas ? 'text-emerald-700' : 'text-rose-600'}`}>
-                              {finalScore}
-                            </span>
-                            <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded uppercase ${
-                              getPredikat(finalScore) === 'A' || getPredikat(finalScore) === 'B'
-                                ? 'bg-emerald-100 text-emerald-700'
-                                : getPredikat(finalScore) === 'C'
-                                ? 'bg-amber-100 text-amber-700'
-                                : 'bg-rose-100 text-rose-700'
-                            }`}>
-                              {getPredikat(finalScore)}
+                        <th
+                          rowSpan={2}
+                          onClick={() => setShowNabInfo(true)}
+                          className="px-3 py-2 min-w-[115px] bg-teal-50 border-r border-teal-200 text-center text-teal-800 align-middle font-extrabold text-xs cursor-pointer hover:bg-teal-100 select-none"
+                          title={isKurikulumOrAdmin ? 'Klik untuk melihat penjelasan & mengatur jumlah desimal Nilai Akhir Bab' : 'Klik untuk melihat penjelasan Nilai Akhir Bab'}
+                        >
+                          <div className="flex flex-col items-center gap-0.5">
+                            <span>Nilai Akhir Bab</span>
+                            <span className="text-[9px] font-black px-1.5 py-0.5 rounded border border-teal-300 bg-teal-100 normal-case">
+                              ⚙ Bobot ×{bobotKomponen.bab} • {presisiDesimal.bab === 'raw' ? 'Eksak' : `${presisiDesimal.bab} Des`}
                             </span>
                           </div>
-                        ) : (
-                          <span className="font-bold text-slate-300">—</span>
-                        )}
-                      </td>
+                        </th>
+                      )}
+
+                      {/* Nilai Akhir Group Header */}
+                      <th
+                        className="px-4 py-2 min-w-[125px] bg-indigo-50 border-l border-indigo-200 text-center text-indigo-800 align-middle font-extrabold text-xs"
+                        rowSpan={2}
+                      >
+                        <div className="flex flex-col items-center justify-center gap-1">
+                          <div className="flex items-center gap-1.5">
+                            <span>Nilai Akhir</span>
+                            {isKurikulumOrAdmin && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setTempConfigAkhir({
+                                    metode_hitung: effectiveMetode,
+                                    bobot_detail: { ...(configAkhir.bobot_detail || {}) },
+                                    include_karakter: effectiveIncludeKar
+                                  })
+                                  setTempSettings(prev => ({
+                                    ...prev,
+                                    show_nilai_akhir_siswa_ortu: raporSettings.show_nilai_akhir_siswa_ortu,
+                                    desimal_nilai_akhir_bab: raporSettings.desimal_nilai_akhir_bab ?? 'raw',
+                                    desimal_nilai_akhir: raporSettings.desimal_nilai_akhir ?? '0'
+                                  }))
+                                  setShowConfigAkhirModal(true)
+                                }}
+                                className="p-1 rounded-md text-indigo-600 hover:text-indigo-800 hover:bg-indigo-100 transition-colors"
+                                title="Atur Metode & Bobot Nilai Akhir (Admin & Kurikulum)"
+                              >
+                                <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                                  <circle cx="12" cy="12" r="3" />
+                                  <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z" />
+                                </svg>
+                              </button>
+                            )}
+                          </div>
+                          <span
+                            className={`text-[9px] font-black px-2 py-0.5 rounded uppercase border transition-all ${isKurikulumOrAdmin ? 'cursor-pointer hover:scale-105 active:scale-95' : ''
+                              } ${effectiveMetode === 'bobot_manual'
+                                ? 'bg-amber-100 text-amber-800 border-amber-300'
+                                : effectiveMetode === METODE_BOBOT_KOMPONEN
+                                  ? 'bg-teal-100 text-teal-800 border-teal-300'
+                                  : effectiveMetode === 'rata_rata_langsung'
+                                    ? 'bg-purple-100 text-purple-800 border-purple-300'
+                                    : 'bg-indigo-100 text-indigo-700 border-indigo-200'
+                              }`}
+                            onClick={() => {
+                              if (isKurikulumOrAdmin) {
+                                setTempConfigAkhir({
+                                  metode_hitung: effectiveMetode,
+                                  bobot_detail: { ...(configAkhir.bobot_detail || {}) },
+                                  include_karakter: effectiveIncludeKar
+                                })
+                                setTempSettings(prev => ({
+                                  ...prev,
+                                  show_nilai_akhir_siswa_ortu: raporSettings.show_nilai_akhir_siswa_ortu,
+                                  desimal_nilai_akhir_bab: raporSettings.desimal_nilai_akhir_bab ?? 'raw',
+                                  desimal_nilai_akhir: raporSettings.desimal_nilai_akhir ?? '0'
+                                }))
+                                setShowConfigAkhirModal(true)
+                              }
+                            }}
+                            title={isKurikulumOrAdmin ? 'Klik untuk mengubah metode perhitungan Nilai Akhir' : undefined}
+                          >
+                            {effectiveMetode === 'bobot_manual'
+                              ? 'Bobot Manual'
+                              : effectiveMetode === METODE_BOBOT_KOMPONEN
+                                ? `Bab×${bobotKomponen.bab} : PSTS×${bobotKomponen.psts} : PSAS×${bobotKomponen.psas}`
+                                : effectiveMetode === 'rata_rata_langsung'
+                                  ? 'Rerata Langsung'
+                                  : 'Rerata BAB'}
+                            {presisiDesimal.akhir > 0 ? ` • ${presisiDesimal.akhir} Des` : ' • Bulat'}
+                          </span>
+                        </div>
+                      </th>
                     </tr>
-                  )
-                })}
-              </tbody>
 
-              {/* Table Footer: Class Average per Column */}
-              <tfoot className="sticky bottom-0 z-20 bg-slate-100 border-t-2 border-slate-300 font-extrabold text-[11px] text-slate-700 shadow-sm">
-                <tr>
-                  <td
-                    colSpan={3}
-                    className="py-2.5 px-4 text-right bg-slate-100 border-r border-slate-200 sticky left-0 z-20 font-black text-slate-700 uppercase"
-                    style={{ minWidth: 40 + maxNamaWidth + 90 }}
-                  >
-                    RATA-RATA KELAS:
-                  </td>
+                    {/* Level 2 Header: TP 1, N. Karakter, Nilai, Nilai (Compact columns) */}
+                    <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 text-[11px]">
+                      {uniqueBabsClass.flatMap((bab, bIdx) => {
+                        return classKomponen
+                          .filter(k => (k.bab_nama || 'Lainnya') === bab)
+                          .sort(sortBabKomponen)
+                          .map(k => {
+                            const hasDesc = Boolean(k.deskripsi && k.deskripsi.trim() !== '')
+                            const canClickTpEdit = isKurikulumOrAdmin && isAdminEditUnlocked && !isSumatif(k.bab_nama || k.nama)
+                            return (
+                              <th
+                                key={k.id}
+                                onClick={() => {
+                                  if (!canClickTpEdit) return
+                                  setEditingTpModal({
+                                    id: k.id,
+                                    nama: k.nama || '',
+                                    bab_nama: k.bab_nama || '',
+                                    deskripsi: k.deskripsi || '',
+                                    bobot: k.bobot ?? 1,
+                                    isNew: false
+                                  })
+                                }}
+                                className={`text-center px-2 py-1.5 min-w-[70px] max-w-[85px] border-r border-slate-200 font-bold align-middle truncate ${BAB_BG[bIdx % BAB_BG.length]} ${BAB_TEXT[bIdx % BAB_TEXT.length]} ${canClickTpEdit ? 'cursor-pointer hover:ring-2 hover:ring-indigo-400 hover:brightness-95' : ''}`}
+                                title={`${k.nama} (Bobot: ${k.bobot || 1})${hasDesc ? `\nDeskripsi Capaian: ${k.deskripsi}` : '\n(Belum ada deskripsi)'}${canClickTpEdit ? '\n\nKlik untuk edit TP ini' : ''}`}
+                              >
+                                <div className="flex items-center justify-center gap-1">
+                                  <span className="truncate">{k.nama}</span>
+                                  {hasDesc && (
+                                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" title="TP sudah memiliki deskripsi capaian" />
+                                  )}
+                                  {canClickTpEdit && (
+                                    <span className="text-[10px] text-indigo-600 shrink-0">✎</span>
+                                  )}
+                                </div>
+                              </th>
+                            )
+                          })
+                      })}
+                    </tr>
+                  </thead>
 
-                  {/* Component Averages */}
-                  {orderedKomponen.map((k, kIdx) => {
-                    const vals = students
-                      .map(s => nilaiData[k.id]?.[String(s.nisn)])
-                      .filter(v => v !== undefined && v !== null && v !== '')
-                      .map(Number)
-                    const avg = vals.length > 0 ? +(vals.reduce((a, b) => a + b, 0) / vals.length).toFixed(1) : '-'
-                    const isUnder = avg !== '-' && Number(avg) < kkm
+                  {/* Table Body: Alternating Rows (bg-sky-50 & bg-white, matching NilaiGuruSection) */}
+                  <tbody className="divide-y divide-slate-100">
+                    {filteredStudents.map((s, idx) => {
+                      const finalScoreRaw = hitungRataRataAkhirRaw(s.nisn)
+                      const finalScore = roundNilaiAkhir(finalScoreRaw, presisiDesimal.akhir)
+                      const nabScore = showNilaiAkhirBabCol ? hitungNilaiAkhirBab(s.nisn) : null
+                      const isFinalTuntas = finalScore !== null && finalScore >= kkm
+                      const rowBg = idx % 2 === 1 ? 'bg-sky-50' : 'bg-white'
 
-                    return (
-                      <React.Fragment key={k.id}>
-                      {showNilaiAkhirBabCol && nabInsertBab && (k.bab_nama || 'Lainnya') === nabInsertBab && kIdx === orderedKomponen.findIndex(x => (x.bab_nama || 'Lainnya') === nabInsertBab) && (
+                      return (
+                        <tr key={s.nisn} className={`hover:bg-slate-200/70 transition-colors ${rowBg}`}>
+                          {/* Sticky No */}
+                          <td
+                            className={`text-center px-2 py-2 text-slate-400 border-r border-slate-100 font-medium ${rowBg}`}
+                            style={{ position: 'sticky', left: 0, zIndex: 10, minWidth: 40, maxWidth: 40, width: 40 }}
+                          >
+                            {idx + 1}
+                          </td>
+
+                          {/* Sticky Nama Siswa */}
+                          <td
+                            className={`px-4 py-2 font-bold text-slate-800 text-[13px] border-r border-slate-100 truncate ${rowBg}`}
+                            style={{ position: 'sticky', left: 40, zIndex: 10, minWidth: maxNamaWidth, maxWidth: maxNamaWidth, width: maxNamaWidth }}
+                            title={s.nama_lengkap}
+                          >
+                            <div className="truncate">{s.nama_lengkap}</div>
+                          </td>
+
+                          {/* Sticky NISN */}
+                          <td
+                            className={`px-3 py-2 text-slate-500 font-mono text-[12px] border-r border-slate-100 ${rowBg}`}
+                            style={{ position: 'sticky', left: 40 + maxNamaWidth, zIndex: 10, minWidth: 90, maxWidth: 90, width: 90 }}
+                          >
+                            {s.nisn}
+                          </td>
+
+                          {/* Grade Cells: Compact rounded box matching the input styling from screenshot */}
+                          {orderedKomponen.map((k, kIdx) => {
+                            const rawNisn = String(s.nisn)
+                            const noZero = rawNisn.replace(/^0+/, '')
+                            const val = nilaiData[k.id]?.[rawNisn] !== undefined ? nilaiData[k.id]?.[rawNisn] : (noZero ? nilaiData[k.id]?.[noZero] : undefined)
+                            const hasVal = val !== undefined && val !== null && val !== '' && String(val).trim() !== '-'
+                            const isUnderKkm = hasVal && Number(val) < kkm
+                            const isDescribed = Boolean(k.deskripsi && k.deskripsi.trim() !== '')
+                            const isMissingWithDesc = !hasVal && isDescribed && !isSumatif(k.bab_nama || k.nama) && !isKarakterKomponen(k.nama, k.deskripsi) && isKurikulumOrAdmin
+                            const cellKey = `${k.id}_${rawNisn}`
+                            const isSavingAdminCell = savingAdminCells.has(cellKey)
+
+                            return (
+                              <React.Fragment key={k.id}>
+                                {showNilaiAkhirBabCol && nabInsertBab && (k.bab_nama || 'Lainnya') === nabInsertBab && kIdx === orderedKomponen.findIndex(x => (x.bab_nama || 'Lainnya') === nabInsertBab) && (
+                                  <td className="text-center px-2 py-1.5 border-r border-teal-100 bg-teal-50/40 font-black text-xs">
+                                    {nabScore !== null ? <span className={nabScore >= kkm ? 'text-emerald-700' : 'text-rose-600'}>{nabScore}</span> : <span className="text-slate-300">—</span>}
+                                  </td>
+                                )}
+                                <td key={k.id} className={`text-center px-1.5 py-1.5 border-r border-slate-100 ${isMissingWithDesc ? 'bg-rose-50/20' : ''}`}>
+                                  <div className="relative flex justify-center">
+                                    {isKurikulumOrAdmin && isAdminEditUnlocked ? (
+                                      <div className="relative flex justify-center">
+                                        <input
+                                          type="text"
+                                          inputMode="decimal"
+                                          data-admin-row={idx}
+                                          data-admin-col={kIdx}
+                                          value={hasVal ? val : ''}
+                                          placeholder="—"
+                                          onWheel={(e) => e.target.blur()}
+                                          onFocus={(e) => e.target.select()}
+                                          onChange={(e) => handleAdminCellChange(k.id, rawNisn, e.target.value)}
+                                          onKeyDown={(e) => {
+                                            if (e.key === 'Enter' || e.key === 'ArrowDown') {
+                                              e.preventDefault()
+                                              const nextEl = document.querySelector(`input[data-admin-row="${idx + 1}"][data-admin-col="${kIdx}"]`)
+                                              if (nextEl) nextEl.focus()
+                                            } else if (e.key === 'ArrowUp') {
+                                              e.preventDefault()
+                                              const prevEl = document.querySelector(`input[data-admin-row="${idx - 1}"][data-admin-col="${kIdx}"]`)
+                                              if (prevEl) prevEl.focus()
+                                            }
+                                          }}
+                                          className={`w-14 h-7 mx-auto rounded-xl border text-center font-black text-xs outline-none transition-all focus:ring-2 focus:ring-indigo-500 ${isSavingAdminCell
+                                              ? 'border-amber-400 bg-amber-50 text-amber-900'
+                                              : isMissingWithDesc
+                                                ? 'bg-rose-50/90 border-rose-400 text-rose-600 border-dashed ring-1 ring-rose-200'
+                                                : !hasVal
+                                                  ? 'bg-white border-indigo-200 text-slate-700 placeholder:text-slate-300'
+                                                  : isUnderKkm
+                                                    ? 'bg-rose-50 border-rose-300 text-rose-600'
+                                                    : 'bg-emerald-50/80 border-emerald-300 text-emerald-700'
+                                            }`}
+                                          title={`Edit nilai ${s.nama_lengkap} — ${k.nama}`}
+                                        />
+                                        {isMissingWithDesc && (
+                                          <span
+                                            className="absolute -top-1 -right-1 w-2.5 h-2.5 bg-rose-500 rounded-full border border-white pointer-events-none"
+                                            title="Nilai belum diisi guru pengampu"
+                                          />
+                                        )}
+                                      </div>
+                                    ) : (
+                                      <div
+                                        className={`w-14 h-7 mx-auto rounded-xl border text-center flex items-center justify-center font-black text-xs select-none transition-all relative ${isMissingWithDesc
+                                            ? 'bg-rose-50/90 border-rose-400 text-rose-600 border-dashed font-black ring-1 ring-rose-200'
+                                            : !hasVal
+                                              ? 'bg-slate-50/70 border-slate-200 text-slate-300 font-bold'
+                                              : isUnderKkm
+                                                ? 'bg-rose-50 border-rose-200 text-rose-600 font-black'
+                                                : 'bg-emerald-50/70 border-emerald-200 text-emerald-700 font-black'
+                                          }`}
+                                        title={
+                                          isMissingWithDesc
+                                            ? `⚠️ PERINGATAN AUDIT: TP "${k.nama}" sudah ada deskripsi capaian, tetapi nilai siswa ini masih kosong (-)!`
+                                            : hasVal
+                                              ? `Nilai: ${val}`
+                                              : 'Belum dinilai'
+                                        }
+                                      >
+                                        {hasVal ? val : '—'}
+                                        {isMissingWithDesc && (
+                                          <span
+                                            className="absolute -top-1 -right-1 w-2.5 h-2.5 bg-rose-500 rounded-full border border-white animate-pulse"
+                                            title="Nilai belum diisi guru pengampu"
+                                          />
+                                        )}
+                                      </div>
+                                    )}
+                                  </div>
+                                </td>
+                              </React.Fragment>
+                            )
+                          })}
+                          {showNilaiAkhirBabCol && !nabInsertBab && (
+                            <td className="text-center px-2 py-1.5 border-r border-teal-100 bg-teal-50/40 font-black text-xs">
+                              {nabScore !== null ? <span className={nabScore >= kkm ? 'text-emerald-700' : 'text-rose-600'}>{nabScore}</span> : <span className="text-slate-300">—</span>}
+                            </td>
+                          )}
+
+                          {/* Nilai Akhir Cell */}
+                          <td
+                            className="text-center px-3 py-1.5 border-l border-indigo-100 bg-indigo-50/30 font-black text-xs"
+                            title={finalScoreRaw !== null ? `Nilai asli: ${Number(Number(finalScoreRaw).toFixed(10))} → Dibulatkan: ${finalScore} (berantai)` : undefined}
+                          >
+                            {finalScore !== null ? (
+                              <div className="flex items-center justify-center gap-1.5">
+                                <span className={`font-black text-xs ${isFinalTuntas ? 'text-emerald-700' : 'text-rose-600'}`}>
+                                  {finalScore}
+                                </span>
+                                <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded uppercase ${getPredikat(finalScore) === 'A' || getPredikat(finalScore) === 'B'
+                                    ? 'bg-emerald-100 text-emerald-700'
+                                    : getPredikat(finalScore) === 'C'
+                                      ? 'bg-amber-100 text-amber-700'
+                                      : 'bg-rose-100 text-rose-700'
+                                  }`}>
+                                  {getPredikat(finalScore)}
+                                </span>
+                              </div>
+                            ) : (
+                              <span className="font-bold text-slate-300">—</span>
+                            )}
+                          </td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+
+                  {/* Table Footer: Class Average per Column */}
+                  <tfoot className="sticky bottom-0 z-20 bg-slate-100 border-t-2 border-slate-300 font-extrabold text-[11px] text-slate-700 shadow-sm">
+                    <tr>
+                      <td
+                        colSpan={3}
+                        className="py-2.5 px-4 text-right bg-slate-100 border-r border-slate-200 sticky left-0 z-20 font-black text-slate-700 uppercase"
+                        style={{ minWidth: 40 + maxNamaWidth + 90 }}
+                      >
+                        RATA-RATA KELAS:
+                      </td>
+
+                      {/* Component Averages */}
+                      {orderedKomponen.map((k, kIdx) => {
+                        const vals = students
+                          .map(s => nilaiData[k.id]?.[String(s.nisn)])
+                          .filter(v => v !== undefined && v !== null && v !== '')
+                          .map(Number)
+                        const avg = vals.length > 0 ? +(vals.reduce((a, b) => a + b, 0) / vals.length).toFixed(1) : '-'
+                        const isUnder = avg !== '-' && Number(avg) < kkm
+
+                        return (
+                          <React.Fragment key={k.id}>
+                            {showNilaiAkhirBabCol && nabInsertBab && (k.bab_nama || 'Lainnya') === nabInsertBab && kIdx === orderedKomponen.findIndex(x => (x.bab_nama || 'Lainnya') === nabInsertBab) && (
+                              <td className="text-center py-2 px-1.5 border-r border-teal-200 bg-teal-50 font-black text-xs text-teal-800">{nabClassAvg}</td>
+                            )}
+                            <td className={`text-center py-2 px-1.5 border-r border-slate-200 font-black text-xs ${isUnder ? 'text-rose-600' : 'text-indigo-800'
+                              }`}>
+                              {avg}
+                            </td>
+                          </React.Fragment>
+                        )
+                      })}
+                      {showNilaiAkhirBabCol && !nabInsertBab && (
                         <td className="text-center py-2 px-1.5 border-r border-teal-200 bg-teal-50 font-black text-xs text-teal-800">{nabClassAvg}</td>
                       )}
-                      <td className={`text-center py-2 px-1.5 border-r border-slate-200 font-black text-xs ${
-                        isUnder ? 'text-rose-600' : 'text-indigo-800'
-                      }`}>
-                        {avg}
+
+                      {/* Nilai Akhir Class Average */}
+                      <td className="text-center py-2 px-3 bg-indigo-100/70 text-indigo-900 border-l border-indigo-200 font-black text-xs">
+                        {classStats.average || '-'}
                       </td>
-                      </React.Fragment>
-                    )
-                  })}
-                  {showNilaiAkhirBabCol && !nabInsertBab && (
-                    <td className="text-center py-2 px-1.5 border-r border-teal-200 bg-teal-50 font-black text-xs text-teal-800">{nabClassAvg}</td>
-                  )}
+                    </tr>
+                  </tfoot>
+                </table>
+              </div>
+            </>
+          )}
+        </div>
+      )}
 
-                  {/* Nilai Akhir Class Average */}
-                  <td className="text-center py-2 px-3 bg-indigo-100/70 text-indigo-900 border-l border-indigo-200 font-black text-xs">
-                    {classStats.average || '-'}
-                  </td>
-                </tr>
-              </tfoot>
-            </table>
-          </div>
-        )}
-      </div>
-    )}
-
-      {/* ─── INFO NILAI AKHIR BAB ─────────────────────────────────────────── */}
+      {/* ─── INFO & PENGATURAN DESIMAL NILAI AKHIR BAB ─────────────────────── */}
       {showNabInfo && (
         <div className="fixed inset-0 z-[110] flex items-center justify-center bg-slate-900/50 p-4" onClick={() => setShowNabInfo(false)}>
           <div className="bg-white rounded-2xl shadow-xl w-full max-w-md border border-slate-200 overflow-hidden" onClick={e => e.stopPropagation()}>
-            <div className="px-5 py-3 bg-teal-600 text-white font-extrabold text-sm">Apa itu Nilai Akhir Bab?</div>
+            <div className="px-5 py-3 bg-[#0F3460] text-white font-extrabold text-sm">Nilai Akhir Bab &amp; Presisi Desimal</div>
             <div className="p-5 space-y-3 text-sm text-slate-700">
               <p><strong>Nilai Akhir Bab</strong> adalah <strong>rata-rata dari rata-rata setiap BAB</strong>.</p>
               <ol className="list-decimal pl-5 space-y-1 text-xs">
@@ -3173,6 +3745,58 @@ export default function LegerNilaiKurikulumSection({ session, activeTa, onNaviga
                 {describeBobotKomponen(bobotKomponen)}
                 <div className="mt-1 font-normal text-teal-800">Jika PSTS atau PSAS belum terisi, hanya komponen yang terisi yang dihitung (mis. Bab×{bobotKomponen.bab} + PSTS×{bobotKomponen.psts} dibagi {bobotKomponen.bab + bobotKomponen.psts}).</div>
               </div>
+
+              {isKurikulumOrAdmin && (
+                <div className="pt-2 border-t border-slate-200 space-y-2">
+                  <div className="text-xs font-extrabold text-slate-800">Angka di Belakang Koma (Nilai Akhir Bab)</div>
+                  <p className="text-[11px] text-slate-500 leading-relaxed">
+                    Menentukan apakah <strong>Nilai Akhir Bab</strong> dibulatkan berantai terlebih dahulu sebelum dikalikan bobot ke Nilai Akhir.
+                    Contoh: <code>92,0556</code> pada <strong>1 desimal</strong> menjadi <code>92,1</code> (sehingga <code>95,4278</code> berubah menjadi <code>95,45 → 96</code>).
+                  </p>
+                  <div className="grid grid-cols-2 gap-2">
+                    {[
+                      { val: 'raw', label: 'Asli (Eksak)', sub: 'Tanpa pembulatan antara' },
+                      { val: '0', label: '0 Desimal', sub: 'Bulat berantai (95,45→96)' },
+                      { val: '1', label: '1 Desimal', sub: 'Bulat berantai (92,056→92,1)' },
+                      { val: '2', label: '2 Desimal', sub: 'Bulat berantai (92,056→92,06)' }
+                    ].map(opt => {
+                      const active = String(raporSettings.desimal_nilai_akhir_bab ?? 'raw') === opt.val
+                      return (
+                        <button
+                          key={opt.val}
+                          type="button"
+                          disabled={savingSettings}
+                          onClick={async () => {
+                            setSavingSettings(true)
+                            try {
+                              await supabase.from('pengaturan_sekolah').upsert(
+                                { setting_key: 'desimal_nilai_akhir_bab', setting_value: opt.val },
+                                { onConflict: 'setting_key' }
+                              )
+                              setRaporSettings(prev => ({ ...prev, desimal_nilai_akhir_bab: opt.val }))
+                              setTempSettings(prev => ({ ...prev, desimal_nilai_akhir_bab: opt.val }))
+                              setRealtimeToast(`Presisi Nilai Akhir Bab diubah ke: ${opt.label}`)
+                              setTimeout(() => setRealtimeToast(null), 3000)
+                              window.dispatchEvent(new CustomEvent('ebudimulia:nilai_updated'))
+                            } catch (err) {
+                              alert('Gagal menyimpan presisi desimal: ' + err.message)
+                            } finally {
+                              setSavingSettings(false)
+                            }
+                          }}
+                          className={`p-2.5 rounded-xl border text-left transition-colors ${active
+                            ? 'bg-teal-600 border-teal-700 text-white'
+                            : 'bg-slate-50 border-slate-200 text-slate-800 hover:bg-teal-50 hover:border-teal-300'
+                          }`}
+                        >
+                          <div className="text-xs font-extrabold">{opt.label}</div>
+                          <div className={`text-[10px] mt-0.5 ${active ? 'text-teal-100' : 'text-slate-500'}`}>{opt.sub}</div>
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
+              )}
             </div>
             <div className="px-5 pb-4 flex justify-end">
               <button type="button" onClick={() => setShowNabInfo(false)} className="px-4 py-1.5 rounded-lg bg-slate-800 text-white text-xs font-bold">Tutup</button>
@@ -3206,22 +3830,20 @@ export default function LegerNilaiKurikulumSection({ session, activeTa, onNaviga
               <button
                 type="button"
                 onClick={() => setExportScope('current')}
-                className={`flex-1 py-3 px-2 text-center border-b-2 transition-all cursor-pointer ${
-                  exportScope === 'current'
+                className={`flex-1 py-3 px-2 text-center border-b-2 transition-all cursor-pointer ${exportScope === 'current'
                     ? 'border-indigo-600 text-indigo-700 bg-white shadow-2xs font-extrabold'
                     : 'border-transparent text-slate-500 hover:text-slate-800'
-                }`}
+                  }`}
               >
                 Mapel Ini ({curMapelNama})
               </button>
               <button
                 type="button"
                 onClick={() => setExportScope('master_all')}
-                className={`flex-1 py-3 px-2 text-center border-b-2 transition-all cursor-pointer ${
-                  exportScope === 'master_all'
+                className={`flex-1 py-3 px-2 text-center border-b-2 transition-all cursor-pointer ${exportScope === 'master_all'
                     ? 'border-emerald-600 text-emerald-700 bg-white shadow-2xs font-extrabold'
                     : 'border-transparent text-slate-500 hover:text-slate-800'
-                }`}
+                  }`}
               >
                 ✨ Seluruh Mapel &amp; Kelas (1 Excel)
               </button>
@@ -3272,11 +3894,10 @@ export default function LegerNilaiKurikulumSection({ session, activeTa, onNaviga
                       return (
                         <label
                           key={c}
-                          className={`flex items-center gap-2.5 p-2.5 rounded-xl cursor-pointer border transition-all text-xs font-bold ${
-                            isChecked
+                          className={`flex items-center gap-2.5 p-2.5 rounded-xl cursor-pointer border transition-all text-xs font-bold ${isChecked
                               ? 'bg-indigo-50/80 border-indigo-300 text-indigo-900 shadow-xs'
                               : 'bg-white border-slate-200 text-slate-700 hover:border-slate-300 hover:bg-slate-50'
-                          }`}
+                            }`}
                         >
                           <input
                             type="checkbox"
@@ -3379,7 +4000,7 @@ export default function LegerNilaiKurikulumSection({ session, activeTa, onNaviga
 
                   {/* Modal Footer Tab 2 */}
                   <div className="pt-3 border-t border-slate-200/80 flex flex-col sm:flex-row items-center justify-between gap-2.5">
-                    <button 
+                    <button
                       type="button"
                       onClick={handleDownloadAllSchoolDetailExcel}
                       disabled={isExporting}
@@ -3392,16 +4013,34 @@ export default function LegerNilaiKurikulumSection({ session, activeTa, onNaviga
                       <span>Detail Lengkap (Multi-Sheet BAB)</span>
                     </button>
 
-                    <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
+                    <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto justify-end">
                       <button onClick={() => setShowExportModal(false)} className="px-3.5 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer">Batal</button>
-                      <button 
-                        onClick={handleDownloadMasterLegerSchoolExcel} 
+                      <button
+                        type="button"
+                        onClick={handleDownloadOfficialSchoolLegerExcel}
+                        disabled={isExporting}
+                        className="px-4 py-2.5 text-xs font-extrabold text-amber-950 bg-amber-300 hover:bg-amber-400 disabled:opacity-50 rounded-xl transition-colors flex items-center justify-center gap-1.5 shadow-sm cursor-pointer"
+                        title="Format resmi sekolah lengkap dengan Mandarin tergabung ke mapel"
+                      >
+                        <span>📥 Leger Resmi Sekolah (Format Rapor)</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleDownloadLegerPerMapelExcel}
+                        disabled={isExporting}
+                        className="px-4 py-2.5 text-xs font-extrabold text-sky-950 bg-sky-200 hover:bg-sky-300 disabled:opacity-50 rounded-xl transition-colors flex items-center justify-center gap-1.5 shadow-sm cursor-pointer"
+                        title="Export Leger terpisah per Mata Pelajaran (Rekap + 1 Sheet per Mapel + English Plus)"
+                      >
+                        <span>📥 Leger Per Mapel</span>
+                      </button>
+                      <button
+                        onClick={handleDownloadMasterLegerSchoolExcel}
                         disabled={isExporting}
                         className="flex-1 sm:flex-initial px-5 py-2.5 text-xs font-extrabold text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 rounded-xl transition-colors flex items-center justify-center gap-2 shadow-sm shadow-emerald-600/20 cursor-pointer"
                       >
                         {isExporting ? (
                           <>
-                            <div className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin"/>
+                            <div className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
                             <span>{exportProgressText || 'Mengekspor...'}</span>
                           </>
                         ) : (
@@ -3459,22 +4098,20 @@ export default function LegerNilaiKurikulumSection({ session, activeTa, onNaviga
                     <button
                       type="button"
                       onClick={() => setTempSettings(prev => ({ ...prev, status_rapor_pts: 'buka' }))}
-                      className={`px-3 py-1.5 rounded-lg font-bold text-xs transition-all ${
-                        tempSettings.status_rapor_pts === 'buka'
+                      className={`px-3 py-1.5 rounded-lg font-bold text-xs transition-all ${tempSettings.status_rapor_pts === 'buka'
                           ? 'bg-emerald-600 text-white shadow-xs'
                           : 'text-slate-600 hover:text-slate-900'
-                      }`}
+                        }`}
                     >
                       Buka
                     </button>
                     <button
                       type="button"
                       onClick={() => setTempSettings(prev => ({ ...prev, status_rapor_pts: 'tutup' }))}
-                      className={`px-3 py-1.5 rounded-lg font-bold text-xs transition-all ${
-                        tempSettings.status_rapor_pts === 'tutup'
+                      className={`px-3 py-1.5 rounded-lg font-bold text-xs transition-all ${tempSettings.status_rapor_pts === 'tutup'
                           ? 'bg-rose-600 text-white shadow-xs'
                           : 'text-slate-600 hover:text-slate-900'
-                      }`}
+                        }`}
                     >
                       Tutup
                     </button>
@@ -3523,22 +4160,20 @@ export default function LegerNilaiKurikulumSection({ session, activeTa, onNaviga
                       <button
                         type="button"
                         onClick={() => setTempSettings(prev => ({ ...prev, show_kolom_psts: 'true' }))}
-                        className={`flex-1 py-1 text-[11px] font-bold rounded-md transition-all ${
-                          tempSettings.show_kolom_psts === 'true'
+                        className={`flex-1 py-1 text-[11px] font-bold rounded-md transition-all ${tempSettings.show_kolom_psts === 'true'
                             ? 'bg-indigo-600 text-white shadow-xs'
                             : 'text-slate-600 hover:text-slate-900'
-                        }`}
+                          }`}
                       >
                         Tampil
                       </button>
                       <button
                         type="button"
                         onClick={() => setTempSettings(prev => ({ ...prev, show_kolom_psts: 'false' }))}
-                        className={`flex-1 py-1 text-[11px] font-bold rounded-md transition-all ${
-                          tempSettings.show_kolom_psts === 'false'
+                        className={`flex-1 py-1 text-[11px] font-bold rounded-md transition-all ${tempSettings.show_kolom_psts === 'false'
                             ? 'bg-rose-600 text-white shadow-xs'
                             : 'text-slate-600 hover:text-slate-900'
-                        }`}
+                          }`}
                       >
                         Hide
                       </button>
@@ -3555,22 +4190,20 @@ export default function LegerNilaiKurikulumSection({ session, activeTa, onNaviga
                       <button
                         type="button"
                         onClick={() => setTempSettings(prev => ({ ...prev, show_kolom_psas: 'true' }))}
-                        className={`flex-1 py-1 text-[11px] font-bold rounded-md transition-all ${
-                          tempSettings.show_kolom_psas === 'true'
+                        className={`flex-1 py-1 text-[11px] font-bold rounded-md transition-all ${tempSettings.show_kolom_psas === 'true'
                             ? 'bg-indigo-600 text-white shadow-xs'
                             : 'text-slate-600 hover:text-slate-900'
-                        }`}
+                          }`}
                       >
                         Tampil
                       </button>
                       <button
                         type="button"
                         onClick={() => setTempSettings(prev => ({ ...prev, show_kolom_psas: 'false' }))}
-                        className={`flex-1 py-1 text-[11px] font-bold rounded-md transition-all ${
-                          tempSettings.show_kolom_psas === 'false'
+                        className={`flex-1 py-1 text-[11px] font-bold rounded-md transition-all ${tempSettings.show_kolom_psas === 'false'
                             ? 'bg-rose-600 text-white shadow-xs'
                             : 'text-slate-600 hover:text-slate-900'
-                        }`}
+                          }`}
                       >
                         Hide
                       </button>
@@ -3648,18 +4281,17 @@ export default function LegerNilaiKurikulumSection({ session, activeTa, onNaviga
                   {/* Option 1: Rerata Bertingkat per BAB */}
                   <label
                     onClick={() => setTempSettings(prev => ({ ...prev, metode_hitung_nilai_akhir: 'rata_rata' }))}
-                    className={`flex items-start gap-2.5 p-2.5 rounded-xl border cursor-pointer transition-all ${
-                      tempSettings.metode_hitung_nilai_akhir === 'rata_rata'
+                    className={`flex items-start gap-2.5 p-2.5 rounded-xl border cursor-pointer transition-all ${tempSettings.metode_hitung_nilai_akhir === 'rata_rata'
                         ? 'border-indigo-600 bg-indigo-50/60 shadow-2xs'
                         : 'border-slate-200 bg-white hover:bg-slate-50'
-                    }`}
+                      }`}
                   >
                     <input
                       type="radio"
                       name="metode_hitung_sekolah"
                       value="rata_rata"
                       checked={tempSettings.metode_hitung_nilai_akhir === 'rata_rata'}
-                      onChange={() => {}}
+                      onChange={() => { }}
                       className="mt-0.5 text-indigo-600 focus:ring-indigo-500"
                     />
                     <div>
@@ -3676,18 +4308,17 @@ export default function LegerNilaiKurikulumSection({ session, activeTa, onNaviga
                   {/* Option 2: Rerata Langsung Semua Nilai */}
                   <label
                     onClick={() => setTempSettings(prev => ({ ...prev, metode_hitung_nilai_akhir: 'rata_rata_langsung' }))}
-                    className={`flex items-start gap-2.5 p-2.5 rounded-xl border cursor-pointer transition-all ${
-                      tempSettings.metode_hitung_nilai_akhir === 'rata_rata_langsung'
+                    className={`flex items-start gap-2.5 p-2.5 rounded-xl border cursor-pointer transition-all ${tempSettings.metode_hitung_nilai_akhir === 'rata_rata_langsung'
                         ? 'border-purple-600 bg-purple-50/60 shadow-2xs'
                         : 'border-slate-200 bg-white hover:bg-slate-50'
-                    }`}
+                      }`}
                   >
                     <input
                       type="radio"
                       name="metode_hitung_sekolah"
                       value="rata_rata_langsung"
                       checked={tempSettings.metode_hitung_nilai_akhir === 'rata_rata_langsung'}
-                      onChange={() => {}}
+                      onChange={() => { }}
                       className="mt-0.5 text-purple-600 focus:ring-purple-500"
                     />
                     <div>
@@ -3704,18 +4335,17 @@ export default function LegerNilaiKurikulumSection({ session, activeTa, onNaviga
                   {/* Option 3: Bobot Manual per BAB */}
                   <label
                     onClick={() => setTempSettings(prev => ({ ...prev, metode_hitung_nilai_akhir: 'bobot_manual' }))}
-                    className={`flex items-start gap-2.5 p-2.5 rounded-xl border cursor-pointer transition-all ${
-                      tempSettings.metode_hitung_nilai_akhir === 'bobot_manual'
+                    className={`flex items-start gap-2.5 p-2.5 rounded-xl border cursor-pointer transition-all ${tempSettings.metode_hitung_nilai_akhir === 'bobot_manual'
                         ? 'border-amber-600 bg-amber-50/60 shadow-2xs'
                         : 'border-slate-200 bg-white hover:bg-slate-50'
-                    }`}
+                      }`}
                   >
                     <input
                       type="radio"
                       name="metode_hitung_sekolah"
                       value="bobot_manual"
                       checked={tempSettings.metode_hitung_nilai_akhir === 'bobot_manual'}
-                      onChange={() => {}}
+                      onChange={() => { }}
                       className="mt-0.5 text-amber-600 focus:ring-amber-500"
                     />
                     <div>
@@ -3732,18 +4362,17 @@ export default function LegerNilaiKurikulumSection({ session, activeTa, onNaviga
                   {/* Option 4: Rata-rata BAB + Bobot Komponen */}
                   <label
                     onClick={() => setTempSettings(prev => ({ ...prev, metode_hitung_nilai_akhir: METODE_BOBOT_KOMPONEN }))}
-                    className={`flex items-start gap-2.5 p-2.5 rounded-xl border cursor-pointer transition-all ${
-                      tempSettings.metode_hitung_nilai_akhir === METODE_BOBOT_KOMPONEN
+                    className={`flex items-start gap-2.5 p-2.5 rounded-xl border cursor-pointer transition-all ${tempSettings.metode_hitung_nilai_akhir === METODE_BOBOT_KOMPONEN
                         ? 'border-teal-600 bg-teal-50/60 shadow-2xs'
                         : 'border-slate-200 bg-white hover:bg-slate-50'
-                    }`}
+                      }`}
                   >
                     <input
                       type="radio"
                       name="metode_hitung_sekolah"
                       value={METODE_BOBOT_KOMPONEN}
                       checked={tempSettings.metode_hitung_nilai_akhir === METODE_BOBOT_KOMPONEN}
-                      onChange={() => {}}
+                      onChange={() => { }}
                       className="mt-0.5 text-teal-600 focus:ring-teal-500"
                     />
                     <div className="flex-1">
@@ -3784,7 +4413,44 @@ export default function LegerNilaiKurikulumSection({ session, activeTa, onNaviga
                   <span className="text-xs font-bold text-slate-700">Sertakan Nilai Karakter ke dalam Nilai Akhir Kognitif</span>
                 </label>
 
-                {/* Kunci Visibilitas Nilai Akhir untuk Orang Tua & Siswa */}
+                {/* Pengaturan Jumlah Angka di Belakang Koma (Pembulatan Berantai) */}
+              <div className="p-3.5 rounded-xl border border-indigo-200 bg-indigo-50/40 space-y-3">
+                <div>
+                  <span className="font-extrabold text-slate-900 block text-xs">Jumlah Angka di Belakang Koma (Pembulatan Berantai)</span>
+                  <span className="text-[11px] text-slate-600 block leading-relaxed mt-0.5">
+                    Berlaku seragam untuk seluruh guru, Leger, Master Leger, &amp; Rapor. Pembulatan selalu <strong>berantai dari kanan ke kiri</strong> (contoh pada 0 desimal: <code>95,45 → 95,5 → 96</code>).
+                  </span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-700 mb-1">Nilai Akhir Bab</label>
+                    <select
+                      value={String(tempSettings.desimal_nilai_akhir_bab ?? 'raw')}
+                      onChange={(e) => setTempSettings(prev => ({ ...prev, desimal_nilai_akhir_bab: e.target.value }))}
+                      className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-400"
+                    >
+                      <option value="raw">Asli / Eksak (tanpa pembulatan antara)</option>
+                      <option value="0">0 angka di belakang koma (Bulat berantai)</option>
+                      <option value="1">1 angka di belakang koma (Berantai)</option>
+                      <option value="2">2 angka di belakang koma (Berantai)</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-700 mb-1">Nilai Akhir</label>
+                    <select
+                      value={String(tempSettings.desimal_nilai_akhir ?? '0')}
+                      onChange={(e) => setTempSettings(prev => ({ ...prev, desimal_nilai_akhir: e.target.value }))}
+                      className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-400"
+                    >
+                      <option value="0">0 angka di belakang koma (Bulat berantai — Standar Rapor)</option>
+                      <option value="1">1 angka di belakang koma (Berantai)</option>
+                      <option value="2">2 angka di belakang koma (Berantai)</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+
+              {/* Kunci Visibilitas Nilai Akhir untuk Orang Tua & Siswa */}
                 <div className={`mt-2 p-3 rounded-xl border ${tempSettings.show_nilai_akhir_siswa_ortu === 'true' ? 'border-emerald-300 bg-emerald-50' : 'border-amber-300 bg-amber-50'}`}>
                   <div className="flex items-center justify-between gap-3">
                     <div className="min-w-0">
@@ -3809,6 +4475,47 @@ export default function LegerNilaiKurikulumSection({ session, activeTa, onNaviga
                     </button>
                   </div>
                 </div>
+                {/* Kunci Input Nilai & TP untuk Semua Guru (Per Semester) */}
+                {(() => {
+                  const tempSemMap = tempSettings.kunci_input_nilai_guru_semesters || {}
+                  const isTempSemLocked = (selectedSemesterId && Object.prototype.hasOwnProperty.call(tempSemMap, selectedSemesterId))
+                    ? Boolean(tempSemMap[selectedSemesterId])
+                    : tempSettings.kunci_input_nilai_guru === 'true'
+                  return (
+                    <div className={`mt-2 p-3 rounded-xl border ${isTempSemLocked ? 'border-rose-300 bg-rose-50' : 'border-emerald-300 bg-emerald-50'}`}>
+                      <div className="flex items-center justify-between gap-3">
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="text-xs font-extrabold text-slate-900">Kunci Input Nilai &amp; TP Guru (Semester {selectedSemNomor})</span>
+                            <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${isTempSemLocked ? 'bg-rose-600 text-white' : 'bg-emerald-600 text-white'}`}>
+                              {isTempSemLocked ? 'Dikunci' : 'Terbuka'}
+                            </span>
+                          </div>
+                          <p className="text-[11px] text-slate-600 mt-0.5 leading-relaxed">
+                            {isTempSemLocked
+                              ? `Dikunci: Penginputan Semester ${selectedSemNomor} oleh guru dikunci. Admin & Kurikulum tetap dapat mengedit dari Leger Nilai.`
+                              : `Terbuka: Guru dapat menginput dan mengubah nilai serta TP pada Semester ${selectedSemNomor}.`}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const nextMap = { ...tempSemMap }
+                            if (selectedSemesterId) nextMap[selectedSemesterId] = !isTempSemLocked
+                            setTempSettings(prev => ({
+                              ...prev,
+                              kunci_input_nilai_guru: 'false',
+                              kunci_input_nilai_guru_semesters: nextMap
+                            }))
+                          }}
+                          className={`shrink-0 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${isTempSemLocked ? 'bg-emerald-600 hover:bg-emerald-700 text-white' : 'bg-rose-600 hover:bg-rose-700 text-white'}`}
+                        >
+                          {isTempSemLocked ? 'Buka Kunci' : 'Kunci Guru'}
+                        </button>
+                      </div>
+                    </div>
+                  )
+                })()}
               </div>
             </div>
 
@@ -3875,22 +4582,20 @@ export default function LegerNilaiKurikulumSection({ session, activeTa, onNaviga
                   {/* Opsi 1: Rata-rata Langsung */}
                   <div
                     onClick={() => setTempConfigAkhir(prev => ({ ...prev, metode_hitung: 'rata_rata_langsung' }))}
-                    className={`p-3.5 rounded-xl border-2 cursor-pointer transition-all ${
-                      tempConfigAkhir.metode_hitung === 'rata_rata_langsung'
+                    className={`p-3.5 rounded-xl border-2 cursor-pointer transition-all ${tempConfigAkhir.metode_hitung === 'rata_rata_langsung'
                         ? 'border-purple-600 bg-purple-50/50 shadow-xs'
                         : 'border-slate-200 hover:border-slate-300 bg-white'
-                    }`}
+                      }`}
                   >
                     <div className="flex items-center justify-between mb-1">
                       <div className="flex items-center gap-2">
                         <span className="text-base">⚡</span>
                         <strong className="text-slate-900 text-xs sm:text-sm">Rata-rata Langsung (Semua Komponen)</strong>
                       </div>
-                      <span className={`px-2 py-0.5 rounded text-[10px] font-black uppercase ${
-                        tempConfigAkhir.metode_hitung === 'rata_rata_langsung'
+                      <span className={`px-2 py-0.5 rounded text-[10px] font-black uppercase ${tempConfigAkhir.metode_hitung === 'rata_rata_langsung'
                           ? 'bg-purple-600 text-white'
                           : 'bg-slate-100 text-slate-600'
-                      }`}>
+                        }`}>
                         Tanpa Rerata BAB
                       </span>
                     </div>
@@ -3902,22 +4607,20 @@ export default function LegerNilaiKurikulumSection({ session, activeTa, onNaviga
                   {/* Opsi 2: Rata-rata Bertingkat per BAB */}
                   <div
                     onClick={() => setTempConfigAkhir(prev => ({ ...prev, metode_hitung: 'rata_rata' }))}
-                    className={`p-3.5 rounded-xl border-2 cursor-pointer transition-all ${
-                      tempConfigAkhir.metode_hitung === 'rata_rata'
+                    className={`p-3.5 rounded-xl border-2 cursor-pointer transition-all ${tempConfigAkhir.metode_hitung === 'rata_rata'
                         ? 'border-indigo-600 bg-indigo-50/50 shadow-xs'
                         : 'border-slate-200 hover:border-slate-300 bg-white'
-                    }`}
+                      }`}
                   >
                     <div className="flex items-center justify-between mb-1">
                       <div className="flex items-center gap-2">
                         <span className="text-base">📊</span>
                         <strong className="text-slate-900 text-xs sm:text-sm">Rata-rata Bertingkat per BAB (Standar)</strong>
                       </div>
-                      <span className={`px-2 py-0.5 rounded text-[10px] font-black uppercase ${
-                        tempConfigAkhir.metode_hitung === 'rata_rata'
+                      <span className={`px-2 py-0.5 rounded text-[10px] font-black uppercase ${tempConfigAkhir.metode_hitung === 'rata_rata'
                           ? 'bg-indigo-600 text-white'
                           : 'bg-slate-100 text-slate-600'
-                      }`}>
+                        }`}>
                         Rerata per BAB
                       </span>
                     </div>
@@ -3929,22 +4632,20 @@ export default function LegerNilaiKurikulumSection({ session, activeTa, onNaviga
                   {/* Opsi 3: Bobot Manual per BAB */}
                   <div
                     onClick={() => setTempConfigAkhir(prev => ({ ...prev, metode_hitung: 'bobot_manual' }))}
-                    className={`p-3.5 rounded-xl border-2 cursor-pointer transition-all ${
-                      tempConfigAkhir.metode_hitung === 'bobot_manual'
+                    className={`p-3.5 rounded-xl border-2 cursor-pointer transition-all ${tempConfigAkhir.metode_hitung === 'bobot_manual'
                         ? 'border-amber-500 bg-amber-50/50 shadow-xs'
                         : 'border-slate-200 hover:border-slate-300 bg-white'
-                    }`}
+                      }`}
                   >
                     <div className="flex items-center justify-between mb-1">
                       <div className="flex items-center gap-2">
                         <span className="text-base">⚖️</span>
                         <strong className="text-slate-900 text-xs sm:text-sm">Bobot Manual (%)</strong>
                       </div>
-                      <span className={`px-2 py-0.5 rounded text-[10px] font-black uppercase ${
-                        tempConfigAkhir.metode_hitung === 'bobot_manual'
+                      <span className={`px-2 py-0.5 rounded text-[10px] font-black uppercase ${tempConfigAkhir.metode_hitung === 'bobot_manual'
                           ? 'bg-amber-600 text-white'
                           : 'bg-slate-100 text-slate-600'
-                      }`}>
+                        }`}>
                         Kustom Persentase
                       </span>
                     </div>
@@ -3956,20 +4657,18 @@ export default function LegerNilaiKurikulumSection({ session, activeTa, onNaviga
                   {/* Opsi 4: Rata-rata BAB + Bobot Komponen */}
                   <div
                     onClick={() => setTempConfigAkhir(prev => ({ ...prev, metode_hitung: METODE_BOBOT_KOMPONEN }))}
-                    className={`p-3.5 rounded-xl border-2 cursor-pointer transition-all ${
-                      tempConfigAkhir.metode_hitung === METODE_BOBOT_KOMPONEN
+                    className={`p-3.5 rounded-xl border-2 cursor-pointer transition-all ${tempConfigAkhir.metode_hitung === METODE_BOBOT_KOMPONEN
                         ? 'border-teal-600 bg-teal-50/50 shadow-xs'
                         : 'border-slate-200 hover:border-slate-300 bg-white'
-                    }`}
+                      }`}
                   >
                     <div className="flex items-center justify-between mb-1">
                       <div className="flex items-center gap-2">
                         <span className="text-base">🧮</span>
                         <strong className="text-slate-900 text-xs sm:text-sm">Rata-rata BAB + Bobot Komponen</strong>
                       </div>
-                      <span className={`px-2 py-0.5 rounded text-[10px] font-black uppercase ${
-                        tempConfigAkhir.metode_hitung === METODE_BOBOT_KOMPONEN ? 'bg-teal-600 text-white' : 'bg-slate-100 text-slate-600'
-                      }`}>
+                      <span className={`px-2 py-0.5 rounded text-[10px] font-black uppercase ${tempConfigAkhir.metode_hitung === METODE_BOBOT_KOMPONEN ? 'bg-teal-600 text-white' : 'bg-slate-100 text-slate-600'
+                        }`}>
                         Bab : PSTS : PSAS
                       </span>
                     </div>
@@ -4067,6 +4766,43 @@ export default function LegerNilaiKurikulumSection({ session, activeTa, onNaviga
                   </span>
                 </div>
               </label>
+
+              {/* Pengaturan Jumlah Angka di Belakang Koma (Pembulatan Berantai) */}
+              <div className="p-3.5 rounded-xl border border-indigo-200 bg-indigo-50/40 space-y-3">
+                <div>
+                  <span className="font-extrabold text-slate-900 block text-xs">Jumlah Angka di Belakang Koma (Pembulatan Berantai)</span>
+                  <span className="text-[11px] text-slate-600 block leading-relaxed mt-0.5">
+                    Berlaku seragam untuk seluruh guru, Leger, Master Leger, &amp; Rapor. Pembulatan selalu <strong>berantai dari kanan ke kiri</strong> (contoh pada 0 desimal: <code>95,45 → 95,5 → 96</code>).
+                  </span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-700 mb-1">Nilai Akhir Bab</label>
+                    <select
+                      value={String(tempSettings.desimal_nilai_akhir_bab ?? 'raw')}
+                      onChange={(e) => setTempSettings(prev => ({ ...prev, desimal_nilai_akhir_bab: e.target.value }))}
+                      className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-400"
+                    >
+                      <option value="raw">Asli / Eksak (tanpa pembulatan antara)</option>
+                      <option value="0">0 angka di belakang koma (Bulat berantai)</option>
+                      <option value="1">1 angka di belakang koma (Berantai)</option>
+                      <option value="2">2 angka di belakang koma (Berantai)</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-700 mb-1">Nilai Akhir</label>
+                    <select
+                      value={String(tempSettings.desimal_nilai_akhir ?? '0')}
+                      onChange={(e) => setTempSettings(prev => ({ ...prev, desimal_nilai_akhir: e.target.value }))}
+                      className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-400"
+                    >
+                      <option value="0">0 angka di belakang koma (Bulat berantai — Standar Rapor)</option>
+                      <option value="1">1 angka di belakang koma (Berantai)</option>
+                      <option value="2">2 angka di belakang koma (Berantai)</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
 
               {/* Kunci Visibilitas Nilai Akhir untuk Orang Tua & Siswa */}
               <div className={`p-3 rounded-xl border ${tempSettings.show_nilai_akhir_siswa_ortu === 'true' ? 'border-emerald-300 bg-emerald-50' : 'border-amber-300 bg-amber-50'}`}>
@@ -4185,11 +4921,10 @@ export default function LegerNilaiKurikulumSection({ session, activeTa, onNaviga
                           setPtsAuditSelectedClass(cls)
                           fetchPtsAuditData(cls)
                         }}
-                        className={`px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                          ptsAuditSelectedClass === cls
+                        className={`px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${ptsAuditSelectedClass === cls
                             ? 'bg-indigo-600 text-white shadow-xs'
                             : 'text-slate-600 hover:text-slate-900 hover:bg-white/60'
-                        }`}
+                          }`}
                       >
                         {cls}
                       </button>
@@ -4224,11 +4959,10 @@ export default function LegerNilaiKurikulumSection({ session, activeTa, onNaviga
                   <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 pt-1">
                     <div
                       onClick={() => setPtsAuditStatusFilter('all')}
-                      className={`p-2.5 rounded-xl border transition-all cursor-pointer ${
-                        ptsAuditStatusFilter === 'all'
+                      className={`p-2.5 rounded-xl border transition-all cursor-pointer ${ptsAuditStatusFilter === 'all'
                           ? 'bg-indigo-50 border-indigo-300 shadow-2xs'
                           : 'bg-white border-slate-200 hover:border-slate-300'
-                      }`}
+                        }`}
                     >
                       <span className="text-[10px] font-bold text-slate-500 uppercase block">Total Mapel</span>
                       <div className="text-base sm:text-lg font-black text-slate-800">{total} <span className="text-xs font-semibold text-slate-400">Mapel</span></div>
@@ -4236,11 +4970,10 @@ export default function LegerNilaiKurikulumSection({ session, activeTa, onNaviga
 
                     <div
                       onClick={() => setPtsAuditStatusFilter('confirmed')}
-                      className={`p-2.5 rounded-xl border transition-all cursor-pointer ${
-                        ptsAuditStatusFilter === 'confirmed'
+                      className={`p-2.5 rounded-xl border transition-all cursor-pointer ${ptsAuditStatusFilter === 'confirmed'
                           ? 'bg-emerald-50 border-emerald-300 shadow-2xs'
                           : 'bg-white border-slate-200 hover:border-slate-300'
-                      }`}
+                        }`}
                     >
                       <span className="text-[10px] font-bold text-emerald-700 uppercase block">Sudah Set PTS</span>
                       <div className="text-base sm:text-lg font-black text-emerald-700">{confirmed} <span className="text-xs font-semibold text-emerald-600/70">Mapel</span></div>
@@ -4248,11 +4981,10 @@ export default function LegerNilaiKurikulumSection({ session, activeTa, onNaviga
 
                     <div
                       onClick={() => setPtsAuditStatusFilter('pending')}
-                      className={`p-2.5 rounded-xl border transition-all cursor-pointer ${
-                        ptsAuditStatusFilter === 'pending'
+                      className={`p-2.5 rounded-xl border transition-all cursor-pointer ${ptsAuditStatusFilter === 'pending'
                           ? 'bg-amber-50 border-amber-300 shadow-2xs'
                           : 'bg-white border-slate-200 hover:border-slate-300'
-                      }`}
+                        }`}
                     >
                       <span className="text-[10px] font-bold text-amber-700 uppercase block">Belum Konfirmasi</span>
                       <div className="text-base sm:text-lg font-black text-amber-700">{pending} <span className="text-xs font-semibold text-amber-600/70">Mapel</span></div>
@@ -4260,11 +4992,10 @@ export default function LegerNilaiKurikulumSection({ session, activeTa, onNaviga
 
                     <div
                       onClick={() => setPtsAuditStatusFilter('missing_score')}
-                      className={`p-2.5 rounded-xl border transition-all cursor-pointer ${
-                        ptsAuditStatusFilter === 'missing_score'
+                      className={`p-2.5 rounded-xl border transition-all cursor-pointer ${ptsAuditStatusFilter === 'missing_score'
                           ? 'bg-rose-50 border-rose-300 shadow-2xs ring-1 ring-rose-400'
                           : 'bg-white border-slate-200 hover:border-slate-300'
-                      }`}
+                        }`}
                     >
                       <span className="text-[10px] font-bold text-rose-700 uppercase block">Ada Nilai Kosong (-)</span>
                       <div className="text-base sm:text-lg font-black text-rose-700">{withMissingScores} <span className="text-xs font-semibold text-rose-600/70">Mapel</span></div>
@@ -4272,11 +5003,10 @@ export default function LegerNilaiKurikulumSection({ session, activeTa, onNaviga
 
                     <div
                       onClick={() => setPtsAuditStatusFilter('no_bab')}
-                      className={`p-2.5 rounded-xl border transition-all cursor-pointer ${
-                        ptsAuditStatusFilter === 'no_bab'
+                      className={`p-2.5 rounded-xl border transition-all cursor-pointer ${ptsAuditStatusFilter === 'no_bab'
                           ? 'bg-slate-100 border-slate-300 shadow-2xs'
                           : 'bg-white border-slate-200 hover:border-slate-300'
-                      }`}
+                        }`}
                     >
                       <span className="text-[10px] font-bold text-slate-500 uppercase block">Belum Ada BAB</span>
                       <div className="text-base sm:text-lg font-black text-slate-600">{noBab} <span className="text-xs font-semibold text-slate-400">Mapel</span></div>
@@ -4351,11 +5081,10 @@ export default function LegerNilaiKurikulumSection({ session, activeTa, onNaviga
                                   </div>
                                   <div className="flex items-center gap-1.5 mt-0.5">
                                     <span className="text-[10px] text-slate-400 font-medium">Guru:</span>
-                                    <span className={`text-[11px] font-semibold ${
-                                      r.guruNama === 'Belum Ditugaskan'
+                                    <span className={`text-[11px] font-semibold ${r.guruNama === 'Belum Ditugaskan'
                                         ? 'text-rose-500 italic'
                                         : 'text-indigo-700'
-                                    }`}>
+                                      }`}>
                                       {r.guruNama}
                                     </span>
                                   </div>
@@ -4458,13 +5187,12 @@ export default function LegerNilaiKurikulumSection({ session, activeTa, onNaviga
                                       )
                                     }}
                                     disabled={r.availableBabs.length === 0}
-                                    className={`px-3 py-1.5 rounded-xl font-bold text-xs transition-all shadow-2xs flex items-center justify-center gap-1.5 mx-auto ${
-                                      r.availableBabs.length === 0
+                                    className={`px-3 py-1.5 rounded-xl font-bold text-xs transition-all shadow-2xs flex items-center justify-center gap-1.5 mx-auto ${r.availableBabs.length === 0
                                         ? 'bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed opacity-60'
                                         : isConfirmed
-                                        ? 'bg-white text-indigo-700 border border-indigo-200 hover:bg-indigo-50 cursor-pointer'
-                                        : 'bg-indigo-600 hover:bg-indigo-700 text-white cursor-pointer'
-                                    }`}
+                                          ? 'bg-white text-indigo-700 border border-indigo-200 hover:bg-indigo-50 cursor-pointer'
+                                          : 'bg-indigo-600 hover:bg-indigo-700 text-white cursor-pointer'
+                                      }`}
                                     title={
                                       r.availableBabs.length === 0
                                         ? 'Belum ada materi BAB yang dibuat'
@@ -4545,11 +5273,10 @@ export default function LegerNilaiKurikulumSection({ session, activeTa, onNaviga
                     <div className="p-3.5 rounded-xl bg-indigo-50 border border-indigo-200/70 text-indigo-900 space-y-1.5">
                       <div className="font-bold text-xs flex items-center justify-between">
                         <span>Batas Maksimal Rapor: {maxLimit} BAB</span>
-                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
-                          tempAuditSelectedBabs.length === maxLimit
+                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${tempAuditSelectedBabs.length === maxLimit
                             ? 'bg-amber-100 text-amber-800 border border-amber-300'
                             : 'bg-indigo-100 text-indigo-800'
-                        }`}>
+                          }`}>
                           Terpilih: {tempAuditSelectedBabs.length} / {maxLimit}
                         </span>
                       </div>
@@ -4591,13 +5318,12 @@ export default function LegerNilaiKurikulumSection({ session, activeTa, onNaviga
                           return (
                             <label
                               key={bab}
-                              className={`flex items-center justify-between p-3 rounded-xl border transition-all cursor-pointer ${
-                                isChecked
+                              className={`flex items-center justify-between p-3 rounded-xl border transition-all cursor-pointer ${isChecked
                                   ? 'bg-indigo-50/70 border-indigo-300 text-indigo-950 font-bold'
                                   : disabled
-                                  ? 'bg-slate-50 border-slate-200 text-slate-400 opacity-60 cursor-not-allowed'
-                                  : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
-                              }`}
+                                    ? 'bg-slate-50 border-slate-200 text-slate-400 opacity-60 cursor-not-allowed'
+                                    : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                                }`}
                             >
                               <div className="flex items-center gap-2.5">
                                 <input
@@ -4776,6 +5502,265 @@ export default function LegerNilaiKurikulumSection({ session, activeTa, onNaviga
             </div>
           </div>
         </div>
+      )}
+
+      {/* ─── MODAL EDIT / TAMBAH TP OLEH ADMIN & KURIKULUM ────────────────── */}
+      {editingTpModal && typeof document !== 'undefined' && createPortal(
+        <div
+          className="fixed inset-0 z-[9999] bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => !savingTpModal && setEditingTpModal(null)}
+        >
+          <div
+            className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-lg overflow-hidden animate-in fade-in zoom-in-95 duration-200"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-5 py-4 bg-[#0F3460] text-white flex items-center justify-between">
+              <div>
+                <h3 className="text-sm font-extrabold">
+                  {editingTpModal.isNew ? 'Tambah Komponen TP Baru (Admin / Kurikulum)' : `Edit TP: ${editingTpModal.nama}`}
+                </h3>
+                <p className="text-[11px] text-sky-200 mt-0.5">
+                  {curMapelNama} • Kelas {activeTabKelas}
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={savingTpModal}
+                onClick={() => setEditingTpModal(null)}
+                className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white transition-colors cursor-pointer"
+              >
+                <IconClose />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-3.5 text-xs text-slate-700">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">BAB / Lingkup Materi</label>
+                  <input
+                    type="text"
+                    value={editingTpModal.bab_nama}
+                    onChange={(e) => setEditingTpModal(prev => ({ ...prev, bab_nama: e.target.value }))}
+                    placeholder="Contoh: BAB 1"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 font-semibold text-slate-800 outline-none focus:border-indigo-500"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Nama Kolom / TP</label>
+                  <input
+                    type="text"
+                    value={editingTpModal.nama}
+                    onChange={(e) => setEditingTpModal(prev => ({ ...prev, nama: e.target.value }))}
+                    placeholder="Contoh: TP 1"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 font-semibold text-slate-800 outline-none focus:border-indigo-500"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="font-bold text-slate-700">Deskripsi Capaian TP</label>
+                  <span className={`text-[10.5px] font-bold ${String(editingTpModal.deskripsi || '').trim().length > 100 ? 'text-rose-600' : 'text-slate-400'}`}>
+                    {String(editingTpModal.deskripsi || '').trim().length}/100 karakter (aturan e-Rapor)
+                  </span>
+                </div>
+                <textarea
+                  rows={3}
+                  value={editingTpModal.deskripsi}
+                  onChange={(e) => setEditingTpModal(prev => ({ ...prev, deskripsi: e.target.value }))}
+                  placeholder="Tulis deskripsi Tujuan Pembelajaran..."
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-slate-800 outline-none focus:border-indigo-500 resize-none"
+                />
+              </div>
+
+              <div className="w-32">
+                <label className="block font-bold text-slate-700 mb-1">Bobot</label>
+                <input
+                  type="number"
+                  min="0.1"
+                  step="0.1"
+                  value={editingTpModal.bobot}
+                  onChange={(e) => setEditingTpModal(prev => ({ ...prev, bobot: e.target.value }))}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 font-bold text-slate-800 outline-none focus:border-indigo-500"
+                />
+              </div>
+            </div>
+
+            <div className="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-2">
+              <div>
+                {!editingTpModal.isNew && (
+                  <button
+                    type="button"
+                    disabled={savingTpModal}
+                    onClick={handleDeleteEditingTp}
+                    className="px-3 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-extrabold cursor-pointer disabled:opacity-50"
+                  >
+                    Hapus TP
+                  </button>
+                )}
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={savingTpModal}
+                  onClick={() => setEditingTpModal(null)}
+                  className="px-3.5 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-200 cursor-pointer"
+                >
+                  Batal
+                </button>
+                <button
+                  type="button"
+                  disabled={savingTpModal}
+                  onClick={handleSaveEditingTp}
+                  className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold cursor-pointer disabled:opacity-50"
+                >
+                  {savingTpModal ? 'Menyimpan...' : editingTpModal.isNew ? 'Tambah TP' : 'Simpan Perubahan'}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>,
+        document.body
+      )}
+
+      {/* ─── MODAL KONFIRMASI KUNCI INPUT GURU (CUSTOM ELEGAN) ──────────────── */}
+      {teacherLockConfirmOpen && typeof document !== 'undefined' && createPortal(
+        (() => {
+          const willLock = !isTeacherInputLockedCurrentSem
+          return (
+            <div
+              className="fixed inset-0 z-[10000] bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4"
+              onClick={() => !togglingTeacherLock && setTeacherLockConfirmOpen(false)}
+            >
+              <div
+                className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-md overflow-hidden animate-in fade-in zoom-in-95 duration-150"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className={`px-5 py-4 flex items-center gap-3 ${willLock ? 'bg-rose-600 text-white' : 'bg-emerald-600 text-white'}`}>
+                  <div className="w-9 h-9 rounded-xl bg-white/20 flex items-center justify-center shrink-0">
+                    {willLock ? (
+                      <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                        <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
+                        <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+                      </svg>
+                    ) : (
+                      <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                        <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
+                        <path d="M7 11V7a5 5 0 0 1 9.9-1" />
+                      </svg>
+                    )}
+                  </div>
+                  <div className="min-w-0">
+                    <h3 className="text-sm font-extrabold tracking-tight">
+                      {willLock ? `Kunci Penginputan Guru Semester ${selectedSemNomor}?` : `Buka Penginputan Guru Semester ${selectedSemNomor}?`}
+                    </h3>
+                    <p className="text-[11px] opacity-90">
+                      Berlaku untuk seluruh guru pada Semester {selectedSemNomor}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="p-5 space-y-3 text-xs text-slate-700">
+                  {willLock ? (
+                    <>
+                      <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-900 space-y-1.5 leading-relaxed">
+                        <div className="font-extrabold">Saat penguncian Semester {selectedSemNomor} aktif:</div>
+                        <ul className="list-disc pl-4 space-y-1 text-[11.5px]">
+                          <li>Di halaman Input Nilai Guru akan muncul ikon gembok dengan keterangan: <em>"Penginputan Semester {selectedSemNomor} telah dikunci oleh Kurikulum"</em>.</li>
+                          <li>Guru tidak bisa menambah/mengubah nilai, BAB, TP, impor Excel, tarik CBT, atau katrol pada Semester {selectedSemNomor}.</li>
+                          <li>Guru tetap dapat melihat nilai, mengekspor Excel, dan pratinjau e-Rapor.</li>
+                        </ul>
+                      </div>
+                      <div className="p-2.5 rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-900 text-[11.5px] leading-relaxed">
+                        <strong>Admin &amp; Kurikulum</strong> tetap dapat mengedit nilai maupun TP kapan saja menggunakan tombol <strong>Gembok Edit</strong> di halaman Leger Nilai ini.
+                      </div>
+                    </>
+                  ) : (
+                    <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-[11.5px] leading-relaxed">
+                      Semua guru mata pelajaran dapat kembali menginput dan mengubah nilai serta TP pada <strong>Semester {selectedSemNomor}</strong> seperti biasa.
+                    </div>
+                  )}
+                </div>
+
+                <div className="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2">
+                  <button
+                    type="button"
+                    disabled={togglingTeacherLock}
+                    onClick={() => setTeacherLockConfirmOpen(false)}
+                    className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-200 transition-colors cursor-pointer disabled:opacity-50"
+                  >
+                    Batal
+                  </button>
+                  <button
+                    type="button"
+                    disabled={togglingTeacherLock}
+                    onClick={executeToggleTeacherInputLock}
+                    className={`px-4 py-2 rounded-xl text-white text-xs font-extrabold transition-colors flex items-center gap-2 cursor-pointer disabled:opacity-60 ${willLock ? 'bg-rose-600 hover:bg-rose-700' : 'bg-emerald-600 hover:bg-emerald-700'
+                      }`}
+                  >
+                    {togglingTeacherLock && (
+                      <div className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                    )}
+                    <span>{willLock ? `Ya, Kunci Semester ${selectedSemNomor}` : `Ya, Buka Semester ${selectedSemNomor}`}</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          )
+        })(),
+        document.body
+      )}
+
+      {/* ─── MODAL KONFIRMASI HAPUS TP (CUSTOM ELEGAN) ──────────────────────── */}
+      {deleteTpConfirmOpen && editingTpModal && typeof document !== 'undefined' && createPortal(
+        <div
+          className="fixed inset-0 z-[10001] bg-slate-950/65 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => !savingTpModal && setDeleteTpConfirmOpen(false)}
+        >
+          <div
+            className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-md overflow-hidden animate-in fade-in zoom-in-95 duration-150"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-5 py-4 bg-rose-600 text-white flex items-center gap-3">
+              <div className="w-9 h-9 rounded-xl bg-white/20 flex items-center justify-center shrink-0">
+                <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5">
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                </svg>
+              </div>
+              <div>
+                <h3 className="text-sm font-extrabold">Hapus Komponen TP Ini?</h3>
+                <p className="text-[11px] opacity-90">{editingTpModal.bab_nama} • {editingTpModal.nama}</p>
+              </div>
+            </div>
+
+            <div className="p-5 text-xs text-slate-700 leading-relaxed">
+              Seluruh nilai siswa yang tersimpan pada komponen <strong>{editingTpModal.nama}</strong> ({editingTpModal.bab_nama}) akan ikut terhapus secara permanen.
+            </div>
+
+            <div className="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                disabled={savingTpModal}
+                onClick={() => setDeleteTpConfirmOpen(false)}
+                className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-200 transition-colors cursor-pointer"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                disabled={savingTpModal}
+                onClick={executeDeleteEditingTp}
+                className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold transition-colors flex items-center gap-2 cursor-pointer disabled:opacity-60"
+              >
+                {savingTpModal && (
+                  <div className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                )}
+                <span>Ya, Hapus TP</span>
+              </button>
+            </div>
+          </div>
+        </div>,
+        document.body
       )}
     </div>
   )

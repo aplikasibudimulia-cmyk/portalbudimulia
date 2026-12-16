@@ -4,6 +4,7 @@ import { Capacitor } from '@capacitor/core'
 import { supabase } from '../supabaseClient'
 import { logActivity } from '../utils/logger'
 import { getSemesterAktif } from '../utils/semesterUtils'
+import { fetchHiddenKelasSet, isHiddenKelas } from '../utils/kelasHelper'
 import { useConfirm } from '../utils/useConfirm'
 import { downloadFile } from '../utils/fileDownloader'
 import CbtBuatPenilaianModal from './cbt/CbtBuatPenilaianModal'
@@ -12,7 +13,8 @@ import KatrolNilaiModal from './KatrolNilaiModal'
 import EraporSmpModal from './EraporSmpModal'
 import ChatSiswaNilaiModal from './ChatSiswaNilaiModal'
 import { useThemeMode } from './ThemeModeToggle'
-import { METODE_BOBOT_KOMPONEN, DEFAULT_BOBOT_KOMPONEN, parseBobotKomponen, bobotToBobotDetail, hitungBobotKomponen, describeBobotKomponen, isRegularBab, isPstsBab, roundNilaiAkhir } from '../utils/nilaiAkhirKomponen'
+import { METODE_BOBOT_KOMPONEN, DEFAULT_BOBOT_KOMPONEN, DEFAULT_PRESISI_DESIMAL, parseBobotKomponen, parsePresisiDesimal, bobotToBobotDetail, hitungBobotKomponen, describeBobotKomponen, isRegularBab, isPstsBab, roundNilaiAkhir, excelCascadeRoundFormula, isKarakterKomponen, getNilaiByNisn } from '../utils/nilaiAkhirKomponen'
+import { syncEraporKonfirmasiForTeacher } from '../utils/eraporKonfirmasiSync'
 import {
   getPredikatKarakter,
   parseKarakterDeskripsi,
@@ -66,30 +68,6 @@ const removePendingGradeFromStorage = (komponenId, nisn) => {
     console.warn('LocalStorage error:', e)
   }
 }
-
-// Helper to identify character assessment components (Nilai Karakter / NIK / NK / Sikap)
-const isKarakterKomponen = (nama, deskripsi = '') => {
-  const n = (nama || '').toUpperCase().trim();
-  const d = (deskripsi || '').toUpperCase().trim();
-  return (
-    n.includes('KARAKTER') ||
-    n.includes('SIKAP') ||
-    n === 'NK' ||
-    n.startsWith('NK ') ||
-    n.startsWith('NK-') ||
-    n.startsWith('NK_') ||
-    n.includes('N. KARAKTER') ||
-    n.includes('N.KARAKTER') ||
-    n.startsWith('N. KARAKTER') ||
-    n === 'NIK' ||
-    n.startsWith('NIK ') ||
-    n.startsWith('NIK-') ||
-    n.startsWith('NIK_') ||
-    n.includes('N. INDIKATOR') ||
-    n.includes('INDIKATOR KARAKTER') ||
-    d.includes('INDIKATOR_KARAKTER')
-  );
-};
 
 // Helper to identify Sumatif components (PSTS / PSAS / PSAT)
 const isSumatif = (name) => {
@@ -160,6 +138,32 @@ export default function NilaiGuruSection({ session, activeTa }) {
   }, [])
   const saveTimeoutRef = useRef({})
   const justFocusedCellRef = useRef(null)
+  const eraporSyncTimerRef = useRef(null)
+
+  const scheduleEraporKonfirmasiSync = useCallback(() => {
+    const semId = selectedSemesterId
+    const mapId = selectedMapelId
+    const gId = session?.id
+    const kls = activeTabKelasRef.current || activeTabKelas
+    const taId = activeTa?.id || null
+    if (!semId || !mapId || !gId) return
+    if (eraporSyncTimerRef.current) clearTimeout(eraporSyncTimerRef.current)
+    eraporSyncTimerRef.current = setTimeout(() => {
+      syncEraporKonfirmasiForTeacher({
+        semesterId: semId,
+        guruId: gId,
+        mapelId: mapId,
+        kelas: kls,
+        activeTaId: taId
+      })
+    }, 1200)
+  }, [selectedSemesterId, selectedMapelId, session?.id, activeTabKelas, activeTa?.id])
+
+  useEffect(() => {
+    return () => {
+      if (eraporSyncTimerRef.current) clearTimeout(eraporSyncTimerRef.current)
+    }
+  }, [])
 
   // Cegah scroll / mouse wheel merubah angka input secara tidak sengaja
   useEffect(() => {
@@ -469,6 +473,13 @@ export default function NilaiGuruSection({ session, activeTa }) {
     fetchMapelFallback()
   }, [session?.id, session?.guru_mapel_raw])
 
+  const [hiddenKelasSet, setHiddenKelasSet] = useState(new Set())
+  useEffect(() => {
+    let active = true
+    fetchHiddenKelasSet(supabase, activeTa?.id).then(s => { if (active) setHiddenKelasSet(s) })
+    return () => { active = false }
+  }, [activeTa?.id])
+
   const mapelRaw = (localMapelRaw.length > 0 ? localMapelRaw : (session?.guru_mapel_raw || [])).filter(m => !m.tahun_ajaran_id || !activeTa || m.tahun_ajaran_id == activeTa?.id)
   const uniqueMapels = mapelRaw.reduce((acc, m) => {
     const id = m.mata_pelajaran_id
@@ -476,10 +487,10 @@ export default function NilaiGuruSection({ session, activeTa }) {
     if (id && nama && !acc.find(x => x.id === id)) acc.push({ id, nama })
     return acc
   }, [])
-  // activeTargetKelas = ONLY from guru's actual assignments (mapelRaw), never from stale component data
+  // activeTargetKelas = ONLY from guru's actual assignments (mapelRaw), excluding hidden classes
   const uniqueClassesForMapel = [...new Set(
     mapelRaw.filter(m => m.mata_pelajaran_id === selectedMapelId).map(m => m.kelas)
-  )].filter(Boolean).sort()
+  )].filter(c => c && !isHiddenKelas(c, hiddenKelasSet)).sort()
   const activeTargetKelas = uniqueClassesForMapel
   // Extract unique rombel numbers (7, 8, 9) from class names like "7A", "7B"
   const uniqueRombels = [...new Set(uniqueClassesForMapel.map(c => c.replace(/\D/g, '')))].sort()
@@ -551,8 +562,27 @@ export default function NilaiGuruSection({ session, activeTa }) {
     show_kolom_psts: 'true',
     show_kolom_psas: 'true',
     rapor_max_lingkup: 3,
-    rapor_max_tp_per_lingkup: 3
+    rapor_max_tp_per_lingkup: 3,
+    kunci_input_nilai_guru: 'false',
+    kunci_input_nilai_guru_semesters: {}
   })
+  const activeSemNomor = useMemo(() => {
+    const found = (semesters || []).find(s => String(s.id) === String(selectedSemesterId))
+    return found?.nomor || 1
+  }, [semesters, selectedSemesterId])
+  const lockedNoticeText = `Penginputan Semester ${activeSemNomor} telah dikunci oleh Kurikulum.`
+  const lockedNoticeTextRef = useRef(lockedNoticeText)
+  lockedNoticeTextRef.current = lockedNoticeText
+  const isInputLockedByAdmin = useMemo(() => {
+    const semMap = raporSettings.kunci_input_nilai_guru_semesters || {}
+    if (selectedSemesterId && Object.prototype.hasOwnProperty.call(semMap, selectedSemesterId)) {
+      return Boolean(semMap[selectedSemesterId])
+    }
+    return raporSettings.kunci_input_nilai_guru === 'true'
+  }, [raporSettings.kunci_input_nilai_guru, raporSettings.kunci_input_nilai_guru_semesters, selectedSemesterId])
+  const isInputLockedByAdminRef = useRef(false)
+  isInputLockedByAdminRef.current = isInputLockedByAdmin
+  const [showLockPopover, setShowLockPopover] = useState(false)
   const [showPtsSelectionModal, setShowPtsSelectionModal] = useState(false)
   const [tempSelectedPtsBabs, setTempSelectedPtsBabs] = useState([])
   const [savingPtsSelection, setSavingPtsSelection] = useState(false)
@@ -567,17 +597,28 @@ export default function NilaiGuruSection({ session, activeTa }) {
           'show_kolom_psts',
           'show_kolom_psas',
           'rapor_max_lingkup',
-          'rapor_max_tp_per_lingkup'
+          'rapor_max_tp_per_lingkup',
+          'kunci_input_nilai_guru',
+          'kunci_input_nilai_guru_semesters'
         ])
       if (data && data.length > 0) {
         const map = {}
         data.forEach(d => { map[d.setting_key] = d.setting_value })
+        let parsedSemMap = {}
+        if (map.kunci_input_nilai_guru_semesters) {
+          try {
+            const p = JSON.parse(map.kunci_input_nilai_guru_semesters)
+            if (p && typeof p === 'object') parsedSemMap = p
+          } catch {}
+        }
         setRaporSettings({
           status_rapor_pts: map.status_rapor_pts || 'tutup',
           show_kolom_psts: map.show_kolom_psts !== undefined ? map.show_kolom_psts : 'true',
           show_kolom_psas: map.show_kolom_psas !== undefined ? map.show_kolom_psas : 'true',
           rapor_max_lingkup: map.rapor_max_lingkup ? parseInt(map.rapor_max_lingkup, 10) : 3,
-          rapor_max_tp_per_lingkup: map.rapor_max_tp_per_lingkup ? parseInt(map.rapor_max_tp_per_lingkup, 10) : 3
+          rapor_max_tp_per_lingkup: map.rapor_max_tp_per_lingkup ? parseInt(map.rapor_max_tp_per_lingkup, 10) : 3,
+          kunci_input_nilai_guru: map.kunci_input_nilai_guru === 'true' ? 'true' : 'false',
+          kunci_input_nilai_guru_semesters: parsedSemMap
         })
       }
     } catch (err) {
@@ -585,9 +626,38 @@ export default function NilaiGuruSection({ session, activeTa }) {
     }
   }, [])
 
+  const fetchConfigAkhirRef = useRef(null)
+
   useEffect(() => {
     fetchRaporSettings()
-  }, [fetchRaporSettings])
+
+    const lockChannel = supabase
+      .channel(`nilai-guru-settings-lock-${session?.id || 'anon'}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'pengaturan_sekolah' }, () => {
+        fetchRaporSettings()
+        fetchConfigAkhirRef.current?.()
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'nilai_akhir_config' }, () => {
+        fetchConfigAkhirRef.current?.()
+      })
+      .subscribe()
+
+    const refreshSettings = () => {
+      if (document.visibilityState === 'hidden') return
+      fetchRaporSettings()
+      fetchConfigAkhirRef.current?.()
+    }
+    window.addEventListener('ebudimulia:nilai_updated', refreshSettings)
+    window.addEventListener('focus', refreshSettings)
+    document.addEventListener('visibilitychange', refreshSettings)
+
+    return () => {
+      window.removeEventListener('ebudimulia:nilai_updated', refreshSettings)
+      window.removeEventListener('focus', refreshSettings)
+      document.removeEventListener('visibilitychange', refreshSettings)
+      supabase.removeChannel(lockChannel)
+    }
+  }, [fetchRaporSettings, session?.id])
 
   const isPstsOrPsas = useCallback((babName) => {
     const u = (babName || '').toUpperCase()
@@ -927,17 +997,19 @@ export default function NilaiGuruSection({ session, activeTa }) {
     let masterMetode = 'rata_rata'
     let masterIncludeKar = false
     let masterBobotKomp = { ...DEFAULT_BOBOT_KOMPONEN }
+    let masterPresisi = { ...DEFAULT_PRESISI_DESIMAL }
     try {
       const { data: setts } = await supabase
         .from('pengaturan_sekolah')
         .select('setting_key, setting_value')
-        .in('setting_key', ['metode_hitung_nilai_akhir', 'include_karakter_nilai_akhir', 'bobot_nilai_akhir_bab', 'bobot_nilai_akhir_psts', 'bobot_nilai_akhir_psas'])
+        .in('setting_key', ['metode_hitung_nilai_akhir', 'include_karakter_nilai_akhir', 'bobot_nilai_akhir_bab', 'bobot_nilai_akhir_psts', 'bobot_nilai_akhir_psas', 'desimal_nilai_akhir_bab', 'desimal_nilai_akhir'])
       if (setts && setts.length > 0) {
         const smap = {}
         setts.forEach(s => { smap[s.setting_key] = s.setting_value })
         if (smap.metode_hitung_nilai_akhir) masterMetode = smap.metode_hitung_nilai_akhir
         if (smap.include_karakter_nilai_akhir === 'true') masterIncludeKar = true
         masterBobotKomp = parseBobotKomponen(smap)
+        masterPresisi = parsePresisiDesimal(smap)
       }
     } catch (e) {
       console.warn('Gagal memuat pengaturan_sekolah untuk nilai akhir:', e)
@@ -994,10 +1066,15 @@ export default function NilaiGuruSection({ session, activeTa }) {
       metode_hitung: effectiveMetode,
       bobot_detail: mergedBobot,
       include_karakter: effectiveIncludeKar,
+      presisi_desimal: masterPresisi,
       is_visible: data?.is_visible ?? false,
       is_locked: true
     })
   }
+
+  useEffect(() => {
+    fetchConfigAkhirRef.current = fetchConfigAkhir
+  })
 
   const fetchSemesters = async () => {
     const { data } = await supabase.from('semester')
@@ -1156,11 +1233,15 @@ export default function NilaiGuruSection({ session, activeTa }) {
   const fetchNilai = async (isManual = false, targetKelasParam = activeTabKelas) => {
     const targetKelas = targetKelasParam || activeTabKelas
     const ids = classKomponenRaw.map(k => k.id)
-    const nisnList = students.map(s => String(s.nisn))
+    const nisnList = students.map(s => String(s.nisn || '').trim()).filter(Boolean)
     if (ids.length === 0 || nisnList.length === 0) {
       if (targetKelas && activeTabKelasRef.current === targetKelas) setLoadedNilaiKelas(targetKelas)
       return
     }
+    const queryNisns = Array.from(new Set(nisnList.flatMap(raw => {
+      const noZero = raw.replace(/^0+/, '')
+      return [raw, noZero, noZero ? '0' + noZero : ''].filter(Boolean)
+    })))
     if (isManual) setRefreshingNilai(true)
 
     try {
@@ -1170,30 +1251,48 @@ export default function NilaiGuruSection({ session, activeTa }) {
         await supabase.auth.refreshSession().catch(() => { })
       }
 
-      let { data, error } = await supabase
-        .from('nilai_siswa')
-        .select('*')
-        .in('komponen_id', ids)
-        .in('siswa_nisn', nisnList)
-
-      if (error) {
-        console.warn('[NilaiGuru] Error fetching grades, attempting session refresh:', error)
-        await supabase.auth.refreshSession().catch(() => { })
-        const { data: retryData } = await supabase
+      const data = []
+      const pageSize = 1000
+      let from = 0
+      while (true) {
+        let { data: batch, error } = await supabase
           .from('nilai_siswa')
           .select('*')
           .in('komponen_id', ids)
-          .in('siswa_nisn', nisnList)
-        if (retryData) data = retryData
+          .in('siswa_nisn', queryNisns)
+          .range(from, from + pageSize - 1)
+
+        if (error) {
+          console.warn('[NilaiGuru] Error fetching grades, attempting session refresh:', error)
+          await supabase.auth.refreshSession().catch(() => { })
+          const { data: retryData } = await supabase
+            .from('nilai_siswa')
+            .select('*')
+            .in('komponen_id', ids)
+            .in('siswa_nisn', queryNisns)
+            .range(from, from + pageSize - 1)
+          batch = retryData
+        }
+
+        if (!batch || batch.length === 0) break
+        data.push(...batch)
+        if (batch.length < pageSize) break
+        from += pageSize
       }
 
       if (activeTabKelasRef.current !== targetKelas) return
 
       const map = {}
-        ; (data || []).forEach(n => {
-          if (!map[n.komponen_id]) map[n.komponen_id] = {}
-          map[n.komponen_id][n.siswa_nisn] = n.nilai
-        })
+      for (let i = 0; i < data.length; i++) {
+        const n = data[i]
+        if (!map[n.komponen_id]) map[n.komponen_id] = {}
+        const sn = String(n.siswa_nisn || '').trim()
+        map[n.komponen_id][sn] = n.nilai
+        const noZero = sn.replace(/^0+/, '')
+        if (noZero && noZero !== sn && map[n.komponen_id][noZero] === undefined) {
+          map[n.komponen_id][noZero] = n.nilai
+        }
+      }
       setNilaiData(map)
       if (targetKelas) setLoadedNilaiKelas(targetKelas)
 
@@ -1311,6 +1410,8 @@ export default function NilaiGuruSection({ session, activeTa }) {
 
       if (remaining.length < myPending.length) {
         fetchNilaiRef.current?.()
+        window.dispatchEvent(new CustomEvent('ebudimulia:nilai_updated'))
+        scheduleEraporKonfirmasiSync()
       }
     } catch (err) {
       console.warn('Error syncing pending grades:', err)
@@ -1365,6 +1466,10 @@ export default function NilaiGuruSection({ session, activeTa }) {
 
   // ─── Handlers ─────────────────────────────────────────────────────────────
   const handleAddBab = async () => {
+    if (isInputLockedByAdminRef.current) {
+      alert(lockedNoticeTextRef.current)
+      return
+    }
     const classesForRombel = uniqueClassesForMapel.filter(c => c.replace(/\D/g, '') === newBabRombel)
 
     if (!newBabNama.trim() || !newBabRombel || classesForRombel.length === 0) {
@@ -1440,6 +1545,10 @@ export default function NilaiGuruSection({ session, activeTa }) {
     setNewBabNama('')
   }
   const handleAddTp = async () => {
+    if (isInputLockedByAdminRef.current) {
+      alert(lockedNoticeTextRef.current)
+      return
+    }
     if (!newTpNama.trim() || !addingTpToBab || newTpTargetKelas.length === 0) {
       alert('Nama TP dan kelas target harus diisi!');
       return;
@@ -1507,6 +1616,10 @@ export default function NilaiGuruSection({ session, activeTa }) {
   }
 
   const handleSaveKarakterConfig = async ({ elemenNama, subIndikatorNama, deskripsi, targetClasses, isEdit, komponenId }) => {
+    if (isInputLockedByAdminRef.current) {
+      alert(lockedNoticeTextRef.current)
+      return
+    }
     setSavingKarakter(true)
     try {
       // Check if an N. Karakter already exists in this BAB specifically for current rombel
@@ -1568,6 +1681,10 @@ export default function NilaiGuruSection({ session, activeTa }) {
 
   // ─── Reorder TP Handlers (Memindahkan Urutan Slot TP) ───────────────────────
   const handleMoveTp = async (babNama, sourceKompId, targetIndex) => {
+    if (isInputLockedByAdminRef.current) {
+      alert(lockedNoticeTextRef.current)
+      return
+    }
     // Regular TPs for this bab sorted in current order
     const pool = classKomponen.length > 0 ? classKomponen : komponen
     const babTps = pool
@@ -1626,6 +1743,10 @@ export default function NilaiGuruSection({ session, activeTa }) {
   }
 
   const handleAddTpAndCreateCbt = async () => {
+    if (isInputLockedByAdminRef.current) {
+      alert(lockedNoticeTextRef.current)
+      return
+    }
     if (!newTpNama.trim() || !addingTpToBab || newTpTargetKelas.length === 0) {
       alert('Nama TP dan kelas target harus diisi!')
       return
@@ -1686,6 +1807,10 @@ export default function NilaiGuruSection({ session, activeTa }) {
 
   // ─── Tarik Nilai dari CBT ───────────────────────────────────────────────────
   const handleOpenTarikCbtModal = async () => {
+    if (isInputLockedByAdminRef.current) {
+      alert(lockedNoticeTextRef.current)
+      return
+    }
     setShowTarikCbtModal(true)
     setLoadingCbtData(true)
     setSelectedCbtSesiId('')
@@ -1781,6 +1906,10 @@ export default function NilaiGuruSection({ session, activeTa }) {
   }
 
   const handleSaveTarikCbt = async () => {
+    if (isInputLockedByAdminRef.current) {
+      alert(lockedNoticeTextRef.current)
+      return
+    }
     if (!selectedCbtTargetKomponenId) {
       alert('Silakan pilih TP / Komponen tujuan penyimpanan nilai!')
       return
@@ -1841,6 +1970,10 @@ export default function NilaiGuruSection({ session, activeTa }) {
 
 
   const handleDeleteKomponen = async (id) => {
+    if (isInputLockedByAdminRef.current) {
+      alert(lockedNoticeTextRef.current)
+      return
+    }
     const targetKomp = komponen.find(k => k.id === id)
     if (targetKomp && isPstsOrPsas(targetKomp.bab_nama || targetKomp.nama)) {
       alert('Komponen Sumatif dikontrol langsung oleh Kurikulum dan tidak dapat dihapus.')
@@ -1861,6 +1994,10 @@ export default function NilaiGuruSection({ session, activeTa }) {
   }
 
   const handleToggleVisible = async (komp) => {
+    if (isInputLockedByAdminRef.current) {
+      alert(lockedNoticeTextRef.current)
+      return
+    }
     if (isPstsOrPsas(komp.bab_nama || komp.nama)) {
       alert('Visibilitas kolom Sumatif dikontrol langsung oleh Kurikulum.')
       return
@@ -1885,6 +2022,10 @@ export default function NilaiGuruSection({ session, activeTa }) {
 
   // Toggle visibility for an entire BAB (all TPs at once)
   const handleToggleBabVisible = async (babNama) => {
+    if (isInputLockedByAdminRef.current) {
+      alert(lockedNoticeTextRef.current)
+      return
+    }
     if (isPstsOrPsas(babNama)) {
       alert('Visibilitas BAB Sumatif dikontrol langsung oleh Kurikulum.')
       return
@@ -1915,6 +2056,10 @@ export default function NilaiGuruSection({ session, activeTa }) {
   }
 
   const handleSaveEditTp = async () => {
+    if (isInputLockedByAdminRef.current) {
+      alert(lockedNoticeTextRef.current)
+      return
+    }
     if (!selectedTpToManage) return
     const descTrimmed = String(editTpData.deskripsi || '').trim()
     if (descTrimmed.length > 100) {
@@ -1968,6 +2113,10 @@ export default function NilaiGuruSection({ session, activeTa }) {
   }
 
   const handleSaveEditBab = async () => {
+    if (isInputLockedByAdminRef.current) {
+      alert(lockedNoticeTextRef.current)
+      return
+    }
     if (!selectedBabToManage || !editBabName.trim()) return
     const updates = komponen.filter(k => k.bab_nama === selectedBabToManage)
     for (const k of updates) {
@@ -1978,6 +2127,10 @@ export default function NilaiGuruSection({ session, activeTa }) {
   }
 
   const handleDeleteBab = async (babNama) => {
+    if (isInputLockedByAdminRef.current) {
+      alert(lockedNoticeTextRef.current)
+      return
+    }
     if (isPstsOrPsas(babNama)) {
       alert('BAB Sumatif dikontrol langsung oleh Kurikulum dan tidak dapat dihapus.')
       return
@@ -2003,6 +2156,10 @@ export default function NilaiGuruSection({ session, activeTa }) {
   }
 
   const handleUpdateMetode = async (babNama, metode) => {
+    if (isInputLockedByAdminRef.current) {
+      alert(lockedNoticeTextRef.current)
+      return
+    }
     if (metode === 'bobot_manual') {
       const komp = classKomponen.filter(k => k.bab_nama === babNama);
       const vals = {};
@@ -2025,6 +2182,10 @@ export default function NilaiGuruSection({ session, activeTa }) {
   }
 
   const handleSaveManualBobot = async (babNama) => {
+    if (isInputLockedByAdminRef.current) {
+      alert(lockedNoticeTextRef.current)
+      return
+    }
     let sum = 0;
     Object.values(manualBobotValues).forEach(v => sum += Number(v));
     if (Math.abs(sum - 100) > 0.01) {
@@ -2073,6 +2234,10 @@ export default function NilaiGuruSection({ session, activeTa }) {
   }
 
   const handleSavePtsSelectionRombel = async (selectedBabs) => {
+    if (isInputLockedByAdminRef.current) {
+      alert(lockedNoticeTextRef.current)
+      return false
+    }
     setSavingPtsSelection(true)
     try {
       const targetClassesToUpdate = classesForRombel.length > 0 ? classesForRombel : (activeTabKelas ? [activeTabKelas] : [])
@@ -2146,6 +2311,7 @@ export default function NilaiGuruSection({ session, activeTa }) {
   }
 
   const handleNilaiChange = useCallback((komponenId, nisn, rawVal, immediate = false) => {
+    if (isInputLockedByAdminRef.current) return
     const cellKey = `${komponenId}-${nisn}`
     let val = rawVal === '' || rawVal === null || rawVal === undefined ? null : Number(rawVal)
     if (val !== null && !isNaN(val)) {
@@ -2203,6 +2369,7 @@ export default function NilaiGuruSection({ session, activeTa }) {
 
         removePendingGradeFromStorage(komponenId, nisn)
         window.dispatchEvent(new CustomEvent('ebudimulia:nilai_updated', { detail: { komponenId, nisn } }))
+        scheduleEraporKonfirmasiSync()
       } catch (err) {
         console.error(`Gagal menyimpan nilai sel ${cellKey}:`, err)
         savePendingGradeToStorage({
@@ -2239,6 +2406,11 @@ export default function NilaiGuruSection({ session, activeTa }) {
   }, [session.id])
 
   const handlePasteGrid = async (e, startRowIdx, startColIdx, orderedKomponen) => {
+    if (isInputLockedByAdminRef.current) {
+      e.preventDefault()
+      alert(lockedNoticeTextRef.current)
+      return
+    }
     const clipboardText = e.clipboardData?.getData('text')
     if (!clipboardText) return
 
@@ -2406,11 +2578,11 @@ export default function NilaiGuruSection({ session, activeTa }) {
       const metode = komp[0]?.metode_hitung || 'rata_rata'
       let totalBobot = 0, totalNilai = 0, hasVal = false
       komp.forEach(k => {
-        if (!configAkhir.include_karakter && isKarakterKomponen(k.nama)) return
-        const val = nilaiData[k.id]?.[nisn]
-        if (val !== undefined && val !== null && val !== '') {
-          if (metode === 'bobot_manual') { totalNilai += Number(val) * (k.bobot || 1); totalBobot += (k.bobot || 1) }
-          else { totalNilai += Number(val); totalBobot += 1 }
+        if (!configAkhir.include_karakter && isKarakterKomponen(k.nama, k.deskripsi)) return
+        const val = getNilaiByNisn(nilaiData[k.id], nisn)
+        if (val !== null) {
+          if (metode === 'bobot_manual') { totalNilai += val * (k.bobot || 1); totalBobot += (k.bobot || 1) }
+          else { totalNilai += val; totalBobot += 1 }
           hasVal = true
         }
       })
@@ -2420,16 +2592,16 @@ export default function NilaiGuruSection({ session, activeTa }) {
 
     if (configAkhir.metode_hitung === METODE_BOBOT_KOMPONEN) {
       const babRata = babList.map(bab => ({ bab, rata: hitungRataBAB(bab) }))
-      return hitungBobotKomponen(babRata, parseBobotKomponen(configAkhir.bobot_detail)).akhirRaw
+      return hitungBobotKomponen(babRata, parseBobotKomponen(configAkhir.bobot_detail), configAkhir.presisi_desimal).akhirRaw
     } else if (configAkhir.metode_hitung === 'rata_rata_langsung') {
       let totalNilai = 0;
       let count = 0;
       const includeKar = configAkhir.include_karakter ?? false;
       classKomponen.forEach(k => {
-        if (!includeKar && isKarakterKomponen(k.nama)) return;
-        const val = nilaiData[k.id]?.[nisn];
-        if (val !== undefined && val !== null && val !== '' && !isNaN(Number(val)) && String(val).trim() !== '-') {
-          totalNilai += Number(val);
+        if (!includeKar && isKarakterKomponen(k.nama, k.deskripsi)) return;
+        const val = getNilaiByNisn(nilaiData[k.id], nisn);
+        if (val !== null) {
+          totalNilai += val;
           count += 1;
         }
       });
@@ -2455,7 +2627,7 @@ export default function NilaiGuruSection({ session, activeTa }) {
     }
   }
 
-  const hitungRataRata = (nisn) => roundNilaiAkhir(hitungRataRataRaw(nisn))
+  const hitungRataRata = (nisn) => roundNilaiAkhir(hitungRataRataRaw(nisn), configAkhir.presisi_desimal?.akhir ?? 0)
 
 
   // Nilai Akhir Bab = rata-rata dari rata-rata tiap BAB reguler (tanpa PSTS/PSAS)
@@ -2466,16 +2638,16 @@ export default function NilaiGuruSection({ session, activeTa }) {
       const metode = komp[0]?.metode_hitung || 'rata_rata'
       let totalBobot = 0, totalNilai = 0
       komp.forEach(k => {
-        if (!configAkhir.include_karakter && isKarakterKomponen(k.nama)) return
-        const val = nilaiData[k.id]?.[nisn]
-        if (val !== undefined && val !== null && val !== '') {
+        if (!configAkhir.include_karakter && isKarakterKomponen(k.nama, k.deskripsi)) return
+        const val = getNilaiByNisn(nilaiData[k.id], nisn)
+        if (val !== null) {
           const w = metode === 'bobot_manual' ? (k.bobot || 1) : 1
-          totalNilai += Number(val) * w; totalBobot += w
+          totalNilai += val * w; totalBobot += w
         }
       })
       return { bab, rata: totalBobot > 0 ? totalNilai / totalBobot : null }
     })
-    return hitungBobotKomponen(babRata, parseBobotKomponen(configAkhir.bobot_detail)).nilaiAkhirBab
+    return hitungBobotKomponen(babRata, parseBobotKomponen(configAkhir.bobot_detail), configAkhir.presisi_desimal).nilaiAkhirBab
   }
 
   const getPredikat = (nilai) => {
@@ -2526,38 +2698,41 @@ export default function NilaiGuruSection({ session, activeTa }) {
 
     const hitungRataAkhir = (nisn) => {
       const hitungRataBAB = (nisn, bab) => {
-        const komp = (babKomponenMap[bab] || []).filter(k => !isKarakterKomponen(k.nama))
+        const komp = babKomponenMap[bab] || []
         const metode = komp[0]?.metode_hitung || 'rata_rata'
         let totalBobot = 0, totalNilai = 0, hasVal = false
+        const includeKar = classConfigAkhir.include_karakter ?? false
         komp.forEach(k => {
-          const val = classNilaiData[k.id]?.[nisn]
-          if (val !== undefined && val !== null && val !== '') {
-            if (metode === 'bobot_manual') { totalNilai += Number(val) * (k.bobot || 1); totalBobot += (k.bobot || 1) }
-            else { totalNilai += Number(val); totalBobot += 1 }
+          if (!includeKar && isKarakterKomponen(k.nama, k.deskripsi)) return
+          const val = getNilaiByNisn(classNilaiData[k.id], nisn)
+          if (val !== null) {
+            if (metode === 'bobot_manual') { totalNilai += val * (k.bobot || 1); totalBobot += (k.bobot || 1) }
+            else { totalNilai += val; totalBobot += 1 }
             hasVal = true
           }
         })
         if (!hasVal || totalBobot === 0) return null
-        return +(totalNilai / totalBobot).toFixed(1)
+        return totalNilai / totalBobot
       }
 
+      const presisiExp = parsePresisiDesimal(classConfigAkhir.presisi_desimal || configAkhir.presisi_desimal)
       if (classConfigAkhir.metode_hitung === METODE_BOBOT_KOMPONEN) {
         const babRata = babList.map(bab => ({ bab, rata: hitungRataBAB(nisn, bab) }))
-        return roundNilaiAkhir(hitungBobotKomponen(babRata, parseBobotKomponen(classConfigAkhir.bobot_detail)).akhirRaw)
+        return roundNilaiAkhir(hitungBobotKomponen(babRata, parseBobotKomponen(classConfigAkhir.bobot_detail), presisiExp).akhirRaw, presisiExp.akhir)
       } else if (classConfigAkhir.metode_hitung === 'rata_rata_langsung') {
         let totalNilai = 0;
         let count = 0;
         const includeKar = classConfigAkhir.include_karakter ?? false;
-        (classKomponen || []).forEach(k => {
-          if (!includeKar && isKarakterKomponen(k.nama)) return;
-          const val = classNilaiData[k.id]?.[nisn];
-          if (val !== undefined && val !== null && val !== '' && !isNaN(Number(val)) && String(val).trim() !== '-') {
-            totalNilai += Number(val);
+        (classKomp || []).forEach(k => {
+          if (!includeKar && isKarakterKomponen(k.nama, k.deskripsi)) return;
+          const val = getNilaiByNisn(classNilaiData[k.id], nisn);
+          if (val !== null) {
+            totalNilai += val;
             count += 1;
           }
         });
         if (count === 0) return null;
-        return roundNilaiAkhir(totalNilai / count);
+        return roundNilaiAkhir(totalNilai / count, presisiExp.akhir);
       } else if (classConfigAkhir.metode_hitung === 'bobot_manual') {
         let totalNilai = 0;
         let totalBobot = 0;
@@ -2565,16 +2740,16 @@ export default function NilaiGuruSection({ session, activeTa }) {
           const rataBab = hitungRataBAB(nisn, bab);
           if (rataBab !== null) {
             const bobot = Number(classConfigAkhir.bobot_detail[bab] || 0);
-            totalNilai += rataBab * (bobot / 100);
+            totalNilai += rataBab * bobot;
             totalBobot += bobot;
           }
         });
         if (totalBobot === 0) return null;
-        return roundNilaiAkhir(totalNilai);
+        return roundNilaiAkhir(totalNilai / totalBobot, presisiExp.akhir);
       } else {
         const vals = babList.map(bab => hitungRataBAB(nisn, bab)).filter(v => v !== null)
         if (vals.length === 0) return null
-        return roundNilaiAkhir(vals.reduce((a, b) => a + b, 0) / vals.length)
+        return roundNilaiAkhir(vals.reduce((a, b) => a + b, 0) / vals.length, presisiExp.akhir)
       }
     }
 
@@ -2766,12 +2941,14 @@ export default function NilaiGuruSection({ session, activeTa }) {
         const komp = babKomponenMap[bab] || []
         const start = babColStart[bab]
 
-        const tpKomp = komp.filter(k => !isKarakterKomponen(k.nama));
+        const tpKomp = (classConfigAkhir.include_karakter === true)
+          ? komp
+          : komp.filter(k => !isKarakterKomponen(k.nama, k.deskripsi));
         const tpColLetters = tpKomp.map((k) => getColLetter(start + komp.indexOf(k)))
 
         komp.forEach((k, ki) => {
-          const val = classNilaiData[k.id]?.[s.nisn]
-          setCell(r, start + ki, val !== undefined && val !== null && val !== '' ? Number(val) : '', styleDataCenter, 'n')
+          const val = getNilaiByNisn(classNilaiData[k.id], s.nisn)
+          setCell(r, start + ki, val !== null ? val : '', styleDataCenter, 'n')
         })
 
         const metode = komp[0]?.metode_hitung || 'rata_rata'
@@ -2783,9 +2960,9 @@ export default function NilaiGuruSection({ session, activeTa }) {
             const rangeBobot = `${tpColLetters[0]}13:${tpColLetters[tpColLetters.length - 1]}13`
 
             if (metode === 'rata_rata') {
-              formulaRata = `IF(COUNT(${rangeNilai})=0, "", IFERROR(ROUND(AVERAGE(${rangeNilai}), 2), ""))`
+              formulaRata = `IF(COUNT(${rangeNilai})=0, "", IFERROR(AVERAGE(${rangeNilai}), ""))`
             } else {
-              formulaRata = `IF(COUNT(${rangeNilai})=0, "", IFERROR(ROUND(SUMPRODUCT(${rangeNilai}, ${rangeBobot}) / SUMIF(${rangeNilai}, ">=0", ${rangeBobot}), 2), ""))`
+              formulaRata = `IF(COUNT(${rangeNilai})=0, "", IFERROR(SUMPRODUCT(${rangeNilai}, ${rangeBobot}) / SUMIF(${rangeNilai}, ">=0", ${rangeBobot}), ""))`
             }
           }
 
@@ -2822,17 +2999,19 @@ export default function NilaiGuruSection({ session, activeTa }) {
         }
       })
 
-      // Rata Rata Sumatif Formula (dibulatkan ke bilangan bulat, 0.5 ke atas, sesuai Nilai Akhir)
+      // Rata Rata Sumatif Formula (pembulatan berantai, sesuai Nilai Akhir)
+      const presisiExcel = parsePresisiDesimal(classConfigAkhir.presisi_desimal || configAkhir.presisi_desimal)
       let formulaRataSumatif = `""`
       if (isNabMode) {
         const avgExpr = (refs) => refs.length ? `IFERROR(AVERAGE(${refs.join(',')}), "")` : `""`
-        const nabExpr = avgExpr(nabRegRefs)
+        const nabExprRaw = avgExpr(nabRegRefs)
+        const nabExprUsed = presisiExcel.bab === 'raw' ? nabExprRaw : excelCascadeRoundFormula(nabExprRaw, presisiExcel.bab)
         const pstsExpr = avgExpr(nabPstsRefs)
         const psasExpr = avgExpr(nabPsasRefs)
-        setCell(r, nabCol, null, styleDataCenter, 'n', `IFERROR(ROUND(${nabExpr}, 1), "")`)
-        const numE = `IF(ISNUMBER(${nabExpr}), ${nabExpr}*${bobotKomp.bab}, 0) + IF(ISNUMBER(${pstsExpr}), ${pstsExpr}*${bobotKomp.psts}, 0) + IF(ISNUMBER(${psasExpr}), ${psasExpr}*${bobotKomp.psas}, 0)`
-        const denE = `IF(ISNUMBER(${nabExpr}), ${bobotKomp.bab}, 0) + IF(ISNUMBER(${pstsExpr}), ${bobotKomp.psts}, 0) + IF(ISNUMBER(${psasExpr}), ${bobotKomp.psas}, 0)`
-        formulaRataSumatif = `IF((${denE})=0, "", IFERROR(ROUND((${numE}) / (${denE}), 0), ""))`
+        setCell(r, nabCol, null, styleDataCenter, 'n', presisiExcel.bab === 'raw' ? `IFERROR(ROUND(${nabExprRaw}, 1), "")` : nabExprUsed)
+        const numE = `IF(ISNUMBER(${nabExprUsed}), ${nabExprUsed}*${bobotKomp.bab}, 0) + IF(ISNUMBER(${pstsExpr}), ${pstsExpr}*${bobotKomp.psts}, 0) + IF(ISNUMBER(${psasExpr}), ${psasExpr}*${bobotKomp.psas}, 0)`
+        const denE = `IF(ISNUMBER(${nabExprUsed}), ${bobotKomp.bab}, 0) + IF(ISNUMBER(${pstsExpr}), ${bobotKomp.psts}, 0) + IF(ISNUMBER(${psasExpr}), ${bobotKomp.psas}, 0)`
+        formulaRataSumatif = `IF((${denE})=0, "", ${excelCascadeRoundFormula(`(${numE}) / (${denE})`, presisiExcel.akhir)})`
       } else if (rataBabFormulaRefs.length > 0) {
         if (classConfigAkhir.metode_hitung === 'bobot_manual') {
           let numParts = []
@@ -2845,10 +3024,10 @@ export default function NilaiGuruSection({ session, activeTa }) {
             }
           })
           if (numParts.length > 0) {
-            formulaRataSumatif = `IF((${denParts.join(' + ')})=0, "", IFERROR(ROUND((${numParts.join(' + ')}) / (${denParts.join(' + ')}), 0), ""))`
+            formulaRataSumatif = `IF((${denParts.join(' + ')})=0, "", ${excelCascadeRoundFormula(`(${numParts.join(' + ')}) / (${denParts.join(' + ')})`, presisiExcel.akhir)})`
           }
         } else {
-          formulaRataSumatif = `IFERROR(ROUND(AVERAGE(${rataBabFormulaRefs.join(',')}), 0), "")`
+          formulaRataSumatif = excelCascadeRoundFormula(`AVERAGE(${rataBabFormulaRefs.join(',')})`, presisiExcel.akhir)
         }
       }
       setCell(r, nilaiAkhirCol, null, styleDataCenter, 'n', formulaRataSumatif)
@@ -3424,11 +3603,14 @@ export default function NilaiGuruSection({ session, activeTa }) {
         return
       }
 
-      // 2. Fetch All Students in Active TA
+      // 2. Fetch All Students in Active TA (exclude hidden classes)
       let stdQuery = supabase.from('siswa_lengkap').select('nisn, nama_lengkap, kelas')
       if (taId) stdQuery = stdQuery.eq('tahun_ajaran_id', taId)
-      const { data: rawStudents } = await stdQuery.order('nama_lengkap', { ascending: true })
-      const allStudents = rawStudents || []
+      const [{ data: rawStudents }, hiddenSet] = await Promise.all([
+        stdQuery.order('nama_lengkap', { ascending: true }),
+        fetchHiddenKelasSet(supabase, taId)
+      ])
+      const allStudents = (rawStudents || []).filter(s => !isHiddenKelas(s.kelas, hiddenSet))
       if (allStudents.length === 0) {
         alert('Data siswa tidak ditemukan untuk tahun ajaran ini.')
         setIsExporting(false)
@@ -3503,7 +3685,8 @@ export default function NilaiGuruSection({ session, activeTa }) {
         const cfg = configMap[`${mapelId}_${kelas}`] || { metode_hitung: 'rata_rata', bobot_detail: {} }
 
         const hitungRataBAB = (bab) => {
-          const bKomps = mKomps.filter(k => (k.bab_nama || 'Lainnya') === bab && !isKarakterKomponen(k.nama))
+          const includeKar = configAkhir.include_karakter ?? false
+          const bKomps = mKomps.filter(k => (k.bab_nama || 'Lainnya') === bab && (includeKar || !isKarakterKomponen(k.nama, k.deskripsi)))
           if (bKomps.length === 0) return null
           const metode = bKomps[0]?.metode_hitung || 'rata_rata'
           let totalBobot = 0, totalNilai = 0, hasVal = false
@@ -3525,9 +3708,10 @@ export default function NilaiGuruSection({ session, activeTa }) {
           return totalNilai / totalBobot
         }
 
+        const presisiPdf = parsePresisiDesimal(configAkhir.presisi_desimal)
         if (cfg.metode_hitung !== 'bobot_manual' && configAkhir.metode_hitung === METODE_BOBOT_KOMPONEN) {
           const babRata = babs.map(b => ({ bab: b, rata: hitungRataBAB(b) }))
-          return roundNilaiAkhir(hitungBobotKomponen(babRata, parseBobotKomponen(configAkhir.bobot_detail)).akhirRaw)
+          return roundNilaiAkhir(hitungBobotKomponen(babRata, parseBobotKomponen(configAkhir.bobot_detail), presisiPdf).akhirRaw, presisiPdf.akhir)
         }
 
         if (cfg.metode_hitung === 'bobot_manual') {
@@ -3541,11 +3725,11 @@ export default function NilaiGuruSection({ session, activeTa }) {
             }
           })
           if (totalBobot === 0) return null
-          return roundNilaiAkhir(totalNilai / totalBobot)
+          return roundNilaiAkhir(totalNilai / totalBobot, presisiPdf.akhir)
         } else {
           const vals = babs.map(b => hitungRataBAB(b)).filter(v => v !== null)
           if (vals.length === 0) return null
-          return roundNilaiAkhir(vals.reduce((a, b) => a + b, 0) / vals.length)
+          return roundNilaiAkhir(vals.reduce((a, b) => a + b, 0) / vals.length, presisiPdf.akhir)
         }
       }
 
@@ -3850,11 +4034,14 @@ export default function NilaiGuruSection({ session, activeTa }) {
         return
       }
 
-      // 2. Fetch All Students in Active TA
+      // 2. Fetch All Students in Active TA (exclude hidden classes)
       let stdQuery = supabase.from('siswa_lengkap').select('nisn, nama_lengkap, kelas')
       if (taId) stdQuery = stdQuery.eq('tahun_ajaran_id', taId)
-      const { data: rawStudents } = await stdQuery.order('nama_lengkap', { ascending: true })
-      const allStudents = rawStudents || []
+      const [{ data: rawStudents }, hiddenSet] = await Promise.all([
+        stdQuery.order('nama_lengkap', { ascending: true }),
+        fetchHiddenKelasSet(supabase, taId)
+      ])
+      const allStudents = (rawStudents || []).filter(s => !isHiddenKelas(s.kelas, hiddenSet))
       if (allStudents.length === 0) {
         alert('Data siswa tidak ditemukan.')
         setIsExporting(false)
@@ -3970,6 +4157,11 @@ export default function NilaiGuruSection({ session, activeTa }) {
 
   // ─── Import Excel ─────────────────────────────────────────────────────────
   const handleUploadExcel = async (e) => {
+    if (isInputLockedByAdminRef.current) {
+      alert(lockedNoticeTextRef.current)
+      if (uploadRef.current) uploadRef.current.value = ''
+      return
+    }
     const file = e.target.files?.[0]; if (!file) return
     setUploadResult(null); setUploadProgress({ status: 'reading' })
     try {
@@ -4162,7 +4354,9 @@ export default function NilaiGuruSection({ session, activeTa }) {
       }
 
       const filledCount = finalUpserts.filter(u => u.nilai !== null).length;
-      setUploadResult({ success: finalUpserts.length, filled: filledCount, failed, skipped, ignoredBlanks }); fetchNilai()
+      setUploadResult({ success: finalUpserts.length, filled: filledCount, failed, skipped, ignoredBlanks }); fetchNilai();
+      window.dispatchEvent(new CustomEvent('ebudimulia:nilai_updated'));
+      scheduleEraporKonfirmasiSync();
     } catch (err) { setUploadResult({ error: err.message }) }
     setUploadProgress(null)
     if (uploadRef.current) uploadRef.current.value = ''
@@ -4171,6 +4365,10 @@ export default function NilaiGuruSection({ session, activeTa }) {
   // ─── Computed ─────────────────────────────────────────────────────────────
   const handleClearTP = async (e, k) => {
     e.stopPropagation();
+    if (isInputLockedByAdminRef.current) {
+      alert(lockedNoticeTextRef.current);
+      return;
+    }
     if (isPstsOrPsas(k.bab_nama || k.nama)) {
       alert('Nilai Sumatif dikontrol langsung oleh Kurikulum.');
       return;
@@ -4213,6 +4411,8 @@ export default function NilaiGuruSection({ session, activeTa }) {
       }
       if (clearError) throw clearError;
       fetchNilai();
+      window.dispatchEvent(new CustomEvent('ebudimulia:nilai_updated'));
+      scheduleEraporKonfirmasiSync();
     } catch (err) {
       alert("Gagal mengosongkan nilai: " + err.message);
     }
@@ -4220,6 +4420,10 @@ export default function NilaiGuruSection({ session, activeTa }) {
 
   const handleClearBab = async (e, babName) => {
     e.stopPropagation();
+    if (isInputLockedByAdminRef.current) {
+      alert(lockedNoticeTextRef.current);
+      return;
+    }
     if (isPstsOrPsas(babName)) {
       alert('BAB Sumatif dikontrol langsung oleh Kurikulum.');
       return;
@@ -4274,6 +4478,8 @@ export default function NilaiGuruSection({ session, activeTa }) {
         if (error) throw error;
       }
       fetchNilai();
+      window.dispatchEvent(new CustomEvent('ebudimulia:nilai_updated'));
+      scheduleEraporKonfirmasiSync();
     } catch (err) {
       alert("Gagal mengosongkan nilai BAB: " + err.message);
     }
@@ -4306,7 +4512,7 @@ export default function NilaiGuruSection({ session, activeTa }) {
           </div>
           <h3 className="font-bold text-slate-800 text-xl mb-1">Mulai Kelola Nilai</h3>
           <p className="text-slate-500 text-sm max-w-md text-center mb-6">Pilih kelas yang Anda ajar untuk mata pelajaran ini, lalu buat BAB pertama.</p>
-          <button onClick={() => setShowAddBab(true)} className="px-6 py-3 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl shadow-md transition-all flex items-center gap-2">
+          <button onClick={() => !isInputLockedByAdmin && setShowAddBab(true)} disabled={isInputLockedByAdmin} className="px-6 py-3 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold rounded-xl shadow-md transition-all flex items-center gap-2">
             <IconPlus /> Tentukan Target Kelas & Kelola Bab
           </button>
         </div>
@@ -4326,9 +4532,10 @@ export default function NilaiGuruSection({ session, activeTa }) {
           <h3 className="font-bold text-slate-700 text-lg">Belum ada materi bab di Kelas {activeTabKelas}</h3>
           <p className="text-slate-500 text-sm mt-1 mb-5">Silakan tambahkan bab untuk semester ini.</p>
           <button onClick={() => {
+            if (isInputLockedByAdmin) return
             setNewBabTargetKelas([activeTabKelas])
             setShowAddBab(true)
-          }} className="px-6 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl shadow-md transition-all flex items-center gap-2 text-sm">
+          }} disabled={isInputLockedByAdmin} className="px-6 py-2.5 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold rounded-xl shadow-md transition-all flex items-center gap-2 text-sm">
             Kelola Bab
           </button>
         </div>
@@ -4370,13 +4577,13 @@ export default function NilaiGuruSection({ session, activeTa }) {
                 return (
                   <th key={bab} colSpan={babCount}
                     onClick={() => {
-                      if (isSumatif) return
+                      if (isSumatif || isInputLockedByAdmin) return
                       setEditBabName(bab)
                       setSelectedBabToManage(bab)
                     }}
-                    className={`text-center px-2 py-1.5 border-r border-slate-200 transition-colors whitespace-normal break-words leading-snug align-middle ${isSumatif ? 'cursor-default' : 'cursor-pointer'
+                    className={`text-center px-2 py-1.5 border-r border-slate-200 transition-colors whitespace-normal break-words leading-snug align-middle ${(isSumatif || isInputLockedByAdmin) ? 'cursor-default' : 'cursor-pointer'
                       } ${BAB_BG[bIdx % BAB_BG.length]} ${BAB_TEXT[bIdx % BAB_TEXT.length]} ${BAB_HOVER[bIdx % BAB_HOVER.length]} ${isAllBabHidden ? 'opacity-50' : ''}`}
-                    title={isSumatif ? 'Kolom Sumatif dikontrol oleh Kurikulum' : 'Klik untuk kelola BAB (Ubah nama, Metode Hitung, Tambah TP)'}>
+                    title={isSumatif ? 'Kolom Sumatif dikontrol oleh Kurikulum' : isInputLockedByAdmin ? lockedNoticeText : 'Klik untuk kelola BAB (Ubah nama, Metode Hitung, Tambah TP)'}>
                     <div className="flex items-center justify-center gap-1 text-center whitespace-normal break-words max-w-full mx-auto">
                       <span className="text-center">{cleanBabName}</span>
                       {isSumatif ? (
@@ -4384,7 +4591,7 @@ export default function NilaiGuruSection({ session, activeTa }) {
                           <svg className="w-2.5 h-2.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><rect x="3" y="11" width="18" height="11" rx="2" ry="2" /><path d="M7 11V7a5 5 0 0 1 10 0v4" /></svg>
                           <span>Kurikulum</span>
                         </span>
-                      ) : (
+                      ) : !isInputLockedByAdmin ? (
                         <>
                           <svg className="w-3 h-3 text-slate-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" /></svg>
                           <button
@@ -4398,7 +4605,7 @@ export default function NilaiGuruSection({ session, activeTa }) {
                             <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
                           </button>
                         </>
-                      )}
+                      ) : null}
                     </div>
                   </th>
                 )
@@ -4473,10 +4680,10 @@ export default function NilaiGuruSection({ session, activeTa }) {
 
                   return (
                     <th key={k.id}
-                      className={`text-center px-1.5 py-1.5 min-w-[65px] sm:min-w-[75px] max-w-[100px] whitespace-normal break-words border-r border-slate-200 font-bold align-middle ${!k.is_nilai_visible ? 'opacity-50' : ''} ${isSumatif ? 'cursor-default' : 'cursor-pointer'} transition-colors ${isKarakter ? 'bg-indigo-50/50 text-indigo-900 hover:bg-indigo-100/50' : `${BAB_BG[bIdx % BAB_BG.length]} ${BAB_TEXT[bIdx % BAB_TEXT.length]} ${BAB_HOVER[bIdx % BAB_HOVER.length]}`}`}
-                      title={tooltipText}
+                      className={`text-center px-1.5 py-1.5 min-w-[65px] sm:min-w-[75px] max-w-[100px] whitespace-normal break-words border-r border-slate-200 font-bold align-middle ${!k.is_nilai_visible ? 'opacity-50' : ''} ${(isSumatif || isInputLockedByAdmin) ? 'cursor-default' : 'cursor-pointer'} transition-colors ${isKarakter ? 'bg-indigo-50/50 text-indigo-900 hover:bg-indigo-100/50' : `${BAB_BG[bIdx % BAB_BG.length]} ${BAB_TEXT[bIdx % BAB_TEXT.length]} ${BAB_HOVER[bIdx % BAB_HOVER.length]}`}`}
+                      title={isInputLockedByAdmin ? lockedNoticeText : tooltipText}
                       onClick={(e) => {
-                        if (isSumatif) return;
+                        if (isSumatif || isInputLockedByAdmin) return;
                         if (e.target.closest('button')) return;
                         if (isKarakter) {
                           setEditingKarakterKomponen(k)
@@ -4495,7 +4702,7 @@ export default function NilaiGuruSection({ session, activeTa }) {
                             <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" title={`Deskripsi terisi: ${k.deskripsi}`} />
                           )}
                           <span className="font-extrabold text-[11px] sm:text-xs text-slate-800 truncate" title={k.deskripsi || k.nama}>{k.nama}</span>
-                          {!isSumatif && (
+                          {!isSumatif && !isInputLockedByAdmin && (
                             <>
                               <button
                                 type="button"
@@ -4526,7 +4733,7 @@ export default function NilaiGuruSection({ session, activeTa }) {
                               </button>
                             </>
                           )}
-                          {!isKarakter && (
+                          {!isKarakter && !isInputLockedByAdmin && (
                             <button
                               type="button"
                               onClick={(e) => {
@@ -4576,7 +4783,7 @@ export default function NilaiGuruSection({ session, activeTa }) {
           <tbody className="divide-y divide-slate-100">
             {displayStudents.map((s, idx) => {
               const rataRataRaw = hitungRataRataRaw(s.nisn)
-              const rataRata = roundNilaiAkhir(rataRataRaw)
+              const rataRata = roundNilaiAkhir(rataRataRaw, configAkhir.presisi_desimal?.akhir ?? 0)
               const nabScore = configAkhir.metode_hitung === METODE_BOBOT_KOMPONEN ? hitungNilaiAkhirBab(s.nisn) : null
               const rataColor = rataRata === null ? 'text-slate-300' : Number(rataRata) >= kkm ? 'text-emerald-700' : 'text-rose-600'
               const orderedKomponen = uniqueBabsClass.flatMap(bab => classKomponen.filter(k => (k.bab_nama || 'Lainnya') === bab).sort(sortBabKomponen))
@@ -4690,7 +4897,8 @@ export default function NilaiGuruSection({ session, activeTa }) {
                           <div className="relative flex justify-center w-full">
                             <input
                               type="text"
-                              readOnly={isMobileDevice}
+                              readOnly={isMobileDevice || isInputLockedByAdmin}
+                              disabled={isInputLockedByAdmin}
                               inputMode={isMobileDevice ? "none" : "numeric"}
                               data-grade-row={idx}
                               data-grade-col={kIdx}
@@ -4698,6 +4906,7 @@ export default function NilaiGuruSection({ session, activeTa }) {
                               key={cellKey}
                               onWheel={(e) => e.target.blur()}
                               onFocus={e => {
+                                if (isInputLockedByAdmin) return
                                 e.target.select()
                                 justFocusedCellRef.current = `${idx}_${kIdx}`
                                 setActiveCellInfo({
@@ -4717,6 +4926,7 @@ export default function NilaiGuruSection({ session, activeTa }) {
                                 }
                               }}
                               onClick={e => {
+                                if (isInputLockedByAdmin) return
                                 e.target.select()
                                 justFocusedCellRef.current = `${idx}_${kIdx}`
                                 setActiveCellInfo({
@@ -4731,7 +4941,7 @@ export default function NilaiGuruSection({ session, activeTa }) {
                                 }
                               }}
                               onChange={e => {
-                                if (isMobileDevice) return
+                                if (isMobileDevice || isInputLockedByAdmin) return
                                 justFocusedCellRef.current = null
                                 const raw = e.target.value
                                 if (raw === '') {
@@ -4877,7 +5087,7 @@ export default function NilaiGuruSection({ session, activeTa }) {
                   )}
                   <td
                     className={`text-center px-2 sm:px-3 ${isCompactMode ? 'py-0.5' : 'py-1'} border-l border-indigo-100 bg-indigo-50/30 ${configAkhir.is_visible === false ? 'opacity-50' : ''}`}
-                    title={rataRataRaw !== null ? `Nilai asli: ${Number(rataRataRaw).toFixed(2)} → Dibulatkan: ${rataRata}` : undefined}
+                    title={rataRataRaw !== null ? `Nilai asli: ${Number(Number(rataRataRaw).toFixed(10))} → Dibulatkan: ${rataRata} (berantai)` : undefined}
                   >
                     {rataRata !== null ? (
                       <div className="flex flex-col items-center justify-center gap-1">
@@ -4941,6 +5151,7 @@ export default function NilaiGuruSection({ session, activeTa }) {
             setNilaiData(prev => ({ ...prev, [kompId]: newScoreMap }))
             setKatrolBackupMap(prev => ({ ...prev, [kompId]: savedBackup }))
             window.dispatchEvent(new CustomEvent('ebudimulia:nilai_updated'))
+            scheduleEraporKonfirmasiSync()
           }}
           onUndone={(kompId, restoredScoreMap) => {
             setNilaiData(prev => ({ ...prev, [kompId]: restoredScoreMap }))
@@ -4950,6 +5161,7 @@ export default function NilaiGuruSection({ session, activeTa }) {
               return next
             })
             window.dispatchEvent(new CustomEvent('ebudimulia:nilai_updated'))
+            scheduleEraporKonfirmasiSync()
           }}
         />,
         document.body
@@ -5402,6 +5614,31 @@ export default function NilaiGuruSection({ session, activeTa }) {
         <div className="flex items-center gap-2.5">
           <h2 className="text-xl font-bold text-slate-900 tracking-tight">Input Nilai Guru</h2>
           <span className="hidden md:inline text-xs text-slate-400 font-medium">| Input Berbasis Target Kelas</span>
+          {isInputLockedByAdmin && (
+            <div
+              className="relative group inline-flex items-center"
+              onMouseLeave={() => setShowLockPopover(false)}
+            >
+              <button
+                type="button"
+                onClick={() => setShowLockPopover(prev => !prev)}
+                className="w-7 h-7 rounded-lg bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-600 flex items-center justify-center transition-colors cursor-pointer"
+                aria-label={lockedNoticeText}
+              >
+                <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+                  <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
+                  <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+                </svg>
+              </button>
+              <div
+                className={`absolute left-0 top-full mt-1.5 z-50 w-max max-w-[270px] px-3 py-2 rounded-xl bg-slate-900 text-white text-[11px] font-semibold leading-snug shadow-xl border border-slate-700 transition-all duration-150 pointer-events-none ${
+                  showLockPopover ? 'opacity-100 visible translate-y-0' : 'opacity-0 invisible -translate-y-0.5 group-hover:opacity-100 group-hover:visible group-hover:translate-y-0'
+                }`}
+              >
+                {lockedNoticeText}
+              </div>
+            </div>
+          )}
         </div>
 
         <div className="flex items-center gap-2 bg-white px-2.5 py-1 rounded-xl shadow-2xs border border-slate-200">
@@ -5488,12 +5725,15 @@ export default function NilaiGuruSection({ session, activeTa }) {
             </button>
             <button
               type="button"
+              disabled={isInputLockedByAdmin}
               onClick={() => {
+                if (isInputLockedByAdmin) return
                 setNewBabTargetKelas(activeTabKelas ? [activeTabKelas] : [])
                 setShowAddBab(true)
               }}
               style={isDark ? { backgroundColor: '#163D3B', color: '#5EEAD4' } : { backgroundColor: '#7AE582', color: '#0F172A' }}
-              className="flex items-center gap-1.5 px-2.5 py-1.5 hover:opacity-90 text-xs font-extrabold rounded-lg transition-all cursor-pointer"
+              className="flex items-center gap-1.5 px-2.5 py-1.5 hover:opacity-90 disabled:opacity-45 disabled:cursor-not-allowed text-xs font-extrabold rounded-lg transition-all cursor-pointer"
+              title={isInputLockedByAdmin ? lockedNoticeText : 'Kelola BAB & TP'}
             >
               <IconPlus /> Kelola Bab
             </button>
@@ -5578,10 +5818,10 @@ export default function NilaiGuruSection({ session, activeTa }) {
             <button
               type="button"
               onClick={handleOpenTarikCbtModal}
-              disabled={activeTargetKelas.length === 0}
+              disabled={activeTargetKelas.length === 0 || isInputLockedByAdmin}
               style={isDark ? { backgroundColor: '#2F224B', color: '#C4B5FD' } : { backgroundColor: '#C4A5FF', color: '#0F172A' }}
-              className="flex items-center gap-1.5 px-2.5 py-1.5 hover:opacity-90 text-xs font-extrabold rounded-lg transition-all disabled:opacity-50 cursor-pointer"
-              title="Tarik nilai langsung dari pengerjaan CBT peserta didik"
+              className="flex items-center gap-1.5 px-2.5 py-1.5 hover:opacity-90 text-xs font-extrabold rounded-lg transition-all disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
+              title={isInputLockedByAdmin ? lockedNoticeText : 'Tarik nilai langsung dari pengerjaan CBT peserta didik'}
             >
               <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
@@ -5609,9 +5849,10 @@ export default function NilaiGuruSection({ session, activeTa }) {
             </button>
             <button
               type="button"
-              onClick={() => uploadRef.current?.click()}
-              disabled={activeTargetKelas.length === 0}
-              className="flex items-center gap-1.5 px-2.5 py-1.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-bold rounded-lg transition-colors shadow-2xs disabled:opacity-50 cursor-pointer"
+              onClick={() => !isInputLockedByAdmin && uploadRef.current?.click()}
+              disabled={activeTargetKelas.length === 0 || isInputLockedByAdmin}
+              className="flex items-center gap-1.5 px-2.5 py-1.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-bold rounded-lg transition-colors shadow-2xs disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
+              title={isInputLockedByAdmin ? lockedNoticeText : 'Upload Nilai Excel'}
             >
               <IconUpload /> Upload
             </button>
@@ -5717,11 +5958,13 @@ export default function NilaiGuruSection({ session, activeTa }) {
                 </button>
                 <button
                   type="button"
+                  disabled={isInputLockedByAdmin}
                   onClick={() => {
+                    if (isInputLockedByAdmin) return
                     setNewBabTargetKelas(activeTabKelas ? [activeTabKelas] : [])
                     setShowAddBab(true)
                   }}
-                  className="flex items-center justify-center gap-1.5 px-2 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-xs font-bold rounded-lg cursor-pointer shadow-2xs"
+                  className="flex items-center justify-center gap-1.5 px-2 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-xs font-bold rounded-lg cursor-pointer shadow-2xs disabled:opacity-45 disabled:cursor-not-allowed"
                 >
                   <IconPlus /> <span>Kelola Bab</span>
                 </button>
@@ -5765,8 +6008,9 @@ export default function NilaiGuruSection({ session, activeTa }) {
                 <button
                   type="button"
                   onClick={handleOpenTarikCbtModal}
-                  disabled={activeTargetKelas.length === 0}
-                  className="flex flex-col items-center justify-center p-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded-lg text-[10px] font-bold gap-1 cursor-pointer disabled:opacity-50"
+                  disabled={activeTargetKelas.length === 0 || isInputLockedByAdmin}
+                  title={isInputLockedByAdmin ? lockedNoticeText : 'Tarik nilai CBT'}
+                  className="flex flex-col items-center justify-center p-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded-lg text-[10px] font-bold gap-1 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
                 >
                   <svg className="w-3.5 h-3.5 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
@@ -5784,9 +6028,9 @@ export default function NilaiGuruSection({ session, activeTa }) {
                 </button>
                 <button
                   type="button"
-                  onClick={() => uploadRef.current?.click()}
-                  disabled={activeTargetKelas.length === 0}
-                  className="flex flex-col items-center justify-center p-1.5 bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 rounded-lg text-[10px] font-bold gap-1 cursor-pointer disabled:opacity-50"
+                  onClick={() => !isInputLockedByAdmin && uploadRef.current?.click()}
+                  disabled={activeTargetKelas.length === 0 || isInputLockedByAdmin}
+                  className="flex flex-col items-center justify-center p-1.5 bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 rounded-lg text-[10px] font-bold gap-1 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
                 >
                   <IconUpload />
                   <span>Upload</span>
@@ -5958,11 +6202,13 @@ export default function NilaiGuruSection({ session, activeTa }) {
               </div>
             </div>
             <button
+              disabled={isInputLockedByAdmin}
               onClick={() => {
+                if (isInputLockedByAdmin) return
                 setNewBabTargetKelas(activeTabKelas ? [activeTabKelas] : [])
                 setShowAddBab(true)
               }}
-              className="px-2.5 py-1 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-xs font-bold transition-all shadow-2xs shrink-0 cursor-pointer"
+              className="px-2.5 py-1 bg-rose-600 hover:bg-rose-700 disabled:opacity-45 disabled:cursor-not-allowed text-white rounded-lg text-xs font-bold transition-all shadow-2xs shrink-0 cursor-pointer"
             >
               Atur Semester
             </button>
@@ -7277,12 +7523,14 @@ export default function NilaiGuruSection({ session, activeTa }) {
                     <div className="grid grid-cols-2 gap-2 pt-1">
                       <button
                         type="button"
+                        disabled={isInputLockedByAdmin}
                         onClick={() => {
+                          if (isInputLockedByAdmin) return
                           setNewBabTargetKelas(activeTabKelas ? [activeTabKelas] : [])
                           setShowAddBab(true)
                           setShowFsFilterDropdown(false)
                         }}
-                        className="p-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded-xl text-xs font-bold transition-colors cursor-pointer flex items-center justify-center gap-1.5"
+                        className="p-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded-xl text-xs font-bold transition-colors cursor-pointer flex items-center justify-center gap-1.5 disabled:opacity-45 disabled:cursor-not-allowed"
                       >
                         <IconPlus />
                         <span>Kelola Bab</span>
@@ -7306,11 +7554,13 @@ export default function NilaiGuruSection({ session, activeTa }) {
                     <div className="grid grid-cols-2 gap-2 pt-1 border-t border-slate-100">
                       <button
                         type="button"
+                        disabled={isInputLockedByAdmin}
                         onClick={() => {
+                          if (isInputLockedByAdmin) return
                           handleOpenTarikCbtModal()
                           setShowFsFilterDropdown(false)
                         }}
-                        className="p-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold transition-colors cursor-pointer flex items-center justify-center gap-1"
+                        className="p-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold transition-colors cursor-pointer flex items-center justify-center gap-1 disabled:opacity-45 disabled:cursor-not-allowed"
                       >
                         <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
@@ -7331,11 +7581,13 @@ export default function NilaiGuruSection({ session, activeTa }) {
                       </button>
                       <button
                         type="button"
+                        disabled={isInputLockedByAdmin}
                         onClick={() => {
+                          if (isInputLockedByAdmin) return
                           uploadRef.current?.click()
                           setShowFsFilterDropdown(false)
                         }}
-                        className="p-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition-colors cursor-pointer flex items-center justify-center gap-1"
+                        className="p-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition-colors cursor-pointer flex items-center justify-center gap-1 disabled:opacity-45 disabled:cursor-not-allowed"
                       >
                         <IconUpload />
                         <span>Upload</span>

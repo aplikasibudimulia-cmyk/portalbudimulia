@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { supabase } from '../supabaseClient'
 import * as XLSX from 'xlsx'
 import { downloadWorkbook } from '../utils/fileDownloader'
+import { fetchHiddenKelasSet, isHiddenKelas } from '../utils/kelasHelper'
 
 export default function AdminPrestasiSection({ session, activeTa, readOnly = false }) {
   const [loading, setLoading] = useState(true)
@@ -209,13 +210,18 @@ export default function AdminPrestasiSection({ session, activeTa, readOnly = fal
       return
     }
     try {
+      const hiddenSet = await fetchHiddenKelasSet(supabase, selectedTaId)
       // Query siswa_lengkap filtering by selectedTaId (Tahun Ajaran yang dipilih)
       let { data, error } = await supabase
         .from('siswa_lengkap')
         .select('nisn, nama_lengkap, kelas')
         .eq('tahun_ajaran_id', selectedTaId)
         .or(`nama_lengkap.ilike.%${term}%,nisn.ilike.%${term}%`)
-        .limit(8)
+        .limit(15)
+
+      if (data) {
+        data = data.filter(s => !isHiddenKelas(s.kelas, hiddenSet)).slice(0, 8)
+      }
 
       // Fallback if view doesn't return or error
       if (error || !data || data.length === 0) {
@@ -232,7 +238,7 @@ export default function AdminPrestasiSection({ session, activeTa, readOnly = fal
               nama_lengkap: e.siswa?.nama_lengkap || e.nisn,
               kelas: e.kelas
             }))
-            .filter(s => s.nama_lengkap.toLowerCase().includes(lowerTerm) || s.nisn.toLowerCase().includes(lowerTerm))
+            .filter(s => !isHiddenKelas(s.kelas, hiddenSet) && (s.nama_lengkap.toLowerCase().includes(lowerTerm) || s.nisn.toLowerCase().includes(lowerTerm)))
             .slice(0, 8)
         }
       }

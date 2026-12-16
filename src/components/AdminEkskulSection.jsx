@@ -6,6 +6,7 @@ import { getSemesterAktif } from '../utils/semesterUtils'
 import { useThemeMode } from './ThemeModeToggle'
 import { fetchDemoKelasSet, isDemoKelas } from '../utils/kelasHelper'
 import EkskulWorkspacePanel from './EkskulWorkspacePanel'
+import EnglishPlusWorkspacePanel from './EnglishPlusWorkspacePanel'
 import {
   getKriteriaEkskul,
   saveKriteriaEkskul,
@@ -29,6 +30,14 @@ import {
   DEFAULT_KRITERIA_EKSKUL,
   DEFAULT_MASTER_EKSKUL
 } from '../utils/ekskulService'
+
+const ENGLISH_PLUS_OPTIONS = ['A', 'A-', 'B+', 'B', 'B-', 'C+', 'C', 'D']
+
+const normalizeEnglishPlusPredikat = (val) => {
+  if (val === null || val === undefined) return ''
+  const cleaned = String(val).trim().toUpperCase().replace(/\s+/g, '')
+  return ENGLISH_PLUS_OPTIONS.includes(cleaned) ? cleaned : ''
+}
 
 // ─── Roman Numeral Formatter for Classes ──────────────────────────────────────
 const toRomanClass = (kelasStr) => {
@@ -99,7 +108,7 @@ export default function AdminEkskulSection({ session, activeTa }) {
   const [autoSaveStatus, setAutoSaveStatus] = useState('') // '' | 'saving' | 'saved'
   const autoSaveTimerRef = useRef(null)
   // ─── Tabs & Full Screen 1 Halaman ──────────────────────────────────────────
-  const [activeTab, setActiveTab] = useState('ruang_ekskul') // 'ruang_ekskul' | 'progres' | 'nilai' | 'master'
+  const [activeTab, setActiveTab] = useState('ruang_ekskul') // 'ruang_ekskul' | 'english_plus' | 'progres' | 'nilai' | 'master'
   const [isPageFullscreen, setIsPageFullscreen] = useState(false)
   const [hasUnsavedWorkspace, setHasUnsavedWorkspace] = useState(false)
 
@@ -1166,6 +1175,7 @@ export default function AdminEkskulSection({ session, activeTa }) {
           tahun_ajaran_id: activeTa?.id || null,
           pramuka_nilai: grade.pramuka_nilai || null,
           pramuka_keterangan: grade.pramuka_keterangan || (grade.pramuka_nilai ? getDescForPredikat(grade.pramuka_nilai, 'pramuka') : null),
+          english_plus_nilai: grade.english_plus_nilai || null,
           ekskul_utama_nama: grade.ekskul_utama_nama || null,
           ekskul_utama_nilai: grade.ekskul_utama_nilai || null,
           ekskul_utama_keterangan: grade.ekskul_utama_keterangan || (grade.ekskul_utama_nilai ? getDescForPredikat(grade.ekskul_utama_nilai, 'umum') : null),
@@ -1219,6 +1229,7 @@ export default function AdminEkskulSection({ session, activeTa }) {
           tahun_ajaran_id: taId || null,
           pramuka_nilai: pNilai,
           pramuka_keterangan: pKet,
+          english_plus_nilai: g.english_plus_nilai !== undefined ? g.english_plus_nilai : (fallback.english_plus_nilai || null),
           ekskul_utama_nama: g.ekskul_utama_nama || fallback.ekskul_utama_nama || null,
           ekskul_utama_nilai: g.ekskul_utama_nilai !== undefined ? g.ekskul_utama_nilai : (fallback.ekskul_utama_nilai || null),
           ekskul_utama_keterangan: g.ekskul_utama_keterangan !== undefined ? g.ekskul_utama_keterangan : (fallback.ekskul_utama_keterangan || (g.ekskul_utama_nilai ? getDescForPredikat(g.ekskul_utama_nilai, 'umum') : null)),
@@ -1567,6 +1578,7 @@ export default function AdminEkskulSection({ session, activeTa }) {
         'KELAS': className || s.kelas || '',
         'PREDIKAT PRAMUKA (A/B/C/D)': isTemplate ? '' : (g.pramuka_nilai || ''),
         'KETERANGAN PRAMUKA': isTemplate ? '' : (g.pramuka_keterangan || (g.pramuka_nilai ? getDescForPredikat(g.pramuka_nilai, 'pramuka') : '')),
+        'ENGLISH PLUS': isTemplate ? '' : (g.english_plus_nilai || ''),
         'NAMA EKSTRAKURIKULER': g.ekskul_utama_nama || '',
         'PREDIKAT (A/B/C/D)': isTemplate ? '' : (g.ekskul_utama_nilai || ''),
         'KETERANGAN CAPAIAN': isTemplate ? '' : (g.ekskul_utama_keterangan || (g.ekskul_utama_nilai ? getDescForPredikat(g.ekskul_utama_nilai, 'umum') : ''))
@@ -1582,6 +1594,7 @@ export default function AdminEkskulSection({ session, activeTa }) {
     { wch: 8 },  // KELAS
     { wch: 28 }, // PREDIKAT PRAMUKA
     { wch: 45 }, // KET PRAMUKA
+    { wch: 16 }, // ENGLISH PLUS
     { wch: 26 }, // NAMA EKSTRAKURIKULER
     { wch: 22 }, // PREDIKAT
     { wch: 45 }  // KETERANGAN CAPAIAN
@@ -1885,6 +1898,17 @@ export default function AdminEkskulSection({ session, activeTa }) {
               ).toString().trim().toUpperCase()
               const validPramuka = ['A', 'B', 'C', 'D'].includes(rawPramuka) ? rawPramuka : ''
 
+              // 1b. English Plus (Program Khusus — predikat huruf A, A-, B+, B, B-, C+, C, D)
+              const rawEnglishPlus = (
+                row['ENGLISH PLUS'] ||
+                row['English Plus'] ||
+                row['ENGLISH_PLUS'] ||
+                row['NILAI ENGLISH PLUS'] ||
+                row['Nilai English Plus'] ||
+                ''
+              )
+              const validEnglishPlus = normalizeEnglishPlusPredikat(rawEnglishPlus)
+
               // 2. Ekstrakurikuler (Mendukung format baru maupun template lama)
               let rawUtama = String(
                 row['KEGIATAN EKSKUL'] ||
@@ -1938,6 +1962,7 @@ export default function AdminEkskulSection({ session, activeTa }) {
                 isMatchedInDb: !!matchedStudent,
                 kelas: rowKelas,
                 pramukaNilai: validPramuka,
+                englishPlus: validEnglishPlus,
                 rawUtama,
                 utamaNilai: validUtamaNilai
               })
@@ -2056,6 +2081,7 @@ export default function AdminEkskulSection({ session, activeTa }) {
           tahun_ajaran_id: taId || null,
           pramuka_nilai: pNilai,
           pramuka_keterangan: pKet,
+          english_plus_nilai: item.englishPlus || existingRec.english_plus_nilai || null,
           ekskul_utama_nama: item.utamaNama || existingRec.ekskul_utama_nama || null,
           ekskul_utama_nilai: item.utamaNilai !== undefined && item.utamaNilai !== null ? item.utamaNilai : (existingRec.ekskul_utama_nilai || null),
           ekskul_utama_keterangan: item.utamaKet || (item.utamaNilai ? getDescForPredikat(item.utamaNilai, 'umum') : (existingRec.ekskul_utama_keterangan || null)),
@@ -2286,6 +2312,16 @@ export default function AdminEkskulSection({ session, activeTa }) {
               {canManageAllEkskul && (
                 <>
                   <button
+                    onClick={() => handleSwitchMainTab('english_plus')}
+                    className={`px-2.5 sm:px-3 py-1 rounded-lg text-[11px] sm:text-xs font-extrabold transition-all cursor-pointer whitespace-nowrap ${
+                      activeTab === 'english_plus'
+                        ? 'bg-[#0F3460] text-white'
+                        : isDark ? 'text-slate-300 hover:text-white' : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    English Plus
+                  </button>
+                  <button
                     onClick={() => handleSwitchMainTab('progres')}
                     className={`px-2.5 sm:px-3 py-1 rounded-lg text-[11px] sm:text-xs font-extrabold transition-all cursor-pointer whitespace-nowrap ${
                       activeTab === 'progres'
@@ -2431,6 +2467,30 @@ export default function AdminEkskulSection({ session, activeTa }) {
           isFullscreen={isPageFullscreen}
           onToggleFullscreen={() => setIsPageFullscreen(prev => !prev)}
           onUnsavedKriteriaChange={setHasUnsavedWorkspace}
+          onAlert={setAlertInfo}
+        />
+      )}
+
+      {/* ══════════════════════════════════════════════════════════════════════════
+          TAB 0A: PROGRAM KHUSUS ENGLISH PLUS (NON-EKSKUL)
+      ══════════════════════════════════════════════════════════════════════════ */}
+      {activeTab === 'english_plus' && canManageAllEkskul && (
+        <EnglishPlusWorkspacePanel
+          activeTa={activeTa}
+          selectedSemesterId={selectedSemesterId}
+          semesters={semesters}
+          onChangeSemester={setSelectedSemesterId}
+          periode={selectedPeriode}
+          onChangePeriode={setSelectedPeriode}
+          allStudents={allStudents}
+          allNilaiMap={allNilaiMap}
+          ptsReferenceMap={ptsReferenceMap}
+          onNilaiUpdated={(patch) => {
+            setAllNilaiMap(prev => ({ ...prev, ...patch }))
+            setNilaiMap(prev => ({ ...prev, ...patch }))
+          }}
+          isFullscreen={isPageFullscreen}
+          onToggleFullscreen={() => setIsPageFullscreen(prev => !prev)}
           onAlert={setAlertInfo}
         />
       )}
@@ -3283,6 +3343,9 @@ export default function AdminEkskulSection({ session, activeTa }) {
                         <th className="py-2.5 px-3 min-w-[230px] border-r border-slate-600 bg-indigo-900">
                           Pramuka (Wajib)
                         </th>
+                        <th className="py-2.5 px-3 min-w-[130px] text-center border-r border-slate-600 bg-sky-900">
+                          English Plus
+                        </th>
                         <th className="py-2.5 px-3 min-w-[340px] bg-teal-900">
                           Ekstrakurikuler &amp; Predikat
                         </th>
@@ -3293,6 +3356,7 @@ export default function AdminEkskulSection({ session, activeTa }) {
                         const nisn = String(s.nisn)
                         const g = nilaiMap[nisn] || {}
                         const pramukaNilai = g.pramuka_nilai || ''
+                        const englishPlusNilai = g.english_plus_nilai || ''
                         const utamaNama = g.ekskul_utama_nama || ''
                         const utamaNilai = g.ekskul_utama_nilai || ''
                         const hasPramuka = Boolean(pramukaNilai && String(pramukaNilai).trim() !== '')
@@ -3359,6 +3423,32 @@ export default function AdminEkskulSection({ session, activeTa }) {
                                     <span className="text-amber-700 font-semibold not-italic">Belum dinilai</span>
                                   )}
                                 </span>
+                              </div>
+                            </td>
+
+                            {/* English Plus (Predikat Huruf Program Khusus) */}
+                            <td className={`py-2.5 px-3 border-r ${isDark ? 'border-slate-700 bg-sky-950/20' : 'border-slate-200 bg-sky-50/30'}`}>
+                              <div className="flex justify-center">
+                                <select
+                                  value={englishPlusNilai}
+                                  onChange={(e) => handleStudentFieldChange(nisn, 'english_plus_nilai', e.target.value)}
+                                  className={`px-2.5 py-1.5 text-xs font-extrabold rounded-lg border outline-none transition-all cursor-pointer text-center min-w-[88px] ${
+                                    englishPlusNilai.startsWith('A')
+                                      ? 'bg-emerald-50 border-emerald-300 text-emerald-700'
+                                      : englishPlusNilai.startsWith('B')
+                                      ? 'bg-sky-50 border-sky-300 text-sky-700'
+                                      : englishPlusNilai.startsWith('C')
+                                      ? 'bg-amber-50 border-amber-300 text-amber-700'
+                                      : englishPlusNilai === 'D'
+                                      ? 'bg-rose-50 border-rose-300 text-rose-700'
+                                      : (isDark ? 'bg-slate-800 border-slate-700 text-slate-300' : 'bg-white border-slate-200 text-slate-400')
+                                  }`}
+                                >
+                                  <option value="">— Kosong —</option>
+                                  {ENGLISH_PLUS_OPTIONS.map((opt) => (
+                                    <option key={opt} value={opt}>{opt}</option>
+                                  ))}
+                                </select>
                               </div>
                             </td>
 
@@ -4768,6 +4858,7 @@ export default function AdminEkskulSection({ session, activeTa }) {
                           <th className="py-2.5 px-3 min-w-[140px]">Nama Peserta Didik</th>
                           <th className="py-2.5 px-3 w-16 text-center">Kelas</th>
                           <th className="py-2.5 px-3 bg-amber-50/70 text-center w-24">Pramuka</th>
+                          <th className="py-2.5 px-3 bg-sky-50/70 text-center w-24">English Plus</th>
                           <th className="py-2.5 px-3 min-w-[150px]">Kegiatan Ekstrakurikuler</th>
                         </tr>
                       </thead>
@@ -4782,6 +4873,9 @@ export default function AdminEkskulSection({ session, activeTa }) {
                             <td className="py-2 px-3 text-center font-bold text-[#004e85]">{row.kelas || selectedKelas}</td>
                             <td className="py-2 px-3 text-center font-black text-amber-700 bg-amber-50/40">
                               {row.pramukaNilai || '-'}
+                            </td>
+                            <td className="py-2 px-3 text-center font-black text-sky-700 bg-sky-50/40">
+                              {row.englishPlus || '-'}
                             </td>
                             <td className="py-2 px-3">
                               {row.utamaNama ? (

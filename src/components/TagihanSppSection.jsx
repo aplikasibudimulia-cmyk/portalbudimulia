@@ -4,6 +4,7 @@ import { supabase } from '../supabaseClient'
 import { downloadFile } from '../utils/fileDownloader'
 import { useConfirm } from '../utils/useConfirm'
 import { sendWhatsAppMessage } from '../utils/whatsappHelper'
+import { fetchHiddenKelasSet, isHiddenKelas } from '../utils/kelasHelper'
 
 // Urutan Bulan Ajaran Indonesia (Tahun Ajaran: Juli = 1 s.d. Juni = 12)
 export const BULAN_AJARAN = [
@@ -90,8 +91,12 @@ export default function TagihanSppSection({ session, activeTa, readOnly = false 
         studentQuery = studentQuery.eq('tahun_ajaran_id', activeTa.id)
       }
 
-      const { data: siswaData, error: siswaErr } = await studentQuery
+      const [{ data: rawSiswaData, error: siswaErr }, hiddenSet] = await Promise.all([
+        studentQuery,
+        fetchHiddenKelasSet(supabase, activeTa?.id)
+      ])
       if (siswaErr) throw siswaErr
+      const siswaData = (rawSiswaData || []).filter(s => !isHiddenKelas(s.kelas, hiddenSet))
 
       // Deduplicate siswa berdasarkan NISN unik
       const studentMap = new Map()

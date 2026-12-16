@@ -5,6 +5,7 @@ import { getCameraStream, processFileToSelfie } from '../utils/cameraUtils'
 import { getTodayWIB } from '../utils/dateUtils'
 import { sendFCMPushNotification } from '../utils/fcmSender'
 import { showLocalNotif, isNotifGranted } from '../utils/pushNotif'
+import { fetchHiddenKelasSet, isHiddenKelas } from '../utils/kelasHelper'
 
 // Tipe presensi
 const TIPE = { MASUK: 'masuk', PULANG: 'pulang' }
@@ -187,12 +188,14 @@ export default function PresensiManualSiswa({ isSusulanMode = false }) {
   const loadStudents = async () => {
     setLoadingSiswa(true)
     try {
-      const [{ data: siswaData }, { data: presensiData }] = await Promise.all([
+      const [{ data: rawSiswaData }, { data: presensiData }, hiddenSet] = await Promise.all([
         supabase.from('siswa_lengkap').select('nisn, nama_lengkap, kelas').eq('is_aktif', true).order('kelas').order('nama_lengkap'),
-        supabase.from('presensi_harian').select('siswa_nisn, tipe').eq('tanggal', today)
+        supabase.from('presensi_harian').select('siswa_nisn, tipe').eq('tanggal', today),
+        fetchHiddenKelasSet(supabase)
       ])
 
-      if (siswaData) {
+      if (rawSiswaData) {
+        const siswaData = rawSiswaData.filter(s => !isHiddenKelas(s.kelas, hiddenSet))
         setSemuaSiswa(siswaData)
         const kelas = [...new Set(siswaData.map(s => s.kelas).filter(Boolean))].sort()
         setSemuaKelas(kelas)

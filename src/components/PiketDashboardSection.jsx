@@ -4,7 +4,7 @@ import { LineChart, Line, BarChart, Bar, PieChart, Pie, Cell, XAxis, YAxis, Cart
 import { getTodayWIB, getServerNow } from '../utils/dateUtils'
 import { evaluatePresensiSession } from '../utils/presensiSessionUtils'
 import PresensiMatriksRekapSection from './PresensiMatriksRekapSection'
-import { sortKelasList } from '../utils/kelasHelper'
+import { sortKelasList, fetchHiddenKelasSet, isHiddenKelas } from '../utils/kelasHelper'
 import { useThemeMode } from './ThemeModeToggle'
 
 export default function PiketDashboardSection({ session, activeTa, filterKelas }) {
@@ -180,6 +180,7 @@ export default function PiketDashboardSection({ session, activeTa, filterKelas }
       let fullSiswaMap = {}
 
       if (filtersChanged) {
+        const hiddenSet = await fetchHiddenKelasSet(supabase, activeTaId)
         // Fetch siswaData
         let from = 0
         let to = 999
@@ -216,6 +217,7 @@ export default function PiketDashboardSection({ session, activeTa, filterKelas }
           }
         }
 
+        siswaData = siswaData.filter(s => !isHiddenKelas(s.kelas, hiddenSet))
         if (siswaData.length > 0) {
           setSemuaSiswa(siswaData)
           const uniqueClasses = sortKelasList([...new Set(siswaData.map(s => s.kelas).filter(Boolean))])
@@ -258,6 +260,7 @@ export default function PiketDashboardSection({ session, activeTa, filterKelas }
           }
         }
 
+        semuaSiswaFullDB = semuaSiswaFullDB.filter(s => !isHiddenKelas(s.kelas, hiddenSet))
         if (semuaSiswaFullDB.length > 0) {
           const uniqueKelasFull = sortKelasList([...new Set(semuaSiswaFullDB.map(s => s.kelas).filter(Boolean))])
           setSemuaKelasFull(uniqueKelasFull)
@@ -474,13 +477,17 @@ export default function PiketDashboardSection({ session, activeTa, filterKelas }
       const teleponSekolah = settingsMap['telepon_sekolah'] || ''
       const websiteSekolah = settingsMap['website_sekolah'] || ''
 
-      // Fetch ALL active siswa
-      const { data: siswaData } = await supabase
-        .from('siswa_lengkap')
-        .select('nisn, nama_lengkap, kelas')
-        .eq('is_aktif', true)
-        .order('kelas')
-        .order('nama_lengkap')
+      // Fetch ALL active siswa (excluding hidden classes)
+      const [{ data: rawSiswaData }, hiddenSetPrint] = await Promise.all([
+        supabase
+          .from('siswa_lengkap')
+          .select('nisn, nama_lengkap, kelas')
+          .eq('is_aktif', true)
+          .order('kelas')
+          .order('nama_lengkap'),
+        fetchHiddenKelasSet(supabase, activeTa?.id)
+      ])
+      const siswaData = (rawSiswaData || []).filter(s => !isHiddenKelas(s.kelas, hiddenSetPrint))
       // Fetch presensi for the date
       const { data: presensiData } = await supabase
         .from('presensi_harian')

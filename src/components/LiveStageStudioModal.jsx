@@ -1,0 +1,2079 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import {
+  IconArrowsExchange,
+  IconBook,
+  IconCheck,
+  IconChevronLeft,
+  IconChevronRight,
+  IconColorFilter,
+  IconConfetti,
+  IconDeviceFloppy,
+  IconEdit,
+  IconExternalLink,
+  IconEyeOff,
+  IconFlag,
+  IconMaximize,
+  IconMicrophone,
+  IconPalette,
+  IconPhotoPlus,
+  IconPlus,
+  IconPresentation,
+  IconSearch,
+  IconSparkles,
+  IconTrash,
+  IconTrophy,
+  IconUpload,
+  IconVideo,
+  IconX
+} from '@tabler/icons-react'
+import { supabase } from '../supabaseClient'
+import LiveStageCanvas, { STAGE_THEMES } from './LiveStageCanvas'
+import { isDefaultExcludedMapel } from '../utils/apresiasiPptExport'
+
+const CHANNEL_NAME = 'ebm_live_stage_v1'
+const STORAGE_SPEAKERS_KEY = 'ebm_live_stage_speakers_v2'
+const STORAGE_LIBRARY_KEY = 'ebm_live_stage_library_v2'
+const STORAGE_TEXTS_KEY = 'ebm_live_stage_texts_v2'
+const STORAGE_OVERRIDES_KEY = 'ebm_live_stage_overrides_v2'
+const STORAGE_META_KEY = 'ebm_live_stage_meta_v2'
+
+const DEFAULT_SPEAKERS = [
+  {
+    id: 'spk-1',
+    name: 'SEPTIAN RUSWADI, S.Pd',
+    jabatan: 'Kepala Sekolah',
+    roleLabel: 'SAMBUTAN KEPALA SEKOLAH',
+    eyebrow: 'SAMBUTAN KEPALA SEKOLAH • SMP BUDI MULIA',
+    photoUrl: ''
+  },
+  {
+    id: 'spk-2',
+    name: 'THERESIA',
+    jabatan: 'Wakil Kepala Sekolah Bidang Kurikulum',
+    roleLabel: 'SAMBUTAN WAKA KURIKULUM',
+    eyebrow: 'SAMBUTAN WAKA KURIKULUM • SMP BUDI MULIA',
+    photoUrl: ''
+  }
+]
+
+const DEFAULT_LIBRARY_AWARDS = [
+  {
+    id: 'lib-1',
+    name: 'PENERIMA APRESIASI PERPUSTAKAAN',
+    kelas: '7A',
+    awardLabel: 'Sahabat Perpustakaan 1',
+    statsLine: 'Kategori Kunjungan & Literasi Teraktif',
+    nisn: '',
+    photoUrl: ''
+  }
+]
+
+const DEFAULT_TEXTS = {
+  coverTitle: 'APRESIASI MURID\nBERPRESTASI',
+  coverMotto: '"Meraih Prestasi, Membangun Karakter Mulia"',
+  libraryDividerEyebrow: 'PENGHARGAAN LITERASI',
+  libraryDividerTitle: 'APRESIASI PERPUSTAKAAN',
+  libraryDividerRange: 'SAHABAT LITERASI',
+  closingEyebrow: 'TERIMA KASIH & APRESIASI SETINGGI-TINGGINYA',
+  closingTitle: 'SELAMAT & SUKSES',
+  closingSubtitle: 'Teruslah bertumbuh, berkarya, berprestasi, dan menjadi teladan.'
+}
+
+const fmtScore = (val, decimals = 2) => {
+  if (val === null || val === undefined || Number.isNaN(Number(val))) return '—'
+  return Number(val).toLocaleString('id-ID', {
+    minimumFractionDigits: decimals,
+    maximumFractionDigits: decimals
+  })
+}
+
+const fmtTotal = (val) => {
+  if (val === null || val === undefined || Number.isNaN(Number(val))) return '—'
+  const num = Number(val)
+  const isInt = Math.abs(num - Math.round(num)) < 0.001
+  return num.toLocaleString('id-ID', {
+    minimumFractionDigits: isInt ? 0 : 2,
+    maximumFractionDigits: isInt ? 0 : 2
+  })
+}
+
+const buildPortraitUrl = (url) => {
+  if (!url) return ''
+  if (url.includes('/upload/')) {
+    return url.replace('/upload/', '/upload/w_600,h_600,c_fill,g_face,q_auto:good,f_jpg/')
+  }
+  return url
+}
+
+const parseEkskulVal = (raw) => {
+  if (raw === null || raw === undefined) return 0
+  const s = String(raw).trim().toUpperCase()
+  if (!s || s === '-' || s === '—') return 0
+  const num = Number(s)
+  if (!Number.isNaN(num)) {
+    if (num >= 90) return 4
+    if (num >= 80) return 3
+    if (num >= 70) return 2
+    if (num >= 60) return 1
+    return num > 0 ? 0.5 : 0
+  }
+  if (s === 'A' || s === 'SB' || s.includes('SANGAT BAIK')) return 4
+  if (s === 'B' || s === 'BAIK') return 3
+  if (s === 'C' || s.includes('CUKUP')) return 2
+  if (s === 'D' || s.includes('KURANG')) return 1
+  return 0
+}
+
+const compareForAward = (a, b, rankConfig) => {
+  const avgDiff = (b.avgScore ?? -1) - (a.avgScore ?? -1)
+  if (avgDiff !== 0) return avgDiff
+  const totalDiff = (b.totalScore ?? -1) - (a.totalScore ?? -1)
+  if (totalDiff !== 0) return totalDiff
+  const order = Array.isArray(rankConfig?.order) ? rankConfig.order : ['poin', 'presensi', 'ekskul']
+  const enabled = rankConfig?.enabled || { poin: true, presensi: true, ekskul: true }
+  for (const key of order) {
+    if (!enabled[key]) continue
+    if (key === 'poin') {
+      const d = (b.totalPoin ?? -9999) - (a.totalPoin ?? -9999)
+      if (d !== 0) return d
+    } else if (key === 'presensi') {
+      const pa = (Number(a.alpha) || 0) * 10000 + (Number(a.izin) || 0) * 100 + (Number(a.sakit) || 0)
+      const pb = (Number(b.alpha) || 0) * 10000 + (Number(b.izin) || 0) * 100 + (Number(b.sakit) || 0)
+      if (pa !== pb) return pa - pb
+    } else if (key === 'ekskul') {
+      const ea = parseEkskulVal(a.ekskulDetail?.pramuka) + parseEkskulVal(a.ekskulDetail?.utamaNilai)
+      const eb = parseEkskulVal(b.ekskulDetail?.pramuka) + parseEkskulVal(b.ekskulDetail?.utamaNilai)
+      if (eb !== ea) return eb - ea
+    }
+  }
+  return String(a.nama || '').localeCompare(String(b.nama || ''), 'id')
+}
+
+export default function LiveStageStudioModal({
+  open,
+  onClose,
+  dataset,
+  activeTa,
+  decimalPlaces = 2,
+  rankConfig,
+  initialSchoolName = 'SMP BUDI MULIA JAKARTA',
+  initialSemesterLabel = 'Semester Ganjil 2026/2027'
+}) {
+  const [schoolName, setSchoolName] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(STORAGE_META_KEY) || 'null')
+      if (saved?.schoolName) return saved.schoolName
+    } catch {}
+    return initialSchoolName
+  })
+  const [semesterLabel, setSemesterLabel] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(STORAGE_META_KEY) || 'null')
+      if (saved?.semesterLabel) return saved.semesterLabel
+    } catch {}
+    return initialSemesterLabel
+  })
+  const [customTexts, setCustomTexts] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(STORAGE_TEXTS_KEY) || 'null')
+      if (saved && typeof saved === 'object') return { ...DEFAULT_TEXTS, ...saved }
+    } catch {}
+    return DEFAULT_TEXTS
+  })
+  // Per-slide custom text & photo overrides (persisted permanently in localStorage)
+  const [slideOverrides, setSlideOverrides] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(STORAGE_OVERRIDES_KEY) || 'null')
+      if (saved && typeof saved === 'object') return saved
+    } catch {}
+    return {}
+  })
+  const [saveFeedback, setSaveFeedback] = useState('')
+
+  const [photoUrlByNisn, setPhotoUrlByNisn] = useState({})
+  const [photosLoading, setPhotosLoading] = useState(false)
+  const [guruList, setGuruList] = useState([])
+
+  const [speakers, setSpeakers] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(STORAGE_SPEAKERS_KEY) || 'null')
+      if (Array.isArray(saved) && saved.length > 0) return saved
+    } catch {}
+    return DEFAULT_SPEAKERS
+  })
+  const [libraryAwards, setLibraryAwards] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(STORAGE_LIBRARY_KEY) || 'null')
+      if (Array.isArray(saved) && saved.length > 0) return saved
+    } catch {}
+    return DEFAULT_LIBRARY_AWARDS
+  })
+  const [customMediaSlides, setCustomMediaSlides] = useState([])
+
+  // Broadcast Studio State
+  const [activeSceneId, setActiveSceneId] = useState('cover')
+  const [previewSlideId, setPreviewSlideId] = useState('cover-main')
+  const [programSlide, setProgramSlide] = useState(null)
+  const [liveKey, setLiveKey] = useState(1)
+  const [confettiKey, setConfettiKey] = useState(0)
+  const [blackout, setBlackout] = useState(false)
+
+  const [transitionType, setTransitionType] = useState('fade')
+  const [transitionMs, setTransitionMs] = useState(450)
+  const [autoLive, setAutoLive] = useState(false)
+  const [stageTheme, setStageTheme] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(STORAGE_META_KEY) || 'null')
+      if (saved?.stageTheme && STAGE_THEMES[saved.stageTheme]) return saved.stageTheme
+    } catch {}
+    return 'gala-gold'
+  })
+
+  const [backgroundMode, setBackgroundMode] = useState('animated-gold')
+  const [customVideoUrl, setCustomVideoUrl] = useState('')
+  const [customVideoName, setCustomVideoName] = useState('')
+  const customVideoBlobRef = useRef(null)
+
+  const [projectorConnected, setProjectorConnected] = useState(false)
+  const [inspectorOpen, setInspectorOpen] = useState(true)
+  const [gradeFilter, setGradeFilter] = useState('ALL')
+  const [librarySearch, setLibrarySearch] = useState('')
+
+  // Single-Screen Presentation Mode (1 Monitor / Mirror Display)
+  const [singleScreenPresent, setSingleScreenPresent] = useState(false)
+  const [presentHudVisible, setPresentHudVisible] = useState(false)
+  const presentContainerRef = useRef(null)
+  const presentHudTimerRef = useRef(null)
+
+  const channelRef = useRef(null)
+  const latestBroadcastPayloadRef = useRef(null)
+  const videoInputRef = useRef(null)
+  const mediaInputRef = useRef(null)
+
+  // Persist user edits permanently in localStorage
+  useEffect(() => {
+    try { localStorage.setItem(STORAGE_SPEAKERS_KEY, JSON.stringify(speakers)) } catch {}
+  }, [speakers])
+  useEffect(() => {
+    try { localStorage.setItem(STORAGE_LIBRARY_KEY, JSON.stringify(libraryAwards)) } catch {}
+  }, [libraryAwards])
+  useEffect(() => {
+    try { localStorage.setItem(STORAGE_TEXTS_KEY, JSON.stringify(customTexts)) } catch {}
+  }, [customTexts])
+  useEffect(() => {
+    try { localStorage.setItem(STORAGE_OVERRIDES_KEY, JSON.stringify(slideOverrides)) } catch {}
+  }, [slideOverrides])
+  useEffect(() => {
+    try { localStorage.setItem(STORAGE_META_KEY, JSON.stringify({ schoolName, semesterLabel, stageTheme })) } catch {}
+  }, [schoolName, semesterLabel, stageTheme])
+
+  const handleManualSaveAll = () => {
+    try {
+      localStorage.setItem(STORAGE_SPEAKERS_KEY, JSON.stringify(speakers))
+      localStorage.setItem(STORAGE_LIBRARY_KEY, JSON.stringify(libraryAwards))
+      localStorage.setItem(STORAGE_TEXTS_KEY, JSON.stringify(customTexts))
+      localStorage.setItem(STORAGE_OVERRIDES_KEY, JSON.stringify(slideOverrides))
+      localStorage.setItem(STORAGE_META_KEY, JSON.stringify({ schoolName, semesterLabel, stageTheme }))
+      setSaveFeedback('Tersimpan permanen')
+      setTimeout(() => setSaveFeedback(''), 2500)
+    } catch {
+      setSaveFeedback('Gagal menyimpan (storage penuh)')
+      setTimeout(() => setSaveFeedback(''), 3000)
+    }
+  }
+
+  // Compute Top 20 per grade + full student list for Library picker
+  const { academicBuckets, allStudentOptions } = useMemo(() => {
+    if (!dataset) return { academicBuckets: [], allStudentOptions: [] }
+    const safeDec = Math.max(0, Math.min(4, Number(decimalPlaces) || 2))
+    const activeMapels = (dataset.mapels || []).filter((m) => !isDefaultExcludedMapel(m))
+    const mapelsToUse = activeMapels.length > 0 ? activeMapels : (dataset.mapels || [])
+
+    const recomputed = (dataset.studentRows || []).map((r) => {
+      let totalScore = 0
+      let count = 0
+      for (const m of mapelsToUse) {
+        const sc = r.mapelScores?.[m.id]
+        if (sc !== null && sc !== undefined && !Number.isNaN(Number(sc))) {
+          totalScore += Number(sc)
+          count++
+        }
+      }
+      const avgRaw = count > 0 ? totalScore / count : null
+      return {
+        ...r,
+        totalScore: count > 0 ? +totalScore.toFixed(safeDec) : null,
+        avgScore: avgRaw !== null ? +avgRaw.toFixed(safeDec) : null
+      }
+    })
+
+    const grades = [...(dataset.grades || ['7', '8', '9'])].map(String).sort((a, b) => Number(a) - Number(b))
+    const buckets = []
+    grades.forEach((grade) => {
+      const rows = recomputed
+        .filter((r) => String(r.grade || String(r.kelas || '').replace(/\D/g, '')) === grade && r.avgScore !== null)
+        .sort((a, b) => compareForAward(a, b, rankConfig))
+        .slice(0, 20)
+        .map((r, idx) => ({ ...r, computedRank: idx + 1 }))
+      if (rows.length > 0) buckets.push({ grade, rows })
+    })
+
+    const opts = (dataset.studentRows || [])
+      .map((r) => ({ nisn: String(r.nisn || '').trim(), nama: r.nama || '', kelas: r.kelas || '' }))
+      .sort((a, b) => a.nama.localeCompare(b.nama, 'id'))
+
+    return { academicBuckets: buckets, allStudentOptions: opts }
+  }, [dataset, decimalPlaces, rankConfig])
+
+  // Fetch Cloudinary photos for all awarded + library students
+  useEffect(() => {
+    if (!open || !dataset) return
+    let cancelled = false
+    const loadPhotos = async () => {
+      setPhotosLoading(true)
+      try {
+        const nisnSet = new Set()
+        academicBuckets.forEach((b) => {
+          b.rows.forEach((s) => {
+            const raw = String(s.nisn || '').trim()
+            if (raw) {
+              nisnSet.add(raw)
+              const nz = raw.replace(/^0+/, '')
+              if (nz) nisnSet.add(nz)
+            }
+          })
+        })
+        libraryAwards.forEach((item) => {
+          const raw = String(item.nisn || '').trim()
+          if (raw) {
+            nisnSet.add(raw)
+            const nz = raw.replace(/^0+/, '')
+            if (nz) nisnSet.add(nz)
+          }
+        })
+
+        const allNisns = Array.from(nisnSet)
+        const map = {}
+        for (let i = 0; i < allNisns.length; i += 80) {
+          const chunk = allNisns.slice(i, i + 80)
+          const { data } = await supabase
+            .from('foto')
+            .select('nisn, cloudinary_url, tahun_ajaran_id')
+            .in('nisn', chunk)
+          const grouped = {}
+          ;(data || []).forEach((row) => {
+            const k = String(row.nisn || '').trim()
+            if (!k || !row.cloudinary_url) return
+            if (!grouped[k]) grouped[k] = []
+            grouped[k].push(row)
+          })
+          Object.entries(grouped).forEach(([k, rows]) => {
+            const pick = (activeTa?.id ? rows.find((r) => r.tahun_ajaran_id === activeTa.id) : null) || rows[0]
+            if (pick?.cloudinary_url) {
+              const url = buildPortraitUrl(pick.cloudinary_url)
+              map[k] = url
+              const nz = k.replace(/^0+/, '')
+              if (nz && !map[nz]) map[nz] = url
+            }
+          })
+        }
+        if (!cancelled) setPhotoUrlByNisn(map)
+      } catch (err) {
+        console.warn('Gagal memuat foto untuk Live Stage:', err)
+      } finally {
+        if (!cancelled) setPhotosLoading(false)
+      }
+    }
+    loadPhotos()
+    return () => { cancelled = true }
+  }, [open, dataset, academicBuckets, libraryAwards, activeTa?.id])
+
+  // Fetch data guru & pejabat sekolah (termasuk foto_url Kepsek & Waka Kurikulum dari eBudimulia!)
+  useEffect(() => {
+    if (!open) return
+    let cancelled = false
+    const loadGurus = async () => {
+      try {
+        const { data } = await supabase
+          .from('guru')
+          .select('id, nama_guru, foto_url, guru_role ( roles ( nama ) )')
+          .order('nama_guru')
+        if (cancelled || !Array.isArray(data)) return
+
+        const normalized = data.map((g) => {
+          const roleNames = (g.guru_role || [])
+            .map((gr) => String(gr?.roles?.nama || '').trim())
+            .filter(Boolean)
+          return {
+            id: g.id,
+            nama: String(g.nama_guru || '').trim(),
+            fotoUrl: g.foto_url ? buildPortraitUrl(g.foto_url) : '',
+            roles: roleNames
+          }
+        })
+        setGuruList(normalized)
+
+        // Otomatis pasangkan foto (dan nama lengkap jika cocok) untuk Kepsek & Waka Kurikulum
+        setSpeakers((prev) =>
+          prev.map((spk) => {
+            if (spk.photoUrl) return spk
+            const spkNameLow = String(spk.name || '').toLowerCase()
+            const spkJabLow = String(spk.jabatan || '').toLowerCase()
+            const spkFirstWord = spkNameLow.split(/[\s,]+/).find((w) => w.length >= 4) || ''
+
+            const match =
+              // 1. Cocokkan berdasarkan nama depan (misal "septian", "theresia")
+              (spkFirstWord && normalized.find((g) => g.nama.toLowerCase().includes(spkFirstWord))) ||
+              // 2. Cocokkan berdasarkan role Kepala Sekolah
+              (spkJabLow.includes('kepala sekolah') && !spkJabLow.includes('wakil') &&
+                normalized.find((g) => g.roles.some((r) => /kepala\s*sekolah|kepsek/i.test(r) && !/wakil|waka/i.test(r)))) ||
+              // 3. Cocokkan berdasarkan role Waka Kurikulum
+              (spkJabLow.includes('kurikulum') &&
+                normalized.find((g) => g.roles.some((r) => /kurikulum/i.test(r))))
+
+            if (!match) return spk
+            return {
+              ...spk,
+              guruId: match.id,
+              name: spk.name === 'THERESIA' && match.nama ? match.nama.toUpperCase() : spk.name,
+              photoUrl: match.fotoUrl || spk.photoUrl
+            }
+          })
+        )
+      } catch (err) {
+        console.warn('Gagal memuat data guru untuk Live Stage:', err)
+      }
+    }
+    loadGurus()
+    return () => { cancelled = true }
+  }, [open])
+
+  const getPhotoForNisn = useCallback((nisn) => {
+    const raw = String(nisn || '').trim()
+    if (!raw) return ''
+    return photoUrlByNisn[raw] || photoUrlByNisn[raw.replace(/^0+/, '')] || ''
+  }, [photoUrlByNisn])
+
+  // Build all scenes & apply any live per-slide text overrides
+  const scenes = useMemo(() => {
+    const safeDec = Math.max(0, Math.min(4, Number(decimalPlaces) || 2))
+    const applyOverride = (sl) => (slideOverrides[sl.id] ? { ...sl, ...slideOverrides[sl.id] } : sl)
+
+    const coverSlides = [
+      applyOverride({
+        id: 'cover-main',
+        label: 'Judul Kegiatan (Cover)',
+        shortTag: 'COVER',
+        type: 'cover',
+        schoolName,
+        title: customTexts.coverTitle,
+        subtitle: semesterLabel,
+        motto: customTexts.coverMotto
+      })
+    ]
+
+    const speakerSlides = speakers.map((spk, idx) =>
+      applyOverride({
+        id: spk.id || `spk-${idx}`,
+        speakerIndex: idx,
+        label: `${spk.jabatan || 'Sambutan'} — ${spk.name}`,
+        shortTag: `SAMBUTAN ${idx + 1}`,
+        type: 'speaker',
+        name: spk.name,
+        jabatan: spk.jabatan,
+        roleLabel: spk.roleLabel || 'SAMBUTAN',
+        eyebrow: spk.eyebrow || `SAMBUTAN • ${schoolName}`,
+        photoUrl: spk.photoUrl || ''
+      })
+    )
+
+    const academicSlides = []
+    const grandChampions = []
+    academicBuckets.forEach((bucket) => {
+      const gradeLabel = `Kelas ${bucket.grade}`
+      const r11to20 = bucket.rows.filter((r) => r.computedRank >= 11 && r.computedRank <= 20)
+      const r1to10 = bucket.rows.filter((r) => r.computedRank >= 1 && r.computedRank <= 10)
+
+      if (bucket.rows[0]) {
+        const c = bucket.rows[0]
+        grandChampions.push({
+          grade: bucket.grade,
+          name: c.nama,
+          kelas: c.kelas,
+          photoUrl: getPhotoForNisn(c.nisn),
+          totalText: fmtTotal(c.totalScore),
+          avgText: fmtScore(c.avgScore, safeDec)
+        })
+      }
+
+      if (r11to20.length > 0) {
+        const sRank = r11to20[r11to20.length - 1].computedRank
+        const eRank = r11to20[0].computedRank
+        academicSlides.push(
+          applyOverride({
+            id: `div-${bucket.grade}-20-11`,
+            grade: bucket.grade,
+            label: `${gradeLabel}: Pembatas ${sRank} → ${eRank}`,
+            shortTag: `KLS ${bucket.grade} • ${sRank}→${eRank}`,
+            type: 'divider',
+            eyebrow: `PENGHARGAAN PRESTASI • ${gradeLabel.toUpperCase()}`,
+            title: `APRESIASI ${gradeLabel.toUpperCase()}`,
+            rangeTitle: `${sRank} → ${eRank}`,
+            subtitle: semesterLabel
+          })
+        )
+        ;[...r11to20].sort((a, b) => b.computedRank - a.computedRank).forEach((stu) => {
+          academicSlides.push(
+            applyOverride({
+              id: `stu-${bucket.grade}-${stu.computedRank}`,
+              grade: bucket.grade,
+              label: `#${stu.computedRank} ${stu.nama} (${stu.kelas})`,
+              shortTag: `#${stu.computedRank} • ${stu.kelas}`,
+              type: 'spotlight',
+              rank: stu.computedRank,
+              isTop3: false,
+              name: stu.nama,
+              kelas: stu.kelas,
+              photoUrl: getPhotoForNisn(stu.nisn),
+              statsLine: `Total Nilai: ${fmtTotal(stu.totalScore)}   ✦   Rata-Rata: ${fmtScore(stu.avgScore, safeDec)}`,
+              categoryTab: `KATEGORI PENGHARGAAN • ${gradeLabel.toUpperCase()}`,
+              awardLabel: `Peringkat ${stu.computedRank}`
+            })
+          )
+        })
+        academicSlides.push(
+          applyOverride({
+            id: `recap-${bucket.grade}-11-20`,
+            grade: bucket.grade,
+            label: `Rekap ${gradeLabel} (${eRank}–${sRank})`,
+            shortTag: `REKAP ${eRank}–${sRank}`,
+            type: 'recap',
+            title: `Rekap Murid Berprestasi ${gradeLabel}`,
+            subtitle: `Peringkat ${eRank} – ${sRank}  •  ${semesterLabel}`,
+            highlightTop3: false,
+            rows: [...r11to20].sort((a, b) => a.computedRank - b.computedRank).map((r) => ({
+              rank: r.computedRank,
+              name: r.nama,
+              kelas: r.kelas,
+              totalText: fmtTotal(r.totalScore),
+              avgText: fmtScore(r.avgScore, safeDec)
+            }))
+          })
+        )
+      }
+
+      if (r1to10.length > 0) {
+        const sRank = r1to10[r1to10.length - 1].computedRank
+        academicSlides.push(
+          applyOverride({
+            id: `div-${bucket.grade}-10-1`,
+            grade: bucket.grade,
+            label: `${gradeLabel}: 10 Besar (${sRank} → 1)`,
+            shortTag: `KLS ${bucket.grade} • TOP 10`,
+            type: 'divider',
+            eyebrow: `10 BESAR TERBAIK • ${gradeLabel.toUpperCase()}`,
+            title: `APRESIASI ${gradeLabel.toUpperCase()}`,
+            rangeTitle: `${sRank} → 1`,
+            subtitle: `Menuju Puncak Prestasi • ${semesterLabel}`
+          })
+        )
+        ;[...r1to10].sort((a, b) => b.computedRank - a.computedRank).forEach((stu) => {
+          const isTop3 = stu.computedRank <= 3
+          academicSlides.push(
+            applyOverride({
+              id: `stu-${bucket.grade}-${stu.computedRank}`,
+              grade: bucket.grade,
+              label: `#${stu.computedRank} ${stu.nama} (${stu.kelas})`,
+              shortTag: isTop3 ? `JUARA ${stu.computedRank}` : `#${stu.computedRank} • ${stu.kelas}`,
+              type: 'spotlight',
+              rank: stu.computedRank,
+              isTop3,
+              autoConfetti: isTop3,
+              name: stu.nama,
+              kelas: stu.kelas,
+              photoUrl: getPhotoForNisn(stu.nisn),
+              statsLine: `Total Nilai: ${fmtTotal(stu.totalScore)}   ✦   Rata-Rata: ${fmtScore(stu.avgScore, safeDec)}`,
+              categoryTab: `KATEGORI PENGHARGAAN • ${gradeLabel.toUpperCase()}`,
+              awardLabel: isTop3 ? `Juara Terbaik ${stu.computedRank}` : `Peringkat ${stu.computedRank}`
+            })
+          )
+        })
+        academicSlides.push(
+          applyOverride({
+            id: `recap-${bucket.grade}-1-10`,
+            grade: bucket.grade,
+            label: `Rekap 10 Besar ${gradeLabel}`,
+            shortTag: `REKAP 1–10`,
+            type: 'recap',
+            title: `Rekap 10 Besar ${gradeLabel}`,
+            subtitle: `Peringkat 1 – ${sRank}  •  ${semesterLabel}`,
+            highlightTop3: true,
+            rows: [...r1to10].sort((a, b) => a.computedRank - b.computedRank).map((r) => ({
+              rank: r.computedRank,
+              name: r.nama,
+              kelas: r.kelas,
+              totalText: fmtTotal(r.totalScore),
+              avgText: fmtScore(r.avgScore, safeDec)
+            }))
+          })
+        )
+      }
+    })
+
+    if (grandChampions.length > 0) {
+      academicSlides.push(
+        applyOverride({
+          id: 'grand-finale-champions',
+          grade: 'FINALE',
+          label: 'Grand Finale — Juara Terbaik 1 (Kls 7, 8, 9)',
+          shortTag: 'GRAND FINALE',
+          type: 'champions',
+          autoConfetti: true,
+          champions: grandChampions
+        })
+      )
+    }
+
+    const librarySlides = [
+      applyOverride({
+        id: 'lib-divider',
+        label: 'Pembatas Apresiasi Perpustakaan',
+        shortTag: 'COVER PERPUS',
+        type: 'divider',
+        eyebrow: `${customTexts.libraryDividerEyebrow} • ${schoolName}`,
+        title: customTexts.libraryDividerTitle,
+        rangeTitle: customTexts.libraryDividerRange,
+        subtitle: semesterLabel
+      }),
+      ...libraryAwards.map((item, idx) =>
+        applyOverride({
+          id: item.id || `lib-${idx}`,
+          libraryIndex: idx,
+          label: `#${idx + 1} ${item.name} (${item.kelas || '-'})`,
+          shortTag: `PERPUS #${idx + 1}`,
+          type: 'spotlight',
+          rank: idx + 1,
+          medalText: `#${idx + 1}`,
+          isTop3: idx < 3,
+          autoConfetti: idx === 0,
+          eyebrow: 'APRESIASI PERPUSTAKAAN & LITERASI',
+          name: item.name,
+          kelas: item.kelas || '-',
+          photoUrl: item.photoUrl || getPhotoForNisn(item.nisn),
+          metaLabel: 'KELAS & KETERANGAN:',
+          statsLine: item.statsLine || 'Penghargaan Literasi Sekolah',
+          categoryTab: 'KATEGORI APRESIASI PERPUSTAKAAN',
+          awardLabel: item.awardLabel || `Sahabat Perpustakaan ${idx + 1}`
+        })
+      )
+    ]
+
+    const closingSlides = [
+      applyOverride({
+        id: 'closing-main',
+        label: 'Penutup — Selamat & Sukses',
+        shortTag: 'PENUTUP',
+        type: 'closing',
+        eyebrow: customTexts.closingEyebrow,
+        title: customTexts.closingTitle,
+        subtitle: customTexts.closingSubtitle
+      })
+    ]
+
+    const list = [
+      { id: 'cover', Icon: IconPresentation, name: 'Judul Kegiatan', slides: coverSlides },
+      { id: 'sambutan', Icon: IconMicrophone, name: 'Sambutan Kepsek & Wakasek', slides: speakerSlides },
+      { id: 'akademik', Icon: IconTrophy, name: 'Apresiasi Akademik', slides: academicSlides },
+      { id: 'perpustakaan', Icon: IconBook, name: 'Apresiasi Perpustakaan', slides: librarySlides },
+      { id: 'closing', Icon: IconFlag, name: 'Penutup', slides: closingSlides }
+    ]
+
+    if (customMediaSlides.length > 0) {
+      list.splice(4, 0, { id: 'custom', Icon: IconPhotoPlus, name: 'Media Canva / Custom', slides: customMediaSlides })
+    }
+
+    return list
+  }, [schoolName, semesterLabel, customTexts, slideOverrides, speakers, academicBuckets, libraryAwards, customMediaSlides, decimalPlaces, getPhotoForNisn])
+
+  // Flatten all slides in full rundown order (untuk navigasi mulus di Mode Present 1 Layar!)
+  const { allSlidesList, allSlidesById } = useMemo(() => {
+    const list = []
+    const map = {}
+    scenes.forEach((sc) => {
+      sc.slides.forEach((sl) => {
+        const enriched = { ...sl, _sceneId: sc.id, _sceneName: sc.name }
+        list.push(enriched)
+        map[sl.id] = enriched
+      })
+    })
+    return { allSlidesList: list, allSlidesById: map }
+  }, [scenes])
+
+  const previewSlide = allSlidesById[previewSlideId] || scenes[0]?.slides?.[0] || null
+
+  const activeScene = useMemo(
+    () => scenes.find((s) => s.id === activeSceneId) || scenes[0],
+    [scenes, activeSceneId]
+  )
+
+  const visibleSlides = useMemo(() => {
+    if (!activeScene) return []
+    if (activeScene.id === 'akademik' && gradeFilter !== 'ALL') {
+      return activeScene.slides.filter((s) => s.grade === gradeFilter)
+    }
+    return activeScene.slides
+  }, [activeScene, gradeFilter])
+
+  // Initialize Program slide on open
+  useEffect(() => {
+    if (!open) return
+    const firstSlide = scenes[0]?.slides?.[0] || null
+    if (!programSlide && firstSlide) setProgramSlide(firstSlide)
+  }, [open, scenes, programSlide])
+
+  // BroadcastChannel sync with Projector tab
+  useEffect(() => {
+    if (!open) return
+    const channel = new window.BroadcastChannel(CHANNEL_NAME)
+    channelRef.current = channel
+
+    channel.onmessage = (event) => {
+      const msg = event.data
+      if (!msg) return
+      if (msg.type === 'PROJECTOR_READY') {
+        setProjectorConnected(true)
+        if (latestBroadcastPayloadRef.current) {
+          channel.postMessage({ type: 'STAGE_STATE', payload: latestBroadcastPayloadRef.current })
+        }
+        if (customVideoBlobRef.current) {
+          channel.postMessage({ type: 'VIDEO_BLOB', blob: customVideoBlobRef.current })
+        }
+      } else if (msg.type === 'PROJECTOR_PONG') {
+        setProjectorConnected(true)
+      } else if (msg.type === 'PROJECTOR_CLOSED') {
+        setProjectorConnected(false)
+      }
+    }
+
+    channel.postMessage({ type: 'PING' })
+    return () => {
+      channel.close()
+      channelRef.current = null
+    }
+  }, [open])
+
+  useEffect(() => {
+    if (!open) return
+    const payload = {
+      slide: programSlide,
+      liveKey,
+      stageTheme,
+      transitionType,
+      transitionMs,
+      backgroundMode,
+      schoolName,
+      semesterLabel,
+      logoUrl: '/logo_budimulia_transparent.png',
+      confettiKey,
+      blackout
+    }
+    latestBroadcastPayloadRef.current = payload
+    channelRef.current?.postMessage({ type: 'STAGE_STATE', payload })
+  }, [open, programSlide, liveKey, stageTheme, transitionType, transitionMs, backgroundMode, schoolName, semesterLabel, confettiKey, blackout])
+
+  const sendToProgram = useCallback((slideObj) => {
+    if (!slideObj) return
+    setProgramSlide(slideObj)
+    setLiveKey((k) => k + 1)
+    if (slideObj.autoConfetti) {
+      setTimeout(() => {
+        setConfettiKey(Date.now())
+      }, 420)
+    }
+  }, [])
+
+  const handleTransitionNow = useCallback(() => {
+    if (!previewSlide) return
+    sendToProgram(previewSlide)
+  }, [previewSlide, sendToProgram])
+
+  const handleSelectSlide = useCallback((sl) => {
+    if (!sl) return
+    setPreviewSlideId(sl.id)
+    if (autoLive) {
+      sendToProgram(sl)
+    }
+  }, [autoLive, sendToProgram])
+
+  const handleStepSlide = useCallback((delta) => {
+    if (!visibleSlides.length) return
+    const currentId = autoLive ? programSlide?.id : previewSlide?.id
+    const idx = visibleSlides.findIndex((s) => s.id === currentId)
+    const nextIdx = idx < 0 ? 0 : Math.max(0, Math.min(visibleSlides.length - 1, idx + delta))
+    const nextSlide = visibleSlides[nextIdx]
+    if (nextSlide) handleSelectSlide(nextSlide)
+  }, [visibleSlides, autoLive, programSlide?.id, previewSlide?.id, handleSelectSlide])
+
+  const handleTriggerConfetti = useCallback(() => {
+    const key = Date.now()
+    setConfettiKey(key)
+    channelRef.current?.postMessage({ type: 'TRIGGER_CONFETTI' })
+  }, [])
+
+  // Step across the ENTIRE rundown seamlessly in Single-Screen Present Mode
+  const handleSingleScreenStep = useCallback((delta) => {
+    if (!allSlidesList.length) return
+    const curIdx = allSlidesList.findIndex((s) => s.id === programSlide?.id)
+    const nextIdx = curIdx < 0 ? 0 : Math.max(0, Math.min(allSlidesList.length - 1, curIdx + delta))
+    const nextSlide = allSlidesList[nextIdx]
+    if (nextSlide) {
+      setActiveSceneId(nextSlide._sceneId)
+      setPreviewSlideId(nextSlide.id)
+      sendToProgram(nextSlide)
+    }
+  }, [allSlidesList, programSlide?.id, sendToProgram])
+
+  const enterSingleScreenPresent = useCallback(async () => {
+    if (!programSlide && previewSlide) {
+      sendToProgram(previewSlide)
+    }
+    setSingleScreenPresent(true)
+    setPresentHudVisible(true)
+    if (presentHudTimerRef.current) clearTimeout(presentHudTimerRef.current)
+    presentHudTimerRef.current = setTimeout(() => setPresentHudVisible(false), 2600)
+    try {
+      await document.documentElement.requestFullscreen()
+    } catch {
+      // tetap jalan fullscreen overlay meski API diblokir
+    }
+  }, [programSlide, previewSlide, sendToProgram])
+
+  const exitSingleScreenPresent = useCallback(async () => {
+    setSingleScreenPresent(false)
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen()
+    } catch {}
+  }, [])
+
+  // Sinkronkan keluar mode present jika user menekan Esc keluar dari Fullscreen browser
+  useEffect(() => {
+    if (!singleScreenPresent) return
+    const onFsChange = () => {
+      if (!document.fullscreenElement) {
+        setSingleScreenPresent(false)
+      }
+    }
+    document.addEventListener('fullscreenchange', onFsChange)
+    return () => document.removeEventListener('fullscreenchange', onFsChange)
+  }, [singleScreenPresent])
+
+  // Keyboard shortcuts (mendukung Studio Mode maupun Mode Present 1 Layar + Presenter Clicker!)
+  useEffect(() => {
+    if (!open) return
+    const onKeyDown = (e) => {
+      const tag = (e.target?.tagName || '').toLowerCase()
+      if (tag === 'input' || tag === 'textarea' || tag === 'select') return
+
+      if (singleScreenPresent) {
+        if (e.key === 'ArrowRight' || e.key === 'PageDown' || e.key === ' ' || e.key === 'Enter') {
+          e.preventDefault()
+          handleSingleScreenStep(1)
+        } else if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
+          e.preventDefault()
+          handleSingleScreenStep(-1)
+        } else if (e.key === 'c' || e.key === 'C') {
+          e.preventDefault()
+          handleTriggerConfetti()
+        } else if (e.key === 'b' || e.key === 'B') {
+          e.preventDefault()
+          setBlackout((prev) => !prev)
+        } else if (e.key === 'Escape') {
+          e.preventDefault()
+          exitSingleScreenPresent()
+        }
+        return
+      }
+
+      if (e.key === 'ArrowRight') {
+        e.preventDefault()
+        handleStepSlide(1)
+      } else if (e.key === 'ArrowLeft') {
+        e.preventDefault()
+        handleStepSlide(-1)
+      } else if (e.key === ' ' || e.key === 'Enter') {
+        e.preventDefault()
+        handleTransitionNow()
+      } else if (e.key === 'c' || e.key === 'C') {
+        e.preventDefault()
+        handleTriggerConfetti()
+      } else if (e.key === 'b' || e.key === 'B') {
+        e.preventDefault()
+        setBlackout((prev) => !prev)
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [open, singleScreenPresent, handleSingleScreenStep, exitSingleScreenPresent, handleStepSlide, handleTransitionNow, handleTriggerConfetti])
+
+  // Buka Layar Proyektor ke TAB BARU (_blank) sesuai permintaan user!
+  const handleOpenProjectorTab = () => {
+    const tab = window.open('/live-stage-projector', '_blank', 'noopener=no')
+    if (!tab) {
+      alert('Tab baru diblokir oleh browser. Izinkan pop-up/tab baru untuk eBudimulia agar Layar Proyektor dapat dibuka.')
+    }
+  }
+
+  const handlePickCustomVideo = (e) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+    if (customVideoUrl) URL.revokeObjectURL(customVideoUrl)
+    const url = URL.createObjectURL(file)
+    customVideoBlobRef.current = file
+    setCustomVideoUrl(url)
+    setCustomVideoName(file.name)
+    setBackgroundMode('custom-video')
+    channelRef.current?.postMessage({ type: 'VIDEO_BLOB', blob: file })
+    e.target.value = ''
+  }
+
+  const handleAddCustomMediaSlide = (e) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+    const isVideo = file.type.startsWith('video/')
+    const reader = new FileReader()
+    reader.onload = () => {
+      const mediaUrl = typeof reader.result === 'string' ? reader.result : ''
+      if (!mediaUrl) return
+      const next = {
+        id: `media-${Date.now()}`,
+        label: file.name,
+        shortTag: isVideo ? 'VIDEO' : 'GAMBAR',
+        type: 'media',
+        mediaKind: isVideo ? 'video' : 'image',
+        mediaUrl
+      }
+      setCustomMediaSlides((prev) => [...prev, next])
+      setActiveSceneId('custom')
+      setPreviewSlideId(next.id)
+      if (autoLive) sendToProgram(next)
+    }
+    reader.readAsDataURL(file)
+    e.target.value = ''
+  }
+
+  const handleRemoveCustomMediaSlide = useCallback((slideId) => {
+    setCustomMediaSlides((prev) => {
+      const next = prev.filter((item) => item.id !== slideId)
+      if (next.length === 0 && activeSceneId === 'custom') {
+        setActiveSceneId('cover')
+        setPreviewSlideId('cover-main')
+      } else if (previewSlideId === slideId && next[0]) {
+        setPreviewSlideId(next[0].id)
+      }
+      return next
+    })
+  }, [activeSceneId, previewSlideId])
+
+  const handleImageFileToDataUri = (file, cb) => {
+    if (!file) return
+    const reader = new FileReader()
+    reader.onload = () => {
+      if (typeof reader.result === 'string') cb(reader.result)
+    }
+    reader.readAsDataURL(file)
+  }
+
+  const filteredLibraryStudents = useMemo(() => {
+    const q = librarySearch.trim().toLowerCase()
+    if (!q) return allStudentOptions.slice(0, 30)
+    return allStudentOptions
+      .filter((s) => s.nama.toLowerCase().includes(q) || s.kelas.toLowerCase().includes(q))
+      .slice(0, 40)
+  }, [allStudentOptions, librarySearch])
+
+  const updateSlideOverride = (slideId, patch) => {
+    setSlideOverrides((prev) => ({
+      ...prev,
+      [slideId]: { ...(prev[slideId] || {}), ...patch }
+    }))
+  }
+
+  if (!open) return null
+
+  const studioUi = (
+    <div className="fixed inset-0 z-[10025] bg-[#0D0E11] text-zinc-100 flex flex-col select-none overflow-hidden font-sans">
+      <input ref={videoInputRef} type="file" accept="video/mp4,video/webm,video/quicktime" onChange={handlePickCustomVideo} className="hidden" />
+      <input ref={mediaInputRef} type="file" accept="image/*,video/mp4,video/webm" onChange={handleAddCustomMediaSlide} className="hidden" />
+
+      {/* ─── TOP BROADCAST TOOLBAR (MATTE CARBON PRO UI) ─── */}
+      <div className="h-12 px-3.5 bg-[#14161A] border-b border-[#252830] flex items-center justify-between gap-3 shrink-0">
+        {/* Brand & Status */}
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="flex items-center gap-2">
+            <span className="w-2 h-2 rounded-full bg-red-500" />
+            <span className="text-[13px] font-bold tracking-tight text-zinc-100">
+              eBudimulia Stage
+            </span>
+            <span className="px-1.5 py-0.5 rounded bg-[#22252D] border border-[#323642] text-zinc-300 text-[10px] font-semibold uppercase tracking-wider">
+              Studio
+            </span>
+          </div>
+          {photosLoading && (
+            <span className="text-[11px] text-zinc-400">Memuat foto murid...</span>
+          )}
+        </div>
+
+        {/* Center Theme & Background Mode Switcher */}
+        <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 bg-[#0D0E11] rounded-md px-2 py-1 border border-[#252830] text-[11px]">
+            <IconPalette size={13} className="text-zinc-400 shrink-0" />
+            <select
+              value={stageTheme}
+              onChange={(e) => setStageTheme(e.target.value)}
+              className="bg-transparent text-zinc-100 font-medium outline-none cursor-pointer pr-1"
+              title="Pilih Tema Tampilan Presentasi"
+            >
+              {Object.values(STAGE_THEMES).map((t) => (
+                <option key={t.id} value={t.id} className="bg-[#14161A] text-zinc-100">
+                  {t.label}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="flex items-center bg-[#0D0E11] rounded-md p-0.5 border border-[#252830] text-[11px]">
+          <button
+            type="button"
+            onClick={() => setBackgroundMode('animated-gold')}
+            className={`px-2.5 py-1 rounded flex items-center gap-1.5 font-medium cursor-pointer transition-colors ${
+              backgroundMode === 'animated-gold' ? 'bg-[#252932] text-white' : 'text-zinc-400 hover:text-zinc-200'
+            }`}
+          >
+            <IconSparkles size={13} />
+            <span>Motion Gold</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => videoInputRef.current?.click()}
+            className={`px-2.5 py-1 rounded flex items-center gap-1.5 font-medium cursor-pointer transition-colors ${
+              backgroundMode === 'custom-video' ? 'bg-[#252932] text-white' : 'text-zinc-400 hover:text-zinc-200'
+            }`}
+            title={customVideoName || 'Pilih file video background (.mp4)'}
+          >
+            <IconVideo size={13} />
+            <span>{customVideoName ? customVideoName.slice(0, 14) : 'Video MP4'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setBackgroundMode('greenscreen')}
+            className={`px-2.5 py-1 rounded flex items-center gap-1.5 font-medium cursor-pointer transition-colors ${
+              backgroundMode === 'greenscreen' ? 'bg-emerald-700 text-white' : 'text-zinc-400 hover:text-zinc-200'
+            }`}
+          >
+            <IconColorFilter size={13} />
+            <span>Chroma Key</span>
+          </button>
+        </div>
+        </div>
+
+        {/* Right Controls */}
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => mediaInputRef.current?.click()}
+            className="px-2.5 py-1.5 rounded-md bg-[#1D2027] hover:bg-[#272B34] border border-[#2C303A] text-zinc-200 text-[11px] font-medium flex items-center gap-1.5 cursor-pointer"
+            title="Tambahkan slide gambar atau video dari Canva"
+          >
+            <IconPhotoPlus size={14} />
+            <span>Media</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleTriggerConfetti}
+            className="px-2.5 py-1.5 rounded-md bg-[#1D2027] hover:bg-[#272B34] border border-[#2C303A] text-zinc-200 text-[11px] font-medium flex items-center gap-1.5 cursor-pointer"
+            title="Confetti Emas (Shortcut: C)"
+          >
+            <IconConfetti size={14} />
+            <span>Confetti</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setBlackout((prev) => !prev)}
+            className={`px-2.5 py-1.5 rounded-md border text-[11px] font-semibold flex items-center gap-1.5 cursor-pointer ${
+              blackout
+                ? 'bg-red-600 border-red-500 text-white'
+                : 'bg-[#1D2027] hover:bg-[#272B34] border-[#2C303A] text-zinc-200'
+            }`}
+            title="Blackout Layar (Shortcut: B)"
+          >
+            <IconEyeOff size={14} />
+            <span>{blackout ? 'Blackout On' : 'Blackout'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setInspectorOpen((v) => !v)}
+            className={`px-2.5 py-1.5 rounded-md border text-[11px] font-semibold flex items-center gap-1.5 cursor-pointer ${
+              inspectorOpen
+                ? 'bg-[#282D38] border-zinc-500 text-white'
+                : 'bg-[#1D2027] hover:bg-[#272B34] border-[#2C303A] text-zinc-300'
+            }`}
+          >
+            <IconEdit size={14} />
+            <span>Edit Konten</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={enterSingleScreenPresent}
+            className="px-3 py-1.5 rounded-md bg-zinc-100 hover:bg-white border border-white text-zinc-950 text-[11px] font-semibold flex items-center gap-1.5 cursor-pointer"
+            title="Mode Presentasi Fullscreen untuk 1 Monitor / Mirror Display (Bisa pakai Clicker / Panah)"
+          >
+            <IconMaximize size={13} />
+            <span>Present 1 Layar</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleOpenProjectorTab}
+            className={`px-3 py-1.5 rounded-md text-[11px] font-semibold cursor-pointer flex items-center gap-1.5 border ${
+              projectorConnected
+                ? 'bg-emerald-950/80 border-emerald-600/70 text-emerald-300 hover:bg-emerald-900/70'
+                : 'bg-[#1D2027] hover:bg-[#272B34] border-[#2C303A] text-zinc-200'
+            }`}
+            title="Buka Layar Proyektor di Tab Baru (Untuk 2 Monitor / Extended Display)"
+          >
+            <span className={`w-1.5 h-1.5 rounded-full ${projectorConnected ? 'bg-emerald-400' : 'bg-zinc-500'}`} />
+            <IconExternalLink size={13} />
+            <span>{projectorConnected ? 'Tab Proyektor Aktif' : 'Tab Proyektor (2 Layar)'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onClose}
+            className="p-1.5 rounded-md bg-[#1D2027] hover:bg-red-600 border border-[#2C303A] text-zinc-300 hover:text-white cursor-pointer"
+            title="Tutup Studio"
+          >
+            <IconX size={15} />
+          </button>
+        </div>
+      </div>
+
+      {/* ─── MAIN 3-COLUMN BROADCAST WORKSPACE ─── */}
+      <div className="flex-1 flex min-h-0 overflow-hidden">
+        {/* LEFT RAIL: SCENES */}
+        <div className="w-56 bg-[#14161A] border-r border-[#252830] flex flex-col shrink-0">
+          <div className="px-3 py-2 border-b border-[#252830] text-[10px] font-semibold uppercase tracking-widest text-zinc-400">
+            Scenes
+          </div>
+          <div className="flex-1 overflow-y-auto p-1.5 space-y-0.5">
+            {scenes.map((sc) => {
+              const IconComp = sc.Icon
+              const isSelected = sc.id === activeSceneId
+              return (
+                <button
+                  key={sc.id}
+                  type="button"
+                  onClick={() => {
+                    setActiveSceneId(sc.id)
+                    if (sc.slides[0]) handleSelectSlide(sc.slides[0])
+                  }}
+                  className={`w-full px-2.5 py-2 rounded-md text-left cursor-pointer transition-colors flex items-center gap-2.5 ${
+                    isSelected
+                      ? 'bg-[#232731] text-white border border-[#353B48]'
+                      : 'text-zinc-400 hover:bg-[#1B1E24] hover:text-zinc-200 border border-transparent'
+                  }`}
+                >
+                  <IconComp size={15} className={isSelected ? 'text-zinc-100 shrink-0' : 'text-zinc-500 shrink-0'} />
+                  <div className="min-w-0 flex-1">
+                    <div className="text-[12px] font-medium truncate">{sc.name}</div>
+                    <div className="text-[10px] text-zinc-500">{sc.slides.length} slide</div>
+                  </div>
+                </button>
+              )
+            })}
+          </div>
+
+          <div className="p-2.5 border-t border-[#252830] text-[10px] text-zinc-500 space-y-1 bg-[#111317]">
+            <div className="flex justify-between"><span>Geser Slide</span><span className="text-zinc-300 font-mono">← / →</span></div>
+            <div className="flex justify-between"><span>Take / Live</span><span className="text-zinc-300 font-mono">Space</span></div>
+            <div className="flex justify-between"><span>Confetti / Black</span><span className="text-zinc-300 font-mono">C / B</span></div>
+          </div>
+        </div>
+
+        {/* CENTER WORKSPACE: PVW / PGM MONITORS + SLIDE DECK */}
+        <div className="flex-1 flex flex-col min-w-0 min-h-0">
+          {/* MONITORS BAY */}
+          <div className="flex-1 min-h-0 p-3 flex items-center justify-center gap-3 overflow-hidden bg-[#0D0E11]">
+            {/* PREVIEW MONITOR (GREEN TALLY) */}
+            <div className="flex-1 min-w-0 flex flex-col items-center justify-center h-full">
+              <div className="w-full max-w-[680px]">
+                <div className="flex items-center justify-between mb-1 px-0.5">
+                  <span className="text-[10px] font-bold uppercase tracking-widest text-emerald-400 flex items-center gap-1.5">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+                    Preview
+                  </span>
+                  <span className="text-[11px] text-zinc-400 truncate max-w-[240px]">
+                    {previewSlide?.label || '—'}
+                  </span>
+                </div>
+                <div className="w-full aspect-video bg-black rounded-md border-2 border-emerald-500/70 overflow-hidden shadow-2xl">
+                  <LiveStageCanvas
+                    slide={previewSlide}
+                    liveKey={0}
+                    stageTheme={stageTheme}
+                    transitionType="cut"
+                    backgroundMode={backgroundMode}
+                    customVideoUrl={customVideoUrl}
+                    schoolName={schoolName}
+                    semesterLabel={semesterLabel}
+                    animateEntrance={false}
+                    blackout={false}
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* CENTER TRANSITION SWITCHER */}
+            <div className="w-36 shrink-0 flex flex-col items-stretch justify-center gap-2">
+              <button
+                type="button"
+                onClick={handleTransitionNow}
+                className="py-2.5 px-3 rounded-md bg-red-600 hover:bg-red-500 text-white font-bold text-[11px] uppercase tracking-wider flex items-center justify-center gap-1.5 shadow-lg cursor-pointer active:scale-95 transition-transform"
+              >
+                <IconArrowsExchange size={15} />
+                <span>Take / Live</span>
+              </button>
+
+              <div className="bg-[#14161A] rounded-md p-2 border border-[#252830] space-y-1">
+                <div className="text-[9.5px] font-semibold uppercase tracking-widest text-zinc-500 mb-1">
+                  Transisi
+                </div>
+                {[
+                  { id: 'fade', label: 'Fade' },
+                  { id: 'fade-black', label: 'Fade Black' },
+                  { id: 'zoom-gold', label: 'Zoom' },
+                  { id: 'slide-up', label: 'Slide Up' },
+                  { id: 'cut', label: 'Cut' }
+                ].map((tr) => (
+                  <button
+                    key={tr.id}
+                    type="button"
+                    onClick={() => setTransitionType(tr.id)}
+                    className={`w-full py-1 px-2 rounded text-[11px] font-medium text-left cursor-pointer transition-colors ${
+                      transitionType === tr.id
+                        ? 'bg-[#282D38] text-white'
+                        : 'text-zinc-400 hover:bg-[#1B1E24] hover:text-zinc-200'
+                    }`}
+                  >
+                    {tr.label}
+                  </button>
+                ))}
+
+                <div className="flex items-center gap-1 pt-1.5 mt-1 border-t border-[#252830]">
+                  {[300, 450, 700].map((ms) => (
+                    <button
+                      key={ms}
+                      type="button"
+                      onClick={() => setTransitionMs(ms)}
+                      className={`flex-1 py-0.5 rounded text-[9.5px] font-mono cursor-pointer ${
+                        transitionMs === ms ? 'bg-[#282D38] text-white' : 'text-zinc-500 hover:text-zinc-300'
+                      }`}
+                    >
+                      {ms}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <label className="flex items-center gap-2 px-2 py-1.5 rounded-md bg-[#14161A] border border-[#252830] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={autoLive}
+                  onChange={(e) => setAutoLive(e.target.checked)}
+                  className="rounded accent-red-500"
+                />
+                <span className="text-[10.5px] font-medium text-zinc-300">Auto-Live</span>
+              </label>
+            </div>
+
+            {/* PROGRAM MONITOR (RED TALLY) */}
+            <div className="flex-1 min-w-0 flex flex-col items-center justify-center h-full">
+              <div className="w-full max-w-[680px]">
+                <div className="flex items-center justify-between mb-1 px-0.5">
+                  <span className="text-[10px] font-bold uppercase tracking-widest text-red-400 flex items-center gap-1.5">
+                    <span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse" />
+                    Program · On Air
+                  </span>
+                  <span className="text-[11px] text-zinc-300 truncate max-w-[240px]">
+                    {programSlide?.label || '—'}
+                  </span>
+                </div>
+                <div className="w-full aspect-video bg-black rounded-md border-2 border-red-600/80 overflow-hidden shadow-2xl">
+                  <LiveStageCanvas
+                    slide={programSlide}
+                    liveKey={liveKey}
+                    stageTheme={stageTheme}
+                    transitionType={transitionType}
+                    transitionMs={transitionMs}
+                    backgroundMode={backgroundMode}
+                    customVideoUrl={customVideoUrl}
+                    schoolName={schoolName}
+                    semesterLabel={semesterLabel}
+                    animateEntrance={true}
+                    confettiKey={confettiKey}
+                    blackout={blackout}
+                  />
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* BOTTOM SLIDE DECK */}
+          <div className="h-36 bg-[#14161A] border-t border-[#252830] flex flex-col shrink-0">
+            <div className="px-3 py-1.5 border-b border-[#252830] flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="text-[11px] font-semibold text-zinc-200 truncate">
+                  {activeScene?.name}
+                </span>
+                {activeScene?.id === 'akademik' && (
+                  <div className="flex items-center gap-1">
+                    {['ALL', '7', '8', '9', 'FINALE'].map((g) => (
+                      <button
+                        key={g}
+                        type="button"
+                        onClick={() => setGradeFilter(g)}
+                        className={`px-2 py-0.5 rounded text-[10px] font-medium cursor-pointer ${
+                          gradeFilter === g
+                            ? 'bg-zinc-100 text-zinc-950'
+                            : 'bg-[#1D2027] text-zinc-400 hover:text-zinc-200'
+                        }`}
+                      >
+                        {g === 'ALL' ? 'Semua' : g === 'FINALE' ? 'Finale' : `Kelas ${g}`}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div className="flex items-center gap-1 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => handleStepSlide(-1)}
+                  className="px-2.5 py-1 rounded bg-[#1D2027] hover:bg-[#272B34] border border-[#2C303A] text-zinc-200 text-[11px] font-medium flex items-center gap-1 cursor-pointer"
+                >
+                  <IconChevronLeft size={13} />
+                  <span>Prev</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleStepSlide(1)}
+                  className="px-2.5 py-1 rounded bg-[#272B34] hover:bg-[#323743] border border-[#3A404E] text-white text-[11px] font-medium flex items-center gap-1 cursor-pointer"
+                >
+                  <span>Next</span>
+                  <IconChevronRight size={13} />
+                </button>
+              </div>
+            </div>
+
+            <div className="flex-1 overflow-x-auto overflow-y-hidden px-3 py-2 flex items-center gap-2">
+              {visibleSlides.map((sl, idx) => {
+                const isPreview = previewSlide?.id === sl.id
+                const isProgram = programSlide?.id === sl.id
+                return (
+                  <div
+                    key={sl.id}
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => handleSelectSlide(sl)}
+                    onDoubleClick={() => {
+                      setPreviewSlideId(sl.id)
+                      sendToProgram(sl)
+                    }}
+                    className={`h-full w-40 shrink-0 rounded-md p-2 text-left flex flex-col justify-between border transition-colors cursor-pointer relative group ${
+                      isProgram
+                        ? 'bg-[#261416] border-red-500 text-white'
+                        : isPreview
+                        ? 'bg-[#14231B] border-emerald-500 text-white'
+                        : 'bg-[#1B1E24] border-[#292D36] hover:border-[#3E4452] text-zinc-300'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-1">
+                      <span className={`text-[9.5px] font-bold uppercase tracking-wider ${
+                        isProgram ? 'text-red-400' : isPreview ? 'text-emerald-400' : 'text-zinc-400'
+                      }`}>
+                        {sl.shortTag || `#${idx + 1}`}
+                      </span>
+                      <div className="flex items-center gap-1">
+                        <span className="text-[9px] font-mono text-zinc-500">
+                          {isProgram ? 'LIVE' : isPreview ? 'PVW' : idx + 1}
+                        </span>
+                        {sl.type === 'media' && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              handleRemoveCustomMediaSlide(sl.id)
+                            }}
+                            className="p-0.5 rounded text-zinc-500 hover:text-red-400 hover:bg-red-950/60 cursor-pointer"
+                            title="Hapus media ini"
+                          >
+                            <IconTrash size={12} />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                    <div className="text-[11px] font-medium leading-snug line-clamp-2">
+                      {sl.label}
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          </div>
+        </div>
+
+        {/* RIGHT INSPECTOR PANEL: LIVE EDIT TEXT, IMPORT FOTO, & PILIH MURID PERPUSTAKAAN */}
+        {inspectorOpen && (
+          <div className="w-80 bg-[#14161A] border-l border-[#252830] flex flex-col shrink-0">
+            <div className="px-3.5 py-2.5 border-b border-[#252830] flex items-center justify-between">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-300">
+                Editor Konten · {activeScene?.name}
+              </span>
+              <button
+                type="button"
+                onClick={() => setInspectorOpen(false)}
+                className="text-zinc-500 hover:text-zinc-200 cursor-pointer"
+              >
+                <IconX size={14} />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-3.5 space-y-4 text-xs">
+              {/* ─── COVER / CLOSING EDITOR ─── */}
+              {(activeSceneId === 'cover' || activeSceneId === 'closing') && (
+                <div className="space-y-3">
+                  <div>
+                    <label className="block text-[10.5px] font-medium text-zinc-400 mb-1">Nama Sekolah</label>
+                    <input
+                      type="text"
+                      value={schoolName}
+                      onChange={(e) => setSchoolName(e.target.value)}
+                      className="w-full px-2.5 py-1.5 rounded bg-[#0D0E11] border border-[#2A2E38] text-zinc-100 focus:border-zinc-500 outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10.5px] font-medium text-zinc-400 mb-1">Semester &amp; Tahun Ajaran</label>
+                    <input
+                      type="text"
+                      value={semesterLabel}
+                      onChange={(e) => setSemesterLabel(e.target.value)}
+                      className="w-full px-2.5 py-1.5 rounded bg-[#0D0E11] border border-[#2A2E38] text-zinc-100 focus:border-zinc-500 outline-none"
+                    />
+                  </div>
+                  {activeSceneId === 'cover' ? (
+                    <>
+                      <div>
+                        <label className="block text-[10.5px] font-medium text-zinc-400 mb-1">Judul Utama Cover</label>
+                        <textarea
+                          rows={2}
+                          value={customTexts.coverTitle}
+                          onChange={(e) => setCustomTexts((p) => ({ ...p, coverTitle: e.target.value }))}
+                          className="w-full px-2.5 py-1.5 rounded bg-[#0D0E11] border border-[#2A2E38] text-zinc-100 focus:border-zinc-500 outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10.5px] font-medium text-zinc-400 mb-1">Motto / Kutipan</label>
+                        <input
+                          type="text"
+                          value={customTexts.coverMotto}
+                          onChange={(e) => setCustomTexts((p) => ({ ...p, coverMotto: e.target.value }))}
+                          className="w-full px-2.5 py-1.5 rounded bg-[#0D0E11] border border-[#2A2E38] text-zinc-100 focus:border-zinc-500 outline-none"
+                        />
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <div>
+                        <label className="block text-[10.5px] font-medium text-zinc-400 mb-1">Judul Penutup</label>
+                        <input
+                          type="text"
+                          value={customTexts.closingTitle}
+                          onChange={(e) => setCustomTexts((p) => ({ ...p, closingTitle: e.target.value }))}
+                          className="w-full px-2.5 py-1.5 rounded bg-[#0D0E11] border border-[#2A2E38] text-zinc-100 focus:border-zinc-500 outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10.5px] font-medium text-zinc-400 mb-1">Kalimat Penutup</label>
+                        <textarea
+                          rows={2}
+                          value={customTexts.closingSubtitle}
+                          onChange={(e) => setCustomTexts((p) => ({ ...p, closingSubtitle: e.target.value }))}
+                          className="w-full px-2.5 py-1.5 rounded bg-[#0D0E11] border border-[#2A2E38] text-zinc-100 focus:border-zinc-500 outline-none"
+                        />
+                      </div>
+                    </>
+                  )}
+                </div>
+              )}
+
+              {/* ─── SPEAKERS / SAMBUTAN EDITOR (IMPORT FOTO KEPSEK & WAKASEK) ─── */}
+              {activeSceneId === 'sambutan' && (
+                <div className="space-y-3">
+                  {speakers.map((spk, idx) => (
+                    <div key={spk.id || idx} className="p-2.5 rounded-md bg-[#1B1E24] border border-[#2A2E38] space-y-2">
+                      <div className="flex items-center justify-between">
+                        <span className="text-[11px] font-semibold text-zinc-200">Sambutan #{idx + 1}</span>
+                        {speakers.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() => setSpeakers((prev) => prev.filter((_, i) => i !== idx))}
+                            className="text-zinc-500 hover:text-red-400 cursor-pointer"
+                          >
+                            <IconTrash size={13} />
+                          </button>
+                        )}
+                      </div>
+
+                      {/* Pilih Guru / Pejabat langsung dari database eBudimulia */}
+                      {guruList.length > 0 && (
+                        <select
+                          value={spk.guruId || ''}
+                          onChange={(e) => {
+                            const g = guruList.find((item) => String(item.id) === String(e.target.value))
+                            if (!g) return
+                            setSpeakers((prev) =>
+                              prev.map((s, i) =>
+                                i === idx
+                                  ? {
+                                      ...s,
+                                      guruId: g.id,
+                                      name: g.nama.toUpperCase(),
+                                      photoUrl: g.fotoUrl || s.photoUrl
+                                    }
+                                  : s
+                              )
+                            )
+                          }}
+                          className="w-full px-2 py-1.5 rounded bg-[#0D0E11] border border-[#2A2E38] text-zinc-200 text-[11px] outline-none focus:border-zinc-500"
+                        >
+                          <option value="">— Pilih dari Data Guru eBudimulia —</option>
+                          {guruList.map((g) => (
+                            <option key={g.id} value={g.id}>
+                              {g.nama}{g.roles.length > 0 ? ` (${g.roles[0]})` : ''}
+                            </option>
+                          ))}
+                        </select>
+                      )}
+
+                      {/* Photo Preview + Import Button */}
+                      <div className="flex items-center gap-2.5">
+                        <div className="w-11 h-11 rounded-full bg-[#0D0E11] border border-[#343946] overflow-hidden shrink-0 flex items-center justify-center text-[11px] font-bold text-zinc-400">
+                          {spk.photoUrl ? (
+                            <img src={spk.photoUrl} alt="" className="w-full h-full object-cover" />
+                          ) : (
+                            'FOTO'
+                          )}
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          <label className="px-2.5 py-1 rounded bg-[#272B35] hover:bg-[#323846] border border-[#3A4050] text-zinc-100 text-[11px] font-medium flex items-center gap-1.5 cursor-pointer">
+                            <IconUpload size={12} />
+                            <span>Import Foto</span>
+                            <input
+                              type="file"
+                              accept="image/*"
+                              className="hidden"
+                              onChange={(e) => {
+                                handleImageFileToDataUri(e.target.files?.[0], (uri) => {
+                                  setSpeakers((prev) => prev.map((s, i) => (i === idx ? { ...s, photoUrl: uri } : s)))
+                                })
+                                e.target.value = ''
+                              }}
+                            />
+                          </label>
+                          {spk.photoUrl && (
+                            <button
+                              type="button"
+                              onClick={() => setSpeakers((prev) => prev.map((s, i) => (i === idx ? { ...s, photoUrl: '' } : s)))}
+                              className="px-1.5 py-1 rounded text-[10px] text-zinc-400 hover:text-red-400 cursor-pointer"
+                            >
+                              Hapus
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      <input
+                        type="text"
+                        placeholder="Nama Lengkap & Gelar"
+                        value={spk.name}
+                        onChange={(e) => setSpeakers((prev) => prev.map((s, i) => (i === idx ? { ...s, name: e.target.value } : s)))}
+                        className="w-full px-2.5 py-1.5 rounded bg-[#0D0E11] border border-[#2A2E38] text-zinc-100 outline-none focus:border-zinc-500"
+                      />
+                      <input
+                        type="text"
+                        placeholder="Jabatan (Plakat Bawah)"
+                        value={spk.jabatan}
+                        onChange={(e) => setSpeakers((prev) => prev.map((s, i) => (i === idx ? { ...s, jabatan: e.target.value } : s)))}
+                        className="w-full px-2.5 py-1.5 rounded bg-[#0D0E11] border border-[#2A2E38] text-zinc-100 outline-none focus:border-zinc-500"
+                      />
+                      <input
+                        type="text"
+                        placeholder="Teks Header Atas (Eyebrow)"
+                        value={spk.eyebrow || ''}
+                        onChange={(e) => setSpeakers((prev) => prev.map((s, i) => (i === idx ? { ...s, eyebrow: e.target.value } : s)))}
+                        className="w-full px-2.5 py-1.5 rounded bg-[#0D0E11] border border-[#2A2E38] text-zinc-300 text-[11px] outline-none focus:border-zinc-500"
+                      />
+                    </div>
+                  ))}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const nextId = `spk-${Date.now()}`
+                      setSpeakers((prev) => [
+                        ...prev,
+                        {
+                          id: nextId,
+                          name: 'NAMA PEMBICARA',
+                          jabatan: 'Jabatan',
+                          roleLabel: 'SAMBUTAN',
+                          eyebrow: `SAMBUTAN • ${schoolName}`,
+                          photoUrl: ''
+                        }
+                      ])
+                      setPreviewSlideId(nextId)
+                    }}
+                    className="w-full py-2 rounded-md border border-dashed border-[#3A4050] hover:border-zinc-400 text-zinc-300 font-medium flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <IconPlus size={14} />
+                    <span>Tambah Pembicara</span>
+                  </button>
+                </div>
+              )}
+
+              {/* ─── APRESIASI PERPUSTAKAAN EDITOR (PILIH MURID DARI MASTER LEGER!) ─── */}
+              {activeSceneId === 'perpustakaan' && (
+                <div className="space-y-3.5">
+                  {/* Edit Pembatas Perpustakaan */}
+                  <div className="p-2.5 rounded-md bg-[#1B1E24] border border-[#2A2E38] space-y-2">
+                    <div className="text-[10.5px] font-semibold uppercase tracking-wider text-zinc-400">
+                      Teks Slide Pembatas
+                    </div>
+                    <input
+                      type="text"
+                      value={customTexts.libraryDividerTitle}
+                      onChange={(e) => setCustomTexts((p) => ({ ...p, libraryDividerTitle: e.target.value }))}
+                      placeholder="Judul Pembatas"
+                      className="w-full px-2.5 py-1.5 rounded bg-[#0D0E11] border border-[#2A2E38] text-zinc-100 outline-none"
+                    />
+                    <input
+                      type="text"
+                      value={customTexts.libraryDividerRange}
+                      onChange={(e) => setCustomTexts((p) => ({ ...p, libraryDividerRange: e.target.value }))}
+                      placeholder="Subjudul Besar"
+                      className="w-full px-2.5 py-1.5 rounded bg-[#0D0E11] border border-[#2A2E38] text-zinc-100 outline-none"
+                    />
+                  </div>
+
+                  {/* Quick Add Student Picker from Master Leger */}
+                  <div className="p-2.5 rounded-md bg-[#1B1E24] border border-[#2A2E38] space-y-2">
+                    <div className="text-[10.5px] font-semibold uppercase tracking-wider text-zinc-300">
+                      Pilih Murid Penerima (Otomatis Foto Asli)
+                    </div>
+                    <div className="relative">
+                      <IconSearch size={13} className="absolute left-2.5 top-2 text-zinc-500" />
+                      <input
+                        type="text"
+                        placeholder="Cari nama atau kelas murid..."
+                        value={librarySearch}
+                        onChange={(e) => setLibrarySearch(e.target.value)}
+                        className="w-full pl-7 pr-2.5 py-1.5 rounded bg-[#0D0E11] border border-[#2A2E38] text-zinc-100 outline-none focus:border-zinc-500"
+                      />
+                    </div>
+                    <div className="max-h-36 overflow-y-auto divide-y divide-[#252830] rounded border border-[#252830] bg-[#0D0E11]">
+                      {filteredLibraryStudents.map((stu) => (
+                        <button
+                          key={stu.nisn}
+                          type="button"
+                          onClick={() => {
+                            const nextId = `lib-${Date.now()}`
+                            setLibraryAwards((prev) => {
+                              const cleaned = prev.length === 1 && !prev[0].nisn && prev[0].name.includes('PENERIMA APRESIASI') ? [] : prev
+                              return [
+                                ...cleaned,
+                                {
+                                  id: nextId,
+                                  nisn: stu.nisn,
+                                  name: stu.nama,
+                                  kelas: stu.kelas,
+                                  awardLabel: `Sahabat Perpustakaan ${cleaned.length + 1}`,
+                                  statsLine: 'Kategori Kunjungan & Literasi Teraktif',
+                                  photoUrl: ''
+                                }
+                              ]
+                            })
+                            setPreviewSlideId(nextId)
+                          }}
+                          className="w-full px-2.5 py-1.5 text-left hover:bg-[#1E222B] flex items-center justify-between gap-2 cursor-pointer"
+                        >
+                          <span className="truncate text-zinc-200 font-medium">{stu.nama}</span>
+                          <span className="text-[10px] text-zinc-400 shrink-0">{stu.kelas}</span>
+                        </button>
+                      ))}
+                      {filteredLibraryStudents.length === 0 && (
+                        <div className="px-2.5 py-2 text-zinc-500 text-center">Murid tidak ditemukan</div>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Daftar Penerima Terpilih */}
+                  <div className="space-y-2">
+                    <div className="text-[10.5px] font-semibold uppercase tracking-wider text-zinc-400">
+                      Daftar Penerima ({libraryAwards.length})
+                    </div>
+                    {libraryAwards.map((item, idx) => (
+                      <div key={item.id || idx} className="p-2.5 rounded-md bg-[#1B1E24] border border-[#2A2E38] space-y-1.5">
+                        <div className="flex items-center justify-between">
+                          <button
+                            type="button"
+                            onClick={() => setPreviewSlideId(item.id)}
+                            className="text-[11px] font-semibold text-zinc-200 hover:underline cursor-pointer"
+                          >
+                            #{idx + 1} · {item.kelas || '-'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setLibraryAwards((prev) => prev.filter((_, i) => i !== idx))}
+                            className="text-zinc-500 hover:text-red-400 cursor-pointer"
+                          >
+                            <IconTrash size={13} />
+                          </button>
+                        </div>
+                        <input
+                          type="text"
+                          value={item.name}
+                          onChange={(e) => setLibraryAwards((prev) => prev.map((x, i) => (i === idx ? { ...x, name: e.target.value } : x)))}
+                          placeholder="Nama Murid"
+                          className="w-full px-2 py-1 rounded bg-[#0D0E11] border border-[#2A2E38] text-zinc-100 outline-none"
+                        />
+                        <div className="grid grid-cols-3 gap-1.5">
+                          <input
+                            type="text"
+                            value={item.kelas}
+                            onChange={(e) => setLibraryAwards((prev) => prev.map((x, i) => (i === idx ? { ...x, kelas: e.target.value } : x)))}
+                            placeholder="Kelas"
+                            className="px-2 py-1 rounded bg-[#0D0E11] border border-[#2A2E38] text-zinc-100 outline-none"
+                          />
+                          <input
+                            type="text"
+                            value={item.awardLabel}
+                            onChange={(e) => setLibraryAwards((prev) => prev.map((x, i) => (i === idx ? { ...x, awardLabel: e.target.value } : x)))}
+                            placeholder="Judul Plakat"
+                            className="col-span-2 px-2 py-1 rounded bg-[#0D0E11] border border-[#2A2E38] text-zinc-100 outline-none"
+                          />
+                        </div>
+                        <input
+                          type="text"
+                          value={item.statsLine}
+                          onChange={(e) => setLibraryAwards((prev) => prev.map((x, i) => (i === idx ? { ...x, statsLine: e.target.value } : x)))}
+                          placeholder="Keterangan (misal: 42 Buku Dipinjam)"
+                          className="w-full px-2 py-1 rounded bg-[#0D0E11] border border-[#2A2E38] text-zinc-300 text-[11px] outline-none"
+                        />
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* ─── CUSTOM MEDIA SLIDES EDITOR ─── */}
+              {activeSceneId === 'custom' && (
+                <div className="space-y-3">
+                  <div className="text-[10.5px] font-semibold uppercase tracking-wider text-zinc-400">
+                    Daftar Media Custom ({customMediaSlides.length})
+                  </div>
+                  {customMediaSlides.map((m, idx) => (
+                    <div key={m.id} className="p-2.5 rounded-md bg-[#1B1E24] border border-[#2A2E38] space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">
+                          {m.mediaKind === 'video' ? 'Video' : 'Gambar'} #{idx + 1}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveCustomMediaSlide(m.id)}
+                          className="text-zinc-500 hover:text-red-400 flex items-center gap-1 text-[10.5px] cursor-pointer"
+                        >
+                          <IconTrash size={13} />
+                          <span>Hapus</span>
+                        </button>
+                      </div>
+                      <input
+                        type="text"
+                        value={m.label}
+                        onChange={(e) =>
+                          setCustomMediaSlides((prev) =>
+                            prev.map((item) => (item.id === m.id ? { ...item, label: e.target.value } : item))
+                          )
+                        }
+                        className="w-full px-2.5 py-1.5 rounded bg-[#0D0E11] border border-[#2A2E38] text-zinc-100 outline-none focus:border-zinc-500"
+                      />
+                    </div>
+                  ))}
+                  <button
+                    type="button"
+                    onClick={() => mediaInputRef.current?.click()}
+                    className="w-full py-2 rounded-md border border-dashed border-[#3A4050] hover:border-zinc-400 text-zinc-300 font-medium flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <IconPlus size={14} />
+                    <span>Tambah Media Lagi</span>
+                  </button>
+                </div>
+              )}
+
+              {/* ─── APRESIASI AKADEMIK: LIVE EDIT SLIDE TERPILIH ─── */}
+              {activeSceneId === 'akademik' && previewSlide && (
+                <div className="space-y-3">
+                  <div className="p-2.5 rounded-md bg-[#1B1E24] border border-[#2A2E38] space-y-2.5">
+                    <div className="text-[10.5px] font-semibold uppercase tracking-wider text-zinc-400">
+                      Edit Teks Slide Aktif
+                    </div>
+                    {previewSlide.type === 'divider' && (
+                      <>
+                        <div>
+                          <label className="block text-[10px] text-zinc-400 mb-1">Header Atas</label>
+                          <input
+                            type="text"
+                            value={previewSlide.eyebrow || ''}
+                            onChange={(e) => updateSlideOverride(previewSlide.id, { eyebrow: e.target.value })}
+                            className="w-full px-2.5 py-1.5 rounded bg-[#0D0E11] border border-[#2A2E38] text-zinc-100 outline-none"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[10px] text-zinc-400 mb-1">Judul Utama</label>
+                          <input
+                            type="text"
+                            value={previewSlide.title || ''}
+                            onChange={(e) => updateSlideOverride(previewSlide.id, { title: e.target.value })}
+                            className="w-full px-2.5 py-1.5 rounded bg-[#0D0E11] border border-[#2A2E38] text-zinc-100 outline-none"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[10px] text-zinc-400 mb-1">Rentang Peringkat</label>
+                          <input
+                            type="text"
+                            value={previewSlide.rangeTitle || ''}
+                            onChange={(e) => updateSlideOverride(previewSlide.id, { rangeTitle: e.target.value })}
+                            className="w-full px-2.5 py-1.5 rounded bg-[#0D0E11] border border-[#2A2E38] text-zinc-100 outline-none"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[10px] text-zinc-400 mb-1">Subjudul Plakat Bawah</label>
+                          <input
+                            type="text"
+                            value={previewSlide.subtitle || ''}
+                            onChange={(e) => updateSlideOverride(previewSlide.id, { subtitle: e.target.value })}
+                            className="w-full px-2.5 py-1.5 rounded bg-[#0D0E11] border border-[#2A2E38] text-zinc-100 outline-none"
+                          />
+                        </div>
+                      </>
+                    )}
+
+                    {previewSlide.type === 'spotlight' && (
+                      <>
+                        <div>
+                          <label className="block text-[10px] text-zinc-400 mb-1">Nama Murid</label>
+                          <input
+                            type="text"
+                            value={previewSlide.name || ''}
+                            onChange={(e) => updateSlideOverride(previewSlide.id, { name: e.target.value })}
+                            className="w-full px-2.5 py-1.5 rounded bg-[#0D0E11] border border-[#2A2E38] text-zinc-100 outline-none"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[10px] text-zinc-400 mb-1">Kelas</label>
+                          <input
+                            type="text"
+                            value={previewSlide.kelas || ''}
+                            onChange={(e) => updateSlideOverride(previewSlide.id, { kelas: e.target.value })}
+                            className="w-full px-2.5 py-1.5 rounded bg-[#0D0E11] border border-[#2A2E38] text-zinc-100 outline-none"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[10px] text-zinc-400 mb-1">Baris Nilai / Keterangan</label>
+                          <input
+                            type="text"
+                            value={previewSlide.statsLine || ''}
+                            onChange={(e) => updateSlideOverride(previewSlide.id, { statsLine: e.target.value })}
+                            className="w-full px-2.5 py-1.5 rounded bg-[#0D0E11] border border-[#2A2E38] text-zinc-100 outline-none"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[10px] text-zinc-400 mb-1">Judul Plakat Penghargaan</label>
+                          <input
+                            type="text"
+                            value={previewSlide.awardLabel || ''}
+                            onChange={(e) => updateSlideOverride(previewSlide.id, { awardLabel: e.target.value })}
+                            className="w-full px-2.5 py-1.5 rounded bg-[#0D0E11] border border-[#2A2E38] text-zinc-100 outline-none"
+                          />
+                        </div>
+                        <div className="pt-1">
+                          <label className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded bg-[#272B35] hover:bg-[#323846] border border-[#3A4050] text-zinc-100 text-[11px] font-medium cursor-pointer">
+                            <IconUpload size={12} />
+                            <span>Ganti Foto Murid Ini</span>
+                            <input
+                              type="file"
+                              accept="image/*"
+                              className="hidden"
+                              onChange={(e) => {
+                                handleImageFileToDataUri(e.target.files?.[0], (uri) => {
+                                  updateSlideOverride(previewSlide.id, { photoUrl: uri })
+                                })
+                                e.target.value = ''
+                              }}
+                            />
+                          </label>
+                        </div>
+                      </>
+                    )}
+
+                    {previewSlide.type === 'recap' && (
+                      <>
+                        <div>
+                          <label className="block text-[10px] text-zinc-400 mb-1">Judul Tabel Rekap</label>
+                          <input
+                            type="text"
+                            value={previewSlide.title || ''}
+                            onChange={(e) => updateSlideOverride(previewSlide.id, { title: e.target.value })}
+                            className="w-full px-2.5 py-1.5 rounded bg-[#0D0E11] border border-[#2A2E38] text-zinc-100 outline-none"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[10px] text-zinc-400 mb-1">Subjudul Tabel</label>
+                          <input
+                            type="text"
+                            value={previewSlide.subtitle || ''}
+                            onChange={(e) => updateSlideOverride(previewSlide.id, { subtitle: e.target.value })}
+                            className="w-full px-2.5 py-1.5 rounded bg-[#0D0E11] border border-[#2A2E38] text-zinc-100 outline-none"
+                          />
+                        </div>
+                      </>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+            <div className="px-3.5 py-2.5 border-t border-[#252830] bg-[#111317] flex items-center justify-between gap-2 shrink-0">
+              <span className="text-[10.5px] text-emerald-400 flex items-center gap-1 truncate">
+                <IconCheck size={13} className="shrink-0" />
+                <span>{saveFeedback || 'Auto-save aktif'}</span>
+              </span>
+              <button
+                type="button"
+                onClick={handleManualSaveAll}
+                className="px-3 py-1.5 rounded bg-zinc-100 hover:bg-white text-zinc-950 text-[11px] font-semibold flex items-center gap-1.5 cursor-pointer shrink-0"
+              >
+                <IconDeviceFloppy size={13} />
+                <span>Simpan</span>
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+      {/* ─── SINGLE-SCREEN FULLSCREEN PRESENTATION OVERLAY (1 MONITOR / MIRROR) ─── */}
+      {singleScreenPresent && (
+        <div
+          ref={presentContainerRef}
+          onMouseMove={() => {
+            setPresentHudVisible(true)
+            if (presentHudTimerRef.current) clearTimeout(presentHudTimerRef.current)
+            presentHudTimerRef.current = setTimeout(() => setPresentHudVisible(false), 2600)
+          }}
+          className="fixed inset-0 z-[10050] bg-black overflow-hidden"
+          style={{ cursor: presentHudVisible ? 'default' : 'none' }}
+        >
+          <LiveStageCanvas
+            slide={programSlide || previewSlide}
+            liveKey={liveKey}
+            stageTheme={stageTheme}
+            transitionType={transitionType}
+            transitionMs={transitionMs}
+            backgroundMode={backgroundMode}
+            customVideoUrl={customVideoUrl}
+            schoolName={schoolName}
+            semesterLabel={semesterLabel}
+            animateEntrance={true}
+            confettiKey={confettiKey}
+            blackout={blackout}
+          />
+
+          {/* Auto-hiding Floating Broadcast Bar (muncul hanya saat mouse digerakkan) */}
+          <div
+            className="fixed bottom-5 left-1/2 -translate-x-1/2 z-[10060] px-3 py-2 rounded-full bg-[#111318]/88 border border-zinc-700/70 backdrop-blur-md flex items-center gap-2 shadow-2xl transition-opacity duration-300"
+            style={{
+              opacity: presentHudVisible ? 1 : 0,
+              pointerEvents: presentHudVisible ? 'auto' : 'none'
+            }}
+          >
+            <button
+              type="button"
+              onClick={() => handleSingleScreenStep(-1)}
+              className="px-2.5 py-1 rounded-full bg-zinc-800 hover:bg-zinc-700 text-zinc-100 text-[11px] font-medium flex items-center gap-1 cursor-pointer"
+            >
+              <IconChevronLeft size={14} />
+              <span>Prev</span>
+            </button>
+
+            <span className="px-2 text-[11px] font-medium text-zinc-300 max-w-[260px] truncate">
+              {programSlide?.label || '—'}
+            </span>
+
+            <button
+              type="button"
+              onClick={() => handleSingleScreenStep(1)}
+              className="px-2.5 py-1 rounded-full bg-zinc-100 hover:bg-white text-zinc-950 text-[11px] font-semibold flex items-center gap-1 cursor-pointer"
+            >
+              <span>Next</span>
+              <IconChevronRight size={14} />
+            </button>
+
+            <div className="w-px h-4 bg-zinc-700 mx-0.5" />
+
+            <button
+              type="button"
+              onClick={handleTriggerConfetti}
+              className="px-2.5 py-1 rounded-full bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-[11px] font-medium flex items-center gap-1 cursor-pointer"
+              title="Confetti (C)"
+            >
+              <IconConfetti size={13} />
+              <span>Confetti</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setBlackout((prev) => !prev)}
+              className={`px-2.5 py-1 rounded-full text-[11px] font-medium flex items-center gap-1 cursor-pointer ${blackout ? 'bg-red-600 text-white' : 'bg-zinc-800 hover:bg-zinc-700 text-zinc-200'}`}
+              title="Blackout (B)"
+            >
+              <IconEyeOff size={13} />
+              <span>Black</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={exitSingleScreenPresent}
+              className="px-2.5 py-1 rounded-full bg-zinc-800 hover:bg-red-600 text-zinc-200 hover:text-white text-[11px] font-medium flex items-center gap-1 cursor-pointer"
+              title="Keluar ke Studio (Esc)"
+            >
+              <IconX size={13} />
+              <span>Studio</span>
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+
+  return typeof document !== 'undefined' ? createPortal(studioUi, document.body) : studioUi
+}

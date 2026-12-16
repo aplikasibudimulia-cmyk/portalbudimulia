@@ -1,4 +1,5 @@
 import { supabase } from '../../supabaseClient'
+import { fetchHiddenKelasSet, isHiddenKelas } from '../kelasHelper'
 
 /**
  * Daftar Rombel Standar SMP Budi Mulia (Lengkap Rombel A sampai D)
@@ -48,8 +49,11 @@ export async function fetchActiveTahunAjaranClasses() {
       // Abaikan jika master_kelas belum ada
     }
 
+    const hiddenSet = await fetchHiddenKelasSet(supabase, activeTa.id)
+
     const listEnroll = enrolls ? enrolls.map(e => e.kelas).filter(Boolean) : []
-    const combined = [...new Set([...listEnroll, ...listMaster])].filter(Boolean)
+    const combined = [...new Set([...listEnroll, ...listMaster])]
+      .filter(c => c && !isHiddenKelas(c, hiddenSet))
 
     if (combined.length > 0) {
       // Pastikan kelas valid dari tahun ajaran aktif dikembalikan (tanpa memfilter kelas 'Test')

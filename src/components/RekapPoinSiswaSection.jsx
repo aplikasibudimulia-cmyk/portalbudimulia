@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react'
 import { createPortal } from 'react-dom'
 import { supabase } from '../supabaseClient'
+import { fetchHiddenKelasSet, isHiddenKelas } from '../utils/kelasHelper'
 import HallOfFameModal from './HallOfFameModal'
 import MonthlyDisciplineRewardModal from './MonthlyDisciplineRewardModal'
 import ExportRekapPoinPdfModal from './ExportRekapPoinPdfModal'
@@ -301,9 +302,12 @@ export default function RekapPoinSiswaSection({ session, activeTa }) {
 
   const fetchMetadata = async () => {
     try {
-      // 1. Fetch kelas list dari siswa_lengkap
-      const { data: kelasData } = await supabase.from('siswa_lengkap').select('kelas').eq('is_aktif', true)
-      const uniqueKelas = [...new Set((kelasData || []).map(d => d.kelas).filter(Boolean))].sort()
+      // 1. Fetch kelas list dari siswa_lengkap (kecualikan kelas tersembunyi)
+      const [{ data: kelasData }, hiddenSet] = await Promise.all([
+        supabase.from('siswa_lengkap').select('kelas').eq('is_aktif', true),
+        fetchHiddenKelasSet(supabase, activeTa?.id)
+      ])
+      const uniqueKelas = [...new Set((kelasData || []).map(d => d.kelas).filter(k => k && !isHiddenKelas(k, hiddenSet)))].sort()
       setAllClasses(uniqueKelas)
 
       // 2. Fetch semesters
@@ -358,14 +362,18 @@ export default function RekapPoinSiswaSection({ session, activeTa }) {
     if (!activeTa?.id) return
     setStudentsLoading(true)
     try {
-      // 1. Fetch all active students from siswa_lengkap
-      const { data: allSiswa, error: siswaErr } = await supabase
-        .from('siswa_lengkap')
-        .select('nisn, nama_lengkap, kelas')
-        .eq('is_aktif', true)
-        .order('nama_lengkap', { ascending: true })
+      // 1. Fetch all active students from siswa_lengkap (exclude hidden classes)
+      const [{ data: rawAllSiswa, error: siswaErr }, hiddenSet] = await Promise.all([
+        supabase
+          .from('siswa_lengkap')
+          .select('nisn, nama_lengkap, kelas')
+          .eq('is_aktif', true)
+          .order('nama_lengkap', { ascending: true }),
+        fetchHiddenKelasSet(supabase, activeTa?.id)
+      ])
 
       if (siswaErr) throw siswaErr
+      const allSiswa = (rawAllSiswa || []).filter(s => !isHiddenKelas(s.kelas, hiddenSet))
 
       // 2. Fetch student_points for this active TA
       const { data: allSp, error: spErr } = await supabase

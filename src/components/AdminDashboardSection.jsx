@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo } from 'react'
 import { supabase } from '../supabaseClient'
+import { fetchHiddenKelasSet, isHiddenKelas } from '../utils/kelasHelper'
 import {
   BarChart,
   Bar,
@@ -125,14 +126,15 @@ export default function AdminDashboardSection({ onNavigate }) {
     else setLoading(true)
     try {
       const [
-        { count: siswaCount, data: siswaData },
+        { data: rawSiswaData },
         { count: guruCount },
         { count: roleCount },
         { count: pengumumanCount },
         { count: berkasCount, data: berkasData },
         { data: presensiData },
+        hiddenSet,
       ] = await Promise.all([
-        supabase.from('siswa_lengkap').select('kelas', { count: 'exact' }).eq('is_aktif', true),
+        supabase.from('siswa_lengkap').select('kelas').eq('is_aktif', true),
         supabase.from('guru').select('id', { count: 'exact', head: true }),
         supabase.from('roles').select('*', { count: 'exact', head: true }),
         supabase.from('jenis_pengumuman').select('*', { count: 'exact', head: true }),
@@ -143,7 +145,11 @@ export default function AdminDashboardSection({ onNavigate }) {
           .or('tipe.eq.masuk,tipe.is.null')
           .order('tanggal', { ascending: false })
           .limit(5000),
+        fetchHiddenKelasSet(supabase),
       ])
+
+      const siswaData = (rawSiswaData || []).filter(s => !isHiddenKelas(s.kelas, hiddenSet))
+      const siswaCount = siswaData.length
 
       setStats({
         totalSiswa: siswaCount || 0,

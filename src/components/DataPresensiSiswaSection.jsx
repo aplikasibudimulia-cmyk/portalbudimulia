@@ -1,11 +1,12 @@
 import React, { useState, useEffect } from 'react'
+import { createPortal } from 'react-dom'
 import { Capacitor } from '@capacitor/core'
 import { supabase } from '../supabaseClient'
 import { useConfirm } from '../utils/useConfirm'
 import ExportKontakModal from './ExportKontakModal'
 import { getTodayWIB, getDayIndexWIB, getCurrentTimeWIB } from '../utils/dateUtils'
 import PresensiMatriksRekapSection from './PresensiMatriksRekapSection'
-import { sortKelasList } from '../utils/kelasHelper'
+import { sortKelasList, fetchHiddenKelasSet, isHiddenKelas } from '../utils/kelasHelper'
 import { useThemeMode } from './ThemeModeToggle'
 
 export default function DataPresensiSiswaSection({ session, activeTa, isFullScreen, toggleFullScreen }) {
@@ -83,6 +84,10 @@ export default function DataPresensiSiswaSection({ session, activeTa, isFullScre
   const [showAuditModal, setShowAuditModal] = useState(false)
   const [auditLoading, setAuditLoading] = useState(false)
   const [auditDaysData, setAuditDaysData] = useState([])
+  const [auditStrayDates, setAuditStrayDates] = useState([])
+  const [showStrayDatesPanel, setShowStrayDatesPanel] = useState(false)
+  const [auditKelasFilter, setAuditKelasFilter] = useState('Semua Siswa')
+  const [auditMonthFilter, setAuditMonthFilter] = useState('all')
   const [selectedAuditDate, setSelectedAuditDate] = useState('')
   const [auditFilterOnlyMissing, setAuditFilterOnlyMissing] = useState(true)
   const [auditSearch, setAuditSearch] = useState('')
@@ -345,9 +350,12 @@ export default function DataPresensiSiswaSection({ session, activeTa, isFullScre
           query = query.eq('tahun_ajaran_id', activeTaId)
         }
 
-        const { data } = await query.order('nama_lengkap')
+        const [{ data }, hiddenSet] = await Promise.all([
+          query.order('nama_lengkap'),
+          fetchHiddenKelasSet(supabase, activeTaId)
+        ])
 
-        siswaData = data || []
+        siswaData = (data || []).filter(s => !isHiddenKelas(s.kelas, hiddenSet))
 
         lastFiltersRef.current = {
           activeTaId,
@@ -921,32 +929,80 @@ export default function DataPresensiSiswaSection({ session, activeTa, isFullScre
     setIsSaving(false)
   }
 
-  const fetchAllPresensiRecords = async (targetKelas = null) => {
-    let allRecords = []
-    let page = 0
-    const PAGE_SIZE = 1000
-    while (true) {
-      let q = supabase
-        .from('presensi_harian')
-        .select('tanggal, siswa_nisn, status, tipe, kelas')
-        .or('tipe.eq.masuk,tipe.is.null')
-        .order('tanggal', { ascending: false })
-        .order('siswa_nisn', { ascending: true })
-        .range(page * PAGE_SIZE, (page + 1) * PAGE_SIZE - 1)
+  const getActiveTaDateBounds = () => {
+    const nama = String(activeTa?.nama || '')
+    const m = nama.match(/(\d{4})\s*\/\s*(\d{4})/)
+    if (m) {
+      return { start: `${m[1]}-07-01`, end: `${m[2]}-06-30` }
+    }
+    return null
+  }
 
-      if (activeTa?.id) {
-        q = q.or(`tahun_ajaran_id.eq.${activeTa.id},tahun_ajaran_id.is.null`)
+  const fetchAllPresensiRecords = async (targetKelas = null) => {
+    const PAGE_SIZE = 1000
+    const bounds = getActiveTaDateBounds()
+
+    const applyFilters = (q) => {
+      q = q.or('tipe.eq.masuk,tipe.is.null')
+      if (bounds) {
+        q = q.gte('tanggal', bounds.start).lte('tanggal', bounds.end)
       }
       if (targetKelas) {
         q = q.eq('kelas', targetKelas)
       }
+      return q
+    }
 
-      const { data, error } = await q
+    // 1. Cek total baris secara cepat (head: true) agar bisa fetch paralel per batch
+    const { count, error: countErr } = await applyFilters(
+      supabase.from('presensi_harian').select('id', { count: 'exact', head: true })
+    )
+
+    if (!countErr && typeof count === 'number' && count > 0) {
+      const totalPages = Math.ceil(count / PAGE_SIZE)
+      const allRecords = []
+      const CONCURRENCY = 6
+
+      for (let startPage = 0; startPage < totalPages; startPage += CONCURRENCY) {
+        const batchPromises = []
+        for (let p = startPage; p < Math.min(totalPages, startPage + CONCURRENCY); p++) {
+          const from = p * PAGE_SIZE
+          const to = from + PAGE_SIZE - 1
+          batchPromises.push(
+            applyFilters(
+              supabase
+                .from('presensi_harian')
+                .select('id, tanggal, siswa_nisn, tipe')
+                .order('id', { ascending: true })
+                .range(from, to)
+            )
+          )
+        }
+        const results = await Promise.all(batchPromises)
+        for (const res of results) {
+          if (!res.error && res.data) {
+            allRecords.push(...res.data)
+          }
+        }
+      }
+      return allRecords
+    }
+
+    // Fallback sekuensial jika count tidak tersedia
+    let allRecords = []
+    let page = 0
+    while (true) {
+      const { data, error } = await applyFilters(
+        supabase
+          .from('presensi_harian')
+          .select('id, tanggal, siswa_nisn, tipe')
+          .order('id', { ascending: true })
+          .range(page * PAGE_SIZE, (page + 1) * PAGE_SIZE - 1)
+      )
       if (error || !data || data.length === 0) break
       allRecords.push(...data)
       if (data.length < PAGE_SIZE) break
       page++
-      if (page > 50) break
     }
     return allRecords
   }
@@ -962,21 +1018,54 @@ export default function DataPresensiSiswaSection({ session, activeTa, isFullScre
         return
       }
 
-      const allPresensiData = await fetchAllPresensiRecords(targetKelas)
+      const allPresensiData = await fetchAllPresensiRecords(null)
       const masukRecords = (allPresensiData || []).filter(r => !r.tipe || r.tipe === 'masuk')
 
-      const activeDates = [...new Set(
-        masukRecords
-          .filter(r => !targetKelas || r.kelas === targetKelas)
-          .map(r => r.tanggal)
-          .filter(Boolean)
-      )].sort((a, b) => b.localeCompare(a))
-
+      const visibleNisnSet = new Set(targetSiswa.map(s => s.nisn))
       const dateRecordsMap = {}
       masukRecords.forEach(r => {
+        if (!r.tanggal || !r.siswa_nisn) return
+        if (!visibleNisnSet.has(r.siswa_nisn)) return
         if (!dateRecordsMap[r.tanggal]) dateRecordsMap[r.tanggal] = new Set()
-        if (r.siswa_nisn && r.status) dateRecordsMap[r.tanggal].add(r.siswa_nisn)
+        dateRecordsMap[r.tanggal].add(r.siswa_nisn)
       })
+
+      // Samakan dengan Export Excel Rapor: Hari Efektif Sekolah = minimal 10% siswa aktif sekolah (min 5 siswa)
+      const minStudentsForEffectiveDay = Math.max(5, Math.floor(targetSiswa.length * 0.1))
+      const activeDates = []
+      const strayDates = []
+      Object.entries(dateRecordsMap).forEach(([dateStr, nisnSet]) => {
+        if (nisnSet.size >= minStudentsForEffectiveDay) {
+          activeDates.push(dateStr)
+        } else if (nisnSet.size > 0) {
+          const dateObj = new Date(dateStr + 'T00:00:00')
+          strayDates.push({
+            date: dateStr,
+            formattedDate: dateObj.toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }),
+            count: nisnSet.size
+          })
+        }
+      })
+      activeDates.sort((a, b) => b.localeCompare(a))
+      strayDates.sort((a, b) => b.date.localeCompare(a.date))
+
+      // Sekaligus isi cache Audit Presensi agar saat modal Cek Hari Bolong dibuka langsung instan!
+      const cachedDaysList = activeDates.map(dateStr => {
+        const recordedNisns = dateRecordsMap[dateStr] || new Set()
+        const missingStudents = targetSiswa.filter(s => !recordedNisns.has(s.nisn))
+        const dateObj = new Date(dateStr + 'T00:00:00')
+        return {
+          date: dateStr,
+          monthKey: dateStr.slice(0, 7),
+          formattedDate: dateObj.toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }),
+          totalStudents: targetSiswa.length,
+          presentCount: targetSiswa.length - missingStudents.length,
+          missingStudents,
+          missingCount: missingStudents.length
+        }
+      })
+      setAuditDaysData(cachedDaysList)
+      setAuditStrayDates(strayDates)
 
       const incList = []
       activeDates.forEach(dateStr => {
@@ -1006,51 +1095,65 @@ export default function DataPresensiSiswaSection({ session, activeTa, isFullScre
 
   const runAuditPresensi = async () => {
     setAuditLoading(true)
+    setAuditKelasFilter(selectedKelas || 'Semua Siswa')
     try {
-      const targetKelas = selectedKelas === 'Semua Siswa' ? null : selectedKelas
-      const targetSiswaList = targetKelas ? semuaSiswa.filter(s => s.kelas === targetKelas) : semuaSiswa
-
-      const allPresensiData = await fetchAllPresensiRecords(targetKelas)
+      const allPresensiData = await fetchAllPresensiRecords(null)
       const masukRecords = (allPresensiData || []).filter(r => !r.tipe || r.tipe === 'masuk')
 
-      // Kumpulkan tanggal-tanggal unik di mana presensi pernah diaktifkan
-      const activeDates = [...new Set(
-        masukRecords
-          .filter(r => !targetKelas || r.kelas === targetKelas)
-          .map(r => r.tanggal)
-          .filter(Boolean)
-      )].sort((a, b) => b.localeCompare(a))
-
-      // Map presensi per tanggal: tanggal => Set(siswa_nisn)
+      const visibleNisnSet = new Set(semuaSiswa.map(s => s.nisn))
+      // Map presensi per tanggal (seluruh siswa aktif sekolah): tanggal => Set(siswa_nisn)
       const dateRecordsMap = {}
       masukRecords.forEach(r => {
+        if (!r.tanggal || !r.siswa_nisn) return
+        if (!visibleNisnSet.has(r.siswa_nisn)) return
         if (!dateRecordsMap[r.tanggal]) dateRecordsMap[r.tanggal] = new Set()
-        if (r.siswa_nisn && r.status) dateRecordsMap[r.tanggal].add(r.siswa_nisn)
+        dateRecordsMap[r.tanggal].add(r.siswa_nisn)
       })
 
-      const daysList = []
+      // Samakan persis dengan Export Excel Rapor:
+      // Hari Efektif Sekolah = tanggal dengan minimal 10% total siswa aktif (min 5 siswa)
+      const minStudentsForEffectiveDay = Math.max(5, Math.floor(semuaSiswa.length * 0.1))
 
-      activeDates.forEach(dateStr => {
+      const effectiveDates = []
+      const strayDates = []
+      Object.entries(dateRecordsMap).forEach(([dateStr, nisnSet]) => {
+        if (nisnSet.size >= minStudentsForEffectiveDay) {
+          effectiveDates.push(dateStr)
+        } else if (nisnSet.size > 0) {
+          const dateObj = new Date(dateStr + 'T00:00:00')
+          strayDates.push({
+            date: dateStr,
+            formattedDate: dateObj.toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }),
+            count: nisnSet.size
+          })
+        }
+      })
+
+      effectiveDates.sort((a, b) => b.localeCompare(a))
+      strayDates.sort((a, b) => b.date.localeCompare(a.date))
+      setAuditStrayDates(strayDates)
+
+      const daysList = effectiveDates.map(dateStr => {
         const recordedNisns = dateRecordsMap[dateStr] || new Set()
-        const missingStudents = targetSiswaList.filter(s => !recordedNisns.has(s.nisn))
-        const presentCount = targetSiswaList.length - missingStudents.length
+        const missingStudents = semuaSiswa.filter(s => !recordedNisns.has(s.nisn))
+        const presentCount = semuaSiswa.length - missingStudents.length
 
         const dateObj = new Date(dateStr + 'T00:00:00')
         const formattedDate = dateObj.toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
 
-        daysList.push({
+        return {
           date: dateStr,
+          monthKey: dateStr.slice(0, 7),
           formattedDate,
-          totalStudents: targetSiswaList.length,
+          totalStudents: semuaSiswa.length,
           presentCount,
           missingStudents,
           missingCount: missingStudents.length
-        })
+        }
       })
 
       setAuditDaysData(daysList)
 
-      // Set default selected date: hari pertama yang punya missingCount > 0, atau hari pertama
       if (daysList.length > 0) {
         const firstWithMissing = daysList.find(d => d.missingCount > 0)
         setSelectedAuditDate(firstWithMissing ? firstWithMissing.date : daysList[0].date)
@@ -1060,6 +1163,24 @@ export default function DataPresensiSiswaSection({ session, activeTa, isFullScre
     } catch (err) {
       console.error('Gagal audit presensi:', err)
       alert('Gagal memuat audit presensi: ' + err.message)
+    } finally {
+      setAuditLoading(false)
+    }
+  }
+
+  const handleDeleteStrayDate = async (dateStr) => {
+    const ok = window.confirm(`Hapus semua data presensi pada tanggal ${dateStr}? Gunakan ini hanya jika tanggal tersebut adalah hari libur yang tidak sengaja terisi 1–2 salah input.`)
+    if (!ok) return
+    setAuditLoading(true)
+    try {
+      const { error } = await supabase
+        .from('presensi_harian')
+        .delete()
+        .eq('tanggal', dateStr)
+      if (error) throw error
+      setAuditStrayDates(prev => prev.filter(d => d.date !== dateStr))
+    } catch (err) {
+      alert('Gagal menghapus data salah input: ' + err.message)
     } finally {
       setAuditLoading(false)
     }
@@ -1123,13 +1244,14 @@ export default function DataPresensiSiswaSection({ session, activeTa, isFullScre
     }
   }
 
-  const handleBulkFillAuditDate = async (dateStr, status) => {
+  const handleBulkFillAuditDate = async (dateStr, status, targetMissingStudents = null) => {
     const dayItem = auditDaysData.find(d => d.date === dateStr)
-    if (!dayItem || dayItem.missingStudents.length === 0) return
+    const studentsToFill = Array.isArray(targetMissingStudents) ? targetMissingStudents : (dayItem?.missingStudents || [])
+    if (!dayItem || studentsToFill.length === 0) return
 
     setAuditLoading(true)
     try {
-      const records = dayItem.missingStudents.map(student => ({
+      const records = studentsToFill.map(student => ({
         tanggal: dateStr,
         tahun_ajaran_id: activeTa?.id || null,
         kelas: student.kelas || '-',
@@ -1147,14 +1269,16 @@ export default function DataPresensiSiswaSection({ session, activeTa, isFullScre
       const { error } = await supabase.from('presensi_harian').upsert(records, { onConflict: 'tanggal,siswa_nisn,tipe' })
       if (error) throw error
 
+      const filledNisns = new Set(studentsToFill.map(s => s.nisn))
       setAuditDaysData(prev => {
         return prev.map(d => {
           if (d.date === dateStr) {
+            const nextMissing = d.missingStudents.filter(s => !filledNisns.has(s.nisn))
             return {
               ...d,
-              missingStudents: [],
-              missingCount: 0,
-              presentCount: d.totalStudents
+              missingStudents: nextMissing,
+              missingCount: nextMissing.length,
+              presentCount: d.totalStudents - nextMissing.length
             }
           }
           return d
@@ -1735,77 +1859,173 @@ export default function DataPresensiSiswaSection({ session, activeTa, isFullScre
         </div>
       )}
 
-      {/* Modal Audit Presensi Bolong (Per Hari) */}
-      {showAuditModal && (() => {
-        const totalMissingDaysCount = auditDaysData.filter(d => d.missingCount > 0).length
+      {/* Modal Audit Presensi Bolong (Per Hari) — Full-Screen Portal */}
+      {showAuditModal && typeof document !== 'undefined' && createPortal((() => {
+        const isClassScoped = auditKelasFilter && auditKelasFilter !== 'Semua Siswa'
+        const scopedTotalStudents = isClassScoped
+          ? semuaSiswa.filter(s => s.kelas === auditKelasFilter).length
+          : semuaSiswa.length
+
+        const availableMonthKeys = [...new Set(auditDaysData.map(d => d.monthKey || d.date.slice(0, 7)))].sort((a, b) => b.localeCompare(a))
+        const formatMonthLabel = (mk) => {
+          const [y, m] = mk.split('-')
+          const d = new Date(Number(y), Number(m) - 1, 1)
+          return d.toLocaleDateString('id-ID', { month: 'long', year: 'numeric' })
+        }
+
+        // Proyeksikan daftar hari sesuai filter kelas & bulan yang dipilih di dalam modal
+        const scopedDaysData = auditDaysData
+          .filter(d => auditMonthFilter === 'all' || (d.monthKey || d.date.slice(0, 7)) === auditMonthFilter)
+          .map(d => {
+            const scopedMissing = isClassScoped
+              ? d.missingStudents.filter(s => s.kelas === auditKelasFilter)
+              : d.missingStudents
+            return {
+              ...d,
+              totalStudents: scopedTotalStudents,
+              missingStudents: scopedMissing,
+              missingCount: scopedMissing.length,
+              presentCount: Math.max(0, scopedTotalStudents - scopedMissing.length)
+            }
+          })
+
+        const totalMissingDaysCount = scopedDaysData.filter(d => d.missingCount > 0).length
         const displayedDays = auditFilterOnlyMissing
-          ? auditDaysData.filter(d => d.missingCount > 0)
-          : auditDaysData
-        const currentActiveDay = auditDaysData.find(d => d.date === selectedAuditDate) || displayedDays[0] || null
+          ? scopedDaysData.filter(d => d.missingCount > 0)
+          : scopedDaysData
+        const currentActiveDay = scopedDaysData.find(d => d.date === selectedAuditDate) || displayedDays[0] || null
         const currentMissingStudents = currentActiveDay
           ? currentActiveDay.missingStudents.filter(s => s.nama_lengkap.toLowerCase().includes(auditSearch.toLowerCase()) || s.nisn.includes(auditSearch))
           : []
 
         return (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-sm animate-fade-in">
-            <div className="bg-white rounded-2xl w-full max-w-4xl shadow-2xl overflow-hidden flex flex-col max-h-[92vh]">
+          <div className="fixed inset-0 z-[9999] flex items-center justify-center p-3 sm:p-6 bg-slate-900/55 backdrop-blur-sm animate-fade-in">
+            <div className="bg-white rounded-2xl w-full max-w-5xl h-[86vh] shadow-2xl border border-slate-200 overflow-hidden flex flex-col">
               {/* Modal Header */}
-              <div className="p-4 sm:p-5 border-b border-slate-100 bg-gradient-to-r from-amber-50/90 via-indigo-50/40 to-slate-50 flex items-center justify-between gap-4 shrink-0">
+              <div className="px-5 py-4 border-b border-slate-200 bg-slate-50 flex items-center justify-between gap-4 shrink-0">
                 <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-amber-500 text-white flex items-center justify-center shadow-md shadow-amber-500/20 font-bold text-lg">
-                    🔍
+                  <div className="w-10 h-10 rounded-xl bg-white border border-slate-200 text-slate-700 flex items-center justify-center shrink-0">
+                    <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-4.35-4.35M10.5 18a7.5 7.5 0 100-15 7.5 7.5 0 000 15z" />
+                    </svg>
                   </div>
                   <div>
-                    <h3 className="font-bold text-base sm:text-lg text-slate-800 flex items-center gap-2">
-                      Audit Presensi Per Hari Aktif
-                      {totalMissingDaysCount > 0 ? (
-                        <span className="px-2 py-0.5 rounded-full text-xs font-black bg-rose-100 text-rose-700 border border-rose-200">
+                    <h3 className="font-bold text-base sm:text-lg text-slate-800 flex items-center flex-wrap gap-2">
+                      Audit Presensi Per Hari Efektif
+                      {auditLoading ? (
+                        <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-slate-200 text-slate-700">
+                          Memindai data...
+                        </span>
+                      ) : totalMissingDaysCount > 0 ? (
+                        <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-rose-100 text-rose-700 border border-rose-200">
                           {totalMissingDaysCount} Hari Belum Lengkap
                         </span>
                       ) : (
-                        <span className="px-2 py-0.5 rounded-full text-xs font-black bg-emerald-100 text-emerald-700 border border-emerald-200">
+                        <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-700 border border-emerald-200">
                           Semua Hari Lengkap
                         </span>
                       )}
                     </h3>
                     <p className="text-xs text-slate-500 mt-0.5">
-                      Hanya menampilkan hari di mana presensi pernah diaktifkan • Kelas: <strong>{selectedKelas}</strong>
+                      Hari efektif seragam seluruh sekolah (sinkron dengan Export Excel Rapor) • Tampilan: <strong className="text-slate-700">{auditKelasFilter}</strong>
                     </p>
                   </div>
                 </div>
                 <button
                   onClick={() => setShowAuditModal(false)}
-                  className="p-2 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-xl transition-colors"
+                  className="p-2 text-slate-500 hover:text-slate-800 bg-white hover:bg-slate-100 border border-slate-200 rounded-xl transition-colors cursor-pointer"
                 >
-                  <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" /></svg>
+                  <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" /></svg>
                 </button>
               </div>
 
               {/* Modal Toolbar */}
-              <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-200/70 flex items-center justify-between gap-3 flex-wrap shrink-0">
-                <div className="flex items-center gap-2">
+              <div className="px-4 py-2.5 bg-white border-b border-slate-200 flex items-center justify-between gap-2.5 flex-wrap shrink-0">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <select
+                    value={auditKelasFilter}
+                    onChange={(e) => setAuditKelasFilter(e.target.value)}
+                    className="px-2.5 py-1.5 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-900/15"
+                    title="Filter kelas di dalam modal audit"
+                  >
+                    {semuaKelas.map(k => (
+                      <option key={k} value={k}>{k}</option>
+                    ))}
+                  </select>
+
+                  <select
+                    value={auditMonthFilter}
+                    onChange={(e) => setAuditMonthFilter(e.target.value)}
+                    className="px-2.5 py-1.5 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-900/15"
+                    title="Filter bulan"
+                  >
+                    <option value="all">Semua Bulan ({auditDaysData.length} hari)</option>
+                    {availableMonthKeys.map(mk => (
+                      <option key={mk} value={mk}>{formatMonthLabel(mk)}</option>
+                    ))}
+                  </select>
+
                   <button
                     onClick={() => setAuditFilterOnlyMissing(!auditFilterOnlyMissing)}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all border flex items-center gap-1.5 ${auditFilterOnlyMissing
-                      ? 'bg-amber-100 text-amber-900 border-amber-300 shadow-sm'
-                      : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
+                    className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-colors border flex items-center gap-1.5 cursor-pointer ${auditFilterOnlyMissing
+                      ? 'bg-slate-900 text-white border-slate-900'
+                      : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
                       }`}
                   >
-                    <span>{auditFilterOnlyMissing ? '⚡ Hanya Hari Belum Lengkap' : '📅 Semua Hari Aktif'}</span>
-                    <span className="px-1.5 py-0.2 text-[10px] rounded-full bg-amber-200/80 text-amber-900 font-bold">
-                      {auditFilterOnlyMissing ? totalMissingDaysCount : auditDaysData.length}
+                    <span>{auditFilterOnlyMissing ? 'Hanya Hari Bolong' : 'Semua Hari Efektif'}</span>
+                    <span className={`px-1.5 py-0.2 text-[10px] rounded-full font-bold ${auditFilterOnlyMissing ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-700'}`}>
+                      {auditFilterOnlyMissing ? totalMissingDaysCount : scopedDaysData.length}
                     </span>
                   </button>
+
+                  {auditStrayDates.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setShowStrayDatesPanel(!showStrayDatesPanel)}
+                      className="px-2.5 py-1.5 rounded-xl text-xs font-bold border border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-800 cursor-pointer"
+                      title="Tanggal dengan kurang dari 10% siswa (kemungkinan salah input di hari libur)"
+                    >
+                      {auditStrayDates.length} Tgl Libur/Salah Input
+                    </button>
+                  )}
                 </div>
+
                 <button
                   onClick={runAuditPresensi}
                   disabled={auditLoading}
-                  className="px-3 py-1.5 bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 rounded-xl text-xs font-bold transition-all shadow-sm flex items-center gap-1.5"
+                  className="px-3 py-1.5 bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 rounded-xl text-xs font-bold transition-colors flex items-center gap-1.5 cursor-pointer"
                 >
                   <svg className={`w-3.5 h-3.5 ${auditLoading ? 'animate-spin' : ''}`} fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" /></svg>
                   {auditLoading ? 'Memindai...' : 'Pindai Ulang'}
                 </button>
               </div>
+
+              {showStrayDatesPanel && auditStrayDates.length > 0 && (
+                <div className="px-4 py-2.5 bg-amber-50 border-b border-amber-200 flex flex-col gap-2 shrink-0">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-bold text-amber-900">
+                      Tanggal di bawah ini otomatis dilewati dari Hari Efektif karena &lt;10% siswa tercatat (kemungkinan salah input di hari libur):
+                    </span>
+                    <button type="button" onClick={() => setShowStrayDatesPanel(false)} className="text-[11px] font-bold text-amber-800 hover:underline cursor-pointer">Tutup</button>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {auditStrayDates.map(sd => (
+                      <div key={sd.date} className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white border border-amber-200 text-[11px]">
+                        <span className="font-bold text-slate-700">{sd.formattedDate}</span>
+                        <span className="text-amber-700 font-semibold">({sd.count} siswa)</span>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteStrayDate(sd.date)}
+                          className="ml-1 px-1.5 py-0.5 rounded bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold cursor-pointer"
+                          title="Hapus salah input pada tanggal ini"
+                        >
+                          Hapus
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               {/* Two-Panel Layout */}
               <div className="flex-1 min-h-0 flex flex-col md:flex-row overflow-hidden">
@@ -1874,12 +2094,12 @@ export default function DataPresensiSiswaSection({ session, activeTa, isFullScre
                         {currentActiveDay.missingCount > 0 && (
                           <div className="flex items-center gap-2">
                             <button
-                              onClick={() => handleBulkFillAuditDate(currentActiveDay.date, 'H')}
+                              onClick={() => handleBulkFillAuditDate(currentActiveDay.date, 'H', currentActiveDay.missingStudents)}
                               disabled={auditLoading}
-                              className="px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-xl text-xs font-bold transition-all shadow-sm flex items-center gap-1"
-                              title="Set seluruh siswa yang belum presensi di hari ini sebagai Hadir"
+                              className="px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-xl text-xs font-bold transition-all shadow-sm flex items-center gap-1 cursor-pointer"
+                              title="Set seluruh siswa yang belum presensi di tampilan ini sebagai Hadir"
                             >
-                              <span>✅ Set Semua Hadir ({currentActiveDay.missingCount})</span>
+                              <span>✅ Set Sisa Hadir ({currentActiveDay.missingCount})</span>
                             </button>
                           </div>
                         )}
@@ -1982,6 +2202,11 @@ export default function DataPresensiSiswaSection({ session, activeTa, isFullScre
                         )}
                       </div>
                     </>
+                  ) : auditLoading ? (
+                    <div className="flex-1 flex flex-col items-center justify-center p-10 text-slate-500 gap-3">
+                      <div className="w-7 h-7 border-2 border-slate-200 border-t-slate-800 rounded-full animate-spin" />
+                      <p className="text-xs font-semibold">Sedang memindai data presensi seluruh hari efektif...</p>
+                    </div>
                   ) : (
                     <div className="flex-1 flex items-center justify-center p-8 text-slate-400 text-xs font-medium">
                       Pilih salah satu tanggal aktif di sebelah kiri untuk melihat siswa yang belum diabsen.
@@ -1991,13 +2216,13 @@ export default function DataPresensiSiswaSection({ session, activeTa, isFullScre
               </div>
 
               {/* Modal Footer */}
-              <div className="p-3.5 bg-slate-50 border-t border-slate-100 flex items-center justify-between gap-3 shrink-0">
+              <div className="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-3 shrink-0">
                 <span className="text-[11px] text-slate-500">
-                  Data otomatis tersimpan atas nama <strong>{session?.nama_lengkap || session?.nama_guru || 'Petugas'}</strong>.
+                  Data otomatis tersimpan atas nama <strong className="text-slate-700">{session?.nama_lengkap || session?.nama_guru || 'Petugas'}</strong>.
                 </span>
                 <button
                   onClick={() => setShowAuditModal(false)}
-                  className="px-5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs rounded-xl shadow-sm transition-colors"
+                  className="px-5 py-2 bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs rounded-xl transition-colors cursor-pointer"
                 >
                   Selesai
                 </button>
@@ -2005,7 +2230,7 @@ export default function DataPresensiSiswaSection({ session, activeTa, isFullScre
             </div>
           </div>
         )
-      })()}
+      })(), document.body)}
 
       <div className={`flex-1 min-h-0 flex flex-col rounded-2xl border overflow-hidden ${isDark ? 'bg-[#202020] border-slate-700/80' : 'bg-white border-slate-200'}`}>
         {/* BARIS 1 (KONTROL UTAMA RINGKAS): Masuk/Pulang + Dropdown Kelas + Tanggal + 1 Menu Aksi */}
@@ -2121,7 +2346,12 @@ export default function DataPresensiSiswaSection({ session, activeTa, isFullScre
                       {isAdminOrPiket && (
                         <button
                           type="button"
-                          onClick={() => { setShowPiketMenu(false); setShowAuditModal(true); runAuditPresensi() }}
+                          onClick={() => {
+                            setShowPiketMenu(false)
+                            setAuditKelasFilter(selectedKelas || 'Semua Siswa')
+                            setShowAuditModal(true)
+                            if (auditDaysData.length === 0) runAuditPresensi()
+                          }}
                           className={`w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-xs font-bold cursor-pointer ${isDark ? 'hover:bg-[#333]' : 'hover:bg-slate-100'}`}
                         >
                           <span>🔍 Cek Hari Bolong</span>

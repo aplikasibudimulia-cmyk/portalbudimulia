@@ -4,6 +4,7 @@ import { QRCodeSVG } from 'qrcode.react'
 import { dispatchDualNotification } from '../utils/pushNotif'
 import { getTodayWIB } from '../utils/dateUtils'
 import { evaluatePresensiSession } from '../utils/presensiSessionUtils'
+import { fetchHiddenKelasSet, isHiddenKelas } from '../utils/kelasHelper'
 
 // Theme Colors Mapping (Based on data-theme config in index.css)
 const THEME_MAP = {
@@ -216,8 +217,12 @@ export default function PresensiTV() {
     const today = getTodayWIB()
     let total = totalSiswaRef.current
     if (total === null) {
-      const { data: siswaAll } = await supabase.from('siswa_lengkap').select('nisn').eq('is_aktif', true)
-      total = siswaAll?.length ?? 0
+      const [{ data: siswaAll }, hiddenSet] = await Promise.all([
+        supabase.from('siswa_lengkap').select('nisn, kelas').eq('is_aktif', true),
+        fetchHiddenKelasSet(supabase)
+      ])
+      const visibleSiswa = (siswaAll || []).filter(s => !isHiddenKelas(s.kelas, hiddenSet))
+      total = visibleSiswa.length
       totalSiswaRef.current = total
     }
 

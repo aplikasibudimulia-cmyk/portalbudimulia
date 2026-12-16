@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react'
 import { supabase } from '../supabaseClient'
 import { downloadFile } from '../utils/fileDownloader'
+import { fetchHiddenKelasSet, isHiddenKelas } from '../utils/kelasHelper'
 
 export default function AdminJadwalPelajaranSection({ session, activeTa }) {
   // Tabs & Views
@@ -830,8 +831,11 @@ export default function AdminJadwalPelajaranSection({ session, activeTa }) {
         console.warn('Tabel master_kelas belum dimigrasikan:', err)
       }
       
+      const hiddenSet = await fetchHiddenKelasSet(supabase, activeTa?.id)
       const listEnroll = enrolls ? enrolls.map(e => e.kelas).filter(Boolean) : []
-      let uniqueClasses = [...new Set([...listEnroll, ...listMaster])].filter(c => c !== 'Test').sort()
+      let uniqueClasses = [...new Set([...listEnroll, ...listMaster])]
+        .filter(c => c !== 'Test' && !isHiddenKelas(c, hiddenSet))
+        .sort()
 
       if (uniqueClasses.length === 0) {
         uniqueClasses = ['7A', '7B', '7C', '7D', '8A', '8B', '8C', '8D', '9A', '9B', '9C', '9D']

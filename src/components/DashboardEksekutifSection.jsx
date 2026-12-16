@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react'
 import { supabase } from '../supabaseClient'
+import { fetchHiddenKelasSet, isHiddenKelas } from '../utils/kelasHelper'
 import {
   LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, Legend, ResponsiveContainer,
   BarChart, Bar
@@ -42,10 +43,12 @@ export default function DashboardEksekutifSection({ session, activeTa, onNavigat
       startOfMonth.setDate(1)
       const startOfMonthStr = startOfMonth.toISOString().slice(0, 10)
 
-      // 1. Fetch Total Siswa Aktif
-      const { count: studentCount } = await supabase.from('siswa_lengkap')
-        .select('*', { count: 'exact', head: true })
-        .eq('is_aktif', true)
+      // 1. Fetch Total Siswa Aktif (kecualikan kelas tersembunyi)
+      const [{ data: rawStudents }, hiddenSet] = await Promise.all([
+        supabase.from('siswa_lengkap').select('kelas').eq('is_aktif', true),
+        fetchHiddenKelasSet(supabase, activeTa?.id)
+      ])
+      const studentCount = (rawStudents || []).filter(s => !isHiddenKelas(s.kelas, hiddenSet)).length
       
       // 2. Fetch Total Guru
       const { count: guruCount } = await supabase.from('guru')
@@ -148,10 +151,12 @@ export default function DashboardEksekutifSection({ session, activeTa, onNavigat
       const startRangeStr = startRange.toISOString().slice(0, 10)
       const todayStr = today.toISOString().slice(0, 10)
 
-      // Fetch active students to compute rate correctly
-      const { count: studentCount } = await supabase.from('siswa_lengkap')
-        .select('*', { count: 'exact', head: true })
-        .eq('is_aktif', true)
+      // Fetch active students to compute rate correctly (exclude hidden classes)
+      const [{ data: rawStudentsRange }, hiddenSetRange] = await Promise.all([
+        supabase.from('siswa_lengkap').select('kelas').eq('is_aktif', true),
+        fetchHiddenKelasSet(supabase, activeTa?.id)
+      ])
+      const studentCount = (rawStudentsRange || []).filter(s => !isHiddenKelas(s.kelas, hiddenSetRange)).length
 
       const { data: presence } = await supabase.from('presensi_harian')
         .select('tanggal, status, tipe')

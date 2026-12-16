@@ -1,6 +1,7 @@
 // src/components/HallOfFameModal.jsx
 import React, { useState, useEffect, useCallback, useMemo } from 'react'
 import { supabase } from '../supabaseClient'
+import { fetchHiddenKelasSet, isHiddenKelas } from '../utils/kelasHelper'
 
 // Helper paginasi penuh untuk mengambil seluruh baris point_records (> 1000 baris)
 const fetchAllRows = async (queryBuilder, pageSize = 1000) => {
@@ -230,10 +231,13 @@ export default function HallOfFameModal({
 
       if (spPoints && spPoints.length > 0) {
         const spNisns = spPoints.map(s => s.nisn)
-        const { data: spSiswaNames } = await supabase
-          .from('siswa_lengkap')
-          .select('nisn, nama_lengkap, kelas')
-          .in('nisn', spNisns)
+        const [{ data: spSiswaNames }, hiddenSet] = await Promise.all([
+          supabase
+            .from('siswa_lengkap')
+            .select('nisn, nama_lengkap, kelas')
+            .in('nisn', spNisns),
+          fetchHiddenKelasSet(supabase, activeTa?.id)
+        ])
 
         const nameMap = {}
         const classMap = {}
@@ -242,7 +246,9 @@ export default function HallOfFameModal({
           classMap[s.nisn] = s.kelas
         })
 
-        const kumulatifList = spPoints.map(sp => {
+        const kumulatifList = spPoints
+          .filter(sp => !isHiddenKelas(classMap[sp.nisn], hiddenSet))
+          .map(sp => {
           const matched = statsMap[sp.nisn] || { prestasiPoin: 0, pelanggaranPoin: 0 }
           return {
             nisn: sp.nisn,

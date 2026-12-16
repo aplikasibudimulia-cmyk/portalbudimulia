@@ -15,7 +15,7 @@ import ThemeModeToggle, { useThemeMode } from '../components/ThemeModeToggle'
 import CirrusGuruSidebar from '../components/CirrusGuruSidebar'
 import BrandLoadingScreen from '../components/BrandLoadingScreen'
 import { getTodayWIB, getCurrentTimeWIB, getCurrentTimeSecondsWIB, getDayNameWIB } from '../utils/dateUtils'
-import { sortKelasList } from '../utils/kelasHelper'
+import { sortKelasList, fetchHiddenKelasSet, isHiddenKelas } from '../utils/kelasHelper'
 
 const lazySection = (loader) => {
   const Comp = lazyRetry(loader)
@@ -980,6 +980,8 @@ export default function DashboardGuru() {
   const [showAllJadwal, setShowAllJadwal] = useState(false)
   const [waliKehadiran, setWaliKehadiran] = useState(null)
   const [waliRecapList, setWaliRecapList] = useState([])
+  const [waliEffectiveDays, setWaliEffectiveDays] = useState(0)
+  const [dashboardWidgetsReady, setDashboardWidgetsReady] = useState(false)
   const [activeSemInfo, setActiveSemInfo] = useState({ nomor: 1, nama: 'Semester 1' })
   const [waliTodayPresensiMap, setWaliTodayPresensiMap] = useState({})
   const [updatingWaliNisn, setUpdatingWaliNisn] = useState(null)
@@ -1800,6 +1802,9 @@ export default function DashboardGuru() {
         }
       }
 
+      const hiddenSet = await fetchHiddenKelasSet(supabase)
+      allData = allData.filter(s => !isHiddenKelas(s.kelas, hiddenSet))
+
       // Hanya ambil data kontak & foto untuk siswa yang diampu guru ini (bukan seluruh sekolah) secara paralel
       const assignedNisns = Array.from(new Set(allData.map(s => String(s.nisn || s.id || '').trim()).filter(Boolean)))
       if (assignedNisns.length > 0) {
@@ -1975,11 +1980,12 @@ export default function DashboardGuru() {
             while (hasMore) {
               let query = supabase
                 .from('presensi_harian')
-                .select('siswa_nisn, status, tipe, tanggal')
+                .select('id, siswa_nisn, status, tipe, tanggal')
                 .in('siswa_nisn', targetNisns)
                 .or('tipe.eq.masuk,tipe.is.null')
                 .gte('tanggal', semStartDate)
                 .lte('tanggal', semEndDate)
+                .order('id', { ascending: true })
                 .range(from, from + 999)
 
               const { data: chunk, error } = await query
@@ -1999,16 +2005,35 @@ export default function DashboardGuru() {
               }
             }
 
-            // 3. Rekap akumulasi kehadiran (pastikan 1 tanggal per siswa hanya dihitung 1x)
-            const processedPairs = new Set()
+            // 3. Tentukan Hari Efektif Kelas (minimal 10% siswa kelas / min 3 siswa tercatat pada tanggal tsb)
+            //    dan rekap akumulasi kehadiran (1 tanggal per siswa hanya dihitung 1x, prioritaskan tipe 'masuk')
+            const dayStatusMap = new Map()
+            const dateStudentsCount = new Map()
             allRecapRows.forEach(r => {
+              if (!r.siswa_nisn || !r.tanggal) return
+              const st = r.status ? String(r.status).trim().toUpperCase() : ''
+              if (!st) return
               const pairKey = `${r.siswa_nisn}_${r.tanggal}`
-              if (processedPairs.has(pairKey)) return
-              processedPairs.add(pairKey)
+              const existing = dayStatusMap.get(pairKey)
+              if (!existing || r.tipe === 'masuk') {
+                dayStatusMap.set(pairKey, { nisn: r.siswa_nisn, tanggal: r.tanggal, status: st })
+              }
+              if (!dateStudentsCount.has(r.tanggal)) dateStudentsCount.set(r.tanggal, new Set())
+              dateStudentsCount.get(r.tanggal).add(r.siswa_nisn)
+            })
 
-              const std = studentMap[r.siswa_nisn]
+            const minStudentsEff = Math.max(3, Math.floor(targetNisns.length * 0.1))
+            const effectiveDateSet = new Set(
+              Array.from(dateStudentsCount.entries())
+                .filter(([, nisnSet]) => nisnSet.size >= minStudentsEff)
+                .map(([tgl]) => tgl)
+            )
+            setWaliEffectiveDays(effectiveDateSet.size)
+
+            dayStatusMap.forEach(({ nisn, tanggal, status: st }) => {
+              if (effectiveDateSet.size > 0 && !effectiveDateSet.has(tanggal)) return
+              const std = studentMap[nisn]
               if (std) {
-                const st = r.status ? r.status.toUpperCase() : ''
                 if (st === 'H' || st === 'HADIR') std.hadir++
                 else if (st === 'T' || st === 'TERLAMBAT') std.terlambat++
                 else if (st === 'S' || st === 'SAKIT') std.sakit++
@@ -2017,9 +2042,14 @@ export default function DashboardGuru() {
                 std.totalRecords++
               }
             })
+          } else {
+            setWaliEffectiveDays(0)
           }
 
-          setWaliRecapList(Object.values(studentMap))
+          const sortedRecap = Object.values(studentMap).sort((a, b) =>
+            String(a.nama_lengkap || '').localeCompare(String(b.nama_lengkap || ''), 'id')
+          )
+          setWaliRecapList(sortedRecap)
         } catch (errRecap) {
           console.warn("Gagal fetch rekapan presensi perwalian:", errRecap)
           setWaliRecapList([])
@@ -2061,6 +2091,7 @@ export default function DashboardGuru() {
       }
     }
 
+    setDashboardWidgetsReady(true)
     setLoading(false)
   }
 
@@ -2499,7 +2530,53 @@ export default function DashboardGuru() {
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
+                    {!dashboardWidgetsReady ? (
+                      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
+                        <div className="lg:col-span-2 space-y-5">
+                          <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
+                            <div className="flex items-center justify-between">
+                              <div className="flex items-center gap-3">
+                                <div className="w-10 h-10 rounded-xl bg-slate-100 animate-pulse" />
+                                <div className="space-y-1.5">
+                                  <div className="h-4 w-48 bg-slate-200 rounded-lg animate-pulse" />
+                                  <div className="h-3 w-36 bg-slate-100 rounded-md animate-pulse" />
+                                </div>
+                              </div>
+                              <div className="flex gap-2">
+                                <div className="h-8 w-24 bg-slate-100 rounded-xl animate-pulse" />
+                                <div className="h-8 w-28 bg-slate-200 rounded-xl animate-pulse" />
+                              </div>
+                            </div>
+                            <div className="grid grid-cols-3 sm:grid-cols-6 gap-2.5">
+                              {[1, 2, 3, 4, 5, 6].map(i => (
+                                <div key={i} className="h-20 rounded-2xl bg-slate-100 animate-pulse" />
+                              ))}
+                            </div>
+                            <div className="h-3 w-full bg-slate-100 rounded-full animate-pulse" />
+                            <div className="pt-2 space-y-2.5">
+                              {[1, 2, 3, 4, 5].map(i => (
+                                <div key={i} className="h-10 w-full bg-slate-50 border border-slate-100 rounded-xl animate-pulse" />
+                              ))}
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="space-y-5">
+                          <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-3">
+                            <div className="h-4 w-40 bg-slate-200 rounded-lg animate-pulse" />
+                            <div className="h-8 w-full bg-slate-100 rounded-xl animate-pulse" />
+                            {[1, 2, 3, 4].map(i => (
+                              <div key={i} className="h-14 w-full bg-slate-50 border border-slate-100 rounded-xl animate-pulse" />
+                            ))}
+                          </div>
+                          <div className="bg-white rounded-2xl border border-slate-200 p-5 flex items-center justify-center gap-2.5 text-slate-500 text-xs font-semibold">
+                            <div className="w-4 h-4 border-2 border-slate-200 border-t-slate-700 rounded-full animate-spin" />
+                            <span>Menyiapkan data beranda...</span>
+                          </div>
+                        </div>
+                      </div>
+                    ) : (
+                    <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start animate-fade-in">
                       {/* Kolom Utama (Kiri & Tengah) */}
                       <div className="lg:col-span-2 space-y-6">
                         
@@ -2732,7 +2809,10 @@ export default function DashboardGuru() {
                                         className="px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:ring-2 focus:ring-indigo-500 outline-none w-full sm:w-64"
                                       />
                                       <span className="text-xs text-slate-500 shrink-0 font-medium">
-                                        Total Siswa: {waliRecapList.length}
+                                        Total Siswa: <strong className="text-slate-700">{waliRecapList.length}</strong>
+                                        {waliEffectiveDays > 0 && (
+                                          <> • Hari Efektif: <strong className="text-slate-700">{waliEffectiveDays} hari</strong></>
+                                        )}
                                       </span>
                                     </div>
 
@@ -2753,9 +2833,11 @@ export default function DashboardGuru() {
                                         <tbody className="divide-y divide-slate-100">
                                           {waliRecapList
                                             .filter(s => s.nama_lengkap.toLowerCase().includes(recapSearchText.toLowerCase()) || s.nisn.includes(recapSearchText))
+                                            .sort((a, b) => String(a.nama_lengkap || '').localeCompare(String(b.nama_lengkap || ''), 'id'))
                                             .map((s, idx) => {
                                               const totalDays = s.hadir + s.terlambat + s.sakit + s.izin + s.alpa
-                                              const pct = totalDays > 0 ? Math.round(((s.hadir + s.terlambat) / totalDays) * 100) : 100
+                                              const denom = waliEffectiveDays > 0 ? waliEffectiveDays : totalDays
+                                              const pct = denom > 0 ? Math.min(100, Math.round(((s.hadir + s.terlambat) / denom) * 100)) : 100
                                               return (
                                                 <tr key={s.nisn || idx} className="hover:bg-slate-50 transition-colors">
                                                   <td className="px-3 py-2 text-center text-slate-400 font-medium">{idx + 1}</td>
@@ -3023,6 +3105,7 @@ export default function DashboardGuru() {
                         </div>
                       </div>
                     </div>
+                    )}
 
                   </div>
                 )}

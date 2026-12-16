@@ -237,6 +237,7 @@ const DashboardGuru = lazyRetry(() => import('./pages/DashboardGuru'))
 const DashboardOrangTua = lazyRetry(() => import('./pages/DashboardOrangTua'))
 const Impersonate = lazyRetry(() => import('./pages/Impersonate'))
 const PresensiTV = lazyRetry(() => import('./pages/PresensiTV'))
+const LiveStageProjector = lazyRetry(() => import('./pages/LiveStageProjector'))
 const LaporanPengumuman = lazyRetry(() => import('./pages/LaporanPengumuman'))
 const PresensiManualSiswa = lazyRetry(() => import('./pages/PresensiManualSiswa'))
 const ShowcaseRekapPoin = lazyRetry(() => import('./pages/ShowcaseRekapPoin'))
@@ -625,6 +626,7 @@ function App() {
             <Route path="/dashboard-guru" element={<GuruRoute><DashboardGuru /></GuruRoute>} />
             <Route path="/impersonate" element={<Impersonate />} />
             <Route path="/presensi-tv" element={<PresensiTV />} />
+            <Route path="/live-stage-projector" element={<LiveStageProjector />} />
             <Route path="/laporan-pengumuman/:typeId" element={<LaporanPengumuman />} />
             <Route path="/presensi-manual-siswa" element={<PresensiManualSiswa />} />
             <Route path="/presensi-susulan-siswa" element={<PresensiManualSiswa isSusulanMode={true} />} />

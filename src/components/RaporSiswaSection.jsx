@@ -5,7 +5,7 @@ import { getSemesterAktif } from '../utils/semesterUtils'
 import { getNilaiEkskulKelas } from '../utils/ekskulService'
 import { generateDeskripsiKurikulumMerdeka } from '../utils/deskripsiGenerator'
 import { getPortalBaseUrl } from '../utils/urlHelper'
-import { METODE_BOBOT_KOMPONEN, parseBobotKomponen, hitungBobotKomponen } from '../utils/nilaiAkhirKomponen'
+import { METODE_BOBOT_KOMPONEN, parseBobotKomponen, parsePresisiDesimal, hitungBobotKomponen, roundNilaiAkhir } from '../utils/nilaiAkhirKomponen'
 import { fetchDemoKelasSet, isDemoKelas } from '../utils/kelasHelper'
 
 // ─── Standard Canonical Order for SMP Budi Mulia Subjects ────────────────────
@@ -344,7 +344,9 @@ export default function RaporSiswaSection({ session, activeTa }) {
           'include_karakter_nilai_akhir',
           'bobot_nilai_akhir_bab',
           'bobot_nilai_akhir_psts',
-          'bobot_nilai_akhir_psas'
+          'bobot_nilai_akhir_psas',
+          'desimal_nilai_akhir_bab',
+          'desimal_nilai_akhir'
         ])
       if (data && data.length > 0) {
         const map = {}
@@ -358,7 +360,9 @@ export default function RaporSiswaSection({ session, activeTa }) {
           include_karakter_nilai_akhir: map.include_karakter_nilai_akhir || 'false',
           bobot_nilai_akhir_bab: map.bobot_nilai_akhir_bab,
           bobot_nilai_akhir_psts: map.bobot_nilai_akhir_psts,
-          bobot_nilai_akhir_psas: map.bobot_nilai_akhir_psas
+          bobot_nilai_akhir_psas: map.bobot_nilai_akhir_psas,
+          desimal_nilai_akhir_bab: map.desimal_nilai_akhir_bab ?? 'raw',
+          desimal_nilai_akhir: map.desimal_nilai_akhir ?? '0'
         })
       }
     } catch (err) {
@@ -998,6 +1002,7 @@ export default function RaporSiswaSection({ session, activeTa }) {
 
       // 3. Find PSTS (Penilaian Sumatif Tengah Semester) Score
       let pstsVal = '-'
+      let pstsRaw = null
       const targetPstsBab = semesterNumber === 2 ? 'psts 2' : 'psts 1'
       // Cari komponen PSTS yang memiliki nilai nyata untuk siswa ini terlebih dahulu
       let pstsKomp = mKomps.find(k => {
@@ -1030,7 +1035,10 @@ export default function RaporSiswaSection({ session, activeTa }) {
         const rawPsts = getScore(pstsKomp.id, studentNisn)
         if (rawPsts !== undefined && rawPsts !== null && rawPsts !== '') {
           const numP = Number(rawPsts)
-          if (!isNaN(numP)) pstsVal = Math.round(numP)
+          if (!isNaN(numP)) {
+            pstsRaw = numP
+            pstsVal = roundNilaiAkhir(numP)
+          }
         }
       }
 
@@ -1109,27 +1117,36 @@ export default function RaporSiswaSection({ session, activeTa }) {
           // If no babName for this Lingkup, check if there is an NK component for this index
           const fallbackNk = allMapelKarakterKomps[lIdx]
           let fallbackNkVal = '-'
+          let fallbackNkRaw = null
           if (fallbackNk) {
             const rawVal = getScore(fallbackNk.id, studentNisn)
             if (rawVal !== undefined && rawVal !== null && rawVal !== '') {
               const parsed = Number(rawVal)
-              if (!isNaN(parsed)) fallbackNkVal = Math.round(parsed)
+              if (!isNaN(parsed)) {
+                fallbackNkRaw = parsed
+                fallbackNkVal = Math.round(parsed)
+              }
             }
           }
           return {
             bName: `Lingkup Materi ${lIdx + 1}`,
             tps: Array(maxTp).fill('-'),
+            tpsRaw: [],
             tp1: '-', tp2: '-', tp3: '-', tp4: '-',
             nk: fallbackNkVal,
+            nkRaw: fallbackNkRaw,
             avg: (includeKarakter && fallbackNkVal !== '-') ? fallbackNkVal : '-',
+            avgRaw: (includeKarakter && fallbackNkRaw !== null) ? fallbackNkRaw : null,
             desc: '-'
           }
         }
 
         const bKomps = mKomps.filter(k => normalizeBab(k.bab_nama) === normalizeBab(bName))
         let tps = Array(maxTp).fill('-')
+        let tpsRaw = []
         let nk = '-'
-        let validScores = []
+        let nkRaw = null
+        let validScoresRaw = []
 
         const regularTpKomps = bKomps.filter(k => !isKarakterKomponen(k.nama, k.deskripsi)).sort((a, b) => {
           const numA = parseInt((a.nama || '').replace(/\D/g, '') || '0', 10)
@@ -1193,29 +1210,31 @@ export default function RaporSiswaSection({ session, activeTa }) {
         if (rawVal !== undefined && rawVal !== null && rawVal !== '') {
           const parsed = Number(rawVal)
           if (!isNaN(parsed)) {
+            nkRaw = parsed
             nk = Math.round(parsed)
             if (includeKarakter) {
-              validScores.push(nk)
+              validScoresRaw.push(parsed)
             }
           }
         }
 
-        regularTpKomps.slice(0, maxTp).forEach((k, tIdx) => {
+        regularTpKomps.forEach((k, tIdx) => {
           const rawVal = getScore(k.id, studentNisn)
           if (rawVal !== undefined && rawVal !== null && rawVal !== '') {
             const parsed = Number(rawVal)
             if (!isNaN(parsed)) {
-              const val = Math.round(parsed)
-              tps[tIdx] = val
-              validScores.push(val)
+              tpsRaw.push(parsed)
+              validScoresRaw.push(parsed)
+              if (tIdx < maxTp) tps[tIdx] = Math.round(parsed)
             }
           }
         })
 
-        // Rata-rata Lingkup
-        const avg = validScores.length > 0
-          ? Math.round(validScores.reduce((a, b) => a + b, 0) / validScores.length)
-          : '-'
+        // Rata-rata Lingkup (avgRaw tanpa pembulatan bertingkat untuk hitungan Nilai Akhir)
+        const avgRaw = validScoresRaw.length > 0
+          ? (validScoresRaw.reduce((a, b) => a + b, 0) / validScoresRaw.length)
+          : null
+        const avg = avgRaw !== null ? Math.round(avgRaw) : '-'
 
         // Kurikulum Merdeka merged narrative
         const tpObjectsForDesc = regularTpKomps.map(k => ({
@@ -1230,20 +1249,23 @@ export default function RaporSiswaSection({ session, activeTa }) {
         return {
           bName,
           tps,
+          tpsRaw,
           tp1: tps[0] ?? '-',
           tp2: tps[1] ?? '-',
           tp3: tps[2] ?? '-',
           tp4: tps[3] ?? '-',
           nk,
+          nkRaw,
           avg,
+          avgRaw,
           desc
         }
       })
 
       // Calculate Rerata Nilai across Lingkup + PSTS sesuai metode perhitungan kurikulum / admin
       const showPsts = raporSettings.show_kolom_psts !== 'false'
-      const validAvgs = lingkupList.map(l => l.avg).filter(a => a !== '-' && !isNaN(a))
-      const hasPsts = showPsts && pstsVal !== '-' && pstsVal !== '' && pstsVal !== null && pstsVal !== undefined && !isNaN(pstsVal)
+      const validAvgsRaw = lingkupList.map(l => l.avgRaw).filter(a => a !== null && a !== undefined && !isNaN(a))
+      const hasPsts = showPsts && pstsRaw !== null && !isNaN(pstsRaw)
 
       let rerataNilai = '-'
 
@@ -1251,39 +1273,38 @@ export default function RaporSiswaSection({ session, activeTa }) {
         // METODE 1: Rata-rata langsung seluruh item nilai individual (tanpa diratakan per bab)
         const allIndividualScores = []
         lingkupList.forEach(l => {
-          l.tps.forEach(t => {
-            if (t !== '-' && t !== '' && t !== null && t !== undefined && !isNaN(t)) {
-              allIndividualScores.push(Number(t))
-            }
+          (l.tpsRaw || []).forEach(v => {
+            if (v !== null && v !== undefined && !isNaN(v)) allIndividualScores.push(Number(v))
           })
-          if (includeKarakter && l.nk !== '-' && l.nk !== '' && l.nk !== null && l.nk !== undefined && !isNaN(l.nk)) {
-            allIndividualScores.push(Number(l.nk))
+          if (includeKarakter && l.nkRaw !== null && l.nkRaw !== undefined && !isNaN(l.nkRaw)) {
+            allIndividualScores.push(Number(l.nkRaw))
           }
         })
         if (hasPsts) {
-          allIndividualScores.push(Number(pstsVal))
+          allIndividualScores.push(Number(pstsRaw))
         }
 
         if (allIndividualScores.length > 0) {
-          rerataNilai = Math.round(allIndividualScores.reduce((a, b) => a + b, 0) / allIndividualScores.length)
+          rerataNilai = roundNilaiAkhir(allIndividualScores.reduce((a, b) => a + b, 0) / allIndividualScores.length, parsePresisiDesimal(raporSettings).akhir)
         }
       } else if (metodeHitung === METODE_BOBOT_KOMPONEN) {
         // METODE 4: Nilai Akhir Bab (rata-rata dari rata-rata BAB) + PSTS dengan bobot Kurikulum (PSAS belum ada di rapor PTS)
         const bobotKomp = parseBobotKomponen(raporSettings)
-        const babRata = lingkupList.map(l => ({ bab: l.bName, rata: (l.avg !== '-' && !isNaN(l.avg)) ? Number(l.avg) : null }))
-        if (hasPsts) babRata.push({ bab: 'PSTS', rata: Number(pstsVal) })
-        const hasil = hitungBobotKomponen(babRata, bobotKomp)
-        if (hasil.akhir !== null) rerataNilai = Math.round(hasil.akhir)
+        const presisiDes = parsePresisiDesimal(raporSettings)
+        const babRata = lingkupList.map(l => ({ bab: l.bName, rata: (l.avgRaw !== null && l.avgRaw !== undefined && !isNaN(l.avgRaw)) ? Number(l.avgRaw) : null }))
+        if (hasPsts) babRata.push({ bab: 'PSTS', rata: Number(pstsRaw) })
+        const hasil = hitungBobotKomponen(babRata, bobotKomp, presisiDes)
+        if (hasil.akhirRaw !== null) rerataNilai = roundNilaiAkhir(hasil.akhirRaw, presisiDes.akhir)
       } else if (metodeHitung === 'bobot_manual') {
         // METODE 2: Bobot manual per BAB dan PSTS
         let totalNilaiBobot = 0
         let totalBobot = 0
 
         lingkupList.forEach(l => {
-          if (l.avg !== '-' && !isNaN(l.avg)) {
+          if (l.avgRaw !== null && l.avgRaw !== undefined && !isNaN(l.avgRaw)) {
             const bobot = getBobotForBab(l.bName, subjectConfig.bobot_detail)
             if (bobot > 0) {
-              totalNilaiBobot += Number(l.avg) * bobot
+              totalNilaiBobot += Number(l.avgRaw) * bobot
               totalBobot += bobot
             }
           }
@@ -1292,27 +1313,27 @@ export default function RaporSiswaSection({ session, activeTa }) {
         if (hasPsts) {
           const bobotPsts = getBobotForPsts(subjectConfig.bobot_detail)
           if (bobotPsts > 0) {
-            totalNilaiBobot += Number(pstsVal) * bobotPsts
+            totalNilaiBobot += Number(pstsRaw) * bobotPsts
             totalBobot += bobotPsts
           }
         }
 
         if (totalBobot > 0) {
-          rerataNilai = Math.round(totalNilaiBobot / totalBobot)
+          rerataNilai = roundNilaiAkhir(totalNilaiBobot / totalBobot)
         } else {
           // Fallback jika belum diisi bobot
-          const scoresForRerata = [...validAvgs]
-          if (hasPsts) scoresForRerata.push(Number(pstsVal))
+          const scoresForRerata = [...validAvgsRaw]
+          if (hasPsts) scoresForRerata.push(Number(pstsRaw))
           rerataNilai = scoresForRerata.length > 0
-            ? Math.round(scoresForRerata.reduce((a, b) => a + b, 0) / scoresForRerata.length)
+            ? roundNilaiAkhir(scoresForRerata.reduce((a, b) => a + b, 0) / scoresForRerata.length)
             : '-'
         }
       } else {
         // METODE 3: Rata-rata bertingkat per bab + PSTS (default)
-        const scoresForRerata = [...validAvgs]
-        if (hasPsts) scoresForRerata.push(Number(pstsVal))
+        const scoresForRerata = [...validAvgsRaw]
+        if (hasPsts) scoresForRerata.push(Number(pstsRaw))
         rerataNilai = scoresForRerata.length > 0
-          ? Math.round(scoresForRerata.reduce((a, b) => a + b, 0) / scoresForRerata.length)
+          ? roundNilaiAkhir(scoresForRerata.reduce((a, b) => a + b, 0) / scoresForRerata.length)
           : '-'
       }
 

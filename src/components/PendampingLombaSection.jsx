@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { supabase } from '../supabaseClient'
 import { useConfirm } from '../utils/useConfirm'
 import { downloadWorkbook } from '../utils/fileDownloader'
+import { fetchHiddenKelasSet, isHiddenKelas } from '../utils/kelasHelper'
 
 const KATEGORI_OPTIONS = ['Akademik', 'Olahraga', 'Seni & Budaya', 'Keagamaan', 'Teknologi', 'Lainnya']
 const TINGKAT_OPTIONS = ['Sekolah', 'Kecamatan', 'Kota / Kabupaten', 'Provinsi', 'Nasional', 'Internasional']
@@ -227,11 +228,12 @@ export default function PendampingLombaSection({ session, activeTa, isAdminView 
     setIsSearchingStudent(true)
     searchTimeoutRef.current = setTimeout(async () => {
       try {
+        const hiddenSet = await fetchHiddenKelasSet(supabase, selectedTaId)
         let query = supabase
           .from('siswa_lengkap')
           .select('nisn, nama_lengkap, kelas')
           .or(`nama_lengkap.ilike.%${term}%,nisn.ilike.%${term}%`)
-          .limit(8)
+          .limit(15)
 
         if (selectedTaId) {
           query = query.eq('tahun_ajaran_id', selectedTaId)
@@ -243,10 +245,10 @@ export default function PendampingLombaSection({ session, activeTa, isAdminView 
             .from('siswa_permanent')
             .select('nisn, nama_lengkap, kelas')
             .or(`nama_lengkap.ilike.%${term}%,nisn.ilike.%${term}%`)
-            .limit(8)
-          setStudentSearchResults(permData || [])
+            .limit(15)
+          setStudentSearchResults((permData || []).filter(s => !isHiddenKelas(s.kelas, hiddenSet)).slice(0, 8))
         } else {
-          setStudentSearchResults(data || [])
+          setStudentSearchResults((data || []).filter(s => !isHiddenKelas(s.kelas, hiddenSet)).slice(0, 8))
         }
       } catch (err) {
         console.error('Error searching student:', err)

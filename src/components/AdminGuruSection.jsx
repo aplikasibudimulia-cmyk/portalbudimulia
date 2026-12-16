@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { supabase } from '../supabaseClient'
 import Papa from 'papaparse'
 import { useConfirm } from '../utils/useConfirm'
+import { fetchHiddenKelasSet, isHiddenKelas } from '../utils/kelasHelper'
 
 export default function AdminGuruSection({ tahunAjarans, activeTa }) {
   const [gurus, setGurus] = useState([])
@@ -30,10 +31,13 @@ export default function AdminGuruSection({ tahunAjarans, activeTa }) {
   const fetchInitialData = async () => {
     setLoading(true)
     
-    // Fetch classes from enrollment
-    const { data: enrolls } = await supabase.from('enrollment').select('kelas').eq('tahun_ajaran_id', activeTa?.id || null)
+    // Fetch classes from enrollment (exclude hidden classes)
+    const [{ data: enrolls }, hiddenSet] = await Promise.all([
+      supabase.from('enrollment').select('kelas').eq('tahun_ajaran_id', activeTa?.id || null),
+      fetchHiddenKelasSet(supabase, activeTa?.id)
+    ])
     if (enrolls) {
-      const uniqueClasses = [...new Set(enrolls.map(e => e.kelas).filter(Boolean))].sort()
+      const uniqueClasses = [...new Set(enrolls.map(e => e.kelas).filter(k => k && !isHiddenKelas(k, hiddenSet)))].sort()
       setClasses(uniqueClasses)
     }
 

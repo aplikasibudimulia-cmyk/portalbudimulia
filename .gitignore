@@ -93,3 +93,9 @@ hasil.json
 *.log
 current_*.png
 tablet_*.png
+
+# iOS build artifacts, Supabase temp, & internal school documents
+ios/build/
+supabase/.temp/
+Laporan_Audit_Forensik_*.pdf
+Program_Kerja_*.docx

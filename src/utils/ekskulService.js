@@ -665,15 +665,33 @@ export async function saveNilaiEkskulSingle(payload) {
 
   // Attempt Supabase
   try {
-    let { error } = await supabase.from('nilai_ekskul_siswa').upsert(enriched, {
-      onConflict: 'siswa_nisn,tahun_ajaran_id,semester_id,periode'
-    })
+    const attemptUpsert = async (payload, conflictCols) => {
+      return await supabase.from('nilai_ekskul_siswa').upsert(payload, { onConflict: conflictCols })
+    }
+
+    let payload = { ...enriched }
+    let conflictCols = 'siswa_nisn,tahun_ajaran_id,semester_id,periode'
+    let { error } = await attemptUpsert(payload, conflictCols)
+
+    if (error && (String(error.message || '').includes('english_plus_nilai') || String(error.details || '').includes('english_plus_nilai'))) {
+      const { english_plus_nilai: _ep, ...withoutEp } = payload
+      payload = withoutEp
+      const fbEp = await attemptUpsert(payload, conflictCols)
+      error = fbEp.error
+    }
+
     if (error && (String(error.message || '').includes('periode') || error.code === '42P10')) {
-      const { periode: _p, ...legacyPayload } = enriched
-      const fb = await supabase.from('nilai_ekskul_siswa').upsert(legacyPayload, {
-        onConflict: 'siswa_nisn,tahun_ajaran_id,semester_id'
-      })
+      const { periode: _p, ...legacyPayload } = payload
+      payload = legacyPayload
+      conflictCols = 'siswa_nisn,tahun_ajaran_id,semester_id'
+      const fb = await attemptUpsert(payload, conflictCols)
       error = fb.error
+
+      if (error && (String(error.message || '').includes('english_plus_nilai') || String(error.details || '').includes('english_plus_nilai'))) {
+        const { english_plus_nilai: _ep2, ...withoutEp2 } = payload
+        const fb2 = await attemptUpsert(withoutEp2, conflictCols)
+        error = fb2.error
+      }
     }
     if (error) throw error
   } catch (err) {
@@ -704,15 +722,31 @@ export async function saveNilaiEkskulBatch(records, kelas, semesterId = null, ta
 
   // Attempt Supabase batch upsert
   try {
-    let { error } = await supabase.from('nilai_ekskul_siswa').upsert(enrichedRecords, {
-      onConflict: 'siswa_nisn,tahun_ajaran_id,semester_id,periode'
-    })
+    const attemptBatchUpsert = async (rows, conflictCols) => {
+      return await supabase.from('nilai_ekskul_siswa').upsert(rows, { onConflict: conflictCols })
+    }
+
+    let currentRows = enrichedRecords
+    let conflictCols = 'siswa_nisn,tahun_ajaran_id,semester_id,periode'
+    let { error } = await attemptBatchUpsert(currentRows, conflictCols)
+
+    if (error && (String(error.message || '').includes('english_plus_nilai') || String(error.details || '').includes('english_plus_nilai'))) {
+      currentRows = currentRows.map(({ english_plus_nilai: _ep, ...rest }) => rest)
+      const fbEp = await attemptBatchUpsert(currentRows, conflictCols)
+      error = fbEp.error
+    }
+
     if (error && (String(error.message || '').includes('periode') || error.code === '42P10')) {
-      const legacyRecords = enrichedRecords.map(({ periode: _p, ...rest }) => rest)
-      const fb = await supabase.from('nilai_ekskul_siswa').upsert(legacyRecords, {
-        onConflict: 'siswa_nisn,tahun_ajaran_id,semester_id'
-      })
+      currentRows = currentRows.map(({ periode: _p, ...rest }) => rest)
+      conflictCols = 'siswa_nisn,tahun_ajaran_id,semester_id'
+      const fb = await attemptBatchUpsert(currentRows, conflictCols)
       error = fb.error
+
+      if (error && (String(error.message || '').includes('english_plus_nilai') || String(error.details || '').includes('english_plus_nilai'))) {
+        currentRows = currentRows.map(({ english_plus_nilai: _ep2, ...rest }) => rest)
+        const fb2 = await attemptBatchUpsert(currentRows, conflictCols)
+        error = fb2.error
+      }
     }
     if (error) {
       console.warn('Supabase batch nilai_ekskul_siswa save error:', error.message)
