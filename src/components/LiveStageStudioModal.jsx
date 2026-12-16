@@ -270,6 +270,7 @@ export default function LiveStageStudioModal({
   const [playingTrackId, setPlayingTrackId] = useState(null)
   const [masterVolume, setMasterVolume] = useState(0.8)
   const [audioDucked, setAudioDucked] = useState(false)
+  const [slideAudioLinks, setSlideAudioLinks] = useState({}) // { [slideId]: { trackId, mode: 'restart' | 'resume' } }
   const audioInstancesRef = useRef({}) // { [trackId]: HTMLAudioElement }
   const audioFileInputRef = useRef(null)
   const audioFadeTimerRef = useRef(null)
@@ -827,7 +828,26 @@ export default function LiveStageStudioModal({
         setConfettiKey(Date.now())
       }, 420)
     }
-  }, [])
+    // Auto-play audio cue jika slide ini dihubungkan ke salah satu audio di daftar!
+    const linked = slideAudioLinks[slideObj.id]
+    if (linked?.trackId) {
+      const targetEl = audioInstancesRef.current[linked.trackId]
+      if (targetEl) {
+        if (audioFadeTimerRef.current) {
+          clearInterval(audioFadeTimerRef.current)
+          audioFadeTimerRef.current = null
+        }
+        Object.entries(audioInstancesRef.current).forEach(([id, el]) => {
+          if (id !== linked.trackId && el && !el.paused) el.pause()
+        })
+        if (linked.mode !== 'resume') {
+          targetEl.currentTime = 0
+        }
+        targetEl.volume = audioDucked ? Math.min(0.2, masterVolume * 0.25) : masterVolume
+        targetEl.play().then(() => setPlayingTrackId(linked.trackId)).catch(() => {})
+      }
+    }
+  }, [slideAudioLinks, audioDucked, masterVolume])
 
   const handleTransitionNow = useCallback(() => {
     if (!previewSlide) return
@@ -995,6 +1015,13 @@ export default function LiveStageStudioModal({
       const target = prev.find((t) => t.id === trackId)
       if (target?.url) URL.revokeObjectURL(target.url)
       return prev.filter((t) => t.id !== trackId)
+    })
+    setSlideAudioLinks((prev) => {
+      const next = { ...prev }
+      Object.keys(next).forEach((slId) => {
+        if (next[slId]?.trackId === trackId) delete next[slId]
+      })
+      return next
     })
     if (playingTrackId === trackId) setPlayingTrackId(null)
   }
@@ -1647,10 +1674,13 @@ export default function LiveStageStudioModal({
                     }`}
                   >
                     <div className="flex items-center justify-between gap-1">
-                      <span className={`text-[9.5px] font-bold uppercase tracking-wider ${
+                      <span className={`text-[9.5px] font-bold uppercase tracking-wider flex items-center gap-1 ${
                         isProgram ? 'text-red-400' : isPreview ? 'text-emerald-400' : 'text-zinc-400'
                       }`}>
-                        {sl.shortTag || `#${idx + 1}`}
+                        <span>{sl.shortTag || `#${idx + 1}`}</span>
+                        {slideAudioLinks[sl.id]?.trackId && (
+                          <IconMusic size={10} className="text-amber-400 shrink-0" title="Terhubung ke Audio Auto-Play" />
+                        )}
                       </span>
                       <div className="flex items-center gap-1">
                         <span className="text-[9px] font-mono text-zinc-500">
@@ -1974,6 +2004,100 @@ export default function LiveStageStudioModal({
                       {standby ? 'Matikan Mode Standby' : 'Aktifkan Standby / Logo Hold'}
                     </button>
                   </div>
+                </div>
+              )}
+
+              {/* ─── AUTO-PLAY AUDIO LINK UNTUK SLIDE AKTIF (SEMUA SCENE!) ─── */}
+              {inspectorTab === 'slide' && previewSlide && (
+                <div className="p-2.5 rounded-md bg-[#1B1E24] border border-[#2A2E38] space-y-2">
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="text-[10.5px] font-semibold uppercase tracking-wider text-zinc-300 flex items-center gap-1.5">
+                      <IconMusic size={12} className="text-amber-400" /> Auto-Play Audio Slide Ini
+                    </span>
+                    {audioTracks.length === 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setInspectorTab('audio')}
+                        className="text-[10px] text-amber-300 hover:underline cursor-pointer"
+                      >
+                        + Tambah Audio
+                      </button>
+                    )}
+                  </div>
+
+                  {audioTracks.length === 0 ? (
+                    <div className="text-[10.5px] text-zinc-500 leading-snug">
+                      Tambahkan lagu di tab <strong className="text-zinc-300">Audio &amp; FX</strong> dulu, lalu hubungkan ke slide ini agar otomatis berbunyi saat slide tayang.
+                    </div>
+                  ) : (
+                    <>
+                      <select
+                        value={slideAudioLinks[previewSlide.id]?.trackId || ''}
+                        onChange={(e) => {
+                          const tid = e.target.value
+                          setSlideAudioLinks((prev) => {
+                            if (!tid) {
+                              const next = { ...prev }
+                              delete next[previewSlide.id]
+                              return next
+                            }
+                            return {
+                              ...prev,
+                              [previewSlide.id]: {
+                                trackId: tid,
+                                mode: prev[previewSlide.id]?.mode || 'restart'
+                              }
+                            }
+                          })
+                        }}
+                        className="w-full px-2 py-1.5 rounded bg-[#0D0E11] border border-[#2A2E38] text-zinc-100 text-[11px] outline-none focus:border-zinc-500"
+                      >
+                        <option value="">— Tidak ada (Biarkan audio sebelumnya) —</option>
+                        {audioTracks.map((t, i) => (
+                          <option key={t.id} value={t.id}>
+                            [{i + 1}] {t.name}
+                          </option>
+                        ))}
+                      </select>
+
+                      {slideAudioLinks[previewSlide.id]?.trackId && (
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setSlideAudioLinks((prev) => ({
+                                ...prev,
+                                [previewSlide.id]: { ...prev[previewSlide.id], mode: 'restart' }
+                              }))
+                            }
+                            className={`flex-1 py-1 rounded text-[10px] font-semibold border cursor-pointer ${
+                              (slideAudioLinks[previewSlide.id]?.mode || 'restart') === 'restart'
+                                ? 'bg-zinc-100 text-zinc-950 border-white'
+                                : 'bg-[#0D0E11] text-zinc-400 border-[#2A2E38]'
+                            }`}
+                          >
+                            Mulai dari Awal
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setSlideAudioLinks((prev) => ({
+                                ...prev,
+                                [previewSlide.id]: { ...prev[previewSlide.id], mode: 'resume' }
+                              }))
+                            }
+                            className={`flex-1 py-1 rounded text-[10px] font-semibold border cursor-pointer ${
+                              slideAudioLinks[previewSlide.id]?.mode === 'resume'
+                                ? 'bg-zinc-100 text-zinc-950 border-white'
+                                : 'bg-[#0D0E11] text-zinc-400 border-[#2A2E38]'
+                            }`}
+                          >
+                            Lanjutkan (Resume)
+                          </button>
+                        </div>
+                      )}
+                    </>
+                  )}
                 </div>
               )}
 
