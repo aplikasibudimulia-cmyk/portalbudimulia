@@ -53,6 +53,7 @@ const STORAGE_AUDIO_LINKS_KEY = 'ebm_live_stage_audio_links_v1'
 const STORAGE_SCENE_ORDER_KEY = 'ebm_live_stage_scene_order_v1'
 const STORAGE_CUSTOM_SCENES_META_KEY = 'ebm_live_stage_custom_scenes_meta_v1'
 const STORAGE_EXTRA_SLIDES_KEY = 'ebm_live_stage_extra_slides_v1'
+const STORAGE_STANDBY_CONFIG_KEY = 'ebm_live_stage_standby_config_v1'
 const IDB_AUDIO_TRACKS_KEY = 'ebm_live_stage_audio_tracks_idb_v1'
 const IDB_BG_VIDEO_KEY = 'ebm_live_stage_bg_video_idb_v1'
 const IDB_CUSTOM_SCENES_KEY = 'ebm_live_stage_custom_scenes_idb_v1'
@@ -314,6 +315,20 @@ export default function LiveStageStudioModal({
 
   // TV Broadcast Overlays: Standby Logo Hold & Lower-Third Pengumuman
   const [standby, setStandby] = useState(false)
+  const [standbyConfig, setStandbyConfig] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(STORAGE_STANDBY_CONFIG_KEY) || 'null')
+      if (saved && typeof saved === 'object') return saved
+    } catch {}
+    return {
+      title: '',
+      subtitle: '',
+      note: '',
+      showLogo: true,
+      fontFamily: '',
+      textScale: 100
+    }
+  })
   const [lowerThird, setLowerThird] = useState({
     visible: false,
     title: 'INFORMASI ACARA',
@@ -399,6 +414,9 @@ export default function LiveStageStudioModal({
       localStorage.setItem(STORAGE_EXTRA_SLIDES_KEY, JSON.stringify(metaMap))
     } catch {}
   }, [extraSceneSlides])
+  useEffect(() => {
+    try { localStorage.setItem(STORAGE_STANDBY_CONFIG_KEY, JSON.stringify(standbyConfig)) } catch {}
+  }, [standbyConfig])
 
   // Helper membuat HTMLAudioElement + event listener untuk 1 track (dipakai saat upload baru maupun restore dari IndexedDB)
   const attachAudioElement = useCallback((id, url, loop = false, startTime = 0) => {
@@ -1195,13 +1213,14 @@ export default function LiveStageStudioModal({
       semesterLabel,
       logoUrl: '/logo_budimulia_transparent.png',
       standby,
+      standbyConfig,
       lowerThird,
       confettiKey,
       blackout
     }
     latestBroadcastPayloadRef.current = payload
     channelRef.current?.postMessage({ type: 'STAGE_STATE', payload })
-  }, [open, programSlide, liveKey, stageTheme, transitionType, transitionMs, backgroundMode, schoolName, semesterLabel, standby, lowerThird, confettiKey, blackout])
+  }, [open, programSlide, liveKey, stageTheme, transitionType, transitionMs, backgroundMode, schoolName, semesterLabel, standby, standbyConfig, lowerThird, confettiKey, blackout])
 
   const sendToProgram = useCallback((slideObj) => {
     if (!slideObj) return
@@ -2417,6 +2436,7 @@ export default function LiveStageStudioModal({
                     schoolName={schoolName}
                     semesterLabel={semesterLabel}
                     standby={standby}
+                    standbyConfig={standbyConfig}
                     lowerThird={lowerThird}
                     animateEntrance={true}
                     allowMediaAudio={!singleScreenPresent}
@@ -2896,13 +2916,82 @@ export default function LiveStageStudioModal({
                     </button>
                   </div>
 
-                  <div className="p-3 rounded-md bg-[#1B1E24] border border-[#2A2E38] space-y-2">
+                  <div className="p-3 rounded-md bg-[#1B1E24] border border-[#2A2E38] space-y-2.5">
                     <div className="text-[10.5px] font-semibold uppercase tracking-wider text-zinc-300">
                       Standby / Logo Hold
                     </div>
-                    <p className="text-[10.5px] text-zinc-400 leading-relaxed">
-                      Menyembunyikan konten slide dan hanya menampilkan Logo Sekolah + Background Bergerak saat sesi foto bersama atau jeda panggung.
+                    <p className="text-[10px] text-zinc-400 leading-relaxed">
+                      Tampilkan layar jeda saat sesi foto bersama atau sebelum acara dimulai.
                     </p>
+
+                    <div>
+                      <label className="block text-[10px] text-zinc-400 mb-1">Judul Utama Standby</label>
+                      <textarea
+                        rows={2}
+                        value={standbyConfig.title}
+                        onChange={(e) => setStandbyConfig((p) => ({ ...p, title: e.target.value }))}
+                        placeholder={schoolName}
+                        className="w-full px-2.5 py-1.5 rounded bg-[#0D0E11] border border-[#2A2E38] text-zinc-100 outline-none focus:border-zinc-500"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] text-zinc-400 mb-1">Subjudul Standby</label>
+                      <input
+                        type="text"
+                        value={standbyConfig.subtitle}
+                        onChange={(e) => setStandbyConfig((p) => ({ ...p, subtitle: e.target.value }))}
+                        placeholder={semesterLabel}
+                        className="w-full px-2.5 py-1.5 rounded bg-[#0D0E11] border border-[#2A2E38] text-zinc-100 outline-none focus:border-zinc-500"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] text-zinc-400 mb-1">Catatan Bawah (Opsional)</label>
+                      <input
+                        type="text"
+                        value={standbyConfig.note || ''}
+                        onChange={(e) => setStandbyConfig((p) => ({ ...p, note: e.target.value }))}
+                        placeholder="mis: Acara akan segera dimulai..."
+                        className="w-full px-2.5 py-1.5 rounded bg-[#0D0E11] border border-[#2A2E38] text-zinc-100 outline-none focus:border-zinc-500"
+                      />
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <div>
+                        <label className="block text-[10px] text-zinc-400 mb-1">Font Standby</label>
+                        <select
+                          value={standbyConfig.fontFamily || ''}
+                          onChange={(e) => setStandbyConfig((p) => ({ ...p, fontFamily: e.target.value }))}
+                          className="w-full px-2 py-1 rounded bg-[#0D0E11] border border-[#2A2E38] text-zinc-100 text-[10.5px] outline-none"
+                        >
+                          {STAGE_FONT_OPTIONS.map((f) => (
+                            <option key={f.id || 'default'} value={f.id}>{f.label}</option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-[10px] text-zinc-400 mb-1">Ukuran: {standbyConfig.textScale || 100}%</label>
+                        <input
+                          type="range"
+                          min={60}
+                          max={160}
+                          step={5}
+                          value={standbyConfig.textScale || 100}
+                          onChange={(e) => setStandbyConfig((p) => ({ ...p, textScale: Number(e.target.value) }))}
+                          className="w-full accent-amber-400 cursor-pointer mt-1.5"
+                        />
+                      </div>
+                    </div>
+
+                    <label className="flex items-center gap-2 px-2 py-1.5 rounded bg-[#0D0E11] border border-[#2A2E38] cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={standbyConfig.showLogo !== false}
+                        onChange={(e) => setStandbyConfig((p) => ({ ...p, showLogo: e.target.checked }))}
+                        className="rounded accent-amber-400"
+                      />
+                      <span className="text-[10.5px] text-zinc-300">Tampilkan Logo Sekolah</span>
+                    </label>
+
                     <button
                       type="button"
                       onClick={() => setStandby((p) => !p)}
@@ -3960,6 +4049,7 @@ export default function LiveStageStudioModal({
             schoolName={schoolName}
             semesterLabel={semesterLabel}
             standby={standby}
+            standbyConfig={standbyConfig}
             lowerThird={lowerThird}
             animateEntrance={true}
             allowMediaAudio={true}

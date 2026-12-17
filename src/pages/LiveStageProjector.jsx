@@ -42,6 +42,7 @@ export default function LiveStageProjector() {
     semesterLabel: 'Semester Ganjil 2026/2027',
     logoUrl: '/logo_budimulia_transparent.png',
     standby: false,
+    standbyConfig: null,
     lowerThird: null,
     confettiKey: 0,
     blackout: false
@@ -182,6 +183,7 @@ export default function LiveStageProjector() {
         semesterLabel={stageState.semesterLabel}
         logoUrl={stageState.logoUrl}
         standby={stageState.standby}
+        standbyConfig={stageState.standbyConfig}
         lowerThird={stageState.lowerThird}
         animateEntrance={true}
         allowMediaAudio={false}

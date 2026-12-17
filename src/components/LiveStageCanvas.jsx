@@ -1408,6 +1408,7 @@ export default function LiveStageCanvas({
   semesterLabel = 'Semester Ganjil 2026/2027',
   logoUrl = '/logo_budimulia_transparent.png',
   standby = false,
+  standbyConfig = null,
   lowerThird = null,
   animateEntrance = true,
   allowMediaAudio = false,
@@ -1514,20 +1515,55 @@ export default function LiveStageCanvas({
         }}
       >
         {standby ? (
-          <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 22, animation: 'ebmGalaFadeIn 500ms ease both' }}>
-            {logoUrl && (
+          <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 22, padding: '0 120px', textAlign: 'center', animation: 'ebmGalaFadeIn 500ms ease both' }}>
+            {logoUrl && standbyConfig?.showLogo !== false && (
               <img
                 src={logoUrl}
                 alt="Logo"
                 style={{ width: 220, height: 280, objectFit: 'contain', filter: theme.isLight ? 'drop-shadow(0 12px 26px rgba(15,23,42,0.2))' : 'drop-shadow(0 12px 30px rgba(0,0,0,0.85))' }}
               />
             )}
-            <div style={{ fontFamily: "'Chakra Petch', sans-serif", fontWeight: 700, fontSize: 52, letterSpacing: 4, color: theme.titleColor, textShadow: theme.isLight ? 'none' : '0 8px 26px rgba(0,0,0,0.85)' }}>
-              {schoolName.toUpperCase()}
+            <div
+              style={{
+                fontFamily: standbyConfig?.fontFamily || "'Chakra Petch', sans-serif",
+                fontWeight: 700,
+                fontSize: Math.round(52 * ((Number(standbyConfig?.textScale) || 100) / 100)),
+                letterSpacing: 4,
+                lineHeight: 1.15,
+                whiteSpace: 'pre-line',
+                color: theme.titleColor,
+                textShadow: theme.isLight ? 'none' : '0 8px 26px rgba(0,0,0,0.85)'
+              }}
+            >
+              {(standbyConfig?.title !== undefined && standbyConfig?.title !== '' ? standbyConfig.title : schoolName).toUpperCase()}
             </div>
-            <div style={{ fontFamily: "'Plus Jakarta Sans', sans-serif", fontWeight: 800, fontSize: 22, letterSpacing: 3.5, color: theme.eyebrowColor }}>
-              {semesterLabel.toUpperCase()}
-            </div>
+            {(standbyConfig?.subtitle !== undefined ? standbyConfig.subtitle : semesterLabel) && (
+              <div
+                style={{
+                  fontFamily: standbyConfig?.fontFamily || "'Plus Jakarta Sans', sans-serif",
+                  fontWeight: 800,
+                  fontSize: Math.round(22 * ((Number(standbyConfig?.textScale) || 100) / 100)),
+                  letterSpacing: 3.5,
+                  color: theme.eyebrowColor
+                }}
+              >
+                {String(standbyConfig?.subtitle !== undefined ? standbyConfig.subtitle : semesterLabel).toUpperCase()}
+              </div>
+            )}
+            {standbyConfig?.note && (
+              <div
+                style={{
+                  marginTop: 8,
+                  fontFamily: "'Playfair Display', Georgia, serif",
+                  fontStyle: 'italic',
+                  fontSize: Math.round(26 * ((Number(standbyConfig?.textScale) || 100) / 100)),
+                  color: theme.mutedColor,
+                  maxWidth: 1120
+                }}
+              >
+                {standbyConfig.note}
+              </div>
+            )}
           </div>
         ) : (
           <div key={renderedKey} style={{ position: 'absolute', inset: 0, animation: wrapperAnimation }}>
