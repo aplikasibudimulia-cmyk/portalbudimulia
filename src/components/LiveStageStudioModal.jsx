@@ -54,6 +54,7 @@ const STORAGE_SCENE_ORDER_KEY = 'ebm_live_stage_scene_order_v1'
 const STORAGE_CUSTOM_SCENES_META_KEY = 'ebm_live_stage_custom_scenes_meta_v1'
 const STORAGE_EXTRA_SLIDES_KEY = 'ebm_live_stage_extra_slides_v1'
 const STORAGE_STANDBY_CONFIG_KEY = 'ebm_live_stage_standby_config_v1'
+const STORAGE_STANDBY_SCENE_KEY = 'ebm_live_stage_standby_scene_v1'
 const IDB_AUDIO_TRACKS_KEY = 'ebm_live_stage_audio_tracks_idb_v1'
 const IDB_BG_VIDEO_KEY = 'ebm_live_stage_bg_video_idb_v1'
 const IDB_CUSTOM_SCENES_KEY = 'ebm_live_stage_custom_scenes_idb_v1'
@@ -315,6 +316,12 @@ export default function LiveStageStudioModal({
 
   // TV Broadcast Overlays: Standby Logo Hold & Lower-Third Pengumuman
   const [standby, setStandby] = useState(false)
+  const [standbySceneId, setStandbySceneId] = useState(() => {
+    try {
+      return localStorage.getItem(STORAGE_STANDBY_SCENE_KEY) || ''
+    } catch {}
+    return ''
+  })
   const [standbyConfig, setStandbyConfig] = useState(() => {
     try {
       const saved = JSON.parse(localStorage.getItem(STORAGE_STANDBY_CONFIG_KEY) || 'null')
@@ -417,6 +424,9 @@ export default function LiveStageStudioModal({
   useEffect(() => {
     try { localStorage.setItem(STORAGE_STANDBY_CONFIG_KEY, JSON.stringify(standbyConfig)) } catch {}
   }, [standbyConfig])
+  useEffect(() => {
+    try { localStorage.setItem(STORAGE_STANDBY_SCENE_KEY, standbySceneId || '') } catch {}
+  }, [standbySceneId])
 
   // Helper membuat HTMLAudioElement + event listener untuk 1 track (dipakai saat upload baru maupun restore dari IndexedDB)
   const attachAudioElement = useCallback((id, url, loop = false, startTime = 0) => {
@@ -1151,6 +1161,38 @@ export default function LiveStageStudioModal({
     [scenes, activeSceneId]
   )
 
+  // Jika ada scene yang ditag sebagai Standby, tombol Standby akan langsung menayangkan slide pertama scene tersebut!
+  const standbySceneObj = useMemo(
+    () => (standbySceneId ? scenes.find((s) => s.id === standbySceneId) || null : null),
+    [scenes, standbySceneId]
+  )
+  const standbySlide = standbySceneObj?.slides?.[0] || null
+  const effectiveProgramSlide = standby && standbySlide ? standbySlide : programSlide
+  const effectiveStandbyFlag = standby && !standbySlide
+
+  const handleToggleStandby = useCallback(() => {
+    setStandby((prev) => {
+      const next = !prev
+      if (next && standbySlide) {
+        setLiveKey((k) => k + 1)
+        if (standbySlide.type === 'media' && customSlideBlobsRef.current[standbySlide.id]) {
+          channelRef.current?.postMessage({
+            type: 'SLIDE_MEDIA_BLOB',
+            slideId: standbySlide.id,
+            blob: customSlideBlobsRef.current[standbySlide.id]
+          })
+        }
+        const linked = slideAudioLinks[standbySlide.id]
+        if (linked?.trackId && switchToTrackSmoothRef.current) {
+          switchToTrackSmoothRef.current(linked.trackId, { restart: linked.mode !== 'resume' })
+        }
+      } else if (!next && standbySlide) {
+        setLiveKey((k) => k + 1)
+      }
+      return next
+    })
+  }, [standbySlide, slideAudioLinks])
+
   const visibleSlides = useMemo(() => {
     if (!activeScene) return []
     if (activeScene.id === 'akademik' && gradeFilter !== 'ALL') {
@@ -1203,7 +1245,7 @@ export default function LiveStageStudioModal({
   useEffect(() => {
     if (!open) return
     const payload = {
-      slide: programSlide,
+      slide: effectiveProgramSlide,
       liveKey,
       stageTheme,
       transitionType,
@@ -1212,7 +1254,7 @@ export default function LiveStageStudioModal({
       schoolName,
       semesterLabel,
       logoUrl: '/logo_budimulia_transparent.png',
-      standby,
+      standby: effectiveStandbyFlag,
       standbyConfig,
       lowerThird,
       confettiKey,
@@ -1220,7 +1262,7 @@ export default function LiveStageStudioModal({
     }
     latestBroadcastPayloadRef.current = payload
     channelRef.current?.postMessage({ type: 'STAGE_STATE', payload })
-  }, [open, programSlide, liveKey, stageTheme, transitionType, transitionMs, backgroundMode, schoolName, semesterLabel, standby, standbyConfig, lowerThird, confettiKey, blackout])
+  }, [open, effectiveProgramSlide, liveKey, stageTheme, transitionType, transitionMs, backgroundMode, schoolName, semesterLabel, effectiveStandbyFlag, standbyConfig, lowerThird, confettiKey, blackout])
 
   const sendToProgram = useCallback((slideObj) => {
     if (!slideObj) return
@@ -2106,13 +2148,13 @@ export default function LiveStageStudioModal({
 
           <button
             type="button"
-            onClick={() => setStandby((prev) => !prev)}
+            onClick={handleToggleStandby}
             className={`px-2.5 py-1.5 rounded-md border text-[11px] font-semibold flex items-center gap-1.5 cursor-pointer ${
               standby
                 ? 'bg-amber-600/30 border-amber-400 text-amber-200'
                 : 'bg-[#1D2027] hover:bg-[#272B34] border-[#2C303A] text-zinc-200'
             }`}
-            title="Standby / Logo Hold (tampilkan hanya logo + background saat jeda panggung)"
+            title={standbySceneObj ? `Standby aktifkan scene "${standbySceneObj.name}"` : 'Standby / Logo Hold (bisa tag scene sebagai Standby di tab Overlay)'}
           >
             <span>{standby ? 'Standby On' : 'Standby'}</span>
           </button>
@@ -2258,7 +2300,14 @@ export default function LiveStageStudioModal({
                   <IconComp size={14} className={isSelected ? 'text-zinc-100 shrink-0' : 'text-zinc-500 shrink-0'} />
                   <div className="min-w-0 flex-1">
                     <div className="text-[11.5px] font-medium truncate">{sc.name}</div>
-                    <div className="text-[9.5px] text-zinc-500">{sc.slides.length} slide</div>
+                    <div className="text-[9.5px] text-zinc-500 flex items-center gap-1.5">
+                      <span>{sc.slides.length} slide</span>
+                      {standbySceneId === sc.id && (
+                        <span className="px-1 py-0.2 rounded bg-amber-500/20 border border-amber-500/50 text-amber-300 text-[8.5px] font-bold uppercase tracking-wider">
+                          Standby
+                        </span>
+                      )}
+                    </div>
                   </div>
                   <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
                     {scIdx > 0 && (
@@ -2421,12 +2470,12 @@ export default function LiveStageStudioModal({
                     Program · On Air
                   </span>
                   <span className="text-[11px] text-zinc-300 truncate max-w-[240px]">
-                    {programSlide?.label || '—'}
+                    {standby && standbySceneObj ? `STANDBY · ${standbySceneObj.name}` : (programSlide?.label || '—')}
                   </span>
                 </div>
                 <div className="w-full aspect-video bg-black rounded-md border-2 border-red-600/80 overflow-hidden shadow-2xl">
                   <LiveStageCanvas
-                    slide={programSlide}
+                    slide={effectiveProgramSlide}
                     liveKey={liveKey}
                     stageTheme={stageTheme}
                     transitionType={transitionType}
@@ -2435,7 +2484,7 @@ export default function LiveStageStudioModal({
                     customVideoUrl={customVideoUrl}
                     schoolName={schoolName}
                     semesterLabel={semesterLabel}
-                    standby={standby}
+                    standby={effectiveStandbyFlag}
                     standbyConfig={standbyConfig}
                     lowerThird={lowerThird}
                     animateEntrance={true}
@@ -2921,8 +2970,27 @@ export default function LiveStageStudioModal({
                       Standby / Logo Hold
                     </div>
                     <p className="text-[10px] text-zinc-400 leading-relaxed">
-                      Tampilkan layar jeda saat sesi foto bersama atau sebelum acara dimulai.
+                      Pilih salah satu Scene sebagai layar Standby (rekomendasi), atau pakai layar Logo Hold bawaan.
                     </p>
+
+                    <div>
+                      <label className="block text-[10px] text-zinc-400 mb-1">Scene Standby</label>
+                      <select
+                        value={standbySceneId}
+                        onChange={(e) => setStandbySceneId(e.target.value)}
+                        className="w-full px-2 py-1.5 rounded bg-[#0D0E11] border border-[#2A2E38] text-zinc-100 text-[11px] outline-none focus:border-amber-400"
+                      >
+                        <option value="">— Bawaan (Logo Hold di bawah) —</option>
+                        {scenes.map((sc) => (
+                          <option key={sc.id} value={sc.id}>
+                            Scene: {sc.name} ({sc.slides.length} slide)
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    {!standbySceneId && (
+                      <>
 
                     <div>
                       <label className="block text-[10px] text-zinc-400 mb-1">Judul Utama Standby</label>
@@ -2991,15 +3059,17 @@ export default function LiveStageStudioModal({
                       />
                       <span className="text-[10.5px] text-zinc-300">Tampilkan Logo Sekolah</span>
                     </label>
+                      </>
+                    )}
 
                     <button
                       type="button"
-                      onClick={() => setStandby((p) => !p)}
+                      onClick={handleToggleStandby}
                       className={`w-full py-2 rounded font-semibold text-xs cursor-pointer ${
                         standby ? 'bg-amber-600 hover:bg-amber-500 text-white' : 'bg-[#252932] hover:bg-[#313643] text-zinc-100'
                       }`}
                     >
-                      {standby ? 'Matikan Mode Standby' : 'Aktifkan Standby / Logo Hold'}
+                      {standby ? 'Matikan Mode Standby' : 'Aktifkan Standby Sekarang'}
                     </button>
                   </div>
                 </div>
@@ -3703,6 +3773,17 @@ export default function LiveStageStudioModal({
                         + Judul
                       </button>
                     </div>
+                    <button
+                      type="button"
+                      onClick={() => setStandbySceneId((cur) => (cur === activeScene.id ? '' : activeScene.id))}
+                      className={`w-full py-1.5 rounded text-[11px] font-semibold border cursor-pointer transition-colors ${
+                        standbySceneId === activeScene.id
+                          ? 'bg-amber-500/20 border-amber-400 text-amber-200'
+                          : 'bg-[#0D0E11] hover:bg-[#252932] border-[#2A2E38] text-zinc-300'
+                      }`}
+                    >
+                      {standbySceneId === activeScene.id ? '✓ Ditag sebagai Scene Standby (Klik lepas)' : 'Tag Scene Ini sebagai Standby'}
+                    </button>
                   </div>
 
                   {previewSlide && previewSlide._customSceneId === activeScene.id && previewSlide.type === 'media' && (
@@ -4039,7 +4120,7 @@ export default function LiveStageStudioModal({
           style={{ cursor: presentHudVisible ? 'default' : 'none' }}
         >
           <LiveStageCanvas
-            slide={programSlide || previewSlide}
+            slide={effectiveProgramSlide || previewSlide}
             liveKey={liveKey}
             stageTheme={stageTheme}
             transitionType={transitionType}
@@ -4048,7 +4129,7 @@ export default function LiveStageStudioModal({
             customVideoUrl={customVideoUrl}
             schoolName={schoolName}
             semesterLabel={semesterLabel}
-            standby={standby}
+            standby={effectiveStandbyFlag}
             standbyConfig={standbyConfig}
             lowerThird={lowerThird}
             animateEntrance={true}
