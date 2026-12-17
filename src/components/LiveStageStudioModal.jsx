@@ -40,7 +40,7 @@ import {
   IconX
 } from '@tabler/icons-react'
 import { supabase } from '../supabaseClient'
-import LiveStageCanvas, { STAGE_THEMES } from './LiveStageCanvas'
+import LiveStageCanvas, { STAGE_FONT_OPTIONS, STAGE_THEMES } from './LiveStageCanvas'
 import { isDefaultExcludedMapel } from '../utils/apresiasiPptExport'
 
 const CHANNEL_NAME = 'ebm_live_stage_v1'
@@ -52,6 +52,7 @@ const STORAGE_META_KEY = 'ebm_live_stage_meta_v2'
 const STORAGE_AUDIO_LINKS_KEY = 'ebm_live_stage_audio_links_v1'
 const STORAGE_SCENE_ORDER_KEY = 'ebm_live_stage_scene_order_v1'
 const STORAGE_CUSTOM_SCENES_META_KEY = 'ebm_live_stage_custom_scenes_meta_v1'
+const STORAGE_EXTRA_SLIDES_KEY = 'ebm_live_stage_extra_slides_v1'
 const IDB_AUDIO_TRACKS_KEY = 'ebm_live_stage_audio_tracks_idb_v1'
 const IDB_BG_VIDEO_KEY = 'ebm_live_stage_bg_video_idb_v1'
 const IDB_CUSTOM_SCENES_KEY = 'ebm_live_stage_custom_scenes_idb_v1'
@@ -256,6 +257,14 @@ export default function LiveStageStudioModal({
     } catch {}
     return []
   })
+  // Extra slides (Slide Judul / Video / Gambar) yang ditambahkan ke scene bawaan manapun
+  const [extraSceneSlides, setExtraSceneSlides] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(STORAGE_EXTRA_SLIDES_KEY) || 'null')
+      if (saved && typeof saved === 'object' && !Array.isArray(saved)) return saved
+    } catch {}
+    return {}
+  })
   const [sceneOrder, setSceneOrder] = useState(() => {
     try {
       const saved = JSON.parse(localStorage.getItem(STORAGE_SCENE_ORDER_KEY) || 'null')
@@ -377,6 +386,18 @@ export default function LiveStageStudioModal({
       localStorage.setItem(STORAGE_CUSTOM_SCENES_META_KEY, JSON.stringify(metaOnly))
     } catch {}
   }, [customScenes])
+  useEffect(() => {
+    try {
+      const metaMap = {}
+      Object.entries(extraSceneSlides).forEach(([scId, list]) => {
+        metaMap[scId] = (list || []).map((sl) => {
+          const { mediaUrl: _u, blob: _b, ...rest } = sl
+          return rest
+        })
+      })
+      localStorage.setItem(STORAGE_EXTRA_SLIDES_KEY, JSON.stringify(metaMap))
+    } catch {}
+  }, [extraSceneSlides])
 
   // Helper membuat HTMLAudioElement + event listener untuk 1 track (dipakai saat upload baru maupun restore dari IndexedDB)
   const attachAudioElement = useCallback((id, url, loop = false, startTime = 0) => {
@@ -545,7 +566,32 @@ export default function LiveStageStudioModal({
         }
       }
 
-      await Promise.allSettled([hydrateAudio(), hydrateBgVideo(), hydrateCustomScenes()])
+      const hydrateExtraSlides = async () => {
+        try {
+          const rawMap = JSON.parse(localStorage.getItem(STORAGE_EXTRA_SLIDES_KEY) || 'null')
+          if (!rawMap || typeof rawMap !== 'object') return
+          const hydratedMap = {}
+          for (const [scId, list] of Object.entries(rawMap)) {
+            hydratedMap[scId] = await Promise.all(
+              (list || []).map(async (sl) => {
+                if (sl.type !== 'media') return sl
+                const blob = customSlideBlobsRef.current[sl.id] || (await idbGet(IDB_SLIDE_BLOB_PREFIX + sl.id))
+                if (blob) {
+                  const url = URL.createObjectURL(blob)
+                  customSlideBlobsRef.current[sl.id] = blob
+                  return { ...sl, mediaUrl: url }
+                }
+                return sl
+              })
+            )
+          }
+          if (!cancelled) setExtraSceneSlides(hydratedMap)
+        } catch (err) {
+          console.warn('Gagal memulihkan extra slides dari IndexedDB:', err)
+        }
+      }
+
+      await Promise.allSettled([hydrateAudio(), hydrateBgVideo(), hydrateCustomScenes(), hydrateExtraSlides()])
       if (!cancelled) {
         audioHydratedRef.current = true
       }
@@ -1011,12 +1057,19 @@ export default function LiveStageStudioModal({
       })
     ]
 
+    const withExtra = (sceneId, baseSlides) => {
+      const extras = (extraSceneSlides[sceneId] || []).map((sl) =>
+        applyOverride({ ...sl, _extraOwnerSceneId: sceneId })
+      )
+      return [...baseSlides, ...extras]
+    }
+
     const builtInMap = {
-      cover: { id: 'cover', Icon: IconPresentation, name: 'Judul Kegiatan', isCustom: false, slides: coverSlides },
-      sambutan: { id: 'sambutan', Icon: IconMicrophone, name: 'Sambutan Kepsek & Wakasek', isCustom: false, slides: speakerSlides },
-      akademik: { id: 'akademik', Icon: IconTrophy, name: 'Apresiasi Akademik', isCustom: false, slides: academicSlides },
-      perpustakaan: { id: 'perpustakaan', Icon: IconBook, name: 'Apresiasi Perpustakaan', isCustom: false, slides: librarySlides },
-      closing: { id: 'closing', Icon: IconFlag, name: 'Penutup', isCustom: false, slides: closingSlides }
+      cover: { id: 'cover', Icon: IconPresentation, name: 'Judul Kegiatan', isCustom: false, slides: withExtra('cover', coverSlides) },
+      sambutan: { id: 'sambutan', Icon: IconMicrophone, name: 'Sambutan Kepsek & Wakasek', isCustom: false, slides: withExtra('sambutan', speakerSlides) },
+      akademik: { id: 'akademik', Icon: IconTrophy, name: 'Apresiasi Akademik', isCustom: false, slides: withExtra('akademik', academicSlides) },
+      perpustakaan: { id: 'perpustakaan', Icon: IconBook, name: 'Apresiasi Perpustakaan', isCustom: false, slides: withExtra('perpustakaan', librarySlides) },
+      closing: { id: 'closing', Icon: IconFlag, name: 'Penutup', isCustom: false, slides: withExtra('closing', closingSlides) }
     }
 
     const customMap = {}
@@ -1048,7 +1101,7 @@ export default function LiveStageStudioModal({
     })
 
     return ordered
-  }, [schoolName, semesterLabel, customTexts, slideOverrides, speakers, academicBuckets, libraryAwards, customScenes, sceneOrder, decimalPlaces, getPhotoForNisn])
+  }, [schoolName, semesterLabel, customTexts, slideOverrides, speakers, academicBuckets, libraryAwards, customScenes, extraSceneSlides, sceneOrder, decimalPlaces, getPhotoForNisn])
 
   // Flatten all slides in full rundown order (untuk navigasi mulus di Mode Present 1 Layar!)
   const { allSlidesList, allSlidesById } = useMemo(() => {
@@ -1693,105 +1746,134 @@ export default function LiveStageStudioModal({
         persistCustomScenesToIdb(next)
         return next
       })
-      setPreviewSlideId(newSlides[0].id)
-      if (autoLive) sendToProgram(newSlides[0])
     } else {
-      // Jika sedang di scene bawaan, otomatis masukkan ke scene custom "Media & Video"
-      const existingMediaScene = customScenes.find((sc) => sc.id === 'cscene-media-default')
-      if (existingMediaScene) {
-        setCustomScenes((prev) => {
-          const next = prev.map((sc) =>
-            sc.id === 'cscene-media-default' ? { ...sc, slides: [...(sc.slides || []), ...newSlides] } : sc
-          )
-          persistCustomScenesToIdb(next)
-          return next
-        })
-      } else {
-        const created = { id: 'cscene-media-default', name: 'Media & Video', slides: newSlides }
-        setCustomScenes((prev) => {
-          const next = [...prev, created]
-          persistCustomScenesToIdb(next)
-          return next
-        })
-        setSceneOrder((prev) => (prev.includes('cscene-media-default') ? prev : [...prev.slice(0, -1), 'cscene-media-default', ...prev.slice(-1)]))
-      }
-      setActiveSceneId('cscene-media-default')
-      setPreviewSlideId(newSlides[0].id)
-      if (autoLive) sendToProgram(newSlides[0])
+      // Tambahkan langsung ke scene bawaan yang sedang aktif!
+      setExtraSceneSlides((prev) => ({
+        ...prev,
+        [activeSceneId]: [...(prev[activeSceneId] || []), ...newSlides]
+      }))
     }
+    setPreviewSlideId(newSlides[0].id)
+    setInspectorOpen(true)
+    setInspectorTab('slide')
+    if (autoLive) sendToProgram(newSlides[0])
     e.target.value = ''
   }
 
   const handleAddDividerToCustomScene = (sceneId) => {
-    const targetScene = customScenes.find((sc) => sc.id === sceneId)
-    if (!targetScene) return
+    const targetSceneObj = scenes.find((sc) => sc.id === sceneId)
+    const sceneTitle = targetSceneObj?.name || 'JUDUL'
     const slideId = `cslide-${Date.now()}`
     const newSlide = {
       id: slideId,
-      label: `Judul — ${targetScene.name}`,
+      label: `Judul — ${sceneTitle}`,
       shortTag: 'JUDUL',
       type: 'divider',
       eyebrow: `ACARA • ${schoolName}`,
-      title: String(targetScene.name || 'JUDUL').toUpperCase(),
+      title: String(sceneTitle).toUpperCase(),
       rangeTitle: '',
       subtitle: semesterLabel
     }
-    setCustomScenes((prev) => {
-      const next = prev.map((sc) =>
-        sc.id === sceneId ? { ...sc, slides: [...(sc.slides || []), newSlide] } : sc
-      )
-      persistCustomScenesToIdb(next)
-      return next
-    })
+    const isCustom = customScenes.some((sc) => sc.id === sceneId)
+    if (isCustom) {
+      setCustomScenes((prev) => {
+        const next = prev.map((sc) =>
+          sc.id === sceneId ? { ...sc, slides: [...(sc.slides || []), newSlide] } : sc
+        )
+        persistCustomScenesToIdb(next)
+        return next
+      })
+    } else {
+      setExtraSceneSlides((prev) => ({
+        ...prev,
+        [sceneId]: [...(prev[sceneId] || []), newSlide]
+      }))
+    }
     setPreviewSlideId(slideId)
+    setInspectorOpen(true)
+    setInspectorTab('slide')
   }
 
   const handleUpdateCustomSlide = (sceneId, slideId, patch) => {
-    setCustomScenes((prev) => {
-      const next = prev.map((sc) => {
-        if (sc.id !== sceneId) return sc
-        return {
-          ...sc,
-          slides: (sc.slides || []).map((sl) => (sl.id === slideId ? { ...sl, ...patch } : sl))
-        }
+    const isCustom = customScenes.some((sc) => sc.id === sceneId)
+    if (isCustom) {
+      setCustomScenes((prev) => {
+        const next = prev.map((sc) => {
+          if (sc.id !== sceneId) return sc
+          return {
+            ...sc,
+            slides: (sc.slides || []).map((sl) => (sl.id === slideId ? { ...sl, ...patch } : sl))
+          }
+        })
+        persistCustomScenesToIdb(next)
+        return next
       })
-      persistCustomScenesToIdb(next)
-      return next
-    })
+    } else {
+      setExtraSceneSlides((prev) => ({
+        ...prev,
+        [sceneId]: (prev[sceneId] || []).map((sl) => (sl.id === slideId ? { ...sl, ...patch } : sl))
+      }))
+    }
     setProgramSlide((prev) => (prev && prev.id === slideId ? { ...prev, ...patch } : prev))
   }
 
   const handleRemoveCustomMediaSlide = useCallback((slideId, sceneIdOverride = null) => {
-    const ownerScene = customScenes.find((sc) =>
+    const ownerCustomScene = customScenes.find((sc) =>
       sceneIdOverride ? sc.id === sceneIdOverride : (sc.slides || []).some((sl) => sl.id === slideId)
     )
-    if (!ownerScene) return
-    const targetSlide = (ownerScene.slides || []).find((sl) => sl.id === slideId)
+    if (ownerCustomScene) {
+      const targetSlide = (ownerCustomScene.slides || []).find((sl) => sl.id === slideId)
+      requestDeleteConfirm(
+        'Hapus Slide?',
+        `Slide "${targetSlide?.label || 'ini'}" akan dihapus permanen dari scene "${ownerCustomScene.name}".`,
+        () => {
+          if (targetSlide?.mediaUrl && targetSlide.mediaUrl.startsWith('blob:')) {
+            try { URL.revokeObjectURL(targetSlide.mediaUrl) } catch {}
+          }
+          delete customSlideBlobsRef.current[slideId]
+          idbDel(IDB_SLIDE_BLOB_PREFIX + slideId).catch(() => {})
+
+          setCustomScenes((prev) => {
+            const next = prev.map((sc) => {
+              if (sc.id !== ownerCustomScene.id) return sc
+              const remaining = (sc.slides || []).filter((item) => item.id !== slideId)
+              if (previewSlideId === slideId) {
+                setPreviewSlideId(remaining[0]?.id || 'cover-main')
+              }
+              return { ...sc, slides: remaining }
+            })
+            persistCustomScenesToIdb(next)
+            return next
+          })
+        }
+      )
+      return
+    }
+
+    // Cek apakah slide ini adalah extra slide di scene bawaan
+    const extraOwnerId =
+      sceneIdOverride && (extraSceneSlides[sceneIdOverride] || []).some((sl) => sl.id === slideId)
+        ? sceneIdOverride
+        : Object.keys(extraSceneSlides).find((k) => (extraSceneSlides[k] || []).some((sl) => sl.id === slideId))
+    if (!extraOwnerId) return
+    const targetExtra = (extraSceneSlides[extraOwnerId] || []).find((sl) => sl.id === slideId)
     requestDeleteConfirm(
-      'Hapus Slide?',
-      `Slide "${targetSlide?.label || 'ini'}" akan dihapus permanen dari scene "${ownerScene.name}".`,
+      'Hapus Slide Tambahan?',
+      `Slide "${targetExtra?.label || 'ini'}" akan dihapus permanen.`,
       () => {
-        if (targetSlide?.mediaUrl && targetSlide.mediaUrl.startsWith('blob:')) {
-          try { URL.revokeObjectURL(targetSlide.mediaUrl) } catch {}
+        if (targetExtra?.mediaUrl && targetExtra.mediaUrl.startsWith('blob:')) {
+          try { URL.revokeObjectURL(targetExtra.mediaUrl) } catch {}
         }
         delete customSlideBlobsRef.current[slideId]
         idbDel(IDB_SLIDE_BLOB_PREFIX + slideId).catch(() => {})
-
-        setCustomScenes((prev) => {
-          const next = prev.map((sc) => {
-            if (sc.id !== ownerScene.id) return sc
-            const remaining = (sc.slides || []).filter((item) => item.id !== slideId)
-            if (previewSlideId === slideId) {
-              setPreviewSlideId(remaining[0]?.id || 'cover-main')
-            }
-            return { ...sc, slides: remaining }
-          })
-          persistCustomScenesToIdb(next)
-          return next
-        })
+        setExtraSceneSlides((prev) => ({
+          ...prev,
+          [extraOwnerId]: (prev[extraOwnerId] || []).filter((sl) => sl.id !== slideId)
+        }))
+        if (previewSlideId === slideId) setPreviewSlideId('cover-main')
       }
     )
-  }, [customScenes, previewSlideId, persistCustomScenesToIdb, requestDeleteConfirm])
+  }, [customScenes, extraSceneSlides, previewSlideId, persistCustomScenesToIdb, requestDeleteConfirm])
 
   const handleImageFileToDataUri = (file, cb) => {
     if (!file) return
@@ -1816,6 +1898,28 @@ export default function LiveStageStudioModal({
       [slideId]: { ...(prev[slideId] || {}), ...patch }
     }))
   }
+
+  const handleUpdateSlideLayout = useCallback((slideId, layoutPatch) => {
+    if (!slideId) return
+    setSlideOverrides((prev) => {
+      const curOv = prev[slideId] || {}
+      const nextLayout = { ...(curOv.layoutStyle || {}), ...layoutPatch }
+      return {
+        ...prev,
+        [slideId]: { ...curOv, layoutStyle: nextLayout }
+      }
+    })
+  }, [])
+
+  const handleResetSlideLayout = useCallback((slideId) => {
+    if (!slideId) return
+    setSlideOverrides((prev) => {
+      if (!prev[slideId]) return prev
+      const nextOv = { ...prev[slideId] }
+      delete nextOv.layoutStyle
+      return { ...prev, [slideId]: nextOv }
+    })
+  }, [])
 
   if (!open) return null
 
@@ -2172,6 +2276,8 @@ export default function LiveStageStudioModal({
                     semesterLabel={semesterLabel}
                     animateEntrance={false}
                     allowMediaAudio={false}
+                    interactiveEdit={true}
+                    onLayoutChange={(patch) => previewSlide && handleUpdateSlideLayout(previewSlide.id, patch)}
                     blackout={false}
                   />
                 </div>
@@ -2267,7 +2373,7 @@ export default function LiveStageStudioModal({
                     standby={standby}
                     lowerThird={lowerThird}
                     animateEntrance={true}
-                    allowMediaAudio={!projectorConnected && !singleScreenPresent}
+                    allowMediaAudio={!singleScreenPresent}
                     confettiKey={confettiKey}
                     blackout={blackout}
                   />
@@ -2301,12 +2407,13 @@ export default function LiveStageStudioModal({
                     ))}
                   </div>
                 )}
-                {activeScene?.isCustom && (
+                {activeScene && (
                   <div className="flex items-center gap-1.5">
                     <button
                       type="button"
                       onClick={() => mediaInputRef.current?.click()}
                       className="px-2 py-0.5 rounded bg-zinc-100 hover:bg-white text-zinc-950 text-[10px] font-semibold flex items-center gap-1 cursor-pointer"
+                      title="Tambahkan Video atau Gambar ke scene ini"
                     >
                       <IconUpload size={11} />
                       <span>+ Video / Gambar</span>
@@ -2315,6 +2422,7 @@ export default function LiveStageStudioModal({
                       type="button"
                       onClick={() => handleAddDividerToCustomScene(activeScene.id)}
                       className="px-2 py-0.5 rounded bg-[#1D2027] hover:bg-[#272B34] border border-[#2C303A] text-zinc-200 text-[10px] font-medium flex items-center gap-1 cursor-pointer"
+                      title="Tambahkan Slide Judul / Pembatas ke scene ini"
                     >
                       <IconPlus size={11} />
                       <span>Slide Judul</span>
@@ -2388,12 +2496,12 @@ export default function LiveStageStudioModal({
                         <span className="text-[9px] font-mono text-zinc-500">
                           {isProgram ? 'LIVE' : isPreview ? 'PVW' : idx + 1}
                         </span>
-                        {(sl.type === 'media' || activeScene?.isCustom) && (
+                        {(sl.type === 'media' || activeScene?.isCustom || Boolean(sl._extraOwnerSceneId)) && (
                           <button
                             type="button"
                             onClick={(e) => {
                               e.stopPropagation()
-                              handleRemoveCustomMediaSlide(sl.id, activeScene?.isCustom ? activeScene.id : null)
+                              handleRemoveCustomMediaSlide(sl.id, sl._extraOwnerSceneId || (activeScene?.isCustom ? activeScene.id : null))
                             }}
                             className="p-0.5 rounded text-zinc-500 hover:text-red-400 hover:bg-red-950/60 cursor-pointer"
                             title="Hapus slide ini"
@@ -2851,6 +2959,215 @@ export default function LiveStageStudioModal({
                           </button>
                         </div>
                       )}
+                    </>
+                  )}
+                </div>
+              )}
+
+              {/* ─── TIPOGRAFI & POSISI (OBS TRANSFORM: DRAG, FONT, UKURAN) ─── */}
+              {inspectorTab === 'slide' && previewSlide && (
+                <div className="p-2.5 rounded-md bg-[#1B1E24] border border-[#2A2E38] space-y-2.5">
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="text-[10.5px] font-semibold uppercase tracking-wider text-zinc-300">
+                      Tipografi &amp; Posisi (OBS)
+                    </span>
+                    {previewSlide.layoutStyle && Object.keys(previewSlide.layoutStyle).length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => handleResetSlideLayout(previewSlide.id)}
+                        className="text-[10px] text-amber-300 hover:underline cursor-pointer"
+                      >
+                        Reset
+                      </button>
+                    )}
+                  </div>
+
+                  {previewSlide.type === 'media' ? (
+                    <>
+                      <div className="space-y-1">
+                        <div className="flex items-center justify-between text-[10px] text-zinc-400">
+                          <span>Skala Video / Gambar</span>
+                          <span className="font-mono text-zinc-200">{previewSlide.layoutStyle?.mediaScale || 100}%</span>
+                        </div>
+                        <input
+                          type="range"
+                          min={40}
+                          max={170}
+                          step={2}
+                          value={previewSlide.layoutStyle?.mediaScale || 100}
+                          onChange={(e) => handleUpdateSlideLayout(previewSlide.id, { mediaScale: Number(e.target.value) })}
+                          className="w-full accent-emerald-400 cursor-pointer"
+                        />
+                      </div>
+                      <div className="flex items-center justify-between text-[10px] font-mono text-zinc-400">
+                        <span>Posisi X: {previewSlide.layoutStyle?.mediaX || 0}px</span>
+                        <span>Y: {previewSlide.layoutStyle?.mediaY || 0}px</span>
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <div>
+                        <label className="block text-[10px] text-zinc-400 mb-1">Jenis Font</label>
+                        <select
+                          value={previewSlide.layoutStyle?.fontFamily || ''}
+                          onChange={(e) => handleUpdateSlideLayout(previewSlide.id, { fontFamily: e.target.value })}
+                          className="w-full px-2 py-1.5 rounded bg-[#0D0E11] border border-[#2A2E38] text-zinc-100 text-[11px] outline-none focus:border-zinc-500"
+                        >
+                          {STAGE_FONT_OPTIONS.map((f) => (
+                            <option key={f.id || 'default'} value={f.id}>
+                              {f.label}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <div className="space-y-1">
+                        <div className="flex items-center justify-between text-[10px] text-zinc-400">
+                          <span>Ukuran Judul</span>
+                          <span className="font-mono text-zinc-200">{previewSlide.layoutStyle?.titleSize || 100}%</span>
+                        </div>
+                        <input
+                          type="range"
+                          min={55}
+                          max={175}
+                          step={2}
+                          value={previewSlide.layoutStyle?.titleSize || 100}
+                          onChange={(e) => handleUpdateSlideLayout(previewSlide.id, { titleSize: Number(e.target.value) })}
+                          className="w-full accent-emerald-400 cursor-pointer"
+                        />
+                      </div>
+
+                      <div className="space-y-1">
+                        <div className="flex items-center justify-between text-[10px] text-zinc-400">
+                          <span>Ukuran Subjudul / Teks Tengah</span>
+                          <span className="font-mono text-zinc-200">{previewSlide.layoutStyle?.subtitleSize || 100}%</span>
+                        </div>
+                        <input
+                          type="range"
+                          min={55}
+                          max={175}
+                          step={2}
+                          value={previewSlide.layoutStyle?.subtitleSize || 100}
+                          onChange={(e) => handleUpdateSlideLayout(previewSlide.id, { subtitleSize: Number(e.target.value) })}
+                          className="w-full accent-emerald-400 cursor-pointer"
+                        />
+                      </div>
+                    </>
+                  )}
+
+                  <div className="text-[9.5px] text-emerald-300/80 leading-snug">
+                    Tip: Seret langsung teks/media bergaris hijau di layar Preview (kiri) untuk menggeser posisinya.
+                  </div>
+                </div>
+              )}
+
+              {/* ─── EDITOR EXTRA SLIDE (SLIDE JUDUL / VIDEO TAMBAHAN DI SCENE BAWAAN) ─── */}
+              {inspectorTab === 'slide' && previewSlide?._extraOwnerSceneId && (
+                <div className="p-2.5 rounded-md bg-[#1B1E24] border border-emerald-500/40 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[10.5px] font-semibold uppercase tracking-wider text-emerald-300">
+                      {previewSlide.type === 'media'
+                        ? previewSlide.mediaKind === 'video' ? 'Slide Video Tambahan' : 'Slide Gambar Tambahan'
+                        : 'Edit Slide Judul Tambahan'}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveCustomMediaSlide(previewSlide.id, previewSlide._extraOwnerSceneId)}
+                      className="text-zinc-500 hover:text-red-400 flex items-center gap-1 text-[10px] cursor-pointer"
+                    >
+                      <IconTrash size={12} /> Hapus
+                    </button>
+                  </div>
+
+                  {previewSlide.type === 'media' ? (
+                    <>
+                      <div>
+                        <label className="block text-[10px] text-zinc-400 mb-1">Nama Slide</label>
+                        <input
+                          type="text"
+                          value={previewSlide.label || ''}
+                          onChange={(e) => handleUpdateCustomSlide(previewSlide._extraOwnerSceneId, previewSlide.id, { label: e.target.value })}
+                          className="w-full px-2.5 py-1.5 rounded bg-[#0D0E11] border border-[#2A2E38] text-zinc-100 outline-none"
+                        />
+                      </div>
+                      {previewSlide.mediaKind === 'video' && (
+                        <>
+                          <div className="grid grid-cols-2 gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => handleUpdateCustomSlide(previewSlide._extraOwnerSceneId, previewSlide.id, { videoMuted: !previewSlide.videoMuted })}
+                              className={`py-1.5 px-2 rounded text-[10.5px] font-semibold border flex items-center justify-center gap-1 cursor-pointer ${
+                                !previewSlide.videoMuted
+                                  ? 'bg-emerald-950/60 border-emerald-500/70 text-emerald-300'
+                                  : 'bg-[#0D0E11] border-[#2A2E38] text-zinc-400'
+                              }`}
+                            >
+                              {!previewSlide.videoMuted ? <IconVolume size={13} /> : <IconVolumeOff size={13} />}
+                              <span>{!previewSlide.videoMuted ? 'Suara Aktif' : 'Muted'}</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleUpdateCustomSlide(previewSlide._extraOwnerSceneId, previewSlide.id, { videoLoop: !previewSlide.videoLoop })}
+                              className={`py-1.5 px-2 rounded text-[10.5px] font-semibold border flex items-center justify-center gap-1 cursor-pointer ${
+                                previewSlide.videoLoop
+                                  ? 'bg-zinc-100 border-white text-zinc-950'
+                                  : 'bg-[#0D0E11] border-[#2A2E38] text-zinc-400'
+                              }`}
+                            >
+                              <IconRepeat size={12} />
+                              <span>{previewSlide.videoLoop ? 'Loop Aktif' : 'Putar 1x'}</span>
+                            </button>
+                          </div>
+                          <label className="flex items-center gap-2 px-2 py-1.5 rounded bg-[#0D0E11] border border-[#2A2E38] cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={previewSlide.autoFadeBgm !== false}
+                              onChange={(e) => handleUpdateCustomSlide(previewSlide._extraOwnerSceneId, previewSlide.id, { autoFadeBgm: e.target.checked })}
+                              className="rounded accent-emerald-500"
+                            />
+                            <span className="text-[10.5px] text-zinc-300">Otomatis fade-out BGM saat video tayang</span>
+                          </label>
+                        </>
+                      )}
+                    </>
+                  ) : (
+                    <>
+                      <div>
+                        <label className="block text-[10px] text-zinc-400 mb-1">Header Atas</label>
+                        <input
+                          type="text"
+                          value={previewSlide.eyebrow || ''}
+                          onChange={(e) => handleUpdateCustomSlide(previewSlide._extraOwnerSceneId, previewSlide.id, { eyebrow: e.target.value })}
+                          className="w-full px-2.5 py-1.5 rounded bg-[#0D0E11] border border-[#2A2E38] text-zinc-100 outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] text-zinc-400 mb-1">Judul Utama</label>
+                        <input
+                          type="text"
+                          value={previewSlide.title || ''}
+                          onChange={(e) => handleUpdateCustomSlide(previewSlide._extraOwnerSceneId, previewSlide.id, { title: e.target.value, label: `Judul — ${e.target.value}` })}
+                          className="w-full px-2.5 py-1.5 rounded bg-[#0D0E11] border border-[#2A2E38] text-zinc-100 outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] text-zinc-400 mb-1">Teks Besar Tengah (Opsional)</label>
+                        <input
+                          type="text"
+                          value={previewSlide.rangeTitle || ''}
+                          onChange={(e) => handleUpdateCustomSlide(previewSlide._extraOwnerSceneId, previewSlide.id, { rangeTitle: e.target.value })}
+                          className="w-full px-2.5 py-1.5 rounded bg-[#0D0E11] border border-[#2A2E38] text-zinc-100 outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] text-zinc-400 mb-1">Subjudul Plakat Bawah</label>
+                        <input
+                          type="text"
+                          value={previewSlide.subtitle || ''}
+                          onChange={(e) => handleUpdateCustomSlide(previewSlide._extraOwnerSceneId, previewSlide.id, { subtitle: e.target.value })}
+                          className="w-full px-2.5 py-1.5 rounded bg-[#0D0E11] border border-[#2A2E38] text-zinc-100 outline-none"
+                        />
+                      </div>
                     </>
                   )}
                 </div>

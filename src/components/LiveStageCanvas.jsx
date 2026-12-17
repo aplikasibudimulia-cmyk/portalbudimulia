@@ -1,6 +1,41 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { buildApresiasiVisualAssets } from '../utils/apresiasiVisualAssets'
 
+export const STAGE_FONT_OPTIONS = [
+  { id: '', label: 'Default Tema' },
+  { id: "'Chakra Petch', sans-serif", label: 'Chakra Petch (Modern Gala)' },
+  { id: "'Lilita One', sans-serif", label: 'Lilita One (Tebal Panggung)' },
+  { id: "'Plus Jakarta Sans', sans-serif", label: 'Plus Jakarta Sans (Bersih)' },
+  { id: "'Playfair Display', Georgia, serif", label: 'Playfair Display (Elegan Serif)' },
+  { id: "'Fredoka', sans-serif", label: 'Fredoka (Bulat / Ramah)' },
+  { id: 'Georgia, serif', label: 'Georgia (Klasik Formal)' }
+]
+
+function StageVideoElement({ src, autoPlay, loop, muted, style }) {
+  const vidRef = useRef(null)
+  useEffect(() => {
+    const el = vidRef.current
+    if (!el) return
+    el.muted = Boolean(muted)
+    if (autoPlay) {
+      el.currentTime = 0
+      el.play().catch(() => {})
+    }
+  }, [src, autoPlay, muted])
+
+  return (
+    <video
+      ref={vidRef}
+      src={src}
+      autoPlay={autoPlay}
+      loop={loop}
+      muted={muted}
+      playsInline
+      style={style}
+    />
+  )
+}
+
 export const STAGE_THEMES = {
   'gala-gold': {
     id: 'gala-gold',
@@ -659,7 +694,21 @@ function ThemeDividerLine({ theme, assets, width = 640, style = {} }) {
   )
 }
 
-function SlideContent({ slide, schoolName, semesterLabel, logoUrl, isGreenscreen, assets, theme, animate, allowMediaAudio = false, liveKey = 0 }) {
+function SlideContent({
+  slide,
+  schoolName,
+  semesterLabel,
+  logoUrl,
+  isGreenscreen,
+  assets,
+  theme,
+  animate,
+  allowMediaAudio = false,
+  liveKey = 0,
+  interactiveEdit = false,
+  onLayoutChange = null,
+  stageScale = 0.5
+}) {
   if (!slide) {
     return (
       <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', color: theme.mutedColor, fontFamily: "'Plus Jakarta Sans', sans-serif", fontSize: 26, fontWeight: 700 }}>
@@ -667,6 +716,50 @@ function SlideContent({ slide, schoolName, semesterLabel, logoUrl, isGreenscreen
       </div>
     )
   }
+
+  const ls = slide.layoutStyle || {}
+  const customFont = ls.fontFamily || ''
+  const titleRatio = Math.max(0.5, Math.min(2.0, (Number(ls.titleSize) || 100) / 100))
+  const subRatio = Math.max(0.5, Math.min(2.0, (Number(ls.subtitleSize) || 100) / 100))
+  const titleX = Number(ls.titleX) || 0
+  const titleY = Number(ls.titleY) || 0
+  const subX = Number(ls.subX) || 0
+  const subY = Number(ls.subY) || 0
+  const mediaScale = Math.max(0.3, Math.min(2.0, (Number(ls.mediaScale) || 100) / 100))
+  const mediaX = Number(ls.mediaX) || 0
+  const mediaY = Number(ls.mediaY) || 0
+
+  const startDrag = (e, xKey, yKey) => {
+    if (!interactiveEdit || !onLayoutChange) return
+    e.preventDefault()
+    e.stopPropagation()
+    const startClientX = e.clientX
+    const startClientY = e.clientY
+    const origX = Number(ls[xKey]) || 0
+    const origY = Number(ls[yKey]) || 0
+    const safeScale = Math.max(0.15, stageScale || 0.5)
+
+    const onMove = (ev) => {
+      const dx = Math.round((ev.clientX - startClientX) / safeScale)
+      const dy = Math.round((ev.clientY - startClientY) / safeScale)
+      onLayoutChange({ [xKey]: origX + dx, [yKey]: origY + dy })
+    }
+    const onUp = () => {
+      window.removeEventListener('mousemove', onMove)
+      window.removeEventListener('mouseup', onUp)
+    }
+    window.addEventListener('mousemove', onMove)
+    window.addEventListener('mouseup', onUp)
+  }
+
+  const dragStyle = interactiveEdit
+    ? {
+        cursor: 'grab',
+        outline: '2px dashed rgba(52, 211, 153, 0.55)',
+        outlineOffset: 6,
+        borderRadius: 10
+      }
+    : {}
 
   const anim = (name, delayMs = 0, durMs = 620) =>
     animate ? `${name} ${durMs}ms cubic-bezier(0.22, 1, 0.36, 1) ${delayMs}ms both` : 'none'
@@ -719,21 +812,24 @@ function SlideContent({ slide, schoolName, semesterLabel, logoUrl, isGreenscreen
           )}
 
           <div
+            onMouseDown={(e) => startDrag(e, 'titleX', 'titleY')}
+            title={interactiveEdit ? 'Seret untuk menggeser Judul Utama' : undefined}
             style={{
               position: 'absolute',
-              left: 100,
-              right: 100,
-              top: theme.useGalaOrnaments ? 472 : 400,
+              left: 100 + titleX,
+              width: 1400,
+              top: (theme.useGalaOrnaments ? 472 : 400) + titleY,
               textAlign: 'center',
-              fontFamily: "'Chakra Petch', sans-serif",
+              fontFamily: customFont || "'Chakra Petch', sans-serif",
               fontWeight: 700,
-              fontSize: 74,
+              fontSize: Math.round(74 * titleRatio),
               lineHeight: 1.06,
               letterSpacing: 3,
               color: theme.titleColor,
               whiteSpace: 'pre-line',
               textShadow: titleShadow,
-              animation: anim('ebmGalaRise', 200, 700)
+              animation: anim('ebmGalaRise', 200, 700),
+              ...dragStyle
             }}
           >
             {slide.title || 'APRESIASI MURID\nBERPRESTASI'}
@@ -744,14 +840,22 @@ function SlideContent({ slide, schoolName, semesterLabel, logoUrl, isGreenscreen
           </div>
 
           {theme.useGalaOrnaments ? (
-            <div style={{ position: 'absolute', left: 465, top: 690, width: 670, height: 106, animation: anim('ebmGalaPlaquePop', 400, 650) }}>
+            <div
+              onMouseDown={(e) => startDrag(e, 'subX', 'subY')}
+              title={interactiveEdit ? 'Seret untuk menggeser Subjudul' : undefined}
+              style={{ position: 'absolute', left: 465 + subX, top: 690 + subY, width: 670, height: 106, animation: anim('ebmGalaPlaquePop', 400, 650), ...dragStyle }}
+            >
               <img src={assets.bannerPlaque} alt="" style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
-              <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: "'Plus Jakarta Sans', sans-serif", fontWeight: 800, fontSize: 24, letterSpacing: 3, color: theme.accentColor }}>
+              <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: customFont || "'Plus Jakarta Sans', sans-serif", fontWeight: 800, fontSize: Math.round(24 * subRatio), letterSpacing: 3, color: theme.accentColor }}>
                 {(slide.subtitle || semesterLabel).toUpperCase()}
               </div>
             </div>
           ) : (
-            <div style={{ position: 'absolute', left: 500, top: 654, width: 600, height: 74, borderRadius: 999, background: theme.badgeBg, color: theme.badgeText, display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: "'Plus Jakarta Sans', sans-serif", fontWeight: 800, fontSize: 23, letterSpacing: 3, boxShadow: '0 14px 32px rgba(0,0,0,0.25)', animation: anim('ebmGalaPlaquePop', 400, 650) }}>
+            <div
+              onMouseDown={(e) => startDrag(e, 'subX', 'subY')}
+              title={interactiveEdit ? 'Seret untuk menggeser Subjudul' : undefined}
+              style={{ position: 'absolute', left: 500 + subX, top: 654 + subY, width: 600, height: 74, borderRadius: 999, background: theme.badgeBg, color: theme.badgeText, display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: customFont || "'Plus Jakarta Sans', sans-serif", fontWeight: 800, fontSize: Math.round(23 * subRatio), letterSpacing: 3, boxShadow: '0 14px 32px rgba(0,0,0,0.25)', animation: anim('ebmGalaPlaquePop', 400, 650), ...dragStyle }}
+            >
               {(slide.subtitle || semesterLabel).toUpperCase()}
             </div>
           )}
@@ -799,16 +903,20 @@ function SlideContent({ slide, schoolName, semesterLabel, logoUrl, isGreenscreen
             </div>
 
             <div
+              onMouseDown={(e) => startDrag(e, 'titleX', 'titleY')}
+              title={interactiveEdit ? 'Seret untuk menggeser Nama Pembicara' : undefined}
               style={{
                 marginTop: 14,
+                transform: `translate(${titleX}px, ${titleY}px)`,
                 textAlign: 'center',
-                fontFamily: "'Chakra Petch', sans-serif",
+                fontFamily: customFont || "'Chakra Petch', sans-serif",
                 fontWeight: 700,
-                fontSize: String(slide.name || '').length > 26 ? 44 : 54,
+                fontSize: Math.round((String(slide.name || '').length > 26 ? 44 : 54) * titleRatio),
                 lineHeight: 1.12,
                 color: theme.nameColor,
                 textShadow: titleShadow,
-                animation: anim('ebmGalaRise', 250, 650)
+                animation: anim('ebmGalaRise', 250, 650),
+                ...dragStyle
               }}
             >
               {String(slide.name || '-').toUpperCase()}
@@ -860,13 +968,51 @@ function SlideContent({ slide, schoolName, semesterLabel, logoUrl, isGreenscreen
             </div>
           )}
 
-          <div style={{ position: 'absolute', left: 100, right: 100, top: 315, textAlign: 'center', fontFamily: "'Chakra Petch', sans-serif", fontWeight: 700, fontSize: 72, letterSpacing: 4, color: theme.titleColor, textShadow: titleShadow, animation: anim('ebmGalaRise', 150, 650) }}>
+          <div
+            onMouseDown={(e) => startDrag(e, 'titleX', 'titleY')}
+            title={interactiveEdit ? 'Seret untuk menggeser Judul Utama' : undefined}
+            style={{
+              position: 'absolute',
+              left: 100 + titleX,
+              width: 1400,
+              top: 315 + titleY,
+              textAlign: 'center',
+              fontFamily: customFont || "'Chakra Petch', sans-serif",
+              fontWeight: 700,
+              fontSize: Math.round(72 * titleRatio),
+              letterSpacing: 4,
+              color: theme.titleColor,
+              textShadow: titleShadow,
+              whiteSpace: 'pre-line',
+              animation: anim('ebmGalaRise', 150, 650),
+              ...dragStyle
+            }}
+          >
             {slide.title}
           </div>
 
-          <div style={{ position: 'absolute', left: 100, right: 100, top: 430, textAlign: 'center', fontFamily: "'Lilita One', sans-serif", fontSize: 112, letterSpacing: 4, color: theme.accentColor, textShadow: titleShadow, animation: anim('ebmGalaPlaquePop', 260, 680) }}>
-            {slide.rangeTitle}
-          </div>
+          {slide.rangeTitle && (
+            <div
+              onMouseDown={(e) => startDrag(e, 'subX', 'subY')}
+              title={interactiveEdit ? 'Seret untuk menggeser Teks Besar Tengah' : undefined}
+              style={{
+                position: 'absolute',
+                left: 100 + subX,
+                width: 1400,
+                top: 430 + subY,
+                textAlign: 'center',
+                fontFamily: customFont || "'Lilita One', sans-serif",
+                fontSize: Math.round(112 * subRatio),
+                letterSpacing: 4,
+                color: theme.accentColor,
+                textShadow: titleShadow,
+                animation: anim('ebmGalaPlaquePop', 260, 680),
+                ...dragStyle
+              }}
+            >
+              {slide.rangeTitle}
+            </div>
+          )}
 
           <div style={{ position: 'absolute', left: 440, top: 590, width: 720, animation: anim('ebmGalaStreakExpand', 360, 600) }}>
             <ThemeDividerLine theme={theme} assets={assets} width={720} />
@@ -924,20 +1070,24 @@ function SlideContent({ slide, schoolName, semesterLabel, logoUrl, isGreenscreen
             </div>
 
             <div
+              onMouseDown={(e) => startDrag(e, 'titleX', 'titleY')}
+              title={interactiveEdit ? 'Seret untuk menggeser Nama Murid' : undefined}
               style={{
                 marginTop: 8,
                 minHeight: 88,
+                transform: `translate(${titleX}px, ${titleY}px)`,
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
                 textAlign: 'center',
-                fontFamily: "'Chakra Petch', sans-serif",
+                fontFamily: customFont || "'Chakra Petch', sans-serif",
                 fontWeight: 700,
-                fontSize: String(slide.name || '').length > 32 ? 36 : String(slide.name || '').length > 22 ? 44 : 50,
+                fontSize: Math.round((String(slide.name || '').length > 32 ? 36 : String(slide.name || '').length > 22 ? 44 : 50) * titleRatio),
                 lineHeight: 1.08,
                 color: theme.nameColor,
                 textShadow: titleShadow,
-                animation: anim('ebmGalaRise', 230, 620)
+                animation: anim('ebmGalaRise', 230, 620),
+                ...dragStyle
               }}
             >
               {String(slide.name || '-').toUpperCase()}
@@ -1136,30 +1286,44 @@ function SlideContent({ slide, schoolName, semesterLabel, logoUrl, isGreenscreen
 
       {/* ─── CUSTOM MEDIA SLIDE ─── */}
       {slide.type === 'media' && (
-        <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', background: isGreenscreen ? 'transparent' : '#000', animation: anim('ebmGalaFadeIn', 0, 500) }}>
-          {slide.mediaKind === 'video' ? (
-            slide.mediaUrl ? (
-              <video
-                key={`${slide.id}-${liveKey}`}
-                src={slide.mediaUrl}
-                autoPlay={Boolean(animate)}
-                loop={Boolean(slide.videoLoop)}
-                muted={!allowMediaAudio || Boolean(slide.videoMuted)}
-                playsInline
-                style={{ width: '100%', height: '100%', objectFit: 'contain' }}
-              />
+        <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', background: isGreenscreen ? 'transparent' : '#000', overflow: 'hidden', animation: anim('ebmGalaFadeIn', 0, 500) }}>
+          <div
+            onMouseDown={(e) => startDrag(e, 'mediaX', 'mediaY')}
+            title={interactiveEdit ? 'Seret untuk menggeser posisi Video/Gambar' : undefined}
+            style={{
+              width: '100%',
+              height: '100%',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              transform: `translate(${mediaX}px, ${mediaY}px) scale(${mediaScale})`,
+              transformOrigin: 'center center',
+              ...dragStyle
+            }}
+          >
+            {slide.mediaKind === 'video' ? (
+              slide.mediaUrl ? (
+                <StageVideoElement
+                  key={`${slide.id}-${liveKey}`}
+                  src={slide.mediaUrl}
+                  autoPlay={Boolean(animate)}
+                  loop={Boolean(slide.videoLoop)}
+                  muted={!allowMediaAudio || Boolean(slide.videoMuted)}
+                  style={{ width: '100%', height: '100%', objectFit: 'contain' }}
+                />
+              ) : (
+                <div style={{ color: '#94A3B8', fontFamily: "'Plus Jakarta Sans', sans-serif", fontSize: 28, fontWeight: 600 }}>
+                  Memuat video...
+                </div>
+              )
+            ) : slide.mediaUrl ? (
+              <img src={slide.mediaUrl} alt={slide.label || ''} style={{ width: '100%', height: '100%', objectFit: 'contain', pointerEvents: 'none' }} />
             ) : (
               <div style={{ color: '#94A3B8', fontFamily: "'Plus Jakarta Sans', sans-serif", fontSize: 28, fontWeight: 600 }}>
-                Memuat video...
+                Memuat gambar...
               </div>
-            )
-          ) : slide.mediaUrl ? (
-            <img src={slide.mediaUrl} alt={slide.label || ''} style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
-          ) : (
-            <div style={{ color: '#94A3B8', fontFamily: "'Plus Jakarta Sans', sans-serif", fontSize: 28, fontWeight: 600 }}>
-              Memuat gambar...
-            </div>
-          )}
+            )}
+          </div>
         </div>
       )}
 
@@ -1185,13 +1349,21 @@ function SlideContent({ slide, schoolName, semesterLabel, logoUrl, isGreenscreen
               {slide.eyebrow || 'TERIMA KASIH & APRESIASI SETINGGI-TINGGINYA'}
             </div>
           )}
-          <div style={{ position: 'absolute', left: 100, right: 100, top: theme.useGalaOrnaments ? 492 : 426, textAlign: 'center', fontFamily: "'Chakra Petch', sans-serif", fontWeight: 700, fontSize: 82, letterSpacing: 4, color: theme.accentColor, textShadow: titleShadow, animation: anim('ebmGalaRise', 220, 700) }}>
+          <div
+            onMouseDown={(e) => startDrag(e, 'titleX', 'titleY')}
+            title={interactiveEdit ? 'Seret untuk menggeser Judul Penutup' : undefined}
+            style={{ position: 'absolute', left: 100 + titleX, width: 1400, top: (theme.useGalaOrnaments ? 492 : 426) + titleY, textAlign: 'center', fontFamily: customFont || "'Chakra Petch', sans-serif", fontWeight: 700, fontSize: Math.round(82 * titleRatio), letterSpacing: 4, color: theme.accentColor, textShadow: titleShadow, animation: anim('ebmGalaRise', 220, 700), ...dragStyle }}
+          >
             {slide.title || 'SELAMAT & SUKSES'}
           </div>
           <div style={{ position: 'absolute', left: 460, top: theme.useGalaOrnaments ? 604 : 560, width: 680, animation: anim('ebmGalaStreakExpand', 330, 650) }}>
             <ThemeDividerLine theme={theme} assets={assets} width={680} />
           </div>
-          <div style={{ position: 'absolute', left: 160, right: 160, top: theme.useGalaOrnaments ? 672 : 636, textAlign: 'center', fontFamily: "'Playfair Display', Georgia, serif", fontStyle: 'italic', fontSize: 28, color: theme.nameColor, animation: anim('ebmGalaRise', 420, 650) }}>
+          <div
+            onMouseDown={(e) => startDrag(e, 'subX', 'subY')}
+            title={interactiveEdit ? 'Seret untuk menggeser Kalimat Penutup' : undefined}
+            style={{ position: 'absolute', left: 160 + subX, width: 1280, top: (theme.useGalaOrnaments ? 672 : 636) + subY, textAlign: 'center', fontFamily: customFont || "'Playfair Display', Georgia, serif", fontStyle: 'italic', fontSize: Math.round(28 * subRatio), color: theme.nameColor, animation: anim('ebmGalaRise', 420, 650), ...dragStyle }}
+          >
             {slide.subtitle || 'Teruslah bertumbuh, berkarya, berprestasi, dan menjadi teladan.'}
           </div>
           <div style={{ position: 'absolute', left: 160, right: 160, top: theme.useGalaOrnaments ? 756 : 726, textAlign: 'center', fontFamily: "'Plus Jakarta Sans', sans-serif", fontWeight: 800, fontSize: 20, letterSpacing: 3.5, color: theme.mutedColor, animation: anim('ebmGalaFadeIn', 520, 650) }}>
@@ -1239,6 +1411,8 @@ export default function LiveStageCanvas({
   lowerThird = null,
   animateEntrance = true,
   allowMediaAudio = false,
+  interactiveEdit = false,
+  onLayoutChange = null,
   confettiKey = 0,
   blackout = false
 }) {
@@ -1368,6 +1542,9 @@ export default function LiveStageCanvas({
               animate={animateEntrance}
               allowMediaAudio={allowMediaAudio}
               liveKey={renderedKey}
+              interactiveEdit={interactiveEdit}
+              onLayoutChange={onLayoutChange}
+              stageScale={scale}
             />
           </div>
         )}

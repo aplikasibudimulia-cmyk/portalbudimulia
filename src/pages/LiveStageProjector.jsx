@@ -184,7 +184,7 @@ export default function LiveStageProjector() {
         standby={stageState.standby}
         lowerThird={stageState.lowerThird}
         animateEntrance={true}
-        allowMediaAudio={true}
+        allowMediaAudio={false}
         confettiKey={stageState.confettiKey}
         blackout={stageState.blackout}
       />
