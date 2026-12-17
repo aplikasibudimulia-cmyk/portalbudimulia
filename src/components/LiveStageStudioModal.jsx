@@ -338,6 +338,7 @@ export default function LiveStageStudioModal({
   const audioHydratedRef = useRef(false)
   const audioFileInputRef = useRef(null)
   const fadeTimersRef = useRef({}) // { [trackId]: intervalId }
+  const switchSeqRef = useRef(0) // Token generasi eksklusif — mencegah 2 lagu pernah jalan bareng!
   const switchToTrackSmoothRef = useRef(null)
 
   // Single-Screen Presentation Mode (1 Monitor / Mirror Display)
@@ -401,6 +402,14 @@ export default function LiveStageStudioModal({
 
   // Helper membuat HTMLAudioElement + event listener untuk 1 track (dipakai saat upload baru maupun restore dari IndexedDB)
   const attachAudioElement = useCallback((id, url, loop = false, startTime = 0) => {
+    // Pastikan instance lama (jika ada) dimatikan total agar tidak pernah jadi zombie audio!
+    const existing = audioInstancesRef.current[id]
+    if (existing) {
+      try {
+        existing.pause()
+        existing.src = ''
+      } catch {}
+    }
     const audioEl = new window.Audio(url)
     audioEl.preload = 'metadata'
     // Loop manual di listener 'ended' agar saat loop kembali ke startTime (bukan 00:00!)
@@ -1210,13 +1219,14 @@ export default function LiveStageStudioModal({
         setConfettiKey(Date.now())
       }, 420)
     }
-    // Jika video bersuara tayang live & autoFadeBgm aktif -> otomatis fade-out BGM agar tidak bentrok!
-    if (slideObj.type === 'media' && slideObj.mediaKind === 'video' && !slideObj.videoMuted && slideObj.autoFadeBgm !== false) {
-      fadeOutActiveAudioRef.current?.()
+    // Jika video bersuara tayang live & autoFadeBgm aktif -> otomatis fade-out cepat semua BGM agar tidak bentrok!
+    const isAudibleVideo = slideObj.type === 'media' && slideObj.mediaKind === 'video' && !slideObj.videoMuted
+    if (isAudibleVideo && slideObj.autoFadeBgm !== false) {
+      fadeOutActiveAudioRef.current?.(350)
     }
-    // Auto-play audio cue dengan fade-out -> fade-in halus jika slide dihubungkan ke audio!
+    // Auto-play audio cue dengan fade-out -> fade-in halus jika slide dihubungkan ke audio (hanya jika bukan video bersuara)!
     const linked = slideAudioLinks[slideObj.id]
-    if (linked?.trackId && switchToTrackSmoothRef.current) {
+    if (!isAudibleVideo && linked?.trackId && switchToTrackSmoothRef.current) {
       switchToTrackSmoothRef.current(linked.trackId, { restart: linked.mode !== 'resume' })
     }
   }, [slideAudioLinks])
@@ -1287,19 +1297,33 @@ export default function LiveStageStudioModal({
     }, 25)
   }, [clearTrackFade])
 
-  // Smooth fade-out semua audio lain lalu pause + fade-in audio target!
+  // Smooth fade-out semua audio lain lalu pause + fade-in audio target! (100% EKSKLUSIF, ZERO OVERLAP!)
   const switchToTrackSmooth = useCallback((trackId, { restart = false } = {}) => {
     const targetEl = audioInstancesRef.current[trackId]
     if (!targetEl) return
 
+    const seq = ++switchSeqRef.current
     const targetVol = audioDucked ? Math.min(0.2, masterVolume * 0.25) : masterVolume
 
-    // Cek apakah ada audio lain yang sedang berbunyi
+    // Hentikan semua timer fade yang masih jalan agar tidak ada callback lama yang menyalakan lagu lain
+    clearAllFades()
+
+    // Cek semua audio lain yang sedang berbunyi
     const otherPlayingIds = Object.entries(audioInstancesRef.current)
       .filter(([id, el]) => id !== trackId && el && !el.paused)
       .map(([id]) => id)
 
     const startTarget = () => {
+      if (seq !== switchSeqRef.current) return
+      // Hard safety: pastikan 100% semua audio lain benar-benar paused sebelum target mulai!
+      Object.entries(audioInstancesRef.current).forEach(([id, el]) => {
+        if (id !== trackId && el && !el.paused) {
+          try {
+            el.pause()
+            el.volume = masterVolume
+          } catch {}
+        }
+      })
       clearTrackFade(trackId)
       const st = audioStartTimesRef.current[trackId] || 0
       if (restart || targetEl.currentTime < st) {
@@ -1308,6 +1332,10 @@ export default function LiveStageStudioModal({
       targetEl.volume = 0
       targetEl.play()
         .then(() => {
+          if (seq !== switchSeqRef.current) {
+            try { targetEl.pause() } catch {}
+            return
+          }
           setPlayingTrackId(trackId)
           rampSingleTrack(trackId, targetVol, 420)
         })
@@ -1315,17 +1343,17 @@ export default function LiveStageStudioModal({
     }
 
     if (otherPlayingIds.length > 0) {
-      // Fade out halus (550ms) semua audio sebelumnya, lalu mulai audio baru dengan fade-in halus
+      // Fade out halus (500ms) semua audio sebelumnya, lalu mulai audio baru dengan fade-in halus
       let pending = otherPlayingIds.length
       let started = false
       const triggerOnce = () => {
-        if (started) return
+        if (started || seq !== switchSeqRef.current) return
         started = true
         startTarget()
       }
       otherPlayingIds.forEach((otherId) => {
         const otherEl = audioInstancesRef.current[otherId]
-        rampSingleTrack(otherId, 0, 550, () => {
+        rampSingleTrack(otherId, 0, 500, () => {
           if (otherEl) {
             otherEl.pause()
             otherEl.volume = masterVolume
@@ -1337,7 +1365,7 @@ export default function LiveStageStudioModal({
     } else {
       startTarget()
     }
-  }, [audioDucked, masterVolume, clearTrackFade, rampSingleTrack])
+  }, [audioDucked, masterVolume, clearAllFades, clearTrackFade, rampSingleTrack])
 
   useEffect(() => {
     switchToTrackSmoothRef.current = switchToTrackSmooth
@@ -1349,8 +1377,11 @@ export default function LiveStageStudioModal({
 
     // Jika track yang sama sedang play & bukan perintah restart -> fade out halus lalu pause!
     if (playingTrackId === trackId && !el.paused && !restart) {
+      const seq = ++switchSeqRef.current
+      clearAllFades()
       setPlayingTrackId(null)
       rampSingleTrack(trackId, 0, 380, () => {
+        if (seq !== switchSeqRef.current) return
         el.pause()
         el.volume = masterVolume
       })
@@ -1358,7 +1389,7 @@ export default function LiveStageStudioModal({
     }
 
     switchToTrackSmooth(trackId, { restart })
-  }, [playingTrackId, masterVolume, rampSingleTrack, switchToTrackSmooth])
+  }, [playingTrackId, masterVolume, clearAllFades, rampSingleTrack, switchToTrackSmooth])
 
   const handleToggleAudioDuck = useCallback(() => {
     const nextDuck = !audioDucked
@@ -1369,17 +1400,23 @@ export default function LiveStageStudioModal({
     }
   }, [audioDucked, playingTrackId, masterVolume, rampSingleTrack])
 
-  const handleFadeOutActiveAudio = useCallback(() => {
-    const id = playingTrackId
-    const activeEl = id ? audioInstancesRef.current[id] : null
-    if (!id || !activeEl || activeEl.paused) return
+  const handleFadeOutActiveAudio = useCallback((durationMs = 1200) => {
+    const seq = ++switchSeqRef.current
+    clearAllFades()
     setPlayingTrackId(null)
-    rampSingleTrack(id, 0, 1400, () => {
-      activeEl.pause()
-      activeEl.volume = masterVolume
-      setAudioDucked(false)
+    setAudioDucked(false)
+
+    const playingEntries = Object.entries(audioInstancesRef.current).filter(([, el]) => el && !el.paused)
+    if (playingEntries.length === 0) return
+
+    playingEntries.forEach(([id, el]) => {
+      rampSingleTrack(id, 0, durationMs, () => {
+        if (seq !== switchSeqRef.current) return
+        el.pause()
+        el.volume = masterVolume
+      })
     })
-  }, [playingTrackId, masterVolume, rampSingleTrack])
+  }, [masterVolume, clearAllFades, rampSingleTrack])
 
   useEffect(() => {
     fadeOutActiveAudioRef.current = handleFadeOutActiveAudio
@@ -1479,14 +1516,23 @@ export default function LiveStageStudioModal({
     })
   }
 
-  // Cleanup audio instances saat modal ditutup
+  // Cleanup semua audio instances saat modal ditutup ATAU unmount (mencegah zombie audio saat HMR!)
   useEffect(() => {
-    if (open) return
-    clearAllFades()
-    Object.values(audioInstancesRef.current).forEach((el) => {
-      try { el.pause() } catch {}
-    })
-    setPlayingTrackId(null)
+    if (!open) {
+      switchSeqRef.current++
+      clearAllFades()
+      Object.values(audioInstancesRef.current).forEach((el) => {
+        try { el.pause() } catch {}
+      })
+      setPlayingTrackId(null)
+    }
+    return () => {
+      switchSeqRef.current++
+      clearAllFades()
+      Object.values(audioInstancesRef.current).forEach((el) => {
+        try { el.pause() } catch {}
+      })
+    }
   }, [open, clearAllFades])
 
   // Step across the ENTIRE rundown seamlessly in Single-Screen Present Mode
@@ -2598,7 +2644,7 @@ export default function LiveStageStudioModal({
                       </button>
                       <button
                         type="button"
-                        onClick={handleFadeOutActiveAudio}
+                        onClick={() => handleFadeOutActiveAudio(1200)}
                         disabled={!playingTrackId}
                         className="flex-1 py-1.5 rounded bg-[#252932] hover:bg-[#303642] border border-[#383E4D] text-zinc-200 text-[11px] font-medium cursor-pointer disabled:opacity-40"
                         title="Turunkan audio perlahan lalu pause"
