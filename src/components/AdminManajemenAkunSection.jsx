@@ -3881,7 +3881,6 @@ export default function AdminManajemenAkunSection({
                               {row.status === 'aktif' ? 'Aktif' : 'Nonaktif'}
                             </span>
                             {activeTab === 'orang_tua' && (() => {
-                              const lineTaut = Boolean(row.rawStudent?.line_user_id)
                               const namaOrtu = row.rawStudent?.nama_ortu?.trim()
                               const hpOrtu = row.rawStudent?.no_hp_ortu?.trim()
                               const emailOrtu = row.rawStudent?.email_ortu?.trim()
@@ -3890,14 +3889,6 @@ export default function AdminManajemenAkunSection({
 
                               return (
                                 <>
-                                  <span
-                                    style={lineTaut
-                                      ? (isDark ? { backgroundColor: '#163D3B', color: '#5EEAD4' } : { backgroundColor: '#7AE582', color: '#0F172A' })
-                                      : { backgroundColor: '#E94560', color: '#F9F7F7' }}
-                                    className="px-1.5 py-0.5 rounded-md text-[10px] font-extrabold"
-                                  >
-                                    {lineTaut ? 'LINE Taut' : 'LINE Belum'}
-                                  </span>
                                   <span
                                     style={isFull
                                       ? (isDark ? { backgroundColor: '#2F224B', color: '#C4B5FD' } : { backgroundColor: '#C4A5FF', color: '#0F172A' })
@@ -4187,15 +4178,9 @@ export default function AdminManajemenAkunSection({
                           )}
                           <p className="text-[10px] text-slate-500 mt-2 italic">*Kelas yang ditambahkan di sini akan otomatis tersimpan saat Anda menekan tombol "Simpan Data" di bawah.</p>
                         </div>
-                        <div className="md:col-span-2 grid grid-cols-2 gap-4">
-                          <div className="md:col-span-1">
-                            <label className="block text-xs font-medium text-slate-700 mb-1">No. WhatsApp / HP Siswa</label>
-                            <input value={biodataForm.no_whatsapp || biodataForm.no_hp || ''} onChange={e => setBiodataForm({...biodataForm, no_whatsapp: e.target.value, no_hp: e.target.value})} placeholder="Contoh: 62812xxx" className="w-full px-3 py-2 border rounded-2xl text-sm" />
-                          </div>
-                          <div className="md:col-span-1">
-                            <label className="block text-xs font-medium text-slate-700 mb-1">ID Telegram Orang Tua</label>
-                            <input value={biodataForm.telegram_ortu || ''} onChange={e => setBiodataForm({...biodataForm, telegram_ortu: e.target.value})} placeholder="Contoh: 123456789" className="w-full px-3 py-2 border rounded-2xl text-sm" />
-                          </div>
+                        <div className="md:col-span-2">
+                          <label className="block text-xs font-medium text-slate-700 mb-1">No. WhatsApp / HP Siswa</label>
+                          <input value={biodataForm.no_whatsapp || biodataForm.no_hp || ''} onChange={e => setBiodataForm({...biodataForm, no_whatsapp: e.target.value, no_hp: e.target.value})} placeholder="Contoh: 62812xxx" className="w-full px-3 py-2 border rounded-2xl text-sm" />
                         </div>
 
                         {/* Data Tempat, Tanggal Lahir & Jenis Kelamin untuk Kartu Pelajar */}

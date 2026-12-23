@@ -37,6 +37,7 @@ const PiketDashboardSection = lazySection(() => import('../components/PiketDashb
 const DataPresensiSiswaSection = lazySection(() => import('../components/DataPresensiSiswaSection'))
 const PresensiMatriksRekapSection = lazySection(() => import('../components/PresensiMatriksRekapSection'))
 const TabunganSiswaSection = lazySection(() => import('../components/TabunganSiswaSection'))
+const KasKelasSection = lazySection(() => import('../components/KasKelasSection'))
 const NilaiGuruSection = lazySection(() => import('../components/NilaiGuruSection'))
 const LegerNilaiKurikulumSection = lazySection(() => import('../components/LegerNilaiKurikulumSection'))
 const MasterLegerSection = lazySection(() => import('../components/MasterLegerSection'))
@@ -1195,7 +1196,7 @@ export default function DashboardGuru() {
     if (loading) return
     const staticMenus = [
       'dashboard', 'profil', 'manajemen_akun', 'siswa_wali', 'presensi_kelas', 'siswa_mapel', 
-      'input_nilai', 'piket_dashboard', 'data_presensi_siswa', 'tabungan_siswa', 'password', 
+      'input_nilai', 'piket_dashboard', 'data_presensi_siswa', 'tabungan_siswa', 'kas_kelas', 'password', 
       'tata_tertib', 'katalog_poin', 'tahap_pembinaan', 'catat_poin', 
       'pengaturan_poin', 'pengajuan_poin', 'dashboard_eksekutif', 'program_sekolah', 
       'denah_kehadiran', 'rekap_poin', 'pengumuman_resmi_kepsek',
@@ -2130,29 +2131,6 @@ export default function DashboardGuru() {
           .upsert([record], { onConflict: 'tanggal,siswa_nisn,tipe' })
 
         if (error) throw error
-
-        // Kirim LINE Notification via Edge Function
-        const supabaseUrl = import.meta.env.VITE_SUPABASE_URL
-        const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY
-        if (supabaseUrl && supabaseAnonKey) {
-          fetch(`${supabaseUrl}/functions/v1/line-notify`, {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              'Authorization': `Bearer ${supabaseAnonKey}`,
-              'apikey': supabaseAnonKey,
-            },
-            body: JSON.stringify({
-              nisn: student.nisn,
-              nama: student.nama_lengkap,
-              kelas: student.kelas || '-',
-              status: statusOpt,
-              waktu: jamStr,
-              tipe: 'masuk',
-              keterangan: `Diinput oleh Wali Kelas (${session.nama_guru || 'Wali Kelas'})`
-            }),
-          }).catch(err => console.warn('[WaliPresensi] LINE Notify error:', err))
-        }
 
         if (session) fetchData(session)
       }
@@ -3451,6 +3429,14 @@ export default function DashboardGuru() {
                 activeTa={activeTa} 
                 mode="guru"
                 fotos={fotos}
+              />
+            )}
+
+            {activeMenu === 'kas_kelas' && (
+              <KasKelasSection
+                session={session}
+                activeTa={activeTa}
+                mode="guru"
               />
             )}
 

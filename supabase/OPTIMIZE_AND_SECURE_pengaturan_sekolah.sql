@@ -11,12 +11,12 @@ BEGIN;
 
 -- 1. Update kartu_cap_url & kartu_ttd_url ke URL Supabase Storage yang sudah dioptimasi
 UPDATE public.pengaturan_sekolah
-SET setting_value = 'https://ngdepacckohoxemlauhd.supabase.co/storage/v1/object/public/tp_lampiran/school_assets/cap_sekolah.png'
+SET setting_value = 'https://ftnmlsuwevctifxdqtkb.supabase.co/storage/v1/object/public/tp_lampiran/school_assets/cap_sekolah.png'
 WHERE setting_key = 'kartu_cap_url'
   AND setting_value LIKE 'data:image%';
 
 UPDATE public.pengaturan_sekolah
-SET setting_value = 'https://ngdepacckohoxemlauhd.supabase.co/storage/v1/object/public/tp_lampiran/school_assets/ttd_kepsek.png'
+SET setting_value = 'https://ftnmlsuwevctifxdqtkb.supabase.co/storage/v1/object/public/tp_lampiran/school_assets/ttd_kepsek.png'
 WHERE setting_key = 'kartu_ttd_url'
   AND setting_value LIKE 'data:image%';
 
@@ -25,8 +25,8 @@ DO $$
 DECLARE
   v_raw TEXT;
   v_json JSONB;
-  v_cap_url TEXT := 'https://ngdepacckohoxemlauhd.supabase.co/storage/v1/object/public/tp_lampiran/school_assets/cap_sekolah.png';
-  v_ttd_url TEXT := 'https://ngdepacckohoxemlauhd.supabase.co/storage/v1/object/public/tp_lampiran/school_assets/ttd_kepsek.png';
+  v_cap_url TEXT := 'https://ftnmlsuwevctifxdqtkb.supabase.co/storage/v1/object/public/tp_lampiran/school_assets/cap_sekolah.png';
+  v_ttd_url TEXT := 'https://ftnmlsuwevctifxdqtkb.supabase.co/storage/v1/object/public/tp_lampiran/school_assets/ttd_kepsek.png';
 BEGIN
   SELECT setting_value INTO v_raw
   FROM public.pengaturan_sekolah

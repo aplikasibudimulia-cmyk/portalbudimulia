@@ -11,7 +11,6 @@ import MultiAccountSwitcherModal from '../components/MultiAccountSwitcherModal'
 import ThemeModeToggle from '../components/ThemeModeToggle'
 import MobileBottomNav from '../components/MobileBottomNav'
 import BrandLoadingScreen from '../components/BrandLoadingScreen'
-import { sendLinePushNotification, createBindingSuccessFlexMessage } from '../utils/lineNotifier'
 
 const lazySection = (loader) => {
   const Comp = lazyRetry(loader)
@@ -150,120 +149,6 @@ function DashboardOrangTua() {
   const [isSavingBiodata, setIsSavingBiodata] = useState(false)
   const [biodataError, setBiodataError] = useState('')
   const [biodataSuccess, setBiodataSuccess] = useState(false)
-
-  // LINE Notification Binding state
-  const [showLineBindingModal, setShowLineBindingModal] = useState(false)
-  const [lineIdInput, setLineIdInput] = useState('')
-  const [isSavingLine, setIsSavingLine] = useState(false)
-  const [copySuccess, setCopySuccess] = useState(false)
-
-  const handleCopyLineCommand = (textToCopy) => {
-    if (!textToCopy) return
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(textToCopy).then(() => {
-        setCopySuccess(true)
-        setTimeout(() => setCopySuccess(false), 2500)
-      }).catch(() => {
-        fallbackCopyText(textToCopy)
-      })
-    } else {
-      fallbackCopyText(textToCopy)
-    }
-  }
-
-  const fallbackCopyText = (text) => {
-    const textArea = document.createElement('textarea')
-    textArea.value = text
-    document.body.appendChild(textArea)
-    textArea.select()
-    document.execCommand('copy')
-    document.body.removeChild(textArea)
-    setCopySuccess(true)
-    setTimeout(() => setCopySuccess(false), 2500)
-  }
-
-
-  const handleSaveLineBinding = async (idToSave) => {
-    if (!studentData?.nisn) return
-    setIsSavingLine(true)
-    try {
-      if (idToSave && idToSave.trim()) {
-        // TAUTKAN AKUN LINE
-        const cleanId = idToSave.trim()
-        await supabase
-          .from('line_bindings')
-          .upsert(
-            { nisn: studentData.nisn, line_user_id: cleanId, updated_at: new Date().toISOString() },
-            { onConflict: 'nisn' }
-          )
-
-        await supabase
-          .from('siswa_permanent')
-          .update({ line_user_id: cleanId })
-          .eq('nisn', studentData.nisn)
-
-        const updated = { ...studentData, line_user_id: cleanId }
-        setStudentData(updated)
-        localStorage.setItem('orangtua_session', JSON.stringify(updated))
-
-        // Kirim konfirmasi penautan ke akun LINE
-        try {
-          const flexMsg = createBindingSuccessFlexMessage({
-            nama: studentData.nama_lengkap || studentData.nama || 'Siswa',
-            kelas: studentData.kelas || '-',
-            nisn: studentData.nisn
-          })
-          await sendLinePushNotification({ lineUserId: cleanId, flexMessage: flexMsg })
-        } catch (e) {
-          console.warn('[LINE] Gagal kirim notif konfirmasi:', e)
-        }
-
-        alert('Akun LINE berhasil ditautkan! Notifikasi presensi otomatis aktif.')
-        setShowLineBindingModal(false)
-      } else {
-        // PUTUSKAN TAUTAN AKUN LINE
-        const oldLineUserId = studentData.line_user_id
-
-        // 1. Kirim pesan notifikasi pemutusan ke LINE jika ada LINE User ID sebelumnya
-        if (oldLineUserId) {
-          try {
-            await sendLinePushNotification({
-              lineUserId: oldLineUserId,
-              flexMessage: {
-                type: 'text',
-                text: `ℹ️ Tautan akun LINE Anda dengan siswa ${studentData.nama_lengkap || studentData.nama} (NISN: ${studentData.nisn}) telah diputuskan dari portal sekolah.`
-              }
-            })
-          } catch (e) {
-            console.warn('[LINE] Gagal kirim notif pemutusan ke LINE:', e)
-          }
-        }
-
-        // 2. Hapus dari tabel line_bindings secara permanen
-        await supabase
-          .from('line_bindings')
-          .delete()
-          .eq('nisn', studentData.nisn)
-
-        // 3. Reset line_user_id di siswa_permanent menjadi null
-        await supabase
-          .from('siswa_permanent')
-          .update({ line_user_id: null })
-          .eq('nisn', studentData.nisn)
-
-        const updated = { ...studentData, line_user_id: null }
-        setStudentData(updated)
-        localStorage.setItem('orangtua_session', JSON.stringify(updated))
-        alert('Tautan akun LINE telah berhasil dilepas.')
-        setShowLineBindingModal(false)
-      }
-    } catch (err) {
-      console.error('Error line binding:', err)
-      alert('Gagal memperbarui tautan LINE.')
-    } finally {
-      setIsSavingLine(false)
-    }
-  }
 
   const [isNativeFullScreen, setIsNativeFullScreen] = useState(false)
   const [showIosFsHint, setShowIosFsHint] = useState(false)
@@ -1231,79 +1116,6 @@ function DashboardOrangTua() {
     </div>
   )
 
-  const lineNotifWidgetCard = studentData && (
-    <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 mb-6 flex flex-col md:flex-row md:items-center justify-between gap-4 animate-fade-in">
-      <div className="flex items-start gap-3">
-        <div style={{ backgroundColor: '#7AE582', color: '#0F172A' }} className="w-9 h-9 rounded-[12px] flex items-center justify-center shrink-0">
-          <svg className="w-4.5 h-4.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.2"><path strokeLinecap="round" strokeLinejoin="round" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"/></svg>
-        </div>
-        <div className="space-y-1 min-w-0">
-          <div className="flex items-center gap-2 flex-wrap">
-            <h4 className="font-bold text-slate-900 text-sm">Notifikasi Presensi LINE</h4>
-            {studentData.line_user_id ? (
-              <span style={{ backgroundColor: '#7AE582', color: '#0F172A' }} className="text-[10px] font-extrabold px-2.5 py-0.5 rounded-full">
-                TERHUBUNG
-              </span>
-            ) : (
-              <span style={{ backgroundColor: '#FFD166', color: '#0F172A' }} className="text-[10px] font-extrabold px-2.5 py-0.5 rounded-full">
-                BELUM TERHUBUNG
-              </span>
-            )}
-          </div>
-          <p className="text-xs text-slate-600 leading-relaxed">
-            {studentData.line_user_id
-              ? `Akun LINE Anda (${studentData.line_user_id}) aktif menerima kartu presensi otomatis.`
-              : `Dapatkan kartu notifikasi presensi otomatis di aplikasi LINE HP Anda saat anak tiba/pulang sekolah.`}
-          </p>
-          {!studentData.line_user_id && (
-            <div className="mt-2 text-[11px] text-slate-700 bg-slate-50 border border-slate-200 rounded-xl p-2.5 space-y-1.5">
-              <p className="font-bold text-slate-800">Metode 2 (Chat Auto-Binding Bot):</p>
-              <p>Add LINE sekolah <strong>@499koywa</strong>, lalu kirim chat:</p>
-              <div className="flex items-center gap-2 flex-wrap">
-                <code style={{ backgroundColor: '#1A1A2E', color: '#7AE582' }} className="px-2.5 py-1 rounded-lg font-mono font-bold text-xs select-all">
-                  TAUTKAN {studentData.nisn} {studentData.ortu_password || studentData.kode_akses || ''}
-                </code>
-                <button
-                  type="button"
-                  onClick={() => handleCopyLineCommand(`TAUTKAN ${studentData.nisn} ${studentData.ortu_password || studentData.kode_akses || ''}`.trim())}
-                  style={{ backgroundColor: '#0F3460', color: '#F9F7F7' }}
-                  className="px-3 py-1 hover:opacity-90 active:scale-95 font-bold text-xs rounded-lg transition-all flex items-center gap-1 shrink-0 cursor-pointer"
-                  title="Salin teks perintah ini"
-                >
-                  <span>{copySuccess ? 'Tersalin' : 'Salin Perintah'}</span>
-                </button>
-              </div>
-            </div>
-          )}
-        </div>
-      </div>
-
-      <div className="flex items-center gap-2 shrink-0">
-        {studentData.line_user_id ? (
-          <button
-            onClick={() => handleSaveLineBinding(null)}
-            disabled={isSavingLine}
-            style={{ backgroundColor: '#1A1A2E', color: '#F9F7F7' }}
-            className="px-4 py-2 hover:opacity-90 font-bold text-xs rounded-xl transition-all cursor-pointer"
-          >
-            Putuskan Tautan
-          </button>
-        ) : (
-          <button
-            onClick={() => {
-              setLineIdInput(studentData.line_user_id || '')
-              setShowLineBindingModal(true)
-            }}
-            style={{ backgroundColor: '#0F3460', color: '#F9F7F7' }}
-            className="px-4 py-2.5 hover:opacity-90 font-bold text-xs rounded-xl transition-all flex items-center gap-1.5 cursor-pointer"
-          >
-            <span>Tautkan LINE (1-Click)</span>
-          </button>
-        )}
-      </div>
-    </div>
-  )
-
   const studentInfoCard = studentData && (
     <div className="cirrus-sky-hero rounded-[22px] p-5 md:p-7 relative overflow-hidden animate-slide-up mb-5">
       <div className="relative z-10 space-y-3">
@@ -1775,9 +1587,6 @@ function DashboardOrangTua() {
                   showFeatureConfig={showFeatureConfig}
                   isOrangTua={true}
                 />
-
-                {/* Widget Notifikasi LINE */}
-                {lineNotifWidgetCard}
 
                 {/* List Catatan Poin Siswa di Beranda */}
                 {showFeatureConfig.poin && (
@@ -2435,71 +2244,6 @@ function DashboardOrangTua() {
             <div className="px-5 pb-5">
               <button onClick={() => setShowIosFsHint(false)} className="w-full py-3 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl transition-colors text-sm">
                 Mengerti
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Modal Tautkan Akun LINE */}
-      {showLineBindingModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm animate-fade-in">
-          <div className="bg-white rounded-3xl p-6 max-w-md w-full shadow-2xl border border-slate-200 space-y-4">
-            <div className="flex items-center justify-between border-b pb-3">
-              <h3 className="font-extrabold text-slate-900 text-base flex items-center gap-2">
-                🟢 Tautkan Akun LINE Orang Tua
-              </h3>
-              <button onClick={() => setShowLineBindingModal(false)} className="text-slate-400 hover:text-slate-600 font-bold">✕</button>
-            </div>
-
-            <p className="text-xs text-slate-600 leading-relaxed">
-              Masukkan <strong>LINE User ID</strong> milik Anda untuk menerima notifikasi kartu presensi anak.
-            </p>
-
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">LINE User ID Anda</label>
-              <input
-                type="text"
-                value={lineIdInput}
-                onChange={(e) => setLineIdInput(e.target.value)}
-                placeholder="Contoh: U1a2b3c4d5e6f..."
-                className="w-full text-xs font-mono p-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-emerald-500 focus:outline-none"
-              />
-              <span className="text-[10px] text-slate-400 mt-1 block">
-                *Dapatkan User ID dari profil LINE atau dari menu LINE Developers Console.
-              </span>
-            </div>
-
-            <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3 text-[11px] text-emerald-900 space-y-2">
-              <p className="font-bold">💬 Pilihan Alternatif (Metode 2 - Tanpa Ketik):</p>
-              <p className="mt-0.5">Cukup add LINE Official <strong>@499koywa</strong> di HP Anda, lalu kirim chat:</p>
-              <div className="flex items-center justify-between gap-2 bg-white p-2 rounded-xl border border-emerald-200 shadow-inner flex-wrap">
-                <span className="font-mono font-bold text-emerald-900 text-xs select-all">
-                  TAUTKAN {studentData?.nisn} {studentData?.ortu_password || studentData?.kode_akses || ''}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => handleCopyLineCommand(`TAUTKAN ${studentData?.nisn || ''} ${studentData?.ortu_password || studentData?.kode_akses || ''}`.trim())}
-                  className="px-3 py-1 bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white font-extrabold text-xs rounded-lg transition-all shadow-sm flex items-center gap-1 shrink-0"
-                >
-                  <span>{copySuccess ? '✅ Tersalin!' : '📋 Copas Text'}</span>
-                </button>
-              </div>
-            </div>
-
-            <div className="flex items-center justify-end gap-2 pt-2">
-              <button
-                onClick={() => setShowLineBindingModal(false)}
-                className="px-4 py-2 text-xs font-bold text-slate-500 hover:text-slate-700"
-              >
-                Batal
-              </button>
-              <button
-                onClick={() => handleSaveLineBinding(lineIdInput)}
-                disabled={isSavingLine || !lineIdInput.trim()}
-                className="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs rounded-xl shadow-md disabled:opacity-50"
-              >
-                {isSavingLine ? 'Simpan...' : 'Simpan Tautan LINE'}
               </button>
             </div>
           </div>

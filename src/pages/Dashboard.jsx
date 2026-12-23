@@ -39,6 +39,7 @@ const ProgramSekolahSection = lazySection(() => import('../components/ProgramSek
 const SiswaBKKonsultasiSection = lazySection(() => import('../components/SiswaBKKonsultasiSection'))
 const SiswaJadwalSection = lazySection(() => import('../components/SiswaJadwalSection'))
 const TabunganSiswaSection = lazySection(() => import('../components/TabunganSiswaSection'))
+const KasKelasSection = lazySection(() => import('../components/KasKelasSection'))
 const BendaharaInputTabunganSection = lazySection(() => import('../components/BendaharaInputTabunganSection'))
 const SiswaKartuPelajarSection = lazySection(() => import('../components/SiswaKartuPelajarSection'))
 const BeritaPengumumanSiswaSection = lazySection(() => import('../components/BeritaPengumumanSiswaSection'))
@@ -101,9 +102,11 @@ function Dashboard() {
   const openSidebar = () => { setSidebarCollapsed(false); setSidebarOpen(true) }
   const closeSidebar = () => setSidebarOpen(false)
 
-  // Status Bendahara Kelas
+  // Status Bendahara Kelas (Tabungan & Kas Kelas)
   const [isBendahara, setIsBendahara] = useState(false)
   const [bendaharaKelas, setBendaharaKelas] = useState(null)
+  const [isBendaharaKas, setIsBendaharaKas] = useState(false)
+  const [bendaharaKasKelas, setBendaharaKasKelas] = useState(null)
 
   // Status Pengingat Presensi Hari Ini
   const [presensiHariIniStatus, setPresensiHariIniStatus] = useState(null) // null | 'belum_masuk' | 'sudah_masuk'
@@ -259,6 +262,23 @@ function Dashboard() {
         } else {
           setIsBendahara(false)
           setBendaharaKelas(null)
+        }
+
+        // Cek penunjukan Bendahara Kas Kelas
+        let kasQuery = supabase
+          .from('kas_kelas_bendahara')
+          .select('kelas')
+          .eq('siswa_nisn', studentData.nisn)
+        if (taId) {
+          kasQuery = kasQuery.eq('tahun_ajaran_id', String(taId))
+        }
+        const { data: kasBenRows } = await kasQuery
+        if (kasBenRows && kasBenRows.length > 0) {
+          setIsBendaharaKas(true)
+          setBendaharaKasKelas(kasBenRows[0].kelas)
+        } else {
+          setIsBendaharaKas(false)
+          setBendaharaKasKelas(null)
         }
       } catch (err) {
         console.error('Check bendahara err:', err)
@@ -1593,6 +1613,7 @@ function Dashboard() {
     selectedType === 'BERITA_PENGUMUMAN' ? 'Berita & Pengumuman Sekolah' :
     selectedType === 'INPUT_TABUNGAN' ? `Input Tabungan Kelas ${bendaharaKelas}` :
     selectedType === 'TABUNGAN' ? 'Tabungan Siswa' :
+    selectedType === 'KAS_KELAS' ? (isBendaharaKas ? `Kas Kelas ${bendaharaKasKelas || studentData?.kelas || ''} (Bendahara)` : 'Kas Kelas') :
     selectedType === 'CBT' ? 'Penilaian Digital (CBT)' :
     selectedType === 'NILAI' ? 'Laporan Nilai Saya' : 
     selectedType === 'PRESENSI' ? 'Presensi Hari Ini' : 
@@ -1786,6 +1807,30 @@ function Dashboard() {
                   {!sidebarCollapsed && <span className="animate-fade-in truncate">Tabungan Siswa</span>}
                 </button>
               )}
+
+              {/* Kas Kelas (Semua Siswa Read-Only, Petugas Bendahara Kas Full Kelola) */}
+              <button
+                onClick={() => { setSelectedType('KAS_KELAS'); setSidebarOpen(false) }}
+                title={isBendaharaKas ? `Kas Kelas ${bendaharaKasKelas || ''} (Petugas Bendahara)` : 'Kas Kelas'}
+                className={`w-full flex items-center px-4 py-3.5 rounded-xl text-sm font-bold transition-all duration-300 ${selectedType === 'KAS_KELAS' ? 'bg-sky-50 text-sky-800 shadow-sm scale-100' : 'text-slate-500 hover:bg-slate-50 hover:text-slate-700 hover:scale-[1.02]'} ${sidebarCollapsed ? 'justify-center aspect-square px-0' : 'gap-4'}`}
+              >
+                <div className="relative shrink-0">
+                  <svg className={`w-6 h-6 shrink-0 ${selectedType === 'KAS_KELAS' ? 'text-sky-700' : 'text-slate-500'}`} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" /></svg>
+                  {isBendaharaKas && (
+                    <span className="absolute -top-1 -right-1 flex h-2.5 w-2.5">
+                      <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-amber-500"></span>
+                    </span>
+                  )}
+                </div>
+                {!sidebarCollapsed && (
+                  <div className="text-left animate-fade-in truncate">
+                    <span className="block truncate leading-tight">Kas Kelas</span>
+                    {isBendaharaKas && (
+                      <span className="block text-[10px] font-extrabold text-amber-600 truncate">Petugas {bendaharaKasKelas}</span>
+                    )}
+                  </div>
+                )}
+              </button>
 
               {/* Menu Khusus Bendahara Kelas (Hanya untuk Siswa yang Bertugas & Jika Fitur Aktif) */}
               {isBendahara && showFeatureConfig.tabunganOrtuSiswa !== false && (
@@ -2286,6 +2331,14 @@ function Dashboard() {
                 activeTa={{ id: studentData?.tahun_ajaran_id }}
                 mode="siswa"
                 studentData={studentData}
+              />
+            ) : selectedType === 'KAS_KELAS' ? (
+              <KasKelasSection
+                session={null}
+                activeTa={{ id: studentData?.tahun_ajaran_id }}
+                mode="siswa"
+                studentData={studentData}
+                initialBendaharaView={isBendaharaKas}
               />
             ) : selectedType === 'BERITA_PENGUMUMAN' ? (
               <BeritaPengumumanSiswaSection studentData={studentData} isOrangTua={false} />
@@ -3038,6 +3091,13 @@ function Dashboard() {
                 icon: 'wallet',
                 isActive: selectedType === 'TABUNGAN',
                 onClick: () => setSelectedType('TABUNGAN'),
+              },
+              {
+                id: 'KAS_KELAS',
+                label: isBendaharaKas ? `Kas Kelas (Petugas)` : 'Kas Kelas',
+                icon: 'wallet',
+                isActive: selectedType === 'KAS_KELAS',
+                onClick: () => setSelectedType('KAS_KELAS'),
               },
               isBendahara && showFeatureConfig.tabunganOrtuSiswa !== false && {
                 id: 'INPUT_TABUNGAN',

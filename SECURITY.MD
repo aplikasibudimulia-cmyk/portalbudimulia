@@ -54,7 +54,7 @@ Sesuai kebutuhan operasional dan kemudahan pengguna sekolah, aspek-aspek berikut
 Ketika Anda siap untuk merilis pembaruan aplikasi berikutnya ke Google Play Store, ikuti langkah berurutan ini:
 
 ### Langkah 1: Aktifkan Supabase Edge Function
-1. Buka dashboard Supabase project Anda: `https://supabase.com/dashboard/project/ngdepacckohoxemlauhd/functions`.
+1. Buka dashboard Supabase project Anda: `https://supabase.com/dashboard/project/ftnmlsuwevctifxdqtkb/functions`.
 2. Pastikan function `send-fcm-push` telah aktif (skrip sudah tersedia di folder repository: `supabase/functions/send-fcm-push/index.ts`).
 3. Set secret environment variable di Supabase untuk `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`, dan `FIREBASE_PRIVATE_KEY`.
 

@@ -226,6 +226,8 @@ function makeShortTabLabel(label) {
     'Berita Sekolah': 'Berita',
     'Penilaian (CBT)': 'CBT',
     'Tabungan Siswa': 'Tabungan',
+    'Kas Kelas': 'Kas',
+    'Kas Kelas (Petugas)': 'Kas',
     'Tagihan & SPP': 'Tagihan',
     'Tagihan & SPP Siswa': 'Tagihan',
     'Poin Siswa': 'Poin',

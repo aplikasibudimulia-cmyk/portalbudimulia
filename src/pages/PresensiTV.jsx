@@ -344,19 +344,12 @@ export default function PresensiTV() {
       .eq('nisn', nisn)
       .maybeSingle()
     if (data) {
-      // Also check line_bindings for the most up-to-date line_user_id
-      const { data: binding } = await supabase
-        .from('line_bindings')
-        .select('line_user_id')
-        .eq('nisn', nisn)
-        .maybeSingle()
       siswaCache.current[nisn] = {
         nama: data.nama_lengkap,
-        kelas: data.kelas,
-        line_user_id: binding?.line_user_id || null
+        kelas: data.kelas
       }
     }
-    return siswaCache.current[nisn] || { nama: nisn, kelas: '-', line_user_id: null }
+    return siswaCache.current[nisn] || { nama: nisn, kelas: '-' }
   }, [])
 
   // Realtime events listener — instant update via payload, then full refresh
@@ -388,19 +381,10 @@ export default function PresensiTV() {
         })
         fetchStats()
 
-        // Triger Dual Notification (In-App + LINE Flex Message) secara asynchronous
+        // Trigger notifikasi lokal secara asynchronous
         dispatchDualNotification({
           title: `Presensi: ${siswa.nama}`,
-          body: `${siswa.nama} (Kelas ${siswa.kelas}) telah melakukan presensi ${rec.tipe === 'pulang' ? 'Pulang' : 'Masuk'} pada ${waktuStr}.`,
-          siswaData: {
-            nama: siswa.nama,
-            nisn: rec.siswa_nisn,
-            kelas: siswa.kelas,
-            status: rec.status,
-            waktu: waktuStr,
-            tipe: rec.tipe,
-            lineUserId: siswa.line_user_id
-          }
+          body: `${siswa.nama} (Kelas ${siswa.kelas}) telah melakukan presensi ${rec.tipe === 'pulang' ? 'Pulang' : 'Masuk'} pada ${waktuStr}.`
         })
       })
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'presensi_harian' }, async (payload) => {
@@ -415,16 +399,7 @@ export default function PresensiTV() {
 
         dispatchDualNotification({
           title: `Update Presensi: ${siswa.nama}`,
-          body: `${siswa.nama} (Kelas ${siswa.kelas}) telah memperbarui status presensi ${rec.tipe === 'pulang' ? 'Pulang' : 'Masuk'} pada ${waktuStr}.`,
-          siswaData: {
-            nama: siswa.nama,
-            nisn: rec.siswa_nisn,
-            kelas: siswa.kelas,
-            status: rec.status,
-            waktu: waktuStr,
-            tipe: rec.tipe,
-            lineUserId: siswa.line_user_id
-          }
+          body: `${siswa.nama} (Kelas ${siswa.kelas}) telah memperbarui status presensi ${rec.tipe === 'pulang' ? 'Pulang' : 'Masuk'} pada ${waktuStr}.`
         })
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'sesi_presensi' }, () => {

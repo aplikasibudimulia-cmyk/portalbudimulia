@@ -35,6 +35,7 @@ const lazySection = (loader) => {
 const TemplateGenerator = lazySection(() => import('../components/TemplateGenerator'))
 const AdminRoleSection = lazySection(() => import('../components/AdminRoleSection'))
 const TabunganSiswaSection = lazySection(() => import('../components/TabunganSiswaSection'))
+const KasKelasSection = lazySection(() => import('../components/KasKelasSection'))
 const AdminGuruSection = lazySection(() => import('../components/AdminGuruSection'))
 const AdminActivityLogSection = lazySection(() => import('../components/AdminActivityLogSection'))
 const AdminPersonalisasiSection = lazySection(() => import('../components/AdminPersonalisasiSection'))
@@ -46,7 +47,6 @@ const AdminKartuUjianSection = lazySection(() => import('../components/AdminKart
 const AdminBeritaSection = lazySection(() => import('../components/AdminBeritaSection'))
 const AdminNotifikasiSection = lazySection(() => import('../components/AdminNotifikasiSection'))
 const AdminSuratSebaranSection = lazySection(() => import('../components/AdminSuratSebaranSection'))
-const AdminLineConfigSection = lazySection(() => import('../components/AdminLineConfigSection'))
 const AdminSemesterSection = lazySection(() => import('../components/AdminSemesterSection'))
 const AdminPresensiConfigSection = lazySection(() => import('../components/AdminPresensiConfigSection'))
 const AdminTataTertibSection = lazySection(() => import('../components/AdminTataTertibSection'))
@@ -2913,10 +2913,6 @@ function Admin() {
             <AdminSuratSebaranSection />
           )}
 
-          {activeMenu === 'line_config' && (
-            <AdminLineConfigSection />
-          )}
-
           {activeMenu === 'manajemen_akun' && (
             <AdminManajemenAkunSection 
               students={students} 
@@ -2974,6 +2970,10 @@ function Admin() {
 
           {activeMenu === 'tabungan_siswa' && (
             <TabunganSiswaSection session={session} activeTa={activeTa} mode="admin" />
+          )}
+
+          {activeMenu === 'kas_kelas' && (
+            <KasKelasSection session={session} activeTa={activeTa} mode="admin" />
           )}
 
           {activeMenu === 'tagihan_spp' && (

@@ -203,6 +203,11 @@ export default function CirrusGuruSidebar({
       label: 'Tabungan Siswa',
       icon: 'wallet',
     },
+    (isAdminUser || fitur.has('kelola_presensi_sekolah') || session.kelas?.length > 0) && {
+      id: 'kas_kelas',
+      label: 'Kas Kelas',
+      icon: 'wallet',
+    },
   ].filter(Boolean)
 
   const cbtItems = canAccessCbt

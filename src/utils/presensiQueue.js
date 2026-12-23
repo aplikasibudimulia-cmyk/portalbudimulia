@@ -291,20 +291,6 @@ async function triggerNotifications(item, selfieUrl) {
       targetMenu: 'PRESENSI',
       data: { tag: `presensi-${item.siswa_nisn}-${item.tipe}`, tipe: item.tipe }
     }).catch(err => console.warn('[PresensiQueue FCM] Error:', err))
-
-    // 3. Webhook LINE Notify (pakai supabase.functions.invoke agar header x-client-info / ebm_token ikut terkirim)
-    supabase.functions.invoke('line-notify', {
-      body: {
-        nisn: item.siswa_nisn,
-        nama: item.nama_lengkap,
-        kelas: item.kelas,
-        status: item.status,
-        waktu: item.waktu,
-        tipe: item.tipe,
-        fotoUrl: selfieUrl,
-        keterangan: item.keterangan || '-'
-      }
-    }).catch(err => console.warn('[PresensiQueue LINE] Error:', err))
   } catch (err) {
     console.warn('[PresensiQueue] Gagal kirim notifikasi background:', err)
   }

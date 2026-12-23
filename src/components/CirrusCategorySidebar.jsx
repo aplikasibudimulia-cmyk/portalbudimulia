@@ -139,6 +139,7 @@ export default function CirrusCategorySidebar({
         { id: 'kartu_ujian', label: 'Kartu Ujian', icon: 'exam-card' },
         { id: 'jadwal_pelajaran', label: 'Jadwal Pelajaran', icon: 'calendar' },
         { id: 'tabungan_siswa', label: 'Tabungan Siswa', icon: 'wallet' },
+        { id: 'kas_kelas', label: 'Kas Kelas', icon: 'credit-card' },
         { id: 'tagihan_spp', label: 'Tagihan & SPP Siswa', icon: 'credit-card' },
         { id: 'log_aktivitas', label: 'Log Aktivitas', icon: 'activity' },
       ],
@@ -219,7 +220,6 @@ export default function CirrusCategorySidebar({
       items: [
         { id: 'manajemen_role', label: 'Manajemen Role', icon: 'shield' },
         { id: 'konfigurasi', label: 'Pengaturan Sistem', icon: 'cog' },
-        { id: 'line_config', label: 'Notifikasi LINE', icon: 'bot' },
         {
           id: '__action_font',
           label: `Font: ${fontLabel}`,

@@ -124,63 +124,7 @@ export default function DataPresensiSiswaSection({ session, activeTa, isFullScre
   }, [isUnlocked, sesiAktif, presensiData, activeTipe])
 
   const [isSaving, setIsSaving] = useState(false)
-  const [sendingLineNisn, setSendingLineNisn] = useState(null)
   const { requestConfirm, ConfirmModalComponent } = useConfirm()
-
-  const handleKirimNotifLineSiswa = async (student) => {
-    const pd = presensiData[student.nisn]?.[activeTipe]
-    if (!pd || !pd.status) {
-      alert(`Siswa ${student.nama_lengkap} belum memiliki status presensi ${activeTipe} hari ini.`)
-      return
-    }
-
-    const rec = presensiHariIni.find(r => r.siswa_nisn === student.nisn && r.tipe === activeTipe)
-    let jamStr = pd.time || rec?.waktu
-    if (!jamStr && rec?.created_at) {
-      try {
-        jamStr = new Date(rec.created_at).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jakarta' }).replace('.', ':')
-      } catch { }
-    }
-    if (!jamStr) {
-      jamStr = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jakarta' }).replace('.', ':')
-    }
-
-    setSendingLineNisn(student.nisn)
-    try {
-      const supabaseUrl = import.meta.env.VITE_SUPABASE_URL
-      const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY
-
-      const res = await fetch(`${supabaseUrl}/functions/v1/line-notify`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${supabaseAnonKey}`,
-          'apikey': supabaseAnonKey,
-        },
-        body: JSON.stringify({
-          nisn: student.nisn,
-          nama: student.nama_lengkap,
-          kelas: student.kelas || selectedKelas || '-',
-          status: pd.status,
-          waktu: jamStr,
-          tipe: activeTipe,
-          fotoUrl: pd.selfie_url || rec?.selfie_url || null,
-          keterangan: rec?.keterangan || '-'
-        }),
-      })
-
-      const data = await res.json().catch(() => null)
-      if (res.ok && data?.success) {
-        alert(`✅ Notifikasi LINE (${activeTipe.toUpperCase()}) berhasil dikirimkan ke HP orang tua dari ${student.nama_lengkap}!`)
-      } else {
-        alert(`⚠️ Gagal mengirim notifikasi LINE: ${data?.reason || data?.error || 'Tidak ada penautan LINE aktif atau token belum diset.'}`)
-      }
-    } catch (err) {
-      alert(`❌ Terjadi kesalahan saat mengirim notifikasi LINE: ${err.message}`)
-    } finally {
-      setSendingLineNisn(null)
-    }
-  }
 
   useEffect(() => {
     fetchDashboardData()
@@ -2752,19 +2696,6 @@ export default function DataPresensiSiswaSection({ session, activeTa, isFullScre
                                 </div>
                               </div>
                             </div>
-
-                            {status && (
-                              <button
-                                type="button"
-                                onClick={() => handleKirimNotifLineSiswa(s)}
-                                disabled={sendingLineNisn === s.nisn}
-                                style={isDark ? { backgroundColor: '#163D3B', color: '#5EEAD4' } : { backgroundColor: '#7AE582', color: '#0F172A' }}
-                                className="px-2.5 py-1 rounded-xl text-[10px] font-black shrink-0 shadow-xs active:scale-95 disabled:opacity-50 cursor-pointer"
-                                title="Kirim kartu notifikasi LINE"
-                              >
-                                {sendingLineNisn === s.nisn ? '...' : '📱 LINE'}
-                              </button>
-                            )}
                           </div>
 
                           {/* Kendala Bar jika ada */}
@@ -2987,21 +2918,10 @@ export default function DataPresensiSiswaSection({ session, activeTa, isFullScre
                                   )
                                 })()}
 
-                                {!presensiData[s.nisn]?.[activeTipe]?.status ? (
+                                {!presensiData[s.nisn]?.[activeTipe]?.status && (
                                   <span className={`ml-1.5 px-2 py-0.5 rounded-lg text-[10px] font-bold shrink-0 ${isDark ? 'bg-[#2a2a2a] text-slate-400' : 'bg-slate-100 text-slate-500'}`}>
                                     Belum
                                   </span>
-                                ) : (
-                                  <button
-                                    type="button"
-                                    onClick={() => handleKirimNotifLineSiswa(s)}
-                                    disabled={sendingLineNisn === s.nisn}
-                                    style={isDark ? { backgroundColor: '#163D3B', color: '#5EEAD4' } : { backgroundColor: '#7AE582', color: '#0F172A' }}
-                                    className="ml-1.5 px-2.5 py-1 rounded-xl text-[10px] font-black transition hover:brightness-95 shrink-0 shadow-xs active:scale-95 disabled:opacity-50 cursor-pointer"
-                                    title="Kirim ulang kartu notifikasi LINE ke HP Orang Tua siswa ini"
-                                  >
-                                    {sendingLineNisn === s.nisn ? '...' : '📱 Kirim LINE'}
-                                  </button>
                                 )}
                               </div>
                             </div>

@@ -1045,28 +1045,6 @@ export default function SiswaPresensiSection({ studentData }) {
         data: { tag: `presensi-${nisn}-${tipe}`, tipe }
       }).catch(err => console.warn('[FCM Presensi] Send error:', err))
 
-      // 4. Kirim LINE Push Notification via Supabase Edge Function line-notify
-      if (supabaseUrl && supabaseAnonKey) {
-        fetch(`${supabaseUrl}/functions/v1/line-notify`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${supabaseAnonKey}`,
-            'apikey': supabaseAnonKey,
-          },
-          body: JSON.stringify({
-            nisn,
-            nama: namaLengkap,
-            kelas,
-            status,
-            waktu,
-            tipe,
-            fotoUrl: selfieUrl,
-            keterangan: lokasi || '-'
-          }),
-        }).catch(err => console.warn('[line-notify] Fetch error:', err))
-      }
-
     } catch (err) {
       console.warn('Gagal kirim notif ke orangtua:', err)
     }

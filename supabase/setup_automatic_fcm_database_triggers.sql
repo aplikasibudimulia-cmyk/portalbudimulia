@@ -43,7 +43,7 @@ BEGIN
 
     -- Kirim HTTP POST ke Edge Function notify-ortu secara asynchronous
     PERFORM extensions.http_post(
-        url := 'https://ngdepacckohoxemlauhd.supabase.co/functions/v1/notify-ortu',
+        url := 'https://ftnmlsuwevctifxdqtkb.supabase.co/functions/v1/notify-ortu',
         headers := jsonb_build_object(
             'Content-Type', 'application/json',
             'apikey', 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im5nZGVwYWNja29ob3hlbWxhdWhkIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Mzg1MDk3ODMsImV4cCI6MjA1NDA4NTc4M30.vG_fJ8q54x-Q_mD3c4Z9Gk2o9r-M_v_k2l_v'
@@ -91,7 +91,7 @@ BEGIN
         LIMIT 1;
 
         PERFORM extensions.http_post(
-            url := 'https://ngdepacckohoxemlauhd.supabase.co/functions/v1/notify-tabungan',
+            url := 'https://ftnmlsuwevctifxdqtkb.supabase.co/functions/v1/notify-tabungan',
             headers := jsonb_build_object(
                 'Content-Type', 'application/json',
                 'apikey', 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im5nZGVwYWNja29ob3hlbWxhdWhkIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Mzg1MDk3ODMsImV4cCI6MjA1NDA4NTc4M30.vG_fJ8q54x-Q_mD3c4Z9Gk2o9r-M_v_k2l_v'

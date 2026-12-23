@@ -340,42 +340,12 @@ export function isNotifGranted() {
 export async function dispatchDualNotification({
   title,
   body,
-  siswaData = null,
   options = {}
 }) {
   try {
     showLocalNotif(title, body, options)
   } catch (e) {
     console.warn('[DualNotif] In-App Notif Error:', e)
-  }
-
-  if (siswaData?.nisn) {
-    try {
-      const supabaseUrl = import.meta.env.VITE_SUPABASE_URL
-      const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY
-      if (supabaseUrl && supabaseAnonKey) {
-        fetch(`${supabaseUrl}/functions/v1/line-notify`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${supabaseAnonKey}`,
-            'apikey': supabaseAnonKey,
-          },
-          body: JSON.stringify({
-            nisn: siswaData.nisn,
-            nama: siswaData.nama,
-            kelas: siswaData.kelas,
-            status: siswaData.status,
-            waktu: siswaData.waktu,
-            tipe: siswaData.tipe,
-            fotoUrl: siswaData.fotoUrl,
-            keterangan: siswaData.keterangan || '-'
-          }),
-        }).catch(err => console.warn('[DualNotif] LINE Notify Fetch Error:', err))
-      }
-    } catch (e) {
-      console.warn('[DualNotif] LINE Notif Error:', e)
-    }
   }
 }
 

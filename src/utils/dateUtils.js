@@ -63,7 +63,7 @@ export function updateServerTimeOffset(dateHeader, roundTripMs = 0) {
 export async function syncServerTime() {
   try {
     const start = Date.now()
-    const url = import.meta.env.VITE_SUPABASE_URL || 'https://ngdepacckohoxemlauhd.supabase.co'
+    const url = import.meta.env.VITE_SUPABASE_URL || 'https://ftnmlsuwevctifxdqtkb.supabase.co'
     const key = import.meta.env.VITE_SUPABASE_ANON_KEY
     const headers = {}
     if (key) {

@@ -359,17 +359,6 @@ export default function PresensiManualSiswa({ isSusulanMode = false }) {
         targetMenu: 'PRESENSI',
         data: { tag: `presensi-ortu-${nisn}-${tipe}` }
       }).catch(err => console.warn('[FCM Presensi Manual] Send error:', err))
-
-      // 4. Edge functions & webhook
-      const supabaseUrl = import.meta.env.VITE_SUPABASE_URL
-      const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY
-      if (supabaseUrl && supabaseAnonKey) {
-        fetch(`${supabaseUrl}/functions/v1/line-notify`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${supabaseAnonKey}`, 'apikey': supabaseAnonKey },
-          body: JSON.stringify({ nisn, nama: namaLengkap, kelas, status, waktu, tipe, fotoUrl: selfieUrl, keterangan: 'Presensi Manual di Meja Piket' })
-        }).catch(() => {})
-      }
     } catch (e) {
       console.warn('[notifyOrangTua] Error:', e)
     }

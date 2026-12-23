@@ -9,6 +9,7 @@ import { Capacitor } from '@capacitor/core'
 import { sendWhatsAppMessage } from '../utils/whatsappHelper'
 import { recordAdminAccessAttempt, detectMaliciousPayload } from '../utils/geoTracker'
 import ThemeModeToggle from '../components/ThemeModeToggle'
+import ForgotPasswordWaModal, { hasPendingPasswordReset } from '../components/ForgotPasswordWaModal'
 // bcrypt diverifikasi server-side via fn_login RPC (tidak perlu di browser)
 
 
@@ -22,10 +23,12 @@ function Login() {
       return {
         u: params.get('u')?.trim() || '',
         p: params.get('p')?.trim() || '',
-        r: params.get('r')?.trim() || ''
+        r: params.get('r')?.trim() || '',
+        reset_id: params.get('reset_id')?.trim() || '',
+        otp: params.get('otp')?.trim() || ''
       }
     } catch (e) {
-      return { u: '', p: '', r: '' }
+      return { u: '', p: '', r: '', reset_id: '', otp: '' }
     }
   }
 
@@ -42,6 +45,24 @@ function Login() {
   const [loading, setLoading] = useState(false)
   const [notification, setNotification] = useState(null)
   const [showPassword, setShowPassword] = useState(false)
+  const [magicResetParams, setMagicResetParams] = useState(() => {
+    if (initialParams.reset_id && initialParams.otp) {
+      return { request_id: initialParams.reset_id, otp: initialParams.otp }
+    }
+    return null
+  })
+  const [showForgotModal, setShowForgotModal] = useState(() =>
+    Boolean((initialParams.reset_id && initialParams.otp) || hasPendingPasswordReset())
+  )
+
+  // Bersihkan parameter reset_id & otp dari URL bar agar tidak tertinggal di history browser
+  useEffect(() => {
+    if (initialParams.reset_id && initialParams.otp && typeof window !== 'undefined') {
+      try {
+        window.history.replaceState({}, document.title, window.location.pathname)
+      } catch {}
+    }
+  }, [])
 
   // Saved Accounts / Quick Login Switcher
   const [savedAccounts, setSavedAccounts] = useState(() => loadAccounts())
@@ -272,6 +293,13 @@ function Login() {
           if (!rawUrl) return
           try {
             const urlObj = new URL(rawUrl)
+            const resetId = urlObj.searchParams.get('reset_id')?.trim()
+            const resetOtp = urlObj.searchParams.get('otp')?.trim()
+            if (resetId && resetOtp) {
+              setMagicResetParams({ request_id: resetId, otp: resetOtp })
+              setShowForgotModal(true)
+              return
+            }
             const u = urlObj.searchParams.get('u')?.trim()
             const p = urlObj.searchParams.get('p')?.trim()
             const r = urlObj.searchParams.get('r')?.trim()?.toLowerCase()
@@ -913,7 +941,36 @@ function Login() {
             >
               {loading ? 'Memproses...' : 'Masuk ke Sistem'}
             </button>
+
+            <div className="text-center pt-1">
+              <button
+                type="button"
+                onClick={() => setShowForgotModal(true)}
+                className="text-xs font-bold text-indigo-600 hover:text-indigo-800 hover:underline transition-colors cursor-pointer"
+              >
+                Lupa Password / Kode Akses? Reset via WhatsApp
+              </button>
+            </div>
           </form>
+
+          <ForgotPasswordWaModal
+            isOpen={showForgotModal}
+            onClose={() => { setShowForgotModal(false); setMagicResetParams(null) }}
+            initialRole={loginRole}
+            initialMagicReset={magicResetParams}
+            onSuccessReset={(info) => {
+              setMagicResetParams(null)
+              if (info?.role === 'orang_tua') setLoginRole('Orang Tua')
+              else if (info?.role === 'guru') setLoginRole('Guru / Staff')
+              else setLoginRole('Siswa')
+              if (info?.username) setUsername(info.username)
+              setPassword('')
+              setNotification({
+                type: 'success',
+                message: 'Password berhasil diperbarui! Silakan login dengan password baru Anda.'
+              })
+            }}
+          />
 
           {/* Akun Tersimpan di HP Ini (Quick Switcher) */}
           {savedAccounts.length > 0 && (
