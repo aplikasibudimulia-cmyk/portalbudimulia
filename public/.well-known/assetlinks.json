@@ -1,0 +1,17 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls",
+      "delegate_permission/common.get_login_creds"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.ebudimulia.portal",
+      "sha256_cert_fingerprints": [
+        "B6:B2:55:F8:3C:67:31:58:F8:EA:16:EB:52:2F:1C:5B:28:94:EC:46:78:2C:60:86:9D:90:92:35:1B:69:CF:F4",
+        "9F:39:79:F6:3A:51:77:B8:28:79:E1:A5:81:C1:EC:95:2E:38:CA:48:65:5F:32:3C:6F:D9:95:C0:9D:CA:D4:E4",
+        "68:9B:39:9D:DB:79:1F:F9:38:84:2A:D0:15:5E:82:69:6B:01:39:FA:7F:08:05:5D:DC:0E:F4:38:5D:E1:86:3B"
+      ]
+    }
+  }
+]
