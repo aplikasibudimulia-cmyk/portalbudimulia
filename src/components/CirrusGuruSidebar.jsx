@@ -107,6 +107,7 @@ export default function CirrusGuruSidebar({
   canAccessCbt,
   showCalendarGuru,
   showTabunganWaliKelas,
+  showKasKelasWaliKelas = true,
   currentFont,
   cycleFont,
   isNativeFullScreen,
@@ -203,7 +204,9 @@ export default function CirrusGuruSidebar({
       label: 'Tabungan Siswa',
       icon: 'wallet',
     },
-    (isAdminUser || fitur.has('kelola_presensi_sekolah') || session.kelas?.length > 0) && {
+    (isAdminUser ||
+      (showKasKelasWaliKelas !== false &&
+        (fitur.has('kelola_presensi_sekolah') || session.kelas?.length > 0))) && {
       id: 'kas_kelas',
       label: 'Kas Kelas',
       icon: 'wallet',

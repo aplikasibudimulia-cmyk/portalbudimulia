@@ -555,7 +555,8 @@ function Dashboard() {
           kartuPelajar: true,
           kalender: true,
           tabunganOrtuSiswa: true,
-          tabunganWaliKelas: true
+          tabunganWaliKelas: true,
+          kasKelasSiswa: true
         }
         list.forEach(p => {
           if (p.setting_key === 'show_feature_presensi') cfg.presensi = p.setting_value === 'true'
@@ -563,6 +564,7 @@ function Dashboard() {
           if (p.setting_key === 'show_feature_poin') cfg.poin = p.setting_value === 'true'
           if (p.setting_key === 'show_tabungan_ortu_siswa') cfg.tabunganOrtuSiswa = p.setting_value === 'true'
           if (p.setting_key === 'show_tabungan_wali_kelas') cfg.tabunganWaliKelas = p.setting_value === 'true'
+          if (p.setting_key === 'show_kas_kelas_siswa') cfg.kasKelasSiswa = p.setting_value === 'true'
           if (p.setting_key === 'show_poin_total') cfg.poinTotal = p.setting_value === 'true'
           if (p.setting_key === 'show_poin_negatif') cfg.poinNegatif = p.setting_value === 'true'
           if (p.setting_key === 'show_poin_positif') cfg.poinPositif = p.setting_value === 'true'
@@ -843,6 +845,7 @@ function Dashboard() {
         jadwal: true,
         tabunganOrtuSiswa: true,
         tabunganWaliKelas: true,
+        kasKelasSiswa: true,
         jadwalSemester: '2',
         kartuPelajar: true
       }
@@ -859,6 +862,7 @@ function Dashboard() {
         if (p.setting_key === 'show_feature_poin') newShowFeature.poin = p.setting_value === 'true'
         if (p.setting_key === 'show_tabungan_ortu_siswa') newShowFeature.tabunganOrtuSiswa = p.setting_value === 'true'
         if (p.setting_key === 'show_tabungan_wali_kelas') newShowFeature.tabunganWaliKelas = p.setting_value === 'true'
+        if (p.setting_key === 'show_kas_kelas_siswa') newShowFeature.kasKelasSiswa = p.setting_value === 'true'
         if (p.setting_key === 'show_poin_total') newShowFeature.poinTotal = p.setting_value === 'true'
         if (p.setting_key === 'show_poin_negatif') newShowFeature.poinNegatif = p.setting_value === 'true'
         if (p.setting_key === 'show_poin_positif') newShowFeature.poinPositif = p.setting_value === 'true'
@@ -937,10 +941,13 @@ function Dashboard() {
     if ((selectedType === 'TABUNGAN' || selectedType === 'INPUT_TABUNGAN') && showFeatureConfig.tabunganOrtuSiswa === false) {
       setSelectedType(null)
     }
+    if (selectedType === 'KAS_KELAS' && showFeatureConfig.kasKelasSiswa === false) {
+      setSelectedType(null)
+    }
     if (selectedType === 'KARTU_PELAJAR' && showFeatureConfig.kartuPelajar === false) {
       setSelectedType(null)
     }
-  }, [selectedType, showFeatureConfig.tabunganOrtuSiswa, showFeatureConfig.kartuPelajar])
+  }, [selectedType, showFeatureConfig.tabunganOrtuSiswa, showFeatureConfig.kasKelasSiswa, showFeatureConfig.kartuPelajar])
 
   const fetchNotifCount = async () => {
     if (!studentData) return
@@ -1248,6 +1255,8 @@ function Dashboard() {
           poinKatalog: true, 
           kalender: true,
           jadwal: true,
+          tabunganOrtuSiswa: true,
+          kasKelasSiswa: true,
           jadwalSemester: '2',
           kartuPelajar: true
         }
@@ -1264,6 +1273,7 @@ function Dashboard() {
           if (p.setting_key === 'show_feature_poin') newShowFeature.poin = p.setting_value === 'true'
           if (p.setting_key === 'show_tabungan_ortu_siswa') newShowFeature.tabunganOrtuSiswa = p.setting_value === 'true'
           if (p.setting_key === 'show_tabungan_wali_kelas') newShowFeature.tabunganWaliKelas = p.setting_value === 'true'
+          if (p.setting_key === 'show_kas_kelas_siswa') newShowFeature.kasKelasSiswa = p.setting_value === 'true'
           if (p.setting_key === 'show_poin_total') newShowFeature.poinTotal = p.setting_value === 'true'
           if (p.setting_key === 'show_poin_negatif') newShowFeature.poinNegatif = p.setting_value === 'true'
           if (p.setting_key === 'show_poin_positif') newShowFeature.poinPositif = p.setting_value === 'true'
@@ -1327,6 +1337,11 @@ function Dashboard() {
         }
         if (payload?.payload?.key === 'show_tabungan_wali_kelas') {
           setShowFeatureConfig(prev => ({ ...prev, tabunganWaliKelas: payload.payload.value }))
+        }
+      })
+      .on('broadcast', { event: 'toggle_kas_kelas_feature' }, (payload) => {
+        if (payload?.payload?.key === 'show_kas_kelas_siswa') {
+          setShowFeatureConfig(prev => ({ ...prev, kasKelasSiswa: payload.payload.value }))
         }
       })
       .subscribe()
@@ -1809,6 +1824,7 @@ function Dashboard() {
               )}
 
               {/* Kas Kelas (Semua Siswa Read-Only, Petugas Bendahara Kas Full Kelola) */}
+              {showFeatureConfig.kasKelasSiswa !== false && (
               <button
                 onClick={() => { setSelectedType('KAS_KELAS'); setSidebarOpen(false) }}
                 title={isBendaharaKas ? `Kas Kelas ${bendaharaKasKelas || ''} (Petugas Bendahara)` : 'Kas Kelas'}
@@ -1831,6 +1847,7 @@ function Dashboard() {
                   </div>
                 )}
               </button>
+              )}
 
               {/* Menu Khusus Bendahara Kelas (Hanya untuk Siswa yang Bertugas & Jika Fitur Aktif) */}
               {isBendahara && showFeatureConfig.tabunganOrtuSiswa !== false && (
@@ -3092,7 +3109,7 @@ function Dashboard() {
                 isActive: selectedType === 'TABUNGAN',
                 onClick: () => setSelectedType('TABUNGAN'),
               },
-              {
+              showFeatureConfig.kasKelasSiswa !== false && {
                 id: 'KAS_KELAS',
                 label: isBendaharaKas ? `Kas Kelas (Petugas)` : 'Kas Kelas',
                 icon: 'wallet',

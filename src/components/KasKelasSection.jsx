@@ -163,6 +163,66 @@ export default function KasKelasSection({
   const [lightboxImg, setLightboxImg] = useState(null)
   const [busyNisn, setBusyNisn] = useState(null)
 
+  // Admin Feature Visibility Toggles (persis seperti Tabungan Siswa)
+  const [showKasSiswa, setShowKasSiswa] = useState(true)
+  const [showKasWaliKelas, setShowKasWaliKelas] = useState(true)
+  const [isTogglingSettings, setIsTogglingSettings] = useState(false)
+
+  const fetchKasVisibilitySettings = useCallback(async () => {
+    if (mode !== 'admin') return
+    try {
+      const { data } = await supabase
+        .from('pengaturan_sekolah')
+        .select('setting_key, setting_value')
+        .in('setting_key', ['show_kas_kelas_siswa', 'show_kas_kelas_wali_kelas'])
+      if (data) {
+        data.forEach(item => {
+          if (item.setting_key === 'show_kas_kelas_siswa') setShowKasSiswa(item.setting_value === 'true')
+          if (item.setting_key === 'show_kas_kelas_wali_kelas') setShowKasWaliKelas(item.setting_value === 'true')
+        })
+      }
+    } catch (err) {
+      console.error('[KasKelas] fetchKasVisibilitySettings err:', err)
+    }
+  }, [mode])
+
+  useEffect(() => {
+    fetchKasVisibilitySettings()
+  }, [fetchKasVisibilitySettings])
+
+  const handleToggleKasVisibility = async (key, currentVal) => {
+    const newValue = !currentVal
+    setIsTogglingSettings(true)
+    if (key === 'show_kas_kelas_siswa') setShowKasSiswa(newValue)
+    if (key === 'show_kas_kelas_wali_kelas') setShowKasWaliKelas(newValue)
+    try {
+      supabase.channel('ebudimulia-global-settings-broadcast').send({
+        type: 'broadcast',
+        event: 'toggle_kas_kelas_feature',
+        payload: { key, value: newValue }
+      })
+
+      const { error } = await supabase
+        .from('pengaturan_sekolah')
+        .upsert({
+          setting_key: key,
+          setting_value: String(newValue),
+          updated_at: new Date().toISOString()
+        }, { onConflict: 'setting_key' })
+      if (error) throw error
+
+      showToast(
+        'success',
+        `Menu Kas Kelas untuk ${key === 'show_kas_kelas_siswa' ? 'Siswa' : 'Wali Kelas'} berhasil ${newValue ? 'DITAMPILKAN' : 'DISEMBUNYIKAN'}.`
+      )
+    } catch (err) {
+      showToast('error', err.message || 'Gagal mengubah pengaturan visibilitas.')
+      fetchKasVisibilitySettings()
+    } finally {
+      setIsTogglingSettings(false)
+    }
+  }
+
   const initialClassSetRef = useRef(false)
   const toastTimerRef = useRef(null)
 
@@ -1456,6 +1516,63 @@ export default function KasKelasSection({
           </div>
         </div>
       </div>
+
+      {/* Panel Admin: Toggle Hide/Unhide Menu Kas Kelas (Siswa & Wali Kelas) */}
+      {mode === 'admin' && (
+        <div className={`rounded-2xl border p-4 grid grid-cols-1 md:grid-cols-2 gap-3 ${cardCls}`}>
+          <div className={`flex items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 ${subCardCls}`}>
+            <div className="min-w-0">
+              <p className="text-xs font-extrabold">Tampilkan di Portal Siswa</p>
+              <p className={`text-[11px] ${mutedTextCls}`}>
+                Status: {showKasSiswa
+                  ? <span className="text-emerald-600 dark:text-emerald-400 font-extrabold">🟢 DITAMPILKAN</span>
+                  : <span className="text-rose-600 dark:text-rose-400 font-extrabold">🔴 DISEMBUNYIKAN</span>}
+              </p>
+            </div>
+            <button
+              type="button"
+              disabled={isTogglingSettings}
+              onClick={() => handleToggleKasVisibility('show_kas_kelas_siswa', showKasSiswa)}
+              className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 disabled:opacity-50 ${
+                showKasSiswa ? 'bg-emerald-600' : 'bg-slate-400'
+              }`}
+              title="Toggle menu Kas Kelas di Siswa"
+            >
+              <span
+                className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow transition duration-200 ${
+                  showKasSiswa ? 'translate-x-5' : 'translate-x-0'
+                }`}
+              />
+            </button>
+          </div>
+
+          <div className={`flex items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 ${subCardCls}`}>
+            <div className="min-w-0">
+              <p className="text-xs font-extrabold">Tampilkan di Portal Wali Kelas</p>
+              <p className={`text-[11px] ${mutedTextCls}`}>
+                Status: {showKasWaliKelas
+                  ? <span className="text-emerald-600 dark:text-emerald-400 font-extrabold">🟢 DITAMPILKAN</span>
+                  : <span className="text-rose-600 dark:text-rose-400 font-extrabold">🔴 DISEMBUNYIKAN</span>}
+              </p>
+            </div>
+            <button
+              type="button"
+              disabled={isTogglingSettings}
+              onClick={() => handleToggleKasVisibility('show_kas_kelas_wali_kelas', showKasWaliKelas)}
+              className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 disabled:opacity-50 ${
+                showKasWaliKelas ? 'bg-emerald-600' : 'bg-slate-400'
+              }`}
+              title="Toggle menu Kas Kelas di Wali Kelas"
+            >
+              <span
+                className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow transition duration-200 ${
+                  showKasWaliKelas ? 'translate-x-5' : 'translate-x-0'
+                }`}
+              />
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* 4 Summary Metric Cards — di luar .cirrus-sky-hero agar kontras teks tajam di Light & Dark Mode */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">

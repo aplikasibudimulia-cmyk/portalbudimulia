@@ -1350,34 +1350,42 @@ export default function DashboardGuru() {
     }
   }, [navigate])
 
-  // Realtime Tabungan Feature Toggle for Wali Kelas
+  // Realtime Tabungan & Kas Kelas Feature Toggle for Wali Kelas
   const [showTabunganWaliKelas, setShowTabunganWaliKelas] = useState(true)
+  const [showKasKelasWaliKelas, setShowKasKelasWaliKelas] = useState(true)
 
   const fetchTabunganWaliKelasSetting = async () => {
     try {
       const { data } = await supabase
         .from('pengaturan_sekolah')
-        .select('setting_value')
-        .eq('setting_key', 'show_tabungan_wali_kelas')
-        .maybeSingle()
+        .select('setting_key, setting_value')
+        .in('setting_key', ['show_tabungan_wali_kelas', 'show_kas_kelas_wali_kelas'])
       if (data) {
-        setShowTabunganWaliKelas(data.setting_value === 'true')
+        data.forEach(item => {
+          if (item.setting_key === 'show_tabungan_wali_kelas') setShowTabunganWaliKelas(item.setting_value === 'true')
+          if (item.setting_key === 'show_kas_kelas_wali_kelas') setShowKasKelasWaliKelas(item.setting_value === 'true')
+        })
       }
     } catch (e) {
-      console.error('Error fetching tabungan setting:', e)
+      console.error('Error fetching tabungan/kas setting:', e)
     }
   }
 
   useEffect(() => {
     fetchTabunganWaliKelasSetting()
 
-    const settingsChannel = supabase.channel('guru-global-settings-channel')
+    const settingsChannel = supabase.channel('ebudimulia-global-settings-broadcast')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'pengaturan_sekolah' }, () => {
         fetchTabunganWaliKelasSetting()
       })
       .on('broadcast', { event: 'toggle_tabungan_feature' }, (payload) => {
         if (payload?.payload?.key === 'show_tabungan_wali_kelas') {
           setShowTabunganWaliKelas(payload.payload.value)
+        }
+      })
+      .on('broadcast', { event: 'toggle_kas_kelas_feature' }, (payload) => {
+        if (payload?.payload?.key === 'show_kas_kelas_wali_kelas') {
+          setShowKasKelasWaliKelas(payload.payload.value)
         }
       })
       .subscribe()
@@ -1497,6 +1505,9 @@ export default function DashboardGuru() {
     if (!isAdminUser && showTabunganWaliKelas === false && activeMenu === 'tabungan_siswa') {
       setActiveMenu('dashboard')
     }
+    if (!isAdminUser && showKasKelasWaliKelas === false && activeMenu === 'kas_kelas') {
+      setActiveMenu('dashboard')
+    }
     if ((activeMenu === 'leger_nilai' || activeMenu === 'master_leger') && !isKurikulumUser) {
       setActiveMenu('dashboard')
     }
@@ -1506,7 +1517,7 @@ export default function DashboardGuru() {
     if (activeMenu === 'rapor_siswa' && !canAccessRapor) {
       setActiveMenu('dashboard')
     }
-  }, [session, isAdminUser, showTabunganWaliKelas, activeMenu, isKurikulumUser, canAccessEkskul, ekskulAccessChecked, canAccessRapor])
+  }, [session, isAdminUser, showTabunganWaliKelas, showKasKelasWaliKelas, activeMenu, isKurikulumUser, canAccessEkskul, ekskulAccessChecked, canAccessRapor])
 
   // Pengecekan Hak Akses CBT Guru & Pengawas (Mode Rilis Publik vs Whitelist Tester)
   useEffect(() => {
@@ -2384,6 +2395,7 @@ export default function DashboardGuru() {
           canAccessCbt={canAccessCbt}
           showCalendarGuru={showCalendarGuru}
           showTabunganWaliKelas={showTabunganWaliKelas}
+          showKasKelasWaliKelas={showKasKelasWaliKelas}
           currentFont={currentFont}
           cycleFont={cycleFont}
           isNativeFullScreen={isNativeFullScreen}
