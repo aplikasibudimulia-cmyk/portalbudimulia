@@ -52,6 +52,44 @@ function pruneExpiredQueueItems(queue) {
   return { cleaned, removedCount }
 }
 
+function isInvalidQrError(err) {
+  const raw = (err && (err.message || err.details)) || String(err || '')
+  return /INVALID_QR_TOKEN|qr code tidak valid|qr code sudah kadaluarsa/i.test(raw)
+}
+
+/**
+ * Verifikasi token QR di sisi server (ZERO client-side secret/bypass).
+ * - mode 'online': wajib masih aktif (expires_at > now()) via fn_verify_qr_token
+ * - mode 'sync': wajib pernah diterbitkan TV sekolah pada tanggal p_tanggal via fn_verify_qr_token_for_sync
+ * Return: { valid: true } | { valid: false, definitive: true } | { valid: false, definitive: false } (network error)
+ */
+async function verifyQrTokenOnServer(token, tanggal, mode = 'online') {
+  const cleanToken = typeof token === 'string' ? token.trim() : ''
+  if (!cleanToken) return { valid: false, definitive: true }
+
+  if (mode === 'sync') {
+    const { data, error } = await supabase.rpc('fn_verify_qr_token_for_sync', {
+      p_token: cleanToken,
+      p_tanggal: tanggal
+    })
+    if (!error && typeof data === 'boolean') {
+      return { valid: data, definitive: true }
+    }
+    // Fallback jika SQL patch fn_verify_qr_token_for_sync belum dijalankan di Supabase
+    const fallback = await supabase.rpc('fn_verify_qr_token', { p_token: cleanToken })
+    if (!fallback.error && typeof fallback.data === 'boolean') {
+      return { valid: fallback.data, definitive: true }
+    }
+    return { valid: false, definitive: false }
+  }
+
+  const { data, error } = await supabase.rpc('fn_verify_qr_token', { p_token: cleanToken })
+  if (!error && typeof data === 'boolean') {
+    return { valid: data, definitive: true }
+  }
+  return { valid: false, definitive: false }
+}
+
 async function upsertPresensiWithAutoRefresh(payload) {
   let { error } = await supabase.from('presensi_harian').upsert(payload, { onConflict: 'tanggal,siswa_nisn,tipe' })
   if (error && isAuthOrRlsError(error)) {
@@ -293,6 +331,7 @@ export async function submitPresensiDirectOrQueue(item, timeoutMs = 12000) {
     waktu: item.waktu || '07:00',
     metode: item.metode || 'qr_scan',
     keterangan: item.keterangan || '',
+    qr_token: item.qr_token || null,
     selfieBlob: item.selfieBlob || null,
     selfiePreview: item.selfiePreview || null,
     selfieUrl: item.selfieUrl || null,
@@ -306,6 +345,25 @@ export async function submitPresensiDirectOrQueue(item, timeoutMs = 12000) {
   // Selalu coba kirim langsung (navigator.onLine tidak akurat di WebView HP)
   if (true) {
     try {
+      // 0. WAJIB verifikasi token QR di sisi server jika metode = qr_scan
+      if (queueItem.metode === 'qr_scan') {
+        const qrCheck = await withTimeout(
+          verifyQrTokenOnServer(queueItem.qr_token, queueItem.tanggal, 'online'),
+          timeoutMs
+        )
+        if (!qrCheck.valid && qrCheck.definitive) {
+          return {
+            success: false,
+            isServerSynced: false,
+            error: 'QR Code tidak valid atau sudah kadaluarsa. Silakan scan ulang QR terbaru dari TV sekolah.',
+            queueItem
+          }
+        }
+        if (!qrCheck.valid && !qrCheck.definitive) {
+          throw new Error('TIMEOUT_SERVER')
+        }
+      }
+
       // 1. FAST DIRECT UPSERT KE SUPABASE DENGAN TIMEOUT + AUTO REFRESH TOKEN
       const upsertPromise = upsertPresensiWithAutoRefresh({
         tanggal: queueItem.tanggal,
@@ -429,6 +487,21 @@ export async function processPresensiQueue() {
 
     for (const item of pendingItems) {
       try {
+        // 0. KHUSUS OFFLINE SYNC QR: Server WAJIB memverifikasi bahwa token benar-benar
+        // pernah diterbitkan oleh TV sekolah pada hari tersebut (ANTI-QR PALSU PYTHON!)
+        if (item.metode === 'qr_scan') {
+          const qrCheck = await withTimeout(
+            verifyQrTokenOnServer(item.qr_token, item.tanggal, 'sync'),
+            12000
+          )
+          if (!qrCheck.valid && qrCheck.definitive) {
+            throw new Error('INVALID_QR_TOKEN: QR Code tidak sah atau tidak pernah diterbitkan oleh TV sekolah.')
+          }
+          if (!qrCheck.valid && !qrCheck.definitive) {
+            throw new Error('TIMEOUT_SERVER')
+          }
+        }
+
         // 1. FAST UPSERT KE TABEL presensi_harian TERLEBIH DAHULU (Prioritas Utama: Data Kehadiran Teks Masuk Server)
         let finalSelfieUrl = item.selfieUrl || null
         const { error: upsertErr } = await withTimeout(upsertPresensiWithAutoRefresh({
@@ -506,8 +579,21 @@ export async function processPresensiQueue() {
       } catch (err) {
         console.warn(`[PresensiQueue] Gagal sinkronisasi item ${item.id}:`, err)
         queue = await getPresensiQueue()
-        if (isPastDateError(err)) {
+        if (isPastDateError(err) || isInvalidQrError(err)) {
           await savePresensiQueue(queue.filter(q => q.id !== item.id))
+          if (isInvalidQrError(err) && typeof window !== 'undefined') {
+            window.dispatchEvent(
+              new CustomEvent('ebm-presensi-rejected', {
+                detail: {
+                  id: item.id,
+                  siswa_nisn: item.siswa_nisn,
+                  tanggal: item.tanggal,
+                  tipe: item.tipe,
+                  reason: friendlyError(err)
+                }
+              })
+            )
+          }
         } else {
           const targetIndex = queue.findIndex(q => q.id === item.id)
           if (targetIndex !== -1) {

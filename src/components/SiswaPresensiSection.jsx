@@ -125,8 +125,24 @@ export default function SiswaPresensiSection({ studentData }) {
       }
       setLastSubmitSyncStatus('synced')
     }
+    const handleRejected = (e) => {
+      const detail = e.detail
+      if (!detail || detail.siswa_nisn !== studentData?.nisn) return
+      if (detail.tipe === TIPE.MASUK) {
+        setPresensiMasuk(null)
+        setTipeAktif(TIPE.MASUK)
+      } else if (detail.tipe === TIPE.PULANG) {
+        setPresensiPulang(null)
+      }
+      setStep(STEP.ERROR)
+      setErrorMsg(detail.reason || 'QR Code tidak valid atau tidak berasal dari TV sekolah. Presensi ditolak oleh server.')
+    }
     window.addEventListener('ebm-presensi-synced', handleSynced)
-    return () => window.removeEventListener('ebm-presensi-synced', handleSynced)
+    window.addEventListener('ebm-presensi-rejected', handleRejected)
+    return () => {
+      window.removeEventListener('ebm-presensi-synced', handleSynced)
+      window.removeEventListener('ebm-presensi-rejected', handleRejected)
+    }
   }, [studentData?.nisn])
 
   const today = useMemo(() => getTodayWIB(currentDate), [currentDate])
@@ -815,67 +831,54 @@ export default function SiswaPresensiSection({ studentData }) {
     }
   }
 
-  const verifyOfflineQrSignature = (tokenStr, expMs, sigStr) => {
-    if (!tokenStr || !expMs || !sigStr) return false
-    const raw = `${tokenStr}:${expMs}:EBM_TV_QR_SEC_2026`
-    let h1 = 0x811c9dc5
-    for (let i = 0; i < raw.length; i++) {
-      h1 ^= raw.charCodeAt(i)
-      h1 = Math.imul(h1, 0x01000193)
-    }
-    const expected = (h1 >>> 0).toString(16).padStart(8, '0')
-    if (expected !== sigStr) return false
-    // Beri toleransi selisih jam HP offline hingga 3 menit
-    const nowMs = getServerNow().getTime()
-    return nowMs <= Number(expMs) + 180000
-  }
-
   const handleQRScanned = async (raw) => {
     try {
       const parsed = JSON.parse(raw)
-      const { token, exp, sig } = parsed
+      const token = typeof parsed?.token === 'string' ? parsed.token.trim() : ''
       if (!token) throw new Error('QR tidak valid')
 
       let isVerified = false
+      let pendingOfflineVerify = false
       const isCurrentlyOffline = typeof navigator !== 'undefined' && navigator.onLine === false
 
       if (!isCurrentlyOffline) {
         try {
-          // 1. Verifikasi aman via RPC Server (mencegah scraping seluruh token TV)
+          // 1. Verifikasi 100% di sisi server via RPC (tanpa secret key di frontend!)
           const { data: isValidRpc, error: rpcErr } = await supabase.rpc('fn_verify_qr_token', { p_token: token })
           if (!rpcErr && typeof isValidRpc === 'boolean') {
-            if (isValidRpc) isVerified = true
+            isVerified = isValidRpc
           } else {
-            // Fallback backward-compatible
-            const { data, error } = await supabase
-              .from('qr_tokens')
-              .select('*')
-              .eq('token', token)
-              .gt('expires_at', getServerNow().toISOString())
-              .maybeSingle()
+            // Jika RPC gagal karena jaringan putus/lemah, izinkan masuk antrean offline
+            // namun WAJIB diverifikasi ulang oleh server saat koneksi pulih.
+            if (rpcErr && /failed to fetch|network|timeout|load failed/i.test(String(rpcErr.message || ''))) {
+              pendingOfflineVerify = true
+            } else {
+              const { data, error } = await supabase
+                .from('qr_tokens')
+                .select('token')
+                .eq('token', token)
+                .gt('expires_at', getServerNow().toISOString())
+                .maybeSingle()
 
-            if (!error && data) {
-              isVerified = true
-            } else if (error) {
-              // Jika gagal fetch karena jaringan putus/lemah, fallback ke verifikasi signature offline
-              if (verifyOfflineQrSignature(token, exp, sig) || /^[0-9a-f]{48}$/i.test(token)) {
+              if (!error && data) {
                 isVerified = true
+              } else if (error && /failed to fetch|network|timeout|load failed/i.test(String(error.message || ''))) {
+                pendingOfflineVerify = true
               }
             }
           }
         } catch {
-          if (verifyOfflineQrSignature(token, exp, sig) || /^[0-9a-f]{48}$/i.test(token)) {
-            isVerified = true
-          }
+          // Gagal terhubung ke server (jaringan putus) -> antrekan untuk diverifikasi server saat online
+          pendingOfflineVerify = true
         }
       } else {
-        // HP Siswa sedang Offline (tanpa kuota/sinyal): verifikasi tanda tangan kriptografi QR TV secara lokal
-        if (verifyOfflineQrSignature(token, exp, sig) || /^[0-9a-f]{48}$/i.test(token)) {
-          isVerified = true
-        }
+        // HP Siswa sedang Offline (tanpa kuota/sinyal):
+        // Tidak ada validasi lokal/secret key di HP. Token disimpan ke antrean dan
+        // HANYA akan diterima jika server mengonfirmasi token benar-benar terbit dari TV sekolah.
+        pendingOfflineVerify = true
       }
 
-      if (!isVerified) {
+      if (!isVerified && !pendingOfflineVerify) {
         setStep(STEP.ERROR)
         setErrorMsg('QR Code sudah kadaluarsa atau tidak valid. Scan ulang QR terbaru dari TV sekolah.')
         return
@@ -1233,6 +1236,7 @@ export default function SiswaPresensiSection({ studentData }) {
         waktu: jamSekarang,
         metode: metodePilihan,
         keterangan: keteranganStr,
+        qr_token: metodePilihan === 'qr_scan' ? (token || scannedToken || null) : null,
         selfieBlob: selfieB || null,
         selfiePreview: previewPhoto,
         selfieUrl: null
