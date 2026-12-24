@@ -32,7 +32,7 @@ export default function ProgramSekolahSection({ session, isAdmin = false, active
   const [isGenerating, setIsGenerating] = useState(false)
   const [slogan, setSlogan] = useState('SINERGI, OPTIMIS, LOYALITAS, INTEGRITAS & DEDIKATIF')
   const [logoUrl, setLogoUrl] = useState(null)
-  const [activeSemester, setActiveSemester] = useState(0) // 0 = Semester 1 (Jul-Des), 1 = Semester 2 (Jan-Jun)
+  const [activeSemester, setActiveSemester] = useState(() => (new Date().getMonth() < 6 ? 1 : 0)) // 0 = Semester 1 (Jul-Des), 1 = Semester 2 (Jan-Jun)
 
   // Modal States
   // Inline date panel (replaces popup modal)

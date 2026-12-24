@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react'
 import { supabase } from '../supabaseClient'
 import { useConfirm } from '../utils/useConfirm'
 import { fetchHiddenKelasSet, isHiddenKelas } from '../utils/kelasHelper'
+import { getSemesterAktif } from '../utils/semesterUtils'
 
 const getPoinColor = (p, max = 100) => {
   const pct = (p / max) * 100
@@ -16,7 +17,7 @@ export default function AdminPengaturanPoinSection({ activeTa, readOnly = false 
   const [studentPoints, setStudentPoints] = useState({})
   const [stages, setStages] = useState([])
   const [loading, setLoading] = useState(true)
-  const [semester, setSemester] = useState(1)
+  const [semester, setSemester] = useState(() => (new Date().getMonth() < 6 ? 2 : 1))
   const [search, setSearch] = useState('')
   const [filterKelas, setFilterKelas] = useState('all')
   const [filterStatus, setFilterStatus] = useState('all')
@@ -31,6 +32,20 @@ export default function AdminPengaturanPoinSection({ activeTa, readOnly = false 
     fetchStages()
     fetchDefaultPoin()
   }, [])
+
+  useEffect(() => {
+    if (!activeTa?.id) return
+    supabase
+      .from('semester')
+      .select('id, nomor, tanggal_mulai, tanggal_selesai')
+      .eq('tahun_ajaran_id', activeTa.id)
+      .order('nomor', { ascending: true })
+      .then(({ data }) => {
+        const aktif = getSemesterAktif(data || [])
+        if (aktif?.nomor) setSemester(aktif.nomor)
+      })
+      .catch(() => {})
+  }, [activeTa?.id])
 
   useEffect(() => {
     if (activeTa?.id) {
