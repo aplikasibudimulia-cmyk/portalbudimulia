@@ -179,13 +179,13 @@ serve(async (req) => {
     // ACTION 1: REQUEST — Verifikasi No. HP + Tanggal Lahir -> Langsung Kirim OTP ke WA via Fonnte
     // =========================================================================
     if (action === "request") {
-      const role = String(body?.role || "").toLowerCase().trim() // 'murid' | 'orang_tua' | 'guru'
+      const role = String(body?.role || "").toLowerCase().trim() // 'murid' | 'orang_tua'
       const phoneInput = normalizePhoneID(String(body?.phone || ""))
       const dobInput = normalizeDateYYYYMMDD(String(body?.tanggal_lahir || ""))
       const usernameHint = String(body?.username_hint || "").trim().toLowerCase()
 
-      if (!["murid", "orang_tua", "guru"].includes(role)) {
-        return jsonRes({ success: false, message: "Pilih peran akun yang valid (Siswa, Orang Tua, atau Guru)." }, 400)
+      if (!["murid", "orang_tua"].includes(role)) {
+        return jsonRes({ success: false, message: "Reset password mandiri via WhatsApp hanya tersedia untuk Siswa dan Orang Tua. Guru/Staff silakan hubungi Admin." }, 400)
       }
       if (!phoneInput || phoneInput.length < 10) {
         return jsonRes({ success: false, message: "Masukkan nomor WhatsApp yang valid (contoh: 0812xxxx)." }, 400)

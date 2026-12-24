@@ -6,8 +6,7 @@ import { getPortalBaseUrl } from '../utils/urlHelper'
 
 const ROLE_OPTIONS = [
   { id: 'murid', label: 'Siswa' },
-  { id: 'orang_tua', label: 'Orang Tua' },
-  { id: 'guru', label: 'Guru / Staff' }
+  { id: 'orang_tua', label: 'Orang Tua' }
 ]
 
 const STORAGE_KEY = 'ebm_pending_pwd_reset'
@@ -50,7 +49,6 @@ export default function ForgotPasswordWaModal({
 
   const mapRole = (r) => {
     if (r === 'Orang Tua') return 'orang_tua'
-    if (r === 'Guru / Staff') return 'guru'
     return 'murid'
   }
 
@@ -125,7 +123,7 @@ export default function ForgotPasswordWaModal({
       if (raw) {
         const saved = JSON.parse(raw)
         if (saved?.reqInfo?.request_id && saved?.reqInfo?.expires_at && new Date(saved.reqInfo.expires_at).getTime() > Date.now()) {
-          setRole(saved.role || mapRole(initialRole))
+          setRole(saved.role === 'orang_tua' ? 'orang_tua' : 'murid')
           setPhone(saved.phone || '')
           setDob(saved.dob || '')
           setUsernameHint(saved.usernameHint || '')
@@ -341,7 +339,7 @@ export default function ForgotPasswordWaModal({
 
             <div>
               <label className="block text-xs font-extrabold mb-1.5">
-                {role === 'orang_tua' ? 'Nomor WhatsApp Orang Tua (Ayah / Ibu / Wali)' : role === 'guru' ? 'Nomor WhatsApp Guru / Staff' : 'Nomor WhatsApp Siswa'}
+                {role === 'orang_tua' ? 'Nomor WhatsApp Orang Tua (Ayah / Ibu / Wali)' : 'Nomor WhatsApp Siswa'}
               </label>
               <input
                 type="tel"
@@ -356,28 +354,27 @@ export default function ForgotPasswordWaModal({
             <div>
               <label className="block text-xs font-extrabold mb-1.5">
                 {role === 'orang_tua' ? 'Tanggal Lahir Anak (Siswa)' : 'Tanggal Lahir Anda'}
-                {role === 'guru' && <span className={`font-normal ml-1 ${mutedCls}`}>(jika belum terisi, isi Username di bawah)</span>}
               </label>
               <input
                 type="date"
-                required={role !== 'guru'}
+                required
                 value={dob}
                 onChange={(e) => setDob(e.target.value)}
                 className={`w-full px-3.5 py-2.5 rounded-xl border text-sm font-bold outline-none ${inputCls}`}
               />
             </div>
 
-            {(role === 'guru' || needUsernameHint) && (
+            {needUsernameHint && (
               <div>
                 <label className="block text-xs font-extrabold mb-1.5">
-                  Username / Kode Guru {needUsernameHint ? '(Wajib)' : '(Opsional jika tanggal lahir belum diisi)'}
+                  Username / Email Akun (Wajib)
                 </label>
                 <input
                   type="text"
-                  required={needUsernameHint}
+                  required
                   value={usernameHint}
                   onChange={(e) => setUsernameHint(e.target.value)}
-                  placeholder="Contoh: GR01 atau username login"
+                  placeholder="Contoh: nama@gmail.com atau username login"
                   className={`w-full px-3.5 py-2.5 rounded-xl border text-sm font-bold outline-none ${inputCls}`}
                 />
               </div>
