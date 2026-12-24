@@ -193,7 +193,7 @@ export default function AdminPersonalisasiSection() {
               Pembaruan Aplikasi Android (Google Play Store)
             </h3>
             <p className="text-sm text-slate-500 mt-1">
-              Atur notifikasi pembaruan otomatis saat siswa atau pengguna membuka aplikasi eBudimulia di HP.
+              Versi terbaru kini <strong>otomatis terdeteksi langsung dari Google Play Store &amp; Apple App Store</strong>. Anda cukup mengatur apakah pembaruan bersifat <strong>Wajib</strong> atau <strong>Opsional</strong>.
             </p>
           </div>
           <a
@@ -209,34 +209,11 @@ export default function AdminPersonalisasiSection() {
           </a>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
-          <div>
-            <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-              Versi Terbaru (Play Store)
-            </label>
-            <input
-              type="text"
-              placeholder="Contoh: 1.8"
-              value={appVersionConfig.latestVersion}
-              onChange={(e) => setAppVersionConfig(p => ({ ...p, latestVersion: e.target.value }))}
-              className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm font-semibold"
-            />
-            <p className="text-xs text-slate-400 mt-1">Versi yang saat ini tersedia di Google Play Console.</p>
-          </div>
-
-          <div>
-            <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-              Versi Minimum Wajib
-            </label>
-            <input
-              type="text"
-              placeholder="Contoh: 1.8"
-              value={appVersionConfig.minVersion}
-              onChange={(e) => setAppVersionConfig(p => ({ ...p, minVersion: e.target.value }))}
-              className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm font-semibold"
-            />
-            <p className="text-xs text-slate-400 mt-1">Jika versi di HP siswa di bawah ini, siswa dipaksa update (tidak bisa skip).</p>
-          </div>
+        <div className="mb-4 p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900">
+          <p className="font-bold">✨ Deteksi Otomatis Play Store &amp; App Store Aktif</p>
+          <p className="mt-0.5 text-emerald-800/90">
+            Tidak perlu mengetik nomor versi setiap kali rilis update. Di Android akan muncul layar/pop-up resmi Google Play langsung di dalam aplikasi (<em>Immediate</em> saat Wajib, <em>Flexible</em> saat Opsional).
+          </p>
         </div>
 
         <div className="mb-4">
@@ -248,12 +225,42 @@ export default function AdminPersonalisasiSection() {
               onChange={(e) => setAppVersionConfig(p => ({ ...p, forceUpdate: e.target.checked }))}
             />
             <div>
-              <span className="text-sm font-bold text-slate-800">Wajibkan Pembaruan (Kunci Akses APK Lama)</span>
+              <span className="text-sm font-bold text-slate-800">Wajibkan Pembaruan Android (Mode Immediate)</span>
               <p className="text-xs text-slate-500 mt-0.5">
-                Jika dicentang, siswa dengan versi lama TIDAK BISA menggunakan aplikasi sampai selesai mengupdate di Play Store. Ini mencegah pemborosan kuota/egress dari APK lama.
+                <strong>Dicentang (Wajib):</strong> Muncul layar penuh resmi Google Play, pengguna wajib update sebelum lanjut. <strong>Tidak dicentang (Opsional):</strong> Muncul pop-up santai Google Play yang bisa diunduh di belakang layar atau dilewati.
               </p>
             </div>
           </label>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
+          <div>
+            <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
+              Versi Terbaru Cadangan (Opsional / APK Manual)
+            </label>
+            <input
+              type="text"
+              placeholder="Otomatis dari Play Store (Contoh: 1.8)"
+              value={appVersionConfig.latestVersion}
+              onChange={(e) => setAppVersionConfig(p => ({ ...p, latestVersion: e.target.value }))}
+              className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm font-semibold"
+            />
+            <p className="text-xs text-slate-400 mt-1">Hanya dipakai sebagai cadangan jika pengguna menginstal APK manual di luar Play Store.</p>
+          </div>
+
+          <div>
+            <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
+              Versi Minimum Wajib (Opsional)
+            </label>
+            <input
+              type="text"
+              placeholder="Contoh: 1.8"
+              value={appVersionConfig.minVersion}
+              onChange={(e) => setAppVersionConfig(p => ({ ...p, minVersion: e.target.value }))}
+              className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm font-semibold"
+            />
+            <p className="text-xs text-slate-400 mt-1">Jika versi HP di bawah angka ini, tetap dipaksa update walau centang Wajib di atas dimatikan.</p>
+          </div>
         </div>
 
         <div className="mb-4">
@@ -304,37 +311,37 @@ export default function AdminPersonalisasiSection() {
       <div className="bg-white border-none rounded-xl shadow-sm p-6">
         <h3 className="text-lg font-bold text-slate-800 mb-1">🍎 Pembaruan Aplikasi iOS (Apple App Store)</h3>
         <p className="text-sm text-slate-500 mb-4">
-          Nomor versi iOS berbeda dari Android. Isi sesuai versi &amp; build di App Store Connect. Pop-up update iPhone hanya aktif jika <strong>Link Apple App Store</strong> di atas terisi, dan field versi di bawah diisi.
+          Versi terbaru iPhone juga <strong>otomatis dideteksi dari Apple App Store</strong>. Anda cukup mengatur saklar Wajib/Opsional di bawah (field versi hanya cadangan opsional).
         </p>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
-          <div>
-            <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Versi Terbaru (App Store)</label>
-            <input type="text" placeholder="Contoh: 1.9.0" value={appVersionConfig.iosLatestVersion}
-              onChange={(e) => setAppVersionConfig(p => ({ ...p, iosLatestVersion: e.target.value }))}
-              className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm font-semibold" />
-          </div>
-          <div>
-            <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Build Terbaru</label>
-            <input type="text" placeholder="Contoh: 20" value={appVersionConfig.iosLatestBuild}
-              onChange={(e) => setAppVersionConfig(p => ({ ...p, iosLatestBuild: e.target.value }))}
-              className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm font-semibold" />
-          </div>
-          <div>
-            <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Versi Minimum Wajib</label>
-            <input type="text" placeholder="Contoh: 1.8.8" value={appVersionConfig.iosMinVersion}
-              onChange={(e) => setAppVersionConfig(p => ({ ...p, iosMinVersion: e.target.value }))}
-              className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm font-semibold" />
-          </div>
-        </div>
-        <label className="flex items-center gap-3 p-3.5 border border-amber-200 bg-amber-50/50 rounded-xl cursor-pointer hover:bg-amber-50 transition-colors">
+        <label className="flex items-center gap-3 p-3.5 border border-amber-200 bg-amber-50/50 rounded-xl cursor-pointer hover:bg-amber-50 transition-colors mb-4">
           <input type="checkbox" className="w-4 h-4 text-amber-600 rounded"
             checked={appVersionConfig.iosForceUpdate}
             onChange={(e) => setAppVersionConfig(p => ({ ...p, iosForceUpdate: e.target.checked }))} />
           <div>
             <span className="text-sm font-bold text-slate-800">Wajibkan Pembaruan iOS</span>
-            <p className="text-xs text-slate-500 mt-0.5">Jika dicentang, iPhone dengan versi di bawah &quot;Versi Terbaru&quot; tidak bisa memakai aplikasi sampai update di App Store. Pastikan versi baru sudah live di App Store sebelum mencentang.</p>
+            <p className="text-xs text-slate-500 mt-0.5"><strong>Dicentang (Wajib):</strong> Pengguna iPhone wajib update di App Store. <strong>Tidak dicentang (Opsional):</strong> Pengguna bisa menekan &quot;Nanti Saja&quot;.</p>
           </div>
         </label>
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div>
+            <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Versi Terbaru Cadangan (Opsional)</label>
+            <input type="text" placeholder="Otomatis dari App Store" value={appVersionConfig.iosLatestVersion}
+              onChange={(e) => setAppVersionConfig(p => ({ ...p, iosLatestVersion: e.target.value }))}
+              className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm font-semibold" />
+          </div>
+          <div>
+            <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Build Terbaru (Opsional)</label>
+            <input type="text" placeholder="Contoh: 20" value={appVersionConfig.iosLatestBuild}
+              onChange={(e) => setAppVersionConfig(p => ({ ...p, iosLatestBuild: e.target.value }))}
+              className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm font-semibold" />
+          </div>
+          <div>
+            <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Versi Minimum Wajib (Opsional)</label>
+            <input type="text" placeholder="Contoh: 1.8.8" value={appVersionConfig.iosMinVersion}
+              onChange={(e) => setAppVersionConfig(p => ({ ...p, iosMinVersion: e.target.value }))}
+              className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm font-semibold" />
+          </div>
+        </div>
       </div>
 
       <div className="bg-white border-none rounded-xl shadow-sm p-6">

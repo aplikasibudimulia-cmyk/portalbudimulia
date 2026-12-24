@@ -1,8 +1,20 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import { Capacitor } from '@capacitor/core'
 import { App as CapApp } from '@capacitor/app'
+import {
+  AppUpdate,
+  AppUpdateAvailability,
+  AppUpdateResultCode,
+  FlexibleUpdateInstallStatus
+} from '@capawesome/capacitor-app-update'
 import { supabase } from '../supabaseClient'
 import { useThemeMode } from './ThemeModeToggle'
+
+function extractAppleAppId(url) {
+  if (!url) return ''
+  const match = String(url).match(/\/id(\d+)/i)
+  return match ? match[1] : ''
+}
 
 /**
  * Membandingkan 2 string versi semver (misal '1.7' vs '1.8' atau '1.7.2' vs '1.8.0')
@@ -31,6 +43,9 @@ export function compareVersions(v1, v2) {
 export default function AppUpdateModal() {
   const { isDark } = useThemeMode()
   const [isOpen, setIsOpen] = useState(false)
+  const [flexibleReady, setFlexibleReady] = useState(false)
+  const [installingFlexible, setInstallingFlexible] = useState(false)
+  const nativeCheckInFlightRef = useRef(false)
   const [updateData, setUpdateData] = useState({
     currentVersion: '1.0',
     currentBuild: '1',
@@ -46,10 +61,13 @@ export default function AppUpdateModal() {
   })
 
   const checkUpdate = useCallback(async () => {
+    if (nativeCheckInFlightRef.current) return
+    nativeCheckInFlightRef.current = true
     try {
       const isNative = Capacitor.isNativePlatform()
       const platform = Capacitor.getPlatform()
       const isIos = platform === 'ios'
+      const isAndroid = platform === 'android'
       const urlParams = new URLSearchParams(window.location.search)
       const isTestMode = urlParams.get('test_update') === '1'
 
@@ -69,8 +87,8 @@ export default function AppUpdateModal() {
         }
       }
 
-      // Ambil data versi terbaru dari tabel pengaturan_sekolah Supabase
-      const { data, error } = await supabase
+      // Ambil kebijakan update (Wajib / Opsional + cadangan) dari tabel pengaturan_sekolah
+      const { data } = await supabase
         .from('pengaturan_sekolah')
         .select('setting_key, setting_value')
         .in('setting_key', [
@@ -90,48 +108,157 @@ export default function AppUpdateModal() {
           'app_update_notes'
         ])
 
-      if (error || !data) {
-        return
-      }
-
       const settings = {}
-      data.forEach(item => {
+      ;(data || []).forEach(item => {
         settings[item.setting_key] = item.setting_value
       })
 
       const appStoreUrl = settings.app_appstore_url?.trim() || ''
+      const playStoreUrl = settings.app_playstore_url || 'https://play.google.com/store/apps/details?id=com.ebudimulia.portal'
+      const title = settings.app_update_title || 'Pembaruan Tersedia'
+      const notes = settings.app_update_notes || 'Peningkatan performa dan kestabilan sistem.'
 
-      // JIKA DI IOS (IPHONE/IPAD):
-      // Jika aplikasi belum dirilis di App Store resmi (link App Store belum ada/kosong),
-      // JANGAN tampilkan modal update agar tidak memblokir iPhone saat masa development/testing!
+      const minVersion = isIos
+        ? (settings.app_ios_min_version || '')
+        : (settings.app_min_version || '')
+      const minBuild = isIos
+        ? (settings.app_ios_min_build || '')
+        : (settings.app_min_build || '')
+      const forceSetting = isIos
+        ? (settings.app_ios_force_update === 'true')
+        : (settings.app_force_update === 'true')
+
+      const isBelowMin = Boolean(minVersion) && compareVersions(curVersion, minVersion) < 0
+      const isBelowMinBuild = Boolean(minBuild && curBuild) && (parseInt(curBuild, 10) < parseInt(minBuild, 10))
+      const isForcePolicy = forceSetting || isBelowMin || isBelowMinBuild
+
+      // =========================================================================
+      // 1. NATIVE STORE AUTO-DETECTION (Google Play In-App Updates & Apple Store)
+      //    Admin tidak perlu mengetik versi terbaru manual setiap kali rilis!
+      // =========================================================================
+      if (isNative && !isTestMode) {
+        try {
+          const storeInfo = await AppUpdate.getAppUpdateInfo(isIos ? { country: 'id' } : undefined)
+
+          if (storeInfo?.currentVersionName) curVersion = storeInfo.currentVersionName
+          if (storeInfo?.currentVersionCode) curBuild = storeInfo.currentVersionCode
+
+          // --- ANDROID: Google Play Core In-App Updates ---
+          if (isAndroid) {
+            // Jika flexible update sebelumnya sudah selesai diunduh, tampilkan banner restart
+            if (storeInfo.installStatus === FlexibleUpdateInstallStatus.DOWNLOADED) {
+              setFlexibleReady(true)
+              setIsOpen(false)
+              return
+            }
+
+            // Jika immediate update sedang berjalan dan sempat ter-background, lanjutkan
+            if (storeInfo.updateAvailability === AppUpdateAvailability.UPDATE_IN_PROGRESS) {
+              if (isForcePolicy && storeInfo.immediateUpdateAllowed) {
+                await AppUpdate.performImmediateUpdate()
+              }
+              return
+            }
+
+            if (storeInfo.updateAvailability === AppUpdateAvailability.UPDATE_AVAILABLE) {
+              // Mode WAJIB (diatur dari Admin) -> Google Play Immediate Update (full-screen native)
+              if (isForcePolicy && storeInfo.immediateUpdateAllowed) {
+                const res = await AppUpdate.performImmediateUpdate()
+                if (res?.code === AppUpdateResultCode.OK) {
+                  setIsOpen(false)
+                  return
+                }
+                // Jika user membatalkan / gagal, fallback ke modal wajib agar tidak lolos
+                setUpdateData({
+                  currentVersion: curVersion,
+                  currentBuild: curBuild,
+                  latestVersion: storeInfo.availableVersionCode ? `build ${storeInfo.availableVersionCode}` : (settings.app_latest_version || 'Terbaru'),
+                  latestBuild: storeInfo.availableVersionCode || curBuild,
+                  minVersion,
+                  isForce: true,
+                  isIos: false,
+                  playStoreUrl,
+                  appStoreUrl,
+                  title,
+                  notes
+                })
+                setIsOpen(true)
+                return
+              }
+
+              // Mode OPSIONAL / SANTAI -> Google Play Flexible Update (bottom sheet native)
+              if (!isForcePolicy && storeInfo.flexibleUpdateAllowed) {
+                const promptKey = `ebm_flex_prompted_${storeInfo.availableVersionCode || 'latest'}`
+                if (sessionStorage.getItem(promptKey) === 'true') {
+                  return
+                }
+                sessionStorage.setItem(promptKey, 'true')
+                await AppUpdate.startFlexibleUpdate()
+                return
+              }
+            }
+
+            // Google Play memastikan aplikasi sudah versi terbaru -> tidak perlu pop-up
+            if (storeInfo.updateAvailability === AppUpdateAvailability.UPDATE_NOT_AVAILABLE) {
+              setIsOpen(false)
+              return
+            }
+          }
+
+          // --- iOS: Auto-detect versi terbaru langsung dari Apple App Store ---
+          if (isIos) {
+            if (storeInfo.updateAvailability === AppUpdateAvailability.UPDATE_NOT_AVAILABLE) {
+              setIsOpen(false)
+              return
+            }
+
+            if (storeInfo.updateAvailability === AppUpdateAvailability.UPDATE_AVAILABLE) {
+              const storeLatestVer = storeInfo.availableVersionName || settings.app_ios_latest_version || 'Terbaru'
+              if (!isForcePolicy) {
+                const dismissed = sessionStorage.getItem(`ebm_dismiss_update_${storeLatestVer}`)
+                if (dismissed === 'true') return
+              }
+              setUpdateData({
+                currentVersion: curVersion,
+                currentBuild: curBuild,
+                latestVersion: storeLatestVer,
+                latestBuild: storeInfo.availableVersionCode || curBuild,
+                minVersion,
+                isForce: isForcePolicy,
+                isIos: true,
+                playStoreUrl,
+                appStoreUrl,
+                title,
+                notes
+              })
+              setIsOpen(true)
+              return
+            }
+          }
+        } catch (nativeErr) {
+          // APK sideload / TestFlight / belum di store: lanjut ke fallback DB di bawah
+          console.info('[AppUpdateModal] Native store check tidak tersedia, memakai fallback DB:', nativeErr?.message || nativeErr)
+        }
+      }
+
+      // =========================================================================
+      // 2. FALLBACK DATABASE (Untuk APK instalasi manual / ?test_update=1)
+      // =========================================================================
+      if (!data) return
+
+      // Di iOS, jangan blokir build dev jika link App Store belum diisi
       if (isIos && !appStoreUrl && !isTestMode) {
         setIsOpen(false)
         return
       }
 
-      // iOS memakai nomor versi/build SENDIRI (berbeda dari Android). Jika belum diisi admin,
-      // JANGAN fallback ke angka Android agar iPhone tidak terkunci keliru.
       const latestVersion = isIos
         ? (settings.app_ios_latest_version || curVersion)
         : (settings.app_latest_version || curVersion)
       const latestBuild = isIos
         ? (settings.app_ios_latest_build || curBuild)
         : (settings.app_latest_build || curBuild)
-      const minVersion = isIos
-        ? (settings.app_ios_min_version || '1.0')
-        : (settings.app_min_version || '1.0')
-      const minBuild = isIos
-        ? (settings.app_ios_min_build || '1')
-        : (settings.app_min_build || '1')
-      const forceSetting = isIos
-        ? (settings.app_ios_force_update === 'true')
-        : (settings.app_force_update === 'true')
 
-      const playStoreUrl = settings.app_playstore_url || 'https://play.google.com/store/apps/details?id=com.ebudimulia.portal'
-      const title = settings.app_update_title || 'Pembaruan Tersedia'
-      const notes = settings.app_update_notes || 'Peningkatan performa dan kestabilan sistem.'
-
-      // Evaluasi apakah butuh update
       const isVersionLower = compareVersions(curVersion, latestVersion) < 0
       const isBuildLower = latestBuild && curBuild && (parseInt(curBuild, 10) < parseInt(latestBuild, 10))
       const hasUpdate = isVersionLower || isBuildLower || (isTestMode && curVersion !== latestVersion)
@@ -141,13 +268,7 @@ export default function AppUpdateModal() {
         return
       }
 
-      // Cek apakah force update (wajib diperbarui)
-      const isBelowMin = compareVersions(curVersion, minVersion) < 0
-      const isBelowMinBuild = minBuild && curBuild && (parseInt(curBuild, 10) < parseInt(minBuild, 10))
-      const isForce = forceSetting || isBelowMin || isBelowMinBuild
-
-      // Jika bukan force update, cek apakah pengguna sudah pernah klik "Nanti Saja" di sesi ini
-      if (!isForce) {
+      if (!isForcePolicy) {
         const dismissed = sessionStorage.getItem(`ebm_dismiss_update_${latestVersion}`)
         if (dismissed === 'true' && !isTestMode) {
           return
@@ -160,7 +281,7 @@ export default function AppUpdateModal() {
         latestVersion,
         latestBuild,
         minVersion,
-        isForce,
+        isForce: isForcePolicy,
         isIos,
         playStoreUrl,
         appStoreUrl,
@@ -171,14 +292,16 @@ export default function AppUpdateModal() {
       setIsOpen(true)
     } catch (err) {
       console.warn('[AppUpdateModal] Error saat memeriksa pembaruan:', err)
+    } finally {
+      nativeCheckInFlightRef.current = false
     }
   }, [])
 
   useEffect(() => {
     checkUpdate()
 
-    // Dengarkan saat aplikasi kembali aktif dari background di HP
     let appStateListener = null
+    let flexListener = null
     if (Capacitor.isNativePlatform()) {
       CapApp.addListener('appStateChange', ({ isActive }) => {
         if (isActive) {
@@ -187,20 +310,48 @@ export default function AppUpdateModal() {
       }).then(listener => {
         appStateListener = listener
       }).catch(() => {})
+
+      if (Capacitor.getPlatform() === 'android') {
+        AppUpdate.addListener('onFlexibleUpdateStateChange', (state) => {
+          if (state?.installStatus === FlexibleUpdateInstallStatus.DOWNLOADED) {
+            setFlexibleReady(true)
+          }
+        }).then(listener => {
+          flexListener = listener
+        }).catch(() => {})
+      }
     }
 
     return () => {
-      if (appStateListener?.remove) {
-        appStateListener.remove()
-      }
+      if (appStateListener?.remove) appStateListener.remove()
+      if (flexListener?.remove) flexListener.remove()
     }
   }, [checkUpdate])
 
-  const handleOpenStore = () => {
+  const handleCompleteFlexible = async () => {
+    setInstallingFlexible(true)
+    try {
+      await AppUpdate.completeFlexibleUpdate()
+    } catch (err) {
+      console.warn('[AppUpdateModal] Gagal memasang flexible update:', err)
+      setInstallingFlexible(false)
+    }
+  }
+
+  const handleOpenStore = async () => {
     if (updateData.isIos) {
       const targetUrl = updateData.appStoreUrl || 'https://apps.apple.com'
-      const itmsUrl = targetUrl.replace(/^https?:\/\//i, 'itms-apps://')
+      const appleAppId = extractAppleAppId(targetUrl)
       if (Capacitor.isNativePlatform()) {
+        if (appleAppId) {
+          try {
+            await AppUpdate.openAppStore({ appId: appleAppId })
+            return
+          } catch {
+            // fallback ke itms-apps://
+          }
+        }
+        const itmsUrl = targetUrl.replace(/^https?:\/\//i, 'itms-apps://')
         try {
           window.location.href = itmsUrl
           setTimeout(() => {
@@ -214,14 +365,17 @@ export default function AppUpdateModal() {
       }
     } else {
       const targetUrl = updateData.playStoreUrl || 'https://play.google.com/store/apps/details?id=com.ebudimulia.portal'
-      const marketUrl = 'market://details?id=com.ebudimulia.portal'
-
       if (Capacitor.isNativePlatform()) {
         try {
-          // market:// langsung memicu aplikasi Google Play Store bawaan Android
+          await AppUpdate.openAppStore()
+          return
+        } catch {
+          // fallback ke market://
+        }
+        const marketUrl = 'market://details?id=com.ebudimulia.portal'
+        try {
           window.location.href = marketUrl
           setTimeout(() => {
-            // Cadangan jika market:// tidak merespons
             window.open(targetUrl, '_system')
           }, 600)
         } catch {
@@ -247,6 +401,35 @@ export default function AppUpdateModal() {
     } catch (e) {
       console.warn('[AppUpdateModal] exitApp error:', e)
     }
+  }
+
+  // Banner ringan di bawah layar saat Flexible Update Android selesai diunduh
+  if (flexibleReady && !isOpen) {
+    return (
+      <div className="fixed bottom-4 left-3 right-3 z-[999998] flex justify-center pointer-events-none">
+        <div
+          className={`pointer-events-auto w-full max-w-md rounded-2xl shadow-xl border px-4 py-3 flex items-center justify-between gap-3 ${
+            isDark
+              ? 'bg-[#1e293b] border-slate-700 text-white'
+              : 'bg-slate-900 border-slate-800 text-white'
+          }`}
+        >
+          <div className="min-w-0">
+            <p className="text-xs font-extrabold leading-tight">Pembaruan siap dipasang</p>
+            <p className="text-[11px] text-slate-300 truncate">Muat ulang aplikasi untuk memakai versi terbaru.</p>
+          </div>
+          <button
+            type="button"
+            disabled={installingFlexible}
+            onClick={handleCompleteFlexible}
+            style={{ backgroundColor: '#7AE582', color: '#0F172A' }}
+            className="shrink-0 px-3.5 py-2 rounded-xl text-xs font-black active:scale-95 transition disabled:opacity-60 cursor-pointer"
+          >
+            {installingFlexible ? 'Memasang...' : 'Mulai Ulang'}
+          </button>
+        </div>
+      </div>
+    )
   }
 
   if (!isOpen) return null
