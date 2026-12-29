@@ -1900,159 +1900,163 @@ export default function TagihanSppSection({ session, activeTa, readOnly = false 
       {isPayModalOpen && selectedStudentForPay && selectedBulanForPay && createPortal(
         <div
           onClick={() => setIsPayModalOpen(false)}
-          className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fade-in"
+          className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/60 animate-fade-in"
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="bg-white rounded-3xl border border-slate-200 shadow-2xl p-6 max-w-md w-full space-y-4 max-h-[90vh] overflow-y-auto"
+            className="bg-white rounded-2xl border border-slate-200 shadow-xl w-full max-w-md max-h-[90vh] flex flex-col overflow-hidden"
           >
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+            {/* Header Solid Bersih */}
+            <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between shrink-0 bg-white">
               <div>
-                <p className="text-[10px] font-bold text-indigo-600 uppercase tracking-widest">Pembayaran &amp; Potongan Khusus</p>
-                <h3 className="text-lg font-black text-slate-800">
-                  Bulan {selectedBulanForPay.nama}
+                <p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Pembayaran &amp; Potongan Khusus</p>
+                <h3 className="text-base font-extrabold text-slate-900">
+                  SPP Bulan {selectedBulanForPay.nama}
                 </h3>
               </div>
               <button
+                type="button"
                 onClick={() => setIsPayModalOpen(false)}
-                className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 font-bold flex items-center justify-center cursor-pointer"
+                className="w-8 h-8 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold flex items-center justify-center cursor-pointer transition-colors"
               >
                 ✕
               </button>
             </div>
 
-            <div className="p-3.5 bg-indigo-50/50 border border-indigo-100 rounded-2xl space-y-1 text-xs">
-              <p><strong className="text-slate-700">Nama Siswa:</strong> {selectedStudentForPay.nama_lengkap}</p>
-              <p><strong className="text-slate-700">NISN / Kelas:</strong> {selectedStudentForPay.nisn} (Kelas {selectedStudentForPay.kelas})</p>
-              <p><strong className="text-slate-700">Tarif Bulanan Siswa:</strong> Rp {getTarifSiswa(selectedStudentForPay.nisn).toLocaleString('id-ID')}</p>
-            </div>
-
-            {/* Bagian Potongan / Tarif Khusus 1 Bulan Saja */}
-            <div className="p-3.5 bg-amber-50/70 border border-amber-200/80 rounded-2xl space-y-2 text-xs">
-              <div className="flex items-center justify-between">
-                <label className="font-extrabold text-amber-900">Tagihan Khusus Bulan {selectedBulanForPay.nama} (Rp):</label>
-                <span className="text-[10px] font-bold text-amber-700">Hanya bulan ini</span>
+            <div className="p-5 space-y-4 overflow-y-auto text-xs">
+              {/* Info Siswa Solid */}
+              <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-xl space-y-1">
+                <div className="flex justify-between gap-2">
+                  <span className="text-slate-500">Siswa</span>
+                  <span className="font-bold text-slate-900 text-right">{selectedStudentForPay.nama_lengkap}</span>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <span className="text-slate-500">NISN / Kelas</span>
+                  <span className="font-semibold text-slate-700 font-mono">{selectedStudentForPay.nisn} ({selectedStudentForPay.kelas})</span>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <span className="text-slate-500">Tarif Bulanan</span>
+                  <span className="font-bold text-slate-900 font-mono">Rp {getTarifSiswa(selectedStudentForPay.nisn).toLocaleString('id-ID')}</span>
+                </div>
               </div>
-              <input
-                type="number"
-                min="0"
-                value={payFormData.nominalTagihan}
-                onChange={e => {
-                  const nextTagihan = Number(e.target.value)
-                  const existing = tagihanMap[`${String(selectedStudentForPay.nisn).trim()}_${selectedBulanForPay.id}`]
-                  const sudahBayar = existing ? Number(existing.nominal_dibayar || 0) : 0
-                  setPayFormData(p => ({
-                    ...p,
-                    nominalTagihan: e.target.value,
-                    nominal: Math.max(0, (isNaN(nextTagihan) ? 0 : nextTagihan) - sudahBayar)
-                  }))
-                }}
-                className="w-full px-3 py-2 bg-white border border-amber-300 rounded-xl font-mono text-sm font-bold text-slate-800 outline-none focus:ring-2 focus:ring-amber-400"
-              />
-              <div className="flex flex-wrap gap-1.5">
-                {[
-                  { label: 'Bebas (Rp 0)', val: 0 },
-                  { label: '50% (Rp 400k)', val: Math.round(getTarifSiswa(selectedStudentForPay.nisn) * 0.5) },
-                  { label: 'Potong 100k', val: Math.max(0, getTarifSiswa(selectedStudentForPay.nisn) - 100000) },
-                  { label: 'Normal', val: getTarifSiswa(selectedStudentForPay.nisn) }
-                ].map(preset => (
-                  <button
-                    key={preset.label}
-                    type="button"
-                    onClick={() => {
-                      const existing = tagihanMap[`${String(selectedStudentForPay.nisn).trim()}_${selectedBulanForPay.id}`]
-                      const sudahBayar = existing ? Number(existing.nominal_dibayar || 0) : 0
-                      setPayFormData(p => ({
-                        ...p,
-                        nominalTagihan: preset.val,
-                        nominal: Math.max(0, preset.val - sudahBayar)
-                      }))
-                    }}
-                    className="px-2 py-1 bg-white hover:bg-amber-100 border border-amber-200 rounded-lg text-[10px] font-bold text-amber-900 transition-colors cursor-pointer"
-                  >
-                    {preset.label}
-                  </button>
-                ))}
-              </div>
-              <p className="text-[10px] text-amber-800/80">
-                Ubah angka di atas jika bulan ini siswa diberi potongan khusus (tidak memengaruhi bulan lainnya).
-              </p>
-            </div>
 
-            <div className="space-y-3 text-xs">
-              <div>
-                <label className="block font-bold text-slate-700 mb-1">Nominal yang Dibayarkan Sekarang (Rp):</label>
+              {/* Potongan / Tarif Khusus 1 Bulan Saja (Flat Solid) */}
+              <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-xl space-y-2">
+                <div className="flex items-center justify-between">
+                  <label className="font-bold text-slate-800">Tagihan Khusus Bulan {selectedBulanForPay.nama} (Rp)</label>
+                  <span className="px-2 py-0.5 bg-slate-200 text-slate-700 rounded text-[10px] font-bold">Hanya bulan ini</span>
+                </div>
                 <input
                   type="number"
                   min="0"
-                  value={payFormData.nominal}
-                  onChange={e => setPayFormData(p => ({ ...p, nominal: e.target.value }))}
-                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-mono text-sm font-bold text-slate-800 outline-none focus:ring-2 focus:ring-indigo-500"
+                  value={payFormData.nominalTagihan}
+                  onChange={e => {
+                    const nextTagihan = Number(e.target.value)
+                    const existing = tagihanMap[`${String(selectedStudentForPay.nisn).trim()}_${selectedBulanForPay.id}`]
+                    const sudahBayar = existing ? Number(existing.nominal_dibayar || 0) : 0
+                    setPayFormData(p => ({
+                      ...p,
+                      nominalTagihan: e.target.value,
+                      nominal: Math.max(0, (isNaN(nextTagihan) ? 0 : nextTagihan) - sudahBayar)
+                    }))
+                  }}
+                  className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg font-mono text-sm font-bold text-slate-900 outline-none focus:border-slate-900"
                 />
+                <div className="flex flex-wrap gap-1.5">
+                  {[
+                    { label: 'Bebas (Rp 0)', val: 0 },
+                    { label: '50%', val: Math.round(getTarifSiswa(selectedStudentForPay.nisn) * 0.5) },
+                    { label: 'Potong 100k', val: Math.max(0, getTarifSiswa(selectedStudentForPay.nisn) - 100000) },
+                    { label: 'Normal', val: getTarifSiswa(selectedStudentForPay.nisn) }
+                  ].map(preset => (
+                    <button
+                      key={preset.label}
+                      type="button"
+                      onClick={() => {
+                        const existing = tagihanMap[`${String(selectedStudentForPay.nisn).trim()}_${selectedBulanForPay.id}`]
+                        const sudahBayar = existing ? Number(existing.nominal_dibayar || 0) : 0
+                        setPayFormData(p => ({
+                          ...p,
+                          nominalTagihan: preset.val,
+                          nominal: Math.max(0, preset.val - sudahBayar)
+                        }))
+                      }}
+                      className="px-2.5 py-1 bg-white hover:bg-slate-200 border border-slate-300 rounded-lg text-[10px] font-bold text-slate-700 transition-colors cursor-pointer"
+                    >
+                      {preset.label}
+                    </button>
+                  ))}
+                </div>
               </div>
 
-              <div>
-                <label className="block font-bold text-slate-700 mb-1">Metode Pembayaran:</label>
-                <select
-                  value={payFormData.metode}
-                  onChange={e => setPayFormData(p => ({ ...p, metode: e.target.value }))}
-                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-slate-800 outline-none focus:ring-2 focus:ring-indigo-500"
-                >
-                  <option value="tunai">💵 Tunai / Kasir TU</option>
-                  <option value="transfer_bca">🏦 Transfer Virtual Account BCA</option>
-                  <option value="transfer_manual">💳 Transfer Bank Lain</option>
-                  <option value="beasiswa">🎓 Beasiswa / Keringanan</option>
-                </select>
-              </div>
+              <div className="space-y-3">
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Nominal yang Dibayarkan Sekarang (Rp)</label>
+                  <input
+                    type="number"
+                    min="0"
+                    value={payFormData.nominal}
+                    onChange={e => setPayFormData(p => ({ ...p, nominal: e.target.value }))}
+                    className="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-lg font-mono text-sm font-bold text-slate-900 outline-none focus:border-slate-900"
+                  />
+                </div>
 
-              <div>
-                <label className="block font-bold text-slate-700 mb-1">No. Referensi / No. Kuitansi (Opsional):</label>
-                <input
-                  type="text"
-                  placeholder="Misal: KWT-00129 atau No Ref Bank"
-                  value={payFormData.noRef}
-                  onChange={e => setPayFormData(p => ({ ...p, noRef: e.target.value }))}
-                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 outline-none focus:ring-2 focus:ring-indigo-500"
-                />
-              </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Metode Pembayaran</label>
+                  <select
+                    value={payFormData.metode}
+                    onChange={e => setPayFormData(p => ({ ...p, metode: e.target.value }))}
+                    className="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-lg font-semibold text-slate-900 outline-none focus:border-slate-900"
+                  >
+                    <option value="tunai">Tunai / Kasir TU</option>
+                    <option value="transfer_bca">Transfer Virtual Account BCA</option>
+                    <option value="transfer_manual">Transfer Bank Lain</option>
+                    <option value="beasiswa">Beasiswa / Keringanan</option>
+                  </select>
+                </div>
 
-              <div>
-                <label className="block font-bold text-slate-700 mb-1">Catatan / Alasan Potongan (Opsional):</label>
-                <input
-                  type="text"
-                  placeholder="Misal: Potongan prestasi lomba / Keringanan bulan ini"
-                  value={payFormData.keterangan}
-                  onChange={e => setPayFormData(p => ({ ...p, keterangan: e.target.value }))}
-                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 outline-none focus:ring-2 focus:ring-indigo-500"
-                />
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">No. Referensi (Opsional)</label>
+                    <input
+                      type="text"
+                      placeholder="KWT-00129"
+                      value={payFormData.noRef}
+                      onChange={e => setPayFormData(p => ({ ...p, noRef: e.target.value }))}
+                      className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-slate-900 outline-none focus:border-slate-900"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Catatan (Opsional)</label>
+                    <input
+                      type="text"
+                      placeholder="Alasan potongan..."
+                      value={payFormData.keterangan}
+                      onChange={e => setPayFormData(p => ({ ...p, keterangan: e.target.value }))}
+                      className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-slate-900 outline-none focus:border-slate-900"
+                    />
+                  </div>
+                </div>
               </div>
             </div>
 
-            <div className="space-y-2 pt-2">
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  onClick={() => handleSavePayment(true)}
-                  disabled={actionLoading}
-                  className="flex-1 py-2.5 bg-amber-100 hover:bg-amber-200 text-amber-900 font-extrabold rounded-xl text-xs transition-colors cursor-pointer"
-                >
-                  Simpan Potongan Saja
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleSavePayment(false)}
-                  disabled={actionLoading}
-                  className="flex-1 py-2.5 bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-300 text-white font-black rounded-xl text-xs shadow-md transition-all active:scale-95 cursor-pointer"
-                >
-                  {actionLoading ? 'Menyimpan...' : 'Simpan Pembayaran'}
-                </button>
-              </div>
+            {/* Footer Actions Solid */}
+            <div className="px-5 py-3.5 border-t border-slate-200 bg-slate-50 flex items-center justify-between gap-2 shrink-0">
               <button
                 type="button"
-                onClick={() => setIsPayModalOpen(false)}
-                className="w-full py-2 text-slate-500 hover:text-slate-700 font-bold text-xs cursor-pointer"
+                onClick={() => handleSavePayment(true)}
+                disabled={actionLoading}
+                className="flex-1 py-2.5 bg-white hover:bg-slate-100 border border-slate-300 text-slate-800 font-bold rounded-xl text-xs transition-colors cursor-pointer"
               >
-                Batal
+                Simpan Potongan Saja
+              </button>
+              <button
+                type="button"
+                onClick={() => handleSavePayment(false)}
+                disabled={actionLoading}
+                className="flex-1 py-2.5 bg-slate-900 hover:bg-slate-800 disabled:bg-slate-300 text-white font-bold rounded-xl text-xs transition-colors cursor-pointer"
+              >
+                {actionLoading ? 'Menyimpan...' : 'Simpan Pembayaran'}
               </button>
             </div>
           </div>
@@ -2066,34 +2070,35 @@ export default function TagihanSppSection({ session, activeTa, readOnly = false 
       {isTarifModalOpen && selectedStudentForTarif && createPortal(
         <div
           onClick={() => setIsTarifModalOpen(false)}
-          className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fade-in"
+          className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/60 animate-fade-in"
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="bg-white rounded-3xl border border-slate-200 shadow-2xl p-6 max-w-md w-full space-y-4 max-h-[90vh] overflow-y-auto"
+            className="bg-white rounded-2xl border border-slate-200 shadow-xl w-full max-w-md max-h-[90vh] flex flex-col overflow-hidden"
           >
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+            <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between shrink-0 bg-white">
               <div>
-                <p className="text-[10px] font-bold text-indigo-600 uppercase tracking-widest">Tarif SPP Khusus</p>
-                <h3 className="text-lg font-black text-slate-800">{selectedStudentForTarif.nama_lengkap}</h3>
+                <p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Tarif SPP Khusus</p>
+                <h3 className="text-base font-extrabold text-slate-900">{selectedStudentForTarif.nama_lengkap}</h3>
               </div>
               <button
+                type="button"
                 onClick={() => setIsTarifModalOpen(false)}
-                className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 font-bold flex items-center justify-center cursor-pointer"
+                className="w-8 h-8 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold flex items-center justify-center cursor-pointer transition-colors"
               >
                 ✕
               </button>
             </div>
 
-            <div className="space-y-3 text-xs">
+            <div className="p-5 space-y-3.5 overflow-y-auto text-xs">
               <div>
-                <label className="block font-bold text-slate-700 mb-1">Tarif SPP Bulanan Khusus (Rp):</label>
+                <label className="block font-bold text-slate-700 mb-1">Tarif SPP Bulanan Khusus (Rp)</label>
                 <input
                   type="number"
                   min="0"
                   value={tarifFormData.nominal_spp}
                   onChange={e => setTarifFormData(p => ({ ...p, nominal_spp: e.target.value }))}
-                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-mono text-sm font-bold text-slate-800 outline-none focus:ring-2 focus:ring-indigo-500"
+                  className="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-lg font-mono text-sm font-bold text-slate-900 outline-none focus:border-slate-900"
                 />
                 <div className="flex flex-wrap gap-1.5 mt-2">
                   {[
@@ -2106,7 +2111,7 @@ export default function TagihanSppSection({ session, activeTa, readOnly = false 
                       key={preset.label}
                       type="button"
                       onClick={() => setTarifFormData(p => ({ ...p, nominal_spp: preset.val }))}
-                      className="px-2.5 py-1 bg-slate-100 hover:bg-indigo-100 text-slate-700 hover:text-indigo-700 rounded-lg text-[10px] font-bold transition-colors cursor-pointer"
+                      className="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 border border-slate-200 text-slate-700 rounded-lg text-[10px] font-bold transition-colors cursor-pointer"
                     >
                       {preset.label}
                     </button>
@@ -2115,33 +2120,33 @@ export default function TagihanSppSection({ session, activeTa, readOnly = false 
               </div>
 
               <div>
-                <label className="block font-bold text-slate-700 mb-1">Nomor VA BCA Khusus (Opsional):</label>
+                <label className="block font-bold text-slate-700 mb-1">Nomor VA BCA Khusus (Opsional)</label>
                 <input
                   type="text"
                   placeholder="Kosongkan untuk memakai VA otomatis"
                   value={tarifFormData.nomor_va_bca}
                   onChange={e => setTarifFormData(p => ({ ...p, nomor_va_bca: e.target.value }))}
-                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-mono text-slate-800 outline-none focus:ring-2 focus:ring-indigo-500"
+                  className="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-lg font-mono text-slate-900 outline-none focus:border-slate-900"
                 />
               </div>
 
               <div>
-                <label className="block font-bold text-slate-700 mb-1">Keterangan / Alasan:</label>
+                <label className="block font-bold text-slate-700 mb-1">Keterangan / Alasan</label>
                 <input
                   type="text"
                   placeholder="Misal: Beasiswa Prestasi / Keringanan Yayasan"
                   value={tarifFormData.keterangan}
                   onChange={e => setTarifFormData(p => ({ ...p, keterangan: e.target.value }))}
-                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 outline-none focus:ring-2 focus:ring-indigo-500"
+                  className="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-lg text-slate-900 outline-none focus:border-slate-900"
                 />
               </div>
 
-              <label className="flex items-start gap-2.5 p-3 bg-indigo-50/60 border border-indigo-100 rounded-xl cursor-pointer">
+              <label className="flex items-start gap-2.5 p-3 bg-slate-50 border border-slate-200 rounded-xl cursor-pointer">
                 <input
                   type="checkbox"
                   checked={tarifFormData.applyToUnpaid}
                   onChange={e => setTarifFormData(p => ({ ...p, applyToUnpaid: e.target.checked }))}
-                  className="w-4 h-4 text-indigo-600 rounded mt-0.5"
+                  className="w-4 h-4 text-slate-900 rounded mt-0.5"
                 />
                 <span className="text-[11px] font-semibold text-slate-700">
                   Terapkan tarif ini ke seluruh bulan yang <strong>belum lunas</strong> di tahun ajaran aktif.
@@ -2149,11 +2154,11 @@ export default function TagihanSppSection({ session, activeTa, readOnly = false 
               </label>
             </div>
 
-            <div className="flex gap-2 pt-2">
+            <div className="px-5 py-3.5 border-t border-slate-200 bg-slate-50 flex gap-2 shrink-0">
               <button
                 type="button"
                 onClick={() => setIsTarifModalOpen(false)}
-                className="flex-1 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-xs cursor-pointer"
+                className="flex-1 py-2.5 bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 font-bold rounded-xl text-xs cursor-pointer"
               >
                 Batal
               </button>
@@ -2161,7 +2166,7 @@ export default function TagihanSppSection({ session, activeTa, readOnly = false 
                 type="button"
                 onClick={handleSaveTarifSiswa}
                 disabled={actionLoading}
-                className="flex-1 py-2.5 bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-300 text-white font-black rounded-xl text-xs shadow-md cursor-pointer"
+                className="flex-1 py-2.5 bg-slate-900 hover:bg-slate-800 disabled:bg-slate-300 text-white font-bold rounded-xl text-xs cursor-pointer"
               >
                 {actionLoading ? 'Menyimpan...' : 'Simpan Tarif Khusus'}
               </button>
