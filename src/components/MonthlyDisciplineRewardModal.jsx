@@ -10,6 +10,91 @@ const MONTH_NAMES = [
 const POS_PKET_CATALOG_ID = 'bbee71cd-1424-4497-8795-54980b5ed0f9'
 const REWARD_POINTS = 4
 
+const POS_PKET2_CATALOG_ID = '0e9d7790-50d3-402d-bf31-fd1e6da66489'
+const SEMESTER_REWARD_POINTS = 15
+
+/**
+ * Mengambil NISN siswa yang SUDAH menerima / mengajukan reward POS-PKET-2 (1 Semester)
+ * pada tahun ajaran & semester tertentu.
+ */
+async function fetchClaimedSemesterNisnSet(tahunAjaranId, targetSemester) {
+  const claimed = new Set()
+  const pageSize = 1000
+
+  const paginate = async (buildQuery, onRow) => {
+    let from = 0
+    while (true) {
+      const { data, error } = await buildQuery().range(from, from + pageSize - 1)
+      if (error) throw error
+      if (!data || data.length === 0) break
+      for (const r of data) onRow(r)
+      if (data.length < pageSize) break
+      from += pageSize
+    }
+  }
+
+  await paginate(
+    () => {
+      let q = supabase
+        .from('point_records')
+        .select('nisn')
+        .eq('kode_katalog', 'POS-PKET-2')
+        .eq('semester', targetSemester)
+        .order('id', { ascending: true })
+      if (tahunAjaranId) q = q.eq('tahun_ajaran_id', tahunAjaranId)
+      return q
+    },
+    (r) => { if (r.nisn) claimed.add(r.nisn) }
+  )
+
+  try {
+    await paginate(
+      () => {
+        let q = supabase
+          .from('pengajuan_poin_positif')
+          .select('nisn')
+          .eq('kode_katalog', 'POS-PKET-2')
+          .eq('semester', targetSemester)
+          .in('status', ['pending', 'disetujui'])
+          .order('id', { ascending: true })
+        if (tahunAjaranId) q = q.eq('tahun_ajaran_id', tahunAjaranId)
+        return q
+      },
+      (r) => { if (r.nisn) claimed.add(r.nisn) }
+    )
+  } catch (e) {
+    console.warn('Gagal memeriksa pengajuan_poin_positif POS-PKET-2:', e)
+  }
+
+  return claimed
+}
+
+async function resolveSemesterDateRange(activeTa, targetSemester) {
+  if (activeTa?.id) {
+    try {
+      const { data } = await supabase
+        .from('semester')
+        .select('tanggal_mulai, tanggal_selesai')
+        .eq('tahun_ajaran_id', activeTa.id)
+        .eq('nomor', targetSemester)
+        .maybeSingle()
+      if (data?.tanggal_mulai && data?.tanggal_selesai) {
+        return {
+          startDate: String(data.tanggal_mulai).slice(0, 10),
+          endDate: String(data.tanggal_selesai).slice(0, 10)
+        }
+      }
+    } catch {
+      // fallback ke tahun ajaran
+    }
+  }
+  const tahunMulai = activeTa?.nama ? parseInt(activeTa.nama.split('/')[0], 10) : new Date().getFullYear()
+  if (Number(targetSemester) === 2) {
+    return { startDate: `${tahunMulai + 1}-01-01`, endDate: `${tahunMulai + 1}-06-30` }
+  }
+  return { startDate: `${tahunMulai}-07-01`, endDate: `${tahunMulai}-12-31` }
+}
+
 /**
  * Mengecek apakah sebuah teks (keterangan/alasan) secara eksplisit menyebut bulan lain
  * selain targetMonthName (misal: "Oktober" saat sedang mengevaluasi "November").
@@ -128,8 +213,12 @@ export default function MonthlyDisciplineRewardModal({
   const defaultMonth = now.getMonth() === 0 ? 12 : now.getMonth() // 1-indexed
   const defaultYear = now.getMonth() === 0 ? now.getFullYear() - 1 : now.getFullYear()
 
+  const [rewardMode, setRewardMode] = useState('monthly') // 'monthly' (POS-PKET-1 +4) | 'semester' (POS-PKET-2 +15)
   const [selectedMonth, setSelectedMonth] = useState(defaultMonth)
   const [selectedYear, setSelectedYear] = useState(defaultYear)
+  const [selectedSemester, setSelectedSemester] = useState(semester || 1)
+  const [strictNoSickPermit, setStrictNoSickPermit] = useState(false)
+  const [evaluatedRangeLabel, setEvaluatedRangeLabel] = useState('')
   const [analyzing, setAnalyzing] = useState(false)
   const [hasCalculated, setHasCalculated] = useState(false)
   const [eligibleList, setEligibleList] = useState([])
@@ -166,7 +255,22 @@ export default function MonthlyDisciplineRewardModal({
 
   if (!isOpen) return null
 
-  // 1. Hitung & Pratinjau Siswa Lolos Disiplin Bulanan
+  const isSemesterMode = rewardMode === 'semester'
+  const activeRewardPoints = isSemesterMode ? SEMESTER_REWARD_POINTS : REWARD_POINTS
+  const activeCatalogCode = isSemesterMode ? 'POS-PKET-2' : 'POS-PKET-1'
+
+  const handleSwitchMode = (nextMode) => {
+    if (nextMode === rewardMode || analyzing || processing) return
+    setRewardMode(nextMode)
+    setHasCalculated(false)
+    setEligibleList([])
+    setDisqualifiedList([])
+    setSelectedNisns(new Set())
+    setAlert(null)
+    setEvaluatedRangeLabel('')
+  }
+
+  // 1. Hitung & Pratinjau Siswa Lolos Disiplin (Bulanan atau 1 Semester)
   const handleCalculate = async () => {
     setAnalyzing(true)
     setAlert(null)
@@ -176,12 +280,26 @@ export default function MonthlyDisciplineRewardModal({
     setSelectedNisns(new Set())
 
     try {
-      const monthStr = String(selectedMonth).padStart(2, '0')
-      const startDate = `${selectedYear}-${monthStr}-01`
-      const lastDay = new Date(selectedYear, selectedMonth, 0).getDate()
-      const endDate = `${selectedYear}-${monthStr}-${String(lastDay).padStart(2, '0')}`
+      let startDate = ''
+      let endDate = ''
+      let periodLabel = ''
+      const namaBulan = MONTH_NAMES[selectedMonth - 1]
 
-      // A. Ambil semua data presensi_harian pada rentang bulan tersebut (dengan paginasi penuh)
+      if (isSemesterMode) {
+        const range = await resolveSemesterDateRange(activeTa, selectedSemester)
+        startDate = range.startDate
+        endDate = range.endDate
+        periodLabel = `Semester ${selectedSemester} (${startDate} s.d. ${endDate})`
+      } else {
+        const monthStr = String(selectedMonth).padStart(2, '0')
+        startDate = `${selectedYear}-${monthStr}-01`
+        const lastDay = new Date(selectedYear, selectedMonth, 0).getDate()
+        endDate = `${selectedYear}-${monthStr}-${String(lastDay).padStart(2, '0')}`
+        periodLabel = `1 s.d. ${lastDay} ${namaBulan} ${selectedYear}`
+      }
+      setEvaluatedRangeLabel(periodLabel)
+
+      // A. Ambil semua data presensi_harian pada rentang periode (paginasi penuh)
       let allPresensi = []
       let from = 0
       const pageSize = 1000
@@ -207,16 +325,14 @@ export default function MonthlyDisciplineRewardModal({
         }
       }
 
-      // B. Ambil catatan point_records untuk mendeteksi apakah siswa sudah pernah dapat reward di bulan ini
-      //    (baik dari proses massal ini MAUPUN dari pengajuan poin mandiri oleh siswa yang sudah disetujui)
-      const namaBulan = MONTH_NAMES[selectedMonth - 1]
-
-      // Cek ke server (dipaginasi penuh & difilter per bulan) siapa saja yang sudah dapat/mengajukan reward bulan ini
+      // B. Cek ke server (dipaginasi penuh) siapa saja yang sudah dapat/mengajukan reward periode ini
       let claimedNisnSet = new Set()
       try {
-        claimedNisnSet = await fetchClaimedNisnSet(selectedYear, selectedMonth, namaBulan)
+        claimedNisnSet = isSemesterMode
+          ? await fetchClaimedSemesterNisnSet(activeTa?.id, selectedSemester)
+          : await fetchClaimedNisnSet(selectedYear, selectedMonth, namaBulan)
       } catch (recErr) {
-        throw new Error('Gagal memeriksa riwayat reward bulan ini (' + (recErr.message || recErr) + '). Proses dibatalkan agar tidak terjadi poin ganda.')
+        throw new Error('Gagal memeriksa riwayat reward periode ini (' + (recErr.message || recErr) + '). Proses dibatalkan agar tidak terjadi poin ganda.')
       }
 
       // C. Agregasi data presensi per siswa
@@ -247,7 +363,9 @@ export default function MonthlyDisciplineRewardModal({
         }
 
         const isClaimed = claimedNisnSet.has(nisn)
-        const isEligible = stats.T === 0 && stats.A === 0 && (stats.H > 0 || stats.S > 0 || stats.I > 0)
+        const isEligible = isSemesterMode && strictNoSickPermit
+          ? (stats.T === 0 && stats.A === 0 && stats.S === 0 && stats.I === 0 && stats.H > 0)
+          : (stats.T === 0 && stats.A === 0 && (stats.H > 0 || stats.S > 0 || stats.I > 0))
 
         const studentItem = {
           nisn,
@@ -259,7 +377,6 @@ export default function MonthlyDisciplineRewardModal({
 
         if (isEligible) {
           eligible.push(studentItem)
-          // Hanya auto-select siswa yang belum pernah menerima reward
           if (!isClaimed) {
             initialSelected.add(nisn)
           }
@@ -268,7 +385,6 @@ export default function MonthlyDisciplineRewardModal({
         }
       }
 
-      // Urutkan berdasarkan kelas lalu nama
       eligible.sort((a, b) => a.kelas.localeCompare(b.kelas) || a.nama_lengkap.localeCompare(b.nama_lengkap))
       disqualified.sort((a, b) => a.kelas.localeCompare(b.kelas) || a.nama_lengkap.localeCompare(b.nama_lengkap))
 
@@ -280,7 +396,7 @@ export default function MonthlyDisciplineRewardModal({
       if (eligible.length === 0) {
         setAlert({
           type: 'info',
-          message: `Tidak ditemukan data presensi atau siswa yang memenuhi syarat pada bulan ${namaBulan} ${selectedYear}.`
+          message: `Tidak ditemukan data presensi atau siswa yang memenuhi syarat pada periode ${periodLabel}.`
         })
       }
     } catch (err) {
@@ -319,7 +435,10 @@ export default function MonthlyDisciplineRewardModal({
     }
 
     const namaBulan = MONTH_NAMES[selectedMonth - 1]
-    const confirmMsg = `Yakin ingin mengkreditkan +${REWARD_POINTS} Poin Disiplin Bulanan (${namaBulan} ${selectedYear}) kepada ${selectedNisns.size} siswa terpilih?`
+    const labelPeriode = isSemesterMode
+      ? `Semester ${selectedSemester} (${activeTa?.nama || ''})`
+      : `${namaBulan} ${selectedYear}`
+    const confirmMsg = `Yakin ingin mengkreditkan +${activeRewardPoints} Poin Disiplin (${labelPeriode}) kepada ${selectedNisns.size} siswa terpilih?`
     if (!window.confirm(confirmMsg)) return
 
     setProcessing(true)
@@ -328,36 +447,43 @@ export default function MonthlyDisciplineRewardModal({
 
     try {
       const lastDay = new Date(selectedYear, selectedMonth, 0).getDate()
-      const recordDate = `${selectedYear}-${String(selectedMonth).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`
+      const recordDate = isSemesterMode
+        ? new Date().toISOString().slice(0, 10)
+        : `${selectedYear}-${String(selectedMonth).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`
       const petugasName = currentUser?.nama_guru || currentUser?.nama || 'Petugas Piket'
       const nowIso = new Date().toISOString()
 
-      // Filter siswa terpilih
-      // Cek ulang SEGAR dari server tepat sebelum insert (mencegah poin ganda akibat proses ganda / pengajuan baru)
-      const freshClaimed = await fetchClaimedNisnSet(selectedYear, selectedMonth, namaBulan)
+      // Cek ulang SEGAR dari server tepat sebelum insert (anti-duplikat)
+      const freshClaimed = isSemesterMode
+        ? await fetchClaimedSemesterNisnSet(activeTa?.id, selectedSemester)
+        : await fetchClaimedNisnSet(selectedYear, selectedMonth, namaBulan)
       const allSelected = eligibleList.filter(s => selectedNisns.has(s.nisn))
       const targetStudents = allSelected.filter(s => !freshClaimed.has(s.nisn))
       const skippedCount = allSelected.length - targetStudents.length
       if (targetStudents.length === 0) {
         setEligibleList(prev => prev.map(s => freshClaimed.has(s.nisn) ? { ...s, isClaimed: true } : s))
         setSelectedNisns(new Set())
-        setAlert({ type: 'warning', message: `Semua ${skippedCount} siswa terpilih ternyata sudah mendapat/mengajukan reward bulan ini. Tidak ada poin yang ditambahkan.` })
+        setAlert({ type: 'warning', message: `Semua ${skippedCount} siswa terpilih ternyata sudah mendapat/mengajukan reward periode ini. Tidak ada poin yang ditambahkan.` })
         setProcessing(false)
         return
       }
 
-      // Siapkan payload batch
+      const targetSem = isSemesterMode ? selectedSemester : (semester || 1)
       const recordsToInsert = targetStudents.map(s => ({
         nisn: s.nisn,
         nama_siswa: s.nama_lengkap,
         kelas: s.kelas,
         tahun_ajaran_id: activeTa?.id || null,
-        semester: semester || 1,
-        catalog_id: POS_PKET_CATALOG_ID,
-        kode_katalog: 'POS-PKET-1',
-        jenis: 'Tidak pernah terlambat dalam 1 bulan penuh',
-        poin_diberikan: REWARD_POINTS,
-        keterangan: `Reward Disiplin Bulanan - Tidak Pernah Terlambat / Alpa (Bulan ${namaBulan} ${selectedYear})`,
+        semester: targetSem,
+        catalog_id: isSemesterMode ? POS_PKET2_CATALOG_ID : POS_PKET_CATALOG_ID,
+        kode_katalog: activeCatalogCode,
+        jenis: isSemesterMode
+          ? 'Kehadiran sempurna (tanpa absen / alpha) selama 1 semester'
+          : 'Tidak pernah terlambat dalam 1 bulan penuh',
+        poin_diberikan: activeRewardPoints,
+        keterangan: isSemesterMode
+          ? `Reward Disiplin 1 Semester - Kehadiran Sempurna (Semester ${selectedSemester} ${activeTa?.nama || ''})`
+          : `Reward Disiplin Bulanan - Tidak Pernah Terlambat / Alpa (Bulan ${namaBulan} ${selectedYear})`,
         dicatat_oleh: petugasName,
         tanggal: recordDate,
         created_at: nowIso
@@ -383,10 +509,9 @@ export default function MonthlyDisciplineRewardModal({
 
       setAlert({
         type: 'success',
-        message: `🎉 Berhasil! Sebanyak ${insertedCount} siswa telah menerima +${REWARD_POINTS} Poin Disiplin Bulanan (${namaBulan} ${selectedYear}). Total poin siswa otomatis diperbarui di database!${skippedCount > 0 ? ` (${skippedCount} siswa dilewati karena sudah mendapat/mengajukan reward bulan ini)` : ''}`
+        message: `🎉 Berhasil! Sebanyak ${insertedCount} siswa telah menerima +${activeRewardPoints} Poin Disiplin (${labelPeriode}). Total poin siswa otomatis diperbarui di database!${skippedCount > 0 ? ` (${skippedCount} siswa dilewati karena sudah mendapat/mengajukan reward periode ini)` : ''}`
       })
 
-      // Update local state isClaimed
       setEligibleList(prev => prev.map(s => (selectedNisns.has(s.nisn) || freshClaimed.has(s.nisn)) ? { ...s, isClaimed: true } : s))
       setSelectedNisns(new Set())
 
@@ -407,34 +532,62 @@ export default function MonthlyDisciplineRewardModal({
   const alreadyClaimedCount = eligibleList.filter(s => s.isClaimed).length
 
   return createPortal(
-    <div className="fixed inset-0 z-[9999] flex items-center justify-center p-3 sm:p-5 bg-black/60 backdrop-blur-sm" style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0 }}>
+    <div className="fixed inset-0 z-[9999] flex items-center justify-center p-3 sm:p-5 bg-black/60" style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0 }}>
       <div className="bg-white w-full max-w-4xl max-h-[92vh] rounded-2xl shadow-2xl flex flex-col overflow-hidden border border-slate-200">
         
-        {/* Header */}
-        <div className="px-6 py-4 bg-gradient-to-r from-amber-500 via-amber-600 to-yellow-600 text-white flex items-center justify-between shrink-0 shadow-xs">
+        {/* Header Flat Solid */}
+        <div className="px-6 py-4 bg-slate-900 text-white flex items-center justify-between shrink-0">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-white/20 backdrop-blur-xs flex items-center justify-center text-xl shadow-inner">
+            <div className="w-10 h-10 rounded-xl bg-amber-400 text-slate-950 flex items-center justify-center text-xl font-black">
               🏆
             </div>
             <div>
-              <h2 className="text-lg font-black tracking-tight">Kredit Poin Disiplin Bulanan</h2>
-              <p className="text-xs text-amber-100 font-medium">
-                Reward +4 Poin Otomatis: Siswa yang 0 Terlambat & 0 Alfa dalam 1 Bulan
+              <h2 className="text-base sm:text-lg font-black tracking-tight">
+                {isSemesterMode ? 'Kredit Poin Disiplin 1 Semester' : 'Kredit Poin Disiplin Bulanan'}
+              </h2>
+              <p className="text-xs text-slate-300 font-medium">
+                {isSemesterMode
+                  ? `Reward +${SEMESTER_REWARD_POINTS} Poin Otomatis (POS-PKET-2): Kehadiran Sempurna Selama 1 Semester`
+                  : `Reward +${REWARD_POINTS} Poin Otomatis (POS-PKET-1): 0 Terlambat & 0 Alfa dalam 1 Bulan`}
               </p>
             </div>
           </div>
           <button
             onClick={onClose}
             disabled={processing}
-            className="w-8 h-8 rounded-full bg-white/20 hover:bg-white/30 text-white flex items-center justify-center text-sm font-bold transition-all disabled:opacity-50"
+            className="w-8 h-8 rounded-lg bg-white/10 hover:bg-white/20 text-white flex items-center justify-center text-sm font-bold transition-all disabled:opacity-50 cursor-pointer"
           >
             ✕
           </button>
         </div>
 
         {/* Content Body */}
-        <div className="p-6 overflow-y-auto space-y-5 flex-1 bg-slate-50/50">
+        <div className="p-6 overflow-y-auto space-y-5 flex-1 bg-slate-50">
           
+          {/* Mode Switcher: Bulanan vs 1 Semester */}
+          <div className="flex p-1 bg-slate-200 rounded-xl gap-1">
+            <button
+              type="button"
+              onClick={() => handleSwitchMode('monthly')}
+              disabled={analyzing || processing}
+              className={`flex-1 py-2 px-3 rounded-lg text-xs font-extrabold transition-colors cursor-pointer ${
+                !isSemesterMode ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              📅 Per Bulan (POS-PKET-1 • +4 Poin)
+            </button>
+            <button
+              type="button"
+              onClick={() => handleSwitchMode('semester')}
+              disabled={analyzing || processing}
+              className={`flex-1 py-2 px-3 rounded-lg text-xs font-extrabold transition-colors cursor-pointer ${
+                isSemesterMode ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              🎓 Per 1 Semester (POS-PKET-2 • +15 Poin)
+            </button>
+          </div>
+
           {/* Notification Alert */}
           {alert && (
             <div className={`p-4 rounded-xl border text-xs font-semibold flex items-start gap-2.5 shadow-2xs ${
@@ -452,37 +605,52 @@ export default function MonthlyDisciplineRewardModal({
             </div>
           )}
 
-          {/* Filter Periode Bulan & Tahun */}
-          <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-2xs">
+          {/* Filter Periode */}
+          <div className="bg-white p-4 rounded-xl border border-slate-200 space-y-3">
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
               <div className="flex flex-wrap items-center gap-2.5">
                 <label className="text-xs font-bold text-slate-700">Pilih Periode:</label>
-                <select
-                  value={selectedMonth}
-                  onChange={(e) => setSelectedMonth(Number(e.target.value))}
-                  disabled={analyzing || processing}
-                  className="px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-bold text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-amber-500"
-                >
-                  {MONTH_NAMES.map((name, idx) => (
-                    <option key={idx} value={idx + 1}>{name}</option>
-                  ))}
-                </select>
 
-                <select
-                  value={selectedYear}
-                  onChange={(e) => setSelectedYear(Number(e.target.value))}
-                  disabled={analyzing || processing}
-                  className="px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-bold text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-amber-500"
-                >
-                  {[2025, 2026, 2027].map(yr => (
-                    <option key={yr} value={yr}>{yr}</option>
-                  ))}
-                </select>
+                {isSemesterMode ? (
+                  <select
+                    value={selectedSemester}
+                    onChange={(e) => setSelectedSemester(Number(e.target.value))}
+                    disabled={analyzing || processing}
+                    className="px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-bold text-slate-800 outline-none"
+                  >
+                    <option value={1}>Semester 1 (Ganjil) — {activeTa?.nama || ''}</option>
+                    <option value={2}>Semester 2 (Genap) — {activeTa?.nama || ''}</option>
+                  </select>
+                ) : (
+                  <>
+                    <select
+                      value={selectedMonth}
+                      onChange={(e) => setSelectedMonth(Number(e.target.value))}
+                      disabled={analyzing || processing}
+                      className="px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-bold text-slate-800 outline-none"
+                    >
+                      {MONTH_NAMES.map((name, idx) => (
+                        <option key={idx} value={idx + 1}>{name}</option>
+                      ))}
+                    </select>
+
+                    <select
+                      value={selectedYear}
+                      onChange={(e) => setSelectedYear(Number(e.target.value))}
+                      disabled={analyzing || processing}
+                      className="px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-bold text-slate-800 outline-none"
+                    >
+                      {[2025, 2026, 2027].map(yr => (
+                        <option key={yr} value={yr}>{yr}</option>
+                      ))}
+                    </select>
+                  </>
+                )}
 
                 <button
                   onClick={handleCalculate}
                   disabled={analyzing || processing}
-                  className="px-4 py-2 bg-amber-600 hover:bg-amber-700 active:scale-95 text-white font-bold text-xs rounded-xl shadow-xs transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                  className="px-4 py-2 bg-slate-900 hover:bg-slate-800 active:scale-95 text-white font-bold text-xs rounded-xl transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                 >
                   {analyzing ? (
                     <>
@@ -492,16 +660,31 @@ export default function MonthlyDisciplineRewardModal({
                   ) : (
                     <>
                       <span>🔍</span>
-                      <span>Hitung & Pratinjau Siswa Lolos</span>
+                      <span>Hitung &amp; Pratinjau Siswa Lolos</span>
                     </>
                   )}
                 </button>
               </div>
 
               <div className="text-[11px] text-slate-500 font-medium">
-                Katalog: <strong className="text-amber-700">POS-PKET-1</strong> (+4 Poin)
+                Katalog: <strong className="text-slate-900">{activeCatalogCode}</strong> (+{activeRewardPoints} Poin)
               </div>
             </div>
+
+            {isSemesterMode && (
+              <label className="flex items-center gap-2 pt-2 border-t border-slate-100 text-xs text-slate-600 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={strictNoSickPermit}
+                  onChange={(e) => setStrictNoSickPermit(e.target.checked)}
+                  disabled={analyzing || processing}
+                  className="w-4 h-4 rounded text-slate-900"
+                />
+                <span>
+                  <strong>Mode Ketat (100% Hadir):</strong> Wajib 0 Sakit &amp; 0 Izin juga (jika tidak dicentang: cukup 0 Terlambat &amp; 0 Alfa).
+                </span>
+              </label>
+            )}
           </div>
 
           {/* Summary Cards */}
@@ -516,7 +699,7 @@ export default function MonthlyDisciplineRewardModal({
                 }`}
               >
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-slate-500">Memenuhi Syarat (+4)</span>
+                  <span className="text-xs font-bold text-slate-500">Memenuhi Syarat (+{activeRewardPoints})</span>
                   <span className="text-xl">🌟</span>
                 </div>
                 <div className="text-2xl font-black text-amber-800 mt-1">{eligibleList.length} Siswa</div>
@@ -534,12 +717,14 @@ export default function MonthlyDisciplineRewardModal({
                 }`}
               >
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-slate-500">Pernah Terlambat / Alfa</span>
+                  <span className="text-xs font-bold text-slate-500">
+                    {isSemesterMode && strictNoSickPermit ? 'Ada Terlambat / Absen' : 'Pernah Terlambat / Alfa'}
+                  </span>
                   <span className="text-xl">⚠️</span>
                 </div>
                 <div className="text-2xl font-black text-rose-800 mt-1">{disqualifiedList.length} Siswa</div>
                 <div className="text-[10px] text-slate-500 mt-0.5">
-                  Gugur reward disiplin bulan ini
+                  Gugur reward disiplin periode ini
                 </div>
               </div>
 
@@ -550,7 +735,7 @@ export default function MonthlyDisciplineRewardModal({
                 </div>
                 <div className="text-2xl font-black text-emerald-800 mt-1">{selectedNisns.size} Siswa</div>
                 <div className="text-[10px] text-slate-500 mt-0.5">
-                  Total poin yang akan dikreditkan: +{selectedNisns.size * REWARD_POINTS} Poin
+                  Total poin yang akan dikreditkan: +{selectedNisns.size * activeRewardPoints} Poin
                 </div>
               </div>
             </div>
@@ -666,12 +851,12 @@ export default function MonthlyDisciplineRewardModal({
                             </td>
                             <td className="py-2.5 px-3 text-center">
                               {s.isClaimed ? (
-                                <span className="inline-block px-2 py-0.5 bg-blue-50 text-blue-700 text-[10px] font-bold rounded-md" title="Siswa ini sudah mendapat reward POS-PKET-1 di bulan ini (bisa dari pengajuan mandiri atau proses sebelumnya)">
+                                <span className="inline-block px-2 py-0.5 bg-blue-50 text-blue-700 text-[10px] font-bold rounded-md" title={`Siswa ini sudah mendapat reward ${activeCatalogCode} di periode ini`}>
                                   ✅ Sudah Diterima
                                 </span>
                               ) : tabFilter === 'eligible' ? (
                                 <span className="inline-block px-2 py-0.5 bg-amber-100 text-amber-800 text-[10px] font-bold rounded-md">
-                                  Siap +{REWARD_POINTS} Poin
+                                  Siap +{activeRewardPoints} Poin
                                 </span>
                               ) : (
                                 <span className="inline-block px-2 py-0.5 bg-rose-100 text-rose-800 text-[10px] font-bold rounded-md">
@@ -695,9 +880,9 @@ export default function MonthlyDisciplineRewardModal({
         <div className="px-6 py-4 bg-white border-t border-slate-200 flex flex-col sm:flex-row items-center justify-between gap-3 shrink-0">
           <div className="text-xs text-slate-500 font-medium text-center sm:text-left">
             {hasCalculated ? (
-              <span>Periode evaluasi: <strong>1 s.d. {new Date(selectedYear, selectedMonth, 0).getDate()} {namaBulanAktif} {selectedYear}</strong></span>
+              <span>Periode evaluasi: <strong>{evaluatedRangeLabel || `1 s.d. ${new Date(selectedYear, selectedMonth, 0).getDate()} ${namaBulanAktif} ${selectedYear}`}</strong></span>
             ) : (
-              <span>Pilih bulan & tahun, lalu klik tombol Hitung untuk memuat pratinjau.</span>
+              <span>Pilih periode, lalu klik tombol Hitung untuk memuat pratinjau.</span>
             )}
           </div>
 
@@ -714,10 +899,10 @@ export default function MonthlyDisciplineRewardModal({
               <button
                 onClick={handleProcessRewards}
                 disabled={processing || selectedNisns.size === 0}
-                className="px-5 py-2.5 bg-amber-600 hover:bg-amber-700 active:scale-95 text-white font-bold text-xs rounded-xl shadow-md shadow-amber-200 transition-all flex items-center gap-2 cursor-pointer disabled:opacity-50"
+                className="px-5 py-2.5 bg-slate-900 hover:bg-slate-800 active:scale-95 text-white font-bold text-xs rounded-xl transition-all flex items-center gap-2 cursor-pointer disabled:opacity-50"
               >
                 <span>🏆</span>
-                <span>Proses & Kreditkan +{REWARD_POINTS} Poin ({selectedNisns.size} Siswa)</span>
+                <span>Proses &amp; Kreditkan +{activeRewardPoints} Poin ({selectedNisns.size} Siswa)</span>
               </button>
             )}
           </div>

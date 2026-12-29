@@ -191,8 +191,8 @@ export default function SiswaPengajuanPoinSection({ studentData, activeTa, initi
   const fetchKatalog = async () => {
     setKatalogLoading(true)
     const { data } = await supabase.from('point_catalog').select('*').gt('poin', 0)
-    // Sembunyikan POS-PKET-1 (Reward Tidak Pernah Terlambat Bulanan diproses otomatis oleh sekolah)
-    const list = (data || []).filter(k => k.kode !== 'POS-PKET-1')
+    // Sembunyikan POS-PKET-1 (Bulanan) & POS-PKET-2 (1 Semester) karena keduanya diproses otomatis massal oleh sekolah
+    const list = (data || []).filter(k => k.kode !== 'POS-PKET-1' && k.kode !== 'POS-PKET-2')
     
     // Group per Kategori
     const grouped = {}

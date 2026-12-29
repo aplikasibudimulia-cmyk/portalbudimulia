@@ -930,11 +930,11 @@ export default function AdminCatatPoinSection({ session, activeTa, readOnly = fa
               <button
                 type="button"
                 onClick={() => setMonthlyRewardOpen(true)}
-                title="Proses reward poin +4 serentak untuk siswa yang tidak pernah terlambat / alfa dalam 1 bulan"
+                title="Proses reward poin serentak untuk siswa disiplin (Bulanan +4 / 1 Semester +15)"
                 style={isDark ? { backgroundColor: '#472614', color: '#FB923C' } : { backgroundColor: '#FF9248', color: '#0F172A' }}
                 className="flex items-center gap-1.5 px-3 py-1.5 hover:opacity-90 active:scale-95 rounded-xl text-xs font-extrabold transition-all cursor-pointer"
               >
-                <span>Reward Disiplin (+4)</span>
+                <span>Reward Disiplin (+4 / +15)</span>
               </button>
 
               <button
