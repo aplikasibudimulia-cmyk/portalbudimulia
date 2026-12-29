@@ -54,7 +54,7 @@ serve(async (req) => {
       return jsonResponse({ success: false, error: "Konfigurasi Supabase belum lengkap." }, 500);
     }
 
-    // Autentikasi ketat: hanya boleh dipanggil oleh pg_cron (Service Role Key / Cron Secret) atau Admin JWT
+    // Autentikasi ketat: mendukung Service Role Key (legacy JWT maupun sb_secret_*), Cron Secret, atau Admin JWT
     const authHeader = req.headers.get("authorization") || "";
     const reqCronSecret = req.headers.get("x-cron-secret") || "";
     const bearerToken = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
@@ -65,13 +65,29 @@ serve(async (req) => {
     } else if (cronSecret && reqCronSecret && reqCronSecret === cronSecret) {
       isAuthorized = true;
     } else if (bearerToken) {
-      const authClient = createClient(supabaseUrl, serviceRoleKey);
-      const { data: userRes } = await authClient.auth.getUser(bearerToken);
-      if (userRes?.user?.email) {
-        const { data: isAdmin } = await authClient.rpc("fn_check_is_admin", {
-          p_email: userRes.user.email.toLowerCase(),
+      // 1. Cek apakah token adalah privileged key proyek ini (service_role JWT / sb_secret_*)
+      try {
+        const probeAdmin = createClient(supabaseUrl, bearerToken, {
+          auth: { persistSession: false, autoRefreshToken: false },
         });
-        if (isAdmin === true) isAuthorized = true;
+        const { error: adminProbeErr } = await probeAdmin.auth.admin.listUsers({ page: 1, perPage: 1 });
+        if (!adminProbeErr) {
+          isAuthorized = true;
+        }
+      } catch (_) {}
+
+      // 2. Jika bukan service key, cek apakah JWT milik akun Admin resmi
+      if (!isAuthorized) {
+        try {
+          const authClient = createClient(supabaseUrl, serviceRoleKey);
+          const { data: userRes } = await authClient.auth.getUser(bearerToken);
+          if (userRes?.user?.email) {
+            const { data: isAdmin } = await authClient.rpc("fn_check_is_admin", {
+              p_email: userRes.user.email.toLowerCase(),
+            });
+            if (isAdmin === true) isAuthorized = true;
+          }
+        } catch (_) {}
       }
     }
 
