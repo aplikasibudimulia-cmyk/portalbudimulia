@@ -122,14 +122,14 @@ function ConfirmModal({
       role="dialog"
       aria-labelledby="confirm-modal-title"
     >
-      {/* Backdrop */}
+      {/* Backdrop Solid Tajam (Tanpa Blur/Glossy) */}
       <div
-        className="fixed inset-0 bg-slate-900/65 backdrop-blur-lg"
+        className="fixed inset-0 bg-black/55"
         onClick={onCancel}
       />
 
-      {/* Modal Card */}
-      <div className={`relative bg-white rounded-2xl shadow-xl w-full overflow-hidden animate-slide-up border border-slate-100 ${details && details.length > 0 ? 'max-w-lg' : 'max-w-sm'}`}>
+      {/* Modal Card Flat Solid */}
+      <div className={`relative bg-white rounded-2xl shadow-xl w-full overflow-hidden border border-slate-200 ${details && details.length > 0 ? 'max-w-lg' : 'max-w-sm'}`}>
         {/* Body */}
         <div className="p-6 flex flex-col items-center text-center">
           {/* Icon */}
