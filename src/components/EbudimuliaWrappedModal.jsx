@@ -1,6 +1,8 @@
 import { useState, useEffect, useRef, useMemo } from 'react'
 import { createPortal } from 'react-dom'
+import { Capacitor } from '@capacitor/core'
 import { MOOD_BY_ID } from '../utils/zonaSeruUtils'
+import { downloadFile } from '../utils/fileDownloader'
 
 function formatShortDate(dateStr) {
   if (!dateStr) return '-'
@@ -306,6 +308,13 @@ export default function EbudimuliaWrappedModal({
   })
 
   const triggerFileDownload = async (blob, filename, shareTitle) => {
+    // Jika berjalan di aplikasi native Android/iOS (Capacitor), gunakan Filesystem + Share Sheet native
+    if (Capacitor.isNativePlatform()) {
+      await downloadFile(blob, filename, blob.type || 'application/octet-stream')
+      return
+    }
+
+    // Di Web Mobile (Safari iOS / Chrome Android): coba Web Share API agar bisa langsung Simpan ke Galeri / Kirim ke WA
     try {
       const fileObj = new File([blob], filename, { type: blob.type })
       if (
@@ -321,14 +330,8 @@ export default function EbudimuliaWrappedModal({
       if (shareErr?.name === 'AbortError') return
     }
 
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = filename
-    document.body.appendChild(a)
-    a.click()
-    a.remove()
-    setTimeout(() => URL.revokeObjectURL(url), 5000)
+    // Fallback standar Web (Desktop & semua browser): langsung ter-download
+    await downloadFile(blob, filename, blob.type || 'application/octet-stream')
   }
 
   // ─── Generator Video Timelapse Selfie 100% Client-Side (0 AI API, 0 Server Storage) ───
