@@ -14,6 +14,33 @@ const POS_PKET2_CATALOG_ID = '0e9d7790-50d3-402d-bf31-fd1e6da66489'
 const SEMESTER_REWARD_POINTS = 15
 
 /**
+ * Ekstrak jam HH:MM dari field waktu (bisa "07:15:00" atau ISO timestamp).
+ */
+function formatJamPresensi(waktu) {
+  if (!waktu) return '-'
+  const str = String(waktu).trim()
+  const timeMatch = str.match(/(\d{2}):(\d{2})/)
+  return timeMatch ? `${timeMatch[1]}:${timeMatch[2]}` : str
+}
+
+/**
+ * Deteksi apakah catatan Terlambat (T) kemungkinan besar adalah presensi susulan / mandiri siang hari
+ * (bukan terlambat datang pagi sungguhan).
+ */
+function getSuspectLateReason(p) {
+  const ket = String(p?.keterangan || '').toLowerCase()
+  const metode = String(p?.metode || '').toLowerCase()
+  const jam = formatJamPresensi(p?.waktu)
+  const hourMatch = jam.match(/^(\d{2}):(\d{2})$/)
+  const hour = hourMatch ? parseInt(hourMatch[1], 10) : -1
+
+  if (hour >= 9) return `Presensi siang (${jam})`
+  if (/susulan|kendala|manual|lupa|koreksi|sistem|error/.test(ket)) return 'Ket. susulan/manual'
+  if (metode.includes('manual')) return 'Input manual'
+  return null
+}
+
+/**
  * Mengambil NISN siswa yang BENAR-BENAR SUDAH menerima reward POS-PKET-2 (1 Semester)
  * di tabel point_records pada tahun ajaran & semester tertentu.
  * (Pengajuan 'pending' TIDAK dianggap sudah diterima agar bisa diproses massal & dibersihkan.)
@@ -202,6 +229,9 @@ export default function MonthlyDisciplineRewardModal({
   const [selectedNisns, setSelectedNisns] = useState(new Set())
   const [searchQuery, setSearchQuery] = useState('')
   const [tabFilter, setTabFilter] = useState('eligible') // 'eligible' | 'disqualified'
+  const [onlySuspectLate, setOnlySuspectLate] = useState(false)
+  const [inspectStudentNisn, setInspectStudentNisn] = useState(null)
+  const [fixingRecordId, setFixingRecordId] = useState(null)
   
   // Execution states
   const [processing, setProcessing] = useState(false)
@@ -219,7 +249,10 @@ export default function MonthlyDisciplineRewardModal({
 
   // Filtered List for Table — HARUS sebelum early return agar jumlah hooks selalu sama
   const displayList = useMemo(() => {
-    const list = tabFilter === 'eligible' ? eligibleList : disqualifiedList
+    let list = tabFilter === 'eligible' ? eligibleList : disqualifiedList
+    if (tabFilter === 'disqualified' && onlySuspectLate) {
+      list = list.filter(s => (s.suspectLateCount || 0) > 0)
+    }
     if (!searchQuery.trim()) return list
     const q = searchQuery.toLowerCase().trim()
     return list.filter(s =>
@@ -227,7 +260,17 @@ export default function MonthlyDisciplineRewardModal({
       s.nisn.includes(q) ||
       (s.kelas || '').toLowerCase().includes(q)
     )
-  }, [tabFilter, eligibleList, disqualifiedList, searchQuery])
+  }, [tabFilter, eligibleList, disqualifiedList, searchQuery, onlySuspectLate])
+
+  const suspectDisqualifiedCount = useMemo(
+    () => disqualifiedList.filter(s => (s.suspectLateCount || 0) > 0).length,
+    [disqualifiedList]
+  )
+
+  const inspectStudent = useMemo(
+    () => disqualifiedList.find(s => s.nisn === inspectStudentNisn) || eligibleList.find(s => s.nisn === inspectStudentNisn) || null,
+    [inspectStudentNisn, disqualifiedList, eligibleList]
+  )
 
   if (!isOpen) return null
 
@@ -244,6 +287,8 @@ export default function MonthlyDisciplineRewardModal({
     setSelectedNisns(new Set())
     setAlert(null)
     setEvaluatedRangeLabel('')
+    setInspectStudentNisn(null)
+    setOnlySuspectLate(false)
   }
 
   // 1. Hitung & Pratinjau Siswa Lolos Disiplin (Bulanan atau 1 Semester)
@@ -284,7 +329,7 @@ export default function MonthlyDisciplineRewardModal({
       while (hasMore) {
         const { data, error } = await supabase
           .from('presensi_harian')
-          .select('siswa_nisn, status, tipe')
+          .select('id, tanggal, siswa_nisn, status, tipe, metode, waktu, keterangan, diinput_oleh')
           .gte('tanggal', startDate)
           .lte('tanggal', endDate)
           .order('id', { ascending: true })
@@ -311,18 +356,43 @@ export default function MonthlyDisciplineRewardModal({
         throw new Error('Gagal memeriksa riwayat reward periode ini (' + (recErr.message || recErr) + '). Proses dibatalkan agar tidak terjadi poin ganda.')
       }
 
-      // C. Agregasi data presensi per siswa
+      // C. Agregasi data presensi per siswa (abaikan tipe === 'pulang' agar hitungan hari akurat)
       const presensiMap = new Map()
       for (const p of allPresensi) {
         if (!p.siswa_nisn) continue
+        if (String(p.tipe || '').toLowerCase() === 'pulang') continue
         if (!presensiMap.has(p.siswa_nisn)) {
-          presensiMap.set(p.siswa_nisn, { H: 0, S: 0, I: 0, T: 0, A: 0, totalHari: 0 })
+          presensiMap.set(p.siswa_nisn, {
+            H: 0, S: 0, I: 0, T: 0, A: 0, totalHari: 0,
+            lateRecords: [], alfaRecords: [], suspectLateCount: 0
+          })
         }
         const st = presensiMap.get(p.siswa_nisn)
         const s = (p.status || '').toUpperCase()
         if (s === 'H' || s === 'T' || s === 'S' || s === 'I' || s === 'A') {
           st[s] = (st[s] || 0) + 1
           st.totalHari++
+          if (s === 'T') {
+            const suspectReason = getSuspectLateReason(p)
+            if (suspectReason) st.suspectLateCount++
+            st.lateRecords.push({
+              id: p.id,
+              tanggal: p.tanggal,
+              waktu: formatJamPresensi(p.waktu),
+              metode: p.metode || '-',
+              keterangan: p.keterangan || '',
+              diinput_oleh: p.diinput_oleh || '',
+              suspectReason
+            })
+          } else if (s === 'A') {
+            st.alfaRecords.push({
+              id: p.id,
+              tanggal: p.tanggal,
+              waktu: formatJamPresensi(p.waktu),
+              metode: p.metode || '-',
+              keterangan: p.keterangan || ''
+            })
+          }
         }
       }
 
@@ -335,6 +405,9 @@ export default function MonthlyDisciplineRewardModal({
         const info = studentMap.get(nisn)
         if (!info) continue // Skip akun percobaan / hidden class / NISN tidak terdaftar
 
+        stats.lateRecords.sort((a, b) => String(b.tanggal).localeCompare(String(a.tanggal)))
+        stats.alfaRecords.sort((a, b) => String(b.tanggal).localeCompare(String(a.tanggal)))
+
         const isClaimed = claimedNisnSet.has(nisn)
         const isEligible = isSemesterMode && strictNoSickPermit
           ? (stats.T === 0 && stats.A === 0 && stats.S === 0 && stats.I === 0 && stats.H > 0)
@@ -345,6 +418,9 @@ export default function MonthlyDisciplineRewardModal({
           nama_lengkap: info.nama_lengkap,
           kelas: info.kelas,
           stats,
+          lateRecords: stats.lateRecords,
+          alfaRecords: stats.alfaRecords,
+          suspectLateCount: stats.suspectLateCount,
           isClaimed
         }
 
@@ -398,6 +474,75 @@ export default function MonthlyDisciplineRewardModal({
     if (next.has(nisn)) next.delete(nisn)
     else next.add(nisn)
     setSelectedNisns(next)
+  }
+
+  // Koreksi 1 catatan Terlambat (T) yang ternyata presensi susulan/siang -> ubah jadi Hadir (H) di database
+  const handleFixLateToHadir = async (studentItem, rec) => {
+    if (!rec?.id || fixingRecordId) return
+    setFixingRecordId(rec.id)
+    try {
+      const { error } = await supabase
+        .from('presensi_harian')
+        .update({
+          status: 'H',
+          keterangan: rec.keterangan ? `${rec.keterangan} [Koreksi T->H]` : 'Koreksi susulan/mandiri -> Hadir'
+        })
+        .eq('id', rec.id)
+      if (error) throw error
+
+      const nextLateRecords = (studentItem.lateRecords || []).filter(r => r.id !== rec.id)
+      const nextSuspectCount = nextLateRecords.filter(r => r.suspectReason).length
+      const nextStats = {
+        ...studentItem.stats,
+        T: Math.max(0, (studentItem.stats.T || 0) - 1),
+        H: (studentItem.stats.H || 0) + 1
+      }
+      const updatedStudent = {
+        ...studentItem,
+        stats: nextStats,
+        lateRecords: nextLateRecords,
+        suspectLateCount: nextSuspectCount
+      }
+
+      const nowEligible = isSemesterMode && strictNoSickPermit
+        ? (nextStats.T === 0 && nextStats.A === 0 && nextStats.S === 0 && nextStats.I === 0 && nextStats.H > 0)
+        : (nextStats.T === 0 && nextStats.A === 0)
+
+      if (nowEligible) {
+        setDisqualifiedList(prev => prev.filter(s => s.nisn !== studentItem.nisn))
+        setEligibleList(prev => [...prev.filter(s => s.nisn !== studentItem.nisn), updatedStudent]
+          .sort((a, b) => a.kelas.localeCompare(b.kelas) || a.nama_lengkap.localeCompare(b.nama_lengkap)))
+        if (!updatedStudent.isClaimed) {
+          setSelectedNisns(prev => new Set(prev).add(studentItem.nisn))
+        }
+        setInspectStudentNisn(null)
+        setAlert({
+          type: 'success',
+          message: `Presensi ${studentItem.nama_lengkap} tgl ${rec.tanggal} dikoreksi ke Hadir (H) dan otomatis dipindahkan ke daftar Lolos!`
+        })
+      } else {
+        setDisqualifiedList(prev => prev.map(s => s.nisn === studentItem.nisn ? updatedStudent : s))
+      }
+    } catch (err) {
+      setAlert({ type: 'error', message: 'Gagal mengoreksi presensi: ' + (err.message || err) })
+    } finally {
+      setFixingRecordId(null)
+    }
+  }
+
+  // Loloskan pengecualian manual ke daftar penerima reward tanpa mengubah tabel presensi
+  const handlePromoteException = (studentItem) => {
+    setDisqualifiedList(prev => prev.filter(s => s.nisn !== studentItem.nisn))
+    setEligibleList(prev => [...prev.filter(s => s.nisn !== studentItem.nisn), studentItem]
+      .sort((a, b) => a.kelas.localeCompare(b.kelas) || a.nama_lengkap.localeCompare(b.nama_lengkap)))
+    if (!studentItem.isClaimed) {
+      setSelectedNisns(prev => new Set(prev).add(studentItem.nisn))
+    }
+    setInspectStudentNisn(null)
+    setAlert({
+      type: 'success',
+      message: `${studentItem.nama_lengkap} diloloskan (pengecualian) ke daftar penerima reward +${activeRewardPoints} poin.`
+    })
   }
 
   // 2. Eksekusi Batch Insert Reward Poin Serentak
@@ -724,20 +869,134 @@ export default function MonthlyDisciplineRewardModal({
             </div>
           )}
 
-          {/* Table Pratinjau Siswa */}
-          {hasCalculated && (
-            <div className="bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden">
-              <div className="p-3.5 border-b border-slate-100 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-slate-50/50">
-                <div className="flex items-center gap-2">
-                  {tabFilter === 'eligible' && (
+          {/* Detail Inspeksi Terlambat / Susulan 1 Siswa */}
+          {hasCalculated && inspectStudent ? (
+            <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
+              <div className="px-4 py-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-2 flex-wrap">
+                <div className="flex items-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setInspectStudentNisn(null)}
+                    className="px-3 py-1.5 bg-white hover:bg-slate-100 border border-slate-300 text-slate-800 rounded-lg text-xs font-bold cursor-pointer"
+                  >
+                    ← Kembali ke Daftar
+                  </button>
+                  <div>
+                    <p className="font-extrabold text-slate-900 text-sm">
+                      {inspectStudent.nama_lengkap} <span className="text-slate-500 font-bold">({inspectStudent.kelas})</span>
+                    </p>
+                    <p className="text-[11px] text-slate-500">
+                      Hadir: <strong>{inspectStudent.stats.H}</strong> • Terlambat: <strong className="text-rose-700">{inspectStudent.stats.T}</strong> • Alfa: <strong className="text-rose-700">{inspectStudent.stats.A}</strong>
+                    </p>
+                  </div>
+                </div>
+                {disqualifiedList.some(s => s.nisn === inspectStudent.nisn) && (
+                  <button
+                    type="button"
+                    onClick={() => handlePromoteException(inspectStudent)}
+                    className="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold cursor-pointer"
+                  >
+                    ✓ Loloskan ke Daftar Reward
+                  </button>
+                )}
+              </div>
+
+              <div className="p-4 space-y-4 text-xs">
+                <div>
+                  <p className="text-[11px] font-extrabold uppercase tracking-wider text-slate-600 mb-2">
+                    Catatan Terlambat ({inspectStudent.lateRecords?.length || 0})
+                  </p>
+                  {!inspectStudent.lateRecords || inspectStudent.lateRecords.length === 0 ? (
+                    <p className="text-slate-400 italic">Tidak ada catatan terlambat.</p>
+                  ) : (
+                    <div className="divide-y divide-slate-200 border border-slate-200 rounded-xl overflow-hidden">
+                      {inspectStudent.lateRecords.map(rec => (
+                        <div
+                          key={rec.id}
+                          className={`p-3 flex items-center justify-between gap-3 flex-wrap ${
+                            rec.suspectReason ? 'bg-slate-50 border-l-4 border-l-slate-900' : 'bg-white'
+                          }`}
+                        >
+                          <div className="space-y-0.5 min-w-0">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="font-bold text-slate-900">
+                                {new Date(rec.tanggal).toLocaleDateString('id-ID', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}
+                              </span>
+                              <span className="px-2 py-0.5 bg-slate-200 text-slate-800 rounded font-mono text-[11px] font-bold">
+                                Jam {rec.waktu}
+                              </span>
+                              <span className="px-2 py-0.5 bg-slate-100 border border-slate-200 text-slate-600 rounded text-[10px] font-bold uppercase">
+                                {rec.metode}
+                              </span>
+                              {rec.suspectReason && (
+                                <span className="px-2 py-0.5 bg-slate-900 text-white rounded text-[10px] font-bold">
+                                  ⚠️ {rec.suspectReason}
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-[11px] text-slate-600">
+                              Keterangan: <strong>{rec.keterangan || '-'}</strong>
+                              {rec.diinput_oleh ? ` • Oleh: ${rec.diinput_oleh}` : ''}
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            disabled={fixingRecordId === rec.id}
+                            onClick={() => handleFixLateToHadir(inspectStudent, rec)}
+                            className="px-3 py-1.5 bg-white hover:bg-slate-100 border border-slate-300 text-slate-900 rounded-lg text-[11px] font-bold cursor-pointer shrink-0 disabled:opacity-50"
+                          >
+                            {fixingRecordId === rec.id ? 'Mengubah...' : 'Ubah ke Hadir (H)'}
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {inspectStudent.alfaRecords?.length > 0 && (
+                  <div>
+                    <p className="text-[11px] font-extrabold uppercase tracking-wider text-rose-700 mb-2">
+                      Catatan Alfa ({inspectStudent.alfaRecords.length})
+                    </p>
+                    <div className="divide-y divide-slate-200 border border-slate-200 rounded-xl overflow-hidden">
+                      {inspectStudent.alfaRecords.map(rec => (
+                        <div key={rec.id} className="p-2.5 bg-white flex items-center justify-between text-[11px]">
+                          <span className="font-bold text-slate-800">
+                            {new Date(rec.tanggal).toLocaleDateString('id-ID', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}
+                          </span>
+                          <span className="text-slate-500">{rec.keterangan || 'Tanpa keterangan'}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          ) : hasCalculated && (
+            <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
+              <div className="p-3.5 border-b border-slate-200 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-slate-50">
+                <div className="flex items-center gap-2 flex-wrap">
+                  {tabFilter === 'eligible' ? (
                     <button
                       onClick={handleToggleSelectAll}
                       disabled={processing || unclaimableEligibleCount === 0}
-                      className="px-2.5 py-1.5 bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 font-bold text-xs rounded-lg transition-all cursor-pointer shadow-2xs"
+                      className="px-2.5 py-1.5 bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 font-bold text-xs rounded-lg transition-all cursor-pointer"
                     >
                       {selectedNisns.size === unclaimableEligibleCount && unclaimableEligibleCount > 0
                         ? 'Batal Pilih Semua'
                         : `Pilih Semua (${unclaimableEligibleCount})`}
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setOnlySuspectLate(v => !v)}
+                      className={`px-2.5 py-1.5 rounded-lg text-xs font-bold border transition-colors cursor-pointer ${
+                        onlySuspectLate
+                          ? 'bg-slate-900 text-white border-slate-900'
+                          : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
+                      }`}
+                    >
+                      ⚠️ Filter Indikasi Susulan/Siang ({suspectDisqualifiedCount})
                     </button>
                   )}
                   <span className="text-xs font-bold text-slate-600">
@@ -803,7 +1062,14 @@ export default function MonthlyDisciplineRewardModal({
                               </td>
                             )}
                             <td className="py-2.5 px-3">
-                              <div className="font-bold text-slate-800">{s.nama_lengkap}</div>
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <span className="font-bold text-slate-800">{s.nama_lengkap}</span>
+                                {tabFilter === 'disqualified' && s.suspectLateCount > 0 && (
+                                  <span className="px-1.5 py-0.2 bg-slate-900 text-white text-[9px] font-bold rounded">
+                                    ⚠️ Susulan/Siang ({s.suspectLateCount})
+                                  </span>
+                                )}
+                              </div>
                               <div className="text-[10px] text-slate-400 font-mono">{s.nisn}</div>
                             </td>
                             <td className="py-2.5 px-3 text-center font-bold text-slate-700">{s.kelas}</td>
@@ -826,9 +1092,13 @@ export default function MonthlyDisciplineRewardModal({
                                   Siap +{activeRewardPoints} Poin
                                 </span>
                               ) : (
-                                <span className="inline-block px-2 py-0.5 bg-rose-100 text-rose-800 text-[10px] font-bold rounded-md">
-                                  Tidak Lolos
-                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => setInspectStudentNisn(s.nisn)}
+                                  className="px-2.5 py-1 bg-white hover:bg-slate-100 border border-slate-300 text-slate-800 text-[10px] font-bold rounded-lg cursor-pointer"
+                                >
+                                  Cek Jam →
+                                </button>
                               )}
                             </td>
                           </tr>
