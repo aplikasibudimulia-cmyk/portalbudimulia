@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { supabase } from '../supabaseClient'
 import { getTodayWIB } from '../utils/dateUtils'
 import { evaluatePresensiSession } from '../utils/presensiSessionUtils'
+import MotivasiHariIniCard from './MotivasiHariIniCard'
 
 // Constants
 const STATUS_LABELS = { H: 'Hadir', T: 'Terlambat', S: 'Sakit', I: 'Izin', A: 'Alpha', P: 'Pulang' }
@@ -23,25 +24,11 @@ export default function SiswaDashboardWidgets({ studentData, menuTypes, onNaviga
   const [nilaiTerbaru, setNilaiTerbaru] = useState([])
   const [dokumenStatus, setDokumenStatus] = useState([])
   const [berita, setBerita] = useState([])
-  const [motivasi, setMotivasi] = useState('')
   const [countdown, setCountdown] = useState(null)
   const [poinData, setPoinData] = useState(null)
   const [selectedNews, setSelectedNews] = useState(null)
   const [showFullImage, setShowFullImage] = useState(false)
   const [loading, setLoading] = useState(true)
-
-  const MOTIVASI_LIST = [
-    "Pendidikan adalah senjata paling mematikan di dunia, karena dengan pendidikan, Anda dapat mengubah dunia.",
-    "Jangan pernah berhenti belajar, karena hidup tak pernah berhenti mengajarkan.",
-    "Bukan seberapa pintar kamu, tapi seberapa rajin kamu.",
-    "Sukses berawal dari disiplin kecil setiap harinya.",
-    "Masa depan adalah milik mereka yang menyiapkan hari ini.",
-    "Tidak ada jalan pintas ke tempat yang layak dituju.",
-    "Kesalahan adalah bukti bahwa kamu sedang mencoba.",
-    "Lakukan yang terbaik, biarkan Tuhan yang mengurus sisanya.",
-    "Buku adalah jendela dunia, bacalah setiap hari.",
-    "Orang sukses tidak takut gagal, mereka mengerti bahwa kegagalan diperlukan untuk belajar dan tumbuh."
-  ]
 
   useEffect(() => {
     fetchAllWidgets()
@@ -133,9 +120,6 @@ export default function SiswaDashboardWidgets({ studentData, menuTypes, onNaviga
     const todayStr = getTodayWIB()
     const now = new Date()
 
-    // Set motivasi immediately
-    setMotivasi(MOTIVASI_LIST[Math.floor(Math.random() * MOTIVASI_LIST.length)])
-    
     // Immediately stop loading - widgets will populate as data arrives
     setLoading(false)
 
@@ -360,6 +344,9 @@ export default function SiswaDashboardWidgets({ studentData, menuTypes, onNaviga
         )
       })()}
 
+      {/* WIDGET MOTIVASI HARI INI (LANGSUNG TERLIHAT TANPA SCROLL) */}
+      <MotivasiHariIniCard studentData={studentData} isOrangTua={isOrangTua} />
+
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         
         {/* WIDGET 2: Ringkasan Kehadiran */}
@@ -505,30 +492,19 @@ export default function SiswaDashboardWidgets({ studentData, menuTypes, onNaviga
         </div>
       )}
 
-      {/* WIDGET 6 & 7: Motivasi & Countdown */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        <div className="bg-white p-6 rounded-2xl border border-slate-200 flex items-start gap-4 shadow-xs">
-          <svg className="w-7 h-7 text-sky-500 shrink-0 mt-0.5" fill="currentColor" viewBox="0 0 24 24"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
-          <div>
-            <p className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-1.5">Motivasi Hari Ini</p>
-            <p className="text-sm font-medium text-slate-700 italic leading-relaxed">"{motivasi}"</p>
+      {/* WIDGET COUNTDOWN */}
+      {countdown && (
+        <div className="bg-slate-900 p-6 rounded-2xl border border-slate-800 flex items-center justify-between text-white relative overflow-hidden">
+          <div className="relative z-10">
+            <p className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-1">Hitung Mundur</p>
+            <h3 className="text-lg font-black">{countdown.label}</h3>
+          </div>
+          <div className="relative z-10 bg-white/10 rounded-xl px-4 py-2 border border-white/20 text-center">
+            <span className="block text-2xl font-black">{countdown.days}</span>
+            <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-300">Hari Lagi</span>
           </div>
         </div>
-
-        {countdown && (
-          <div className="bg-gradient-to-br from-slate-800 to-slate-900 p-6 rounded-2xl shadow-lg flex items-center justify-between text-white relative overflow-hidden">
-            <div className="relative z-10">
-              <p className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-1">Hitung Mundur</p>
-              <h3 className="text-lg font-black">{countdown.label}</h3>
-            </div>
-            <div className="relative z-10 bg-white/10 backdrop-blur-sm rounded-xl px-4 py-2 border border-white/20 text-center">
-              <span className="block text-2xl font-black">{countdown.days}</span>
-              <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-300">Hari Lagi</span>
-            </div>
-            <svg className="absolute top-0 right-0 w-32 h-32 text-white/5 transform translate-x-8 -translate-y-8" fill="currentColor" viewBox="0 0 24 24"><path d="M11.99 2C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12S17.52 2 11.99 2zM12 20c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8-3.58 8-8 8zm.5-13H11v6l5.25 3.15.75-1.23-4.5-2.67z"/></svg>
-          </div>
-        )}
-      </div>
+      )}
 
       {/* MODAL BACA BERITA DETAIL */}
       {selectedNews && createPortal(

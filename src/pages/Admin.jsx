@@ -45,6 +45,7 @@ const AdminManajemenAkunSection = lazySection(() => import('../components/AdminM
 const AdminKartuPelajarSection = lazySection(() => import('../components/AdminKartuPelajarSection'))
 const AdminKartuUjianSection = lazySection(() => import('../components/AdminKartuUjianSection'))
 const AdminBeritaSection = lazySection(() => import('../components/AdminBeritaSection'))
+const AdminMotivasiHarianSection = lazySection(() => import('../components/AdminMotivasiHarianSection'))
 const AdminNotifikasiSection = lazySection(() => import('../components/AdminNotifikasiSection'))
 const AdminSuratSebaranSection = lazySection(() => import('../components/AdminSuratSebaranSection'))
 const AdminSemesterSection = lazySection(() => import('../components/AdminSemesterSection'))
@@ -1947,6 +1948,7 @@ function Admin() {
   const [addSaving, setAddSaving] = useState(false)
   const [addError, setAddError] = useState(null)
   const [pendingPengajuanCount, setPendingPengajuanCount] = useState(0)
+  const [pendingMotivasiCount, setPendingMotivasiCount] = useState(0)
 
   const [currentFont, setCurrentFont] = useState(() => {
     return localStorage.getItem('app_font') || 'jakarta'
@@ -2049,6 +2051,23 @@ function Admin() {
       .subscribe()
     return () => supabase.removeChannel(channel)
   }, [activeTa?.id])
+
+  useEffect(() => {
+    const fetchPendingMotivasi = async () => {
+      try {
+        const { count, error } = await supabase
+          .from('motivasi_harian')
+          .select('id', { count: 'exact', head: true })
+          .eq('status', 'pending')
+        if (!error) setPendingMotivasiCount(count || 0)
+      } catch {}
+    }
+    fetchPendingMotivasi()
+    const channel = supabase.channel('motivasi-harian-count')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'motivasi_harian' }, fetchPendingMotivasi)
+      .subscribe()
+    return () => supabase.removeChannel(channel)
+  }, [])
 
   const uniqueStudentCount = new Set(students.map(s => s.nisn).filter(Boolean)).size
 
@@ -2820,6 +2839,7 @@ function Admin() {
         onNavigate={handleMenuNavigation}
         menuTypes={menuTypes}
         pendingPengajuanCount={pendingPengajuanCount}
+        pendingMotivasiCount={pendingMotivasiCount}
         currentFont={currentFont}
         cycleFont={cycleFont}
         isNativeFullScreen={isNativeFullScreen}
@@ -2903,6 +2923,10 @@ function Admin() {
 
           {activeMenu === 'berita_sekolah' && (
             <AdminBeritaSection />
+          )}
+
+          {activeMenu === 'motivasi_harian' && (
+            <AdminMotivasiHarianSection onPendingCountChange={setPendingMotivasiCount} />
           )}
 
           {activeMenu === 'notifikasi' && (

@@ -102,6 +102,7 @@ export default function CirrusCategorySidebar({
   onNavigate,
   menuTypes = [],
   pendingPengajuanCount = 0,
+  pendingMotivasiCount = 0,
   currentFont,
   cycleFont,
   isNativeFullScreen,
@@ -195,9 +196,16 @@ export default function CirrusCategorySidebar({
     {
       id: 'informasi_laporan',
       label: 'Informasi & Laporan',
+      badge: pendingMotivasiCount > 0 ? (pendingMotivasiCount > 99 ? '99+' : pendingMotivasiCount) : null,
       Icon: File,
       items: [
         { id: 'berita_sekolah', label: 'Berita Sekolah', icon: 'news' },
+        {
+          id: 'motivasi_harian',
+          label: 'Motivasi Harian',
+          icon: 'star',
+          badge: pendingMotivasiCount > 0 ? (pendingMotivasiCount > 99 ? '99+' : pendingMotivasiCount) : null,
+        },
         { id: 'notifikasi', label: 'Notifikasi Siswa', icon: 'bell' },
         { id: 'surat_sebaran', label: 'Surat Sebaran', icon: 'mail' },
         { id: 'kumpulan_dokumen', label: 'Kumpulan Dokumen', icon: 'folder' },
