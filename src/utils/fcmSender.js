@@ -12,6 +12,8 @@
  * Tanda tangan fungsi & bentuk nilai kembalian SAMA dengan versi sebelumnya.
  */
 
+import { supabase, getActiveSessionContext } from '../supabaseClient'
+
 const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL
 const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY
 
@@ -20,6 +22,13 @@ let serverFunctionMissing = false
 
 function getAuthSessionToken() {
   try {
+    // Route-aware: di halaman /admin, jangan pernah kirim token siswa/ortu/guru lama dari localStorage
+    if (typeof window !== 'undefined' && window.location?.pathname?.startsWith('/admin')) {
+      return ''
+    }
+    const ctx = getActiveSessionContext?.()
+    if (ctx?.token) return ctx.token
+
     if (typeof localStorage !== 'undefined') {
       const token = localStorage.getItem('ebm_session_token')
       if (token) return token
@@ -47,10 +56,19 @@ async function callServer(payload) {
     return { fallback: true }
   }
 
+  // Ambil Supabase Auth JWT jika pengguna login via Supabase Auth (khususnya Admin / Staff di /admin)
+  let authBearer = SUPABASE_ANON_KEY
+  try {
+    const { data } = await supabase.auth.getSession()
+    if (data?.session?.access_token) {
+      authBearer = data.session.access_token
+    }
+  } catch (_) {}
+
   const sessionToken = getAuthSessionToken()
   const headers = {
     'Content-Type': 'application/json',
-    Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
+    Authorization: `Bearer ${authBearer}`,
     apikey: SUPABASE_ANON_KEY,
   }
   if (sessionToken) {
@@ -76,6 +94,9 @@ async function callServer(payload) {
     out = await res.json()
   } catch {
     out = null
+  }
+  if (!res.ok || (out && out.success === false)) {
+    console.warn('[FCM Sender] Respons server notifikasi:', res.status, out)
   }
   return { fallback: false, ok: res.ok, status: res.status, out }
 }
