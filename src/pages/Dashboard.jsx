@@ -582,6 +582,16 @@ function Dashboard() {
           jadwalSemester: '2',
           kartuPelajar: true,
           wrapped: true,
+          bmSpaceEnabled: true,
+          bmSpaceWrappedVideo: true,
+          bmSpaceBirthday: true,
+          bmSpaceMood: true,
+          bmSpaceStreak: true,
+          bmSpaceWrappedScheduleEnabled: false,
+          bmSpaceWrappedStart: '',
+          bmSpaceWrappedEnd: '',
+          bmSpaceWrappedMessage: '',
+          bmSpaceWrappedSigner: 'SMP Budi Mulia Jakarta',
           kalender: true,
           tabunganOrtuSiswa: true,
           tabunganWaliKelas: true,
@@ -604,7 +614,17 @@ function Dashboard() {
           if (p.setting_key === 'show_jadwal_siswa') cfg.jadwal = p.setting_value === 'true'
           if (p.setting_key === 'jadwal_semester_aktif') cfg.jadwalSemester = p.setting_value || '2'
           if (p.setting_key === 'show_feature_kartu_pelajar') cfg.kartuPelajar = p.setting_value === 'true'
-          if (p.setting_key === 'show_feature_wrapped') cfg.wrapped = p.setting_value === 'true'
+          if (p.setting_key === 'show_feature_wrapped') cfg.wrapped = p.setting_value !== 'false'
+          if (p.setting_key === 'bm_space_enabled') cfg.bmSpaceEnabled = p.setting_value !== 'false'
+          if (p.setting_key === 'bm_space_wrapped_video') cfg.bmSpaceWrappedVideo = p.setting_value !== 'false'
+          if (p.setting_key === 'bm_space_birthday') cfg.bmSpaceBirthday = p.setting_value !== 'false'
+          if (p.setting_key === 'bm_space_mood') cfg.bmSpaceMood = p.setting_value !== 'false'
+          if (p.setting_key === 'bm_space_streak') cfg.bmSpaceStreak = p.setting_value !== 'false'
+          if (p.setting_key === 'bm_space_wrapped_schedule_enabled') cfg.bmSpaceWrappedScheduleEnabled = p.setting_value === 'true'
+          if (p.setting_key === 'bm_space_wrapped_start') cfg.bmSpaceWrappedStart = p.setting_value || ''
+          if (p.setting_key === 'bm_space_wrapped_end') cfg.bmSpaceWrappedEnd = p.setting_value || ''
+          if (p.setting_key === 'bm_space_wrapped_message') cfg.bmSpaceWrappedMessage = p.setting_value || ''
+          if (p.setting_key === 'bm_space_wrapped_signer') cfg.bmSpaceWrappedSigner = p.setting_value || 'SMP Budi Mulia Jakarta'
         })
         return cfg
       }
@@ -622,7 +642,17 @@ function Dashboard() {
       jadwal: true,
       jadwalSemester: '2',
       kartuPelajar: true,
-      wrapped: true
+      wrapped: true,
+      bmSpaceEnabled: true,
+      bmSpaceWrappedVideo: true,
+      bmSpaceBirthday: true,
+      bmSpaceMood: true,
+      bmSpaceStreak: true,
+      bmSpaceWrappedScheduleEnabled: false,
+      bmSpaceWrappedStart: '',
+      bmSpaceWrappedEnd: '',
+      bmSpaceWrappedMessage: '',
+      bmSpaceWrappedSigner: 'SMP Budi Mulia Jakarta'
     }
   })
   const [recentNotifications, setRecentNotifications] = useState([])
@@ -879,7 +909,17 @@ function Dashboard() {
         kasKelasSiswa: true,
         jadwalSemester: '2',
         kartuPelajar: true,
-        wrapped: true
+        wrapped: true,
+        bmSpaceEnabled: true,
+        bmSpaceWrappedVideo: true,
+        bmSpaceBirthday: true,
+        bmSpaceMood: true,
+        bmSpaceStreak: true,
+        bmSpaceWrappedScheduleEnabled: false,
+        bmSpaceWrappedStart: '',
+        bmSpaceWrappedEnd: '',
+        bmSpaceWrappedMessage: '',
+        bmSpaceWrappedSigner: 'SMP Budi Mulia Jakarta'
       }
       pengaturan.forEach(p => {
         if (p.setting_key === 'pengumuman_teks') setPengumuman(p.setting_value)
@@ -905,7 +945,17 @@ function Dashboard() {
         if (p.setting_key === 'show_jadwal_siswa') newShowFeature.jadwal = p.setting_value === 'true'
         if (p.setting_key === 'jadwal_semester_aktif') newShowFeature.jadwalSemester = p.setting_value || '2'
         if (p.setting_key === 'show_feature_kartu_pelajar') newShowFeature.kartuPelajar = p.setting_value === 'true'
-        if (p.setting_key === 'show_feature_wrapped') newShowFeature.wrapped = p.setting_value === 'true'
+        if (p.setting_key === 'show_feature_wrapped') newShowFeature.wrapped = p.setting_value !== 'false'
+        if (p.setting_key === 'bm_space_enabled') newShowFeature.bmSpaceEnabled = p.setting_value !== 'false'
+        if (p.setting_key === 'bm_space_wrapped_video') newShowFeature.bmSpaceWrappedVideo = p.setting_value !== 'false'
+        if (p.setting_key === 'bm_space_birthday') newShowFeature.bmSpaceBirthday = p.setting_value !== 'false'
+        if (p.setting_key === 'bm_space_mood') newShowFeature.bmSpaceMood = p.setting_value !== 'false'
+        if (p.setting_key === 'bm_space_streak') newShowFeature.bmSpaceStreak = p.setting_value !== 'false'
+        if (p.setting_key === 'bm_space_wrapped_schedule_enabled') newShowFeature.bmSpaceWrappedScheduleEnabled = p.setting_value === 'true'
+        if (p.setting_key === 'bm_space_wrapped_start') newShowFeature.bmSpaceWrappedStart = p.setting_value || ''
+        if (p.setting_key === 'bm_space_wrapped_end') newShowFeature.bmSpaceWrappedEnd = p.setting_value || ''
+        if (p.setting_key === 'bm_space_wrapped_message') newShowFeature.bmSpaceWrappedMessage = p.setting_value || ''
+        if (p.setting_key === 'bm_space_wrapped_signer') newShowFeature.bmSpaceWrappedSigner = p.setting_value || 'SMP Budi Mulia Jakarta'
       })
       setShowProfileConfig(newShowProfile)
       setShowFeatureConfig(newShowFeature)
@@ -1301,7 +1351,17 @@ function Dashboard() {
           kasKelasSiswa: true,
           jadwalSemester: '2',
           kartuPelajar: true,
-          wrapped: true
+          wrapped: true,
+          bmSpaceEnabled: true,
+          bmSpaceWrappedVideo: true,
+          bmSpaceBirthday: true,
+          bmSpaceMood: true,
+          bmSpaceStreak: true,
+          bmSpaceWrappedScheduleEnabled: false,
+          bmSpaceWrappedStart: '',
+          bmSpaceWrappedEnd: '',
+          bmSpaceWrappedMessage: '',
+          bmSpaceWrappedSigner: 'SMP Budi Mulia Jakarta'
         }
         pengaturan.forEach(p => {
           if (p.setting_key === 'pengumuman_teks') setPengumuman(p.setting_value)
@@ -1327,7 +1387,17 @@ function Dashboard() {
           if (p.setting_key === 'show_jadwal_siswa') newShowFeature.jadwal = p.setting_value === 'true'
           if (p.setting_key === 'jadwal_semester_aktif') newShowFeature.jadwalSemester = p.setting_value || '2'
           if (p.setting_key === 'show_feature_kartu_pelajar') newShowFeature.kartuPelajar = p.setting_value === 'true'
-          if (p.setting_key === 'show_feature_wrapped') newShowFeature.wrapped = p.setting_value === 'true'
+          if (p.setting_key === 'show_feature_wrapped') newShowFeature.wrapped = p.setting_value !== 'false'
+          if (p.setting_key === 'bm_space_enabled') newShowFeature.bmSpaceEnabled = p.setting_value !== 'false'
+          if (p.setting_key === 'bm_space_wrapped_video') newShowFeature.bmSpaceWrappedVideo = p.setting_value !== 'false'
+          if (p.setting_key === 'bm_space_birthday') newShowFeature.bmSpaceBirthday = p.setting_value !== 'false'
+          if (p.setting_key === 'bm_space_mood') newShowFeature.bmSpaceMood = p.setting_value !== 'false'
+          if (p.setting_key === 'bm_space_streak') newShowFeature.bmSpaceStreak = p.setting_value !== 'false'
+          if (p.setting_key === 'bm_space_wrapped_schedule_enabled') newShowFeature.bmSpaceWrappedScheduleEnabled = p.setting_value === 'true'
+          if (p.setting_key === 'bm_space_wrapped_start') newShowFeature.bmSpaceWrappedStart = p.setting_value || ''
+          if (p.setting_key === 'bm_space_wrapped_end') newShowFeature.bmSpaceWrappedEnd = p.setting_value || ''
+          if (p.setting_key === 'bm_space_wrapped_message') newShowFeature.bmSpaceWrappedMessage = p.setting_value || ''
+          if (p.setting_key === 'bm_space_wrapped_signer') newShowFeature.bmSpaceWrappedSigner = p.setting_value || 'SMP Budi Mulia Jakarta'
         })
         setShowProfileConfig(prev => {
           if (JSON.stringify(prev) !== JSON.stringify(newShowProfile)) return newShowProfile
@@ -3203,13 +3273,25 @@ function Dashboard() {
           },
         ].filter(Boolean)}
       />
-      {/* Panel Tarik Kanan "Zona Seru" (Streak, Mood Pagi, Radar Ultah, eBudiMulia Wrapped) */}
+      {/* Panel Tarik "Budi Mulia Space" (Kontrol Penuh per Modul dari Admin) */}
       {studentData?.nisn && (
         <ZonaSeruDrawer
           studentData={studentData}
           activeTa={activeTaObj}
           showWrapped={showFeatureConfig.wrapped !== false}
-          onNavigate={setSelectedType}
+          spaceConfig={{
+            enabled: showFeatureConfig.bmSpaceEnabled !== false,
+            wrapped: showFeatureConfig.wrapped !== false,
+            wrappedVideo: showFeatureConfig.bmSpaceWrappedVideo !== false,
+            birthday: showFeatureConfig.bmSpaceBirthday !== false,
+            mood: showFeatureConfig.bmSpaceMood !== false,
+            streak: showFeatureConfig.bmSpaceStreak !== false,
+            wrappedScheduleEnabled: Boolean(showFeatureConfig.bmSpaceWrappedScheduleEnabled),
+            wrappedStart: showFeatureConfig.bmSpaceWrappedStart || '',
+            wrappedEnd: showFeatureConfig.bmSpaceWrappedEnd || '',
+            wrappedMessage: showFeatureConfig.bmSpaceWrappedMessage || '',
+            wrappedSigner: showFeatureConfig.bmSpaceWrappedSigner || 'SMP Budi Mulia Jakarta',
+          }}
         />
       )}
     </div>

@@ -65,18 +65,19 @@ serve(async (req) => {
     } else if (cronSecret && reqCronSecret && reqCronSecret === cronSecret) {
       isAuthorized = true;
     } else if (bearerToken) {
-      // 1. Cek apakah token adalah privileged key proyek ini (service_role JWT / sb_secret_*)
+      // 1. Cek apakah token adalah privileged key proyek ini (legacy service_role JWT / sb_secret_*)
+      //    via PostgREST RPC fn_is_authorized_staff (PostgREST memverifikasi signature JWT/secret -> auth.role() = 'service_role')
       try {
-        const probeAdmin = createClient(supabaseUrl, bearerToken, {
+        const probeClient = createClient(supabaseUrl, bearerToken, {
           auth: { persistSession: false, autoRefreshToken: false },
         });
-        const { error: adminProbeErr } = await probeAdmin.auth.admin.listUsers({ page: 1, perPage: 1 });
-        if (!adminProbeErr) {
+        const { data: isStaffRes, error: probeErr } = await probeClient.rpc("fn_is_authorized_staff");
+        if (!probeErr && isStaffRes === true) {
           isAuthorized = true;
         }
       } catch (_) {}
 
-      // 2. Jika bukan service key, cek apakah JWT milik akun Admin resmi
+      // 2. Fallback: cek apakah JWT milik akun Admin resmi
       if (!isAuthorized) {
         try {
           const authClient = createClient(supabaseUrl, serviceRoleKey);

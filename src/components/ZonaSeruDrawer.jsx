@@ -42,6 +42,7 @@ export default function ZonaSeruDrawer({
   studentData,
   activeTa,
   showWrapped = true,
+  spaceConfig = null,
 }) {
   const nisn = studentData?.nisn ? String(studentData.nisn) : ''
   const namaSiswa = studentData?.nama_lengkap || studentData?.nama || 'Siswa'
@@ -536,9 +537,35 @@ export default function ZonaSeruDrawer({
 
   if (!nisn) return null
 
+  const cfg = {
+    enabled: spaceConfig ? spaceConfig.enabled !== false : true,
+    wrapped: spaceConfig ? spaceConfig.wrapped !== false : showWrapped !== false,
+    wrappedVideo: spaceConfig ? spaceConfig.wrappedVideo !== false : true,
+    birthday: spaceConfig ? spaceConfig.birthday !== false : true,
+    mood: spaceConfig ? spaceConfig.mood !== false : true,
+    streak: spaceConfig ? spaceConfig.streak !== false : true,
+    wrappedScheduleEnabled: Boolean(spaceConfig?.wrappedScheduleEnabled),
+    wrappedStart: spaceConfig?.wrappedStart || '',
+    wrappedEnd: spaceConfig?.wrappedEnd || '',
+    wrappedMessage: spaceConfig?.wrappedMessage || '',
+    wrappedSigner: spaceConfig?.wrappedSigner || 'SMP Budi Mulia Jakarta',
+  }
+
+  const todayWibStr = getTodayWIB()
+  const isWithinWrappedSchedule = !cfg.wrappedScheduleEnabled || (
+    (!cfg.wrappedStart || todayWibStr >= cfg.wrappedStart) &&
+    (!cfg.wrappedEnd || todayWibStr <= cfg.wrappedEnd)
+  )
+  const canShowWrapped = cfg.wrapped && isWithinWrappedSchedule
+  const hasAnyActiveModule = canShowWrapped || cfg.birthday || cfg.mood || cfg.streak
+
+  if (!cfg.enabled || !hasAnyActiveModule) return null
+
   const myBirthdayEntry = birthdays.find(b => b.is_me) || null
   const friendsBirthdays = birthdays.filter(b => !b.is_me)
-  const hasAttentionDot = (!todayMood && !moodTableMissing) || birthdays.length > 0
+  const hasAttentionDot =
+    (cfg.mood && !todayMood && !moodTableMissing) ||
+    (cfg.birthday && birthdays.length > 0)
   const isPanelOpen = panelPhase === 'open'
   const isHorizontalEdge = handlePos.edge === 'top' || handlePos.edge === 'bottom'
 
@@ -552,6 +579,8 @@ export default function ZonaSeruDrawer({
     moodCount: topMoodSummary.moodCount,
     approvedMotivasiCount,
     totalMotivasiLikes,
+    schoolMessage: cfg.wrappedMessage,
+    schoolSigner: cfg.wrappedSigner,
   }
 
   // Gaya & posisi tombol tarik (bisa di kiri, kanan, atas, bawah, atau melayang saat sedang digeser)
@@ -675,7 +704,7 @@ export default function ZonaSeruDrawer({
             style={{ backgroundColor: '#7AE582', color: '#0F172A' }}
             className="w-7 h-7 rounded-xl flex items-center justify-center text-sm font-black"
           >
-            {streakStats.currentStreak > 0 ? '🔥' : '✨'}
+            {cfg.streak && streakStats.currentStreak > 0 ? '🔥' : '✨'}
           </span>
           {hasAttentionDot && (
             <span
@@ -685,7 +714,7 @@ export default function ZonaSeruDrawer({
           )}
         </div>
 
-        {streakStats.currentStreak > 0 ? (
+        {cfg.streak && streakStats.currentStreak > 0 ? (
           <span className="text-[11px] font-extrabold text-[#7AE582] tabular-nums leading-none">
             {streakStats.currentStreak}
           </span>
@@ -748,8 +777,8 @@ export default function ZonaSeruDrawer({
 
             {/* Body Panel */}
             <div className="flex-1 overflow-y-auto p-3.5 sm:p-4 space-y-3.5 bg-slate-50">
-              {/* 1. eBUDIMULIA WRAPPED (DIKONTROL SAKLAR ADMIN ON/OFF) */}
-              {showWrapped && (
+              {/* 1. eBUDIMULIA WRAPPED (DIKONTROL SAKLAR & JADWAL ADMIN) */}
+              {canShowWrapped && (
                 <div
                   style={{ backgroundColor: '#1A1A2E', color: '#F9F7F7' }}
                   className="p-4 rounded-2xl border border-slate-800 space-y-2.5"
@@ -759,7 +788,7 @@ export default function ZonaSeruDrawer({
                       style={{ backgroundColor: '#7AE582', color: '#0F172A' }}
                       className="px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase tracking-wider"
                     >
-                      Wrapped + Video Timelapse
+                      {cfg.wrappedVideo ? 'Wrapped + Video Timelapse' : 'eBudiMulia Wrapped'}
                     </span>
                     <span className="text-[11px] font-bold text-slate-400">
                       {activeTa?.nama || studentData?.tahun_ajaran || ''}
@@ -770,7 +799,9 @@ export default function ZonaSeruDrawer({
                       eBudiMulia Wrapped Saya
                     </h4>
                     <p className="text-[11px] text-slate-300 mt-0.5 leading-relaxed">
-                      Lihat rekap streak, nilai, lencana, dan buat video timelapse selfie presensimu!
+                      {cfg.wrappedVideo
+                        ? 'Lihat rekap streak, nilai, lencana, dan buat video timelapse selfie presensimu!'
+                        : 'Lihat rekap kehadiran, streak, nilai, lencana, dan simpan poster Wrapped kamu!'}
                     </p>
                   </div>
                   <button
@@ -785,6 +816,7 @@ export default function ZonaSeruDrawer({
               )}
 
               {/* 2. RADAR ULANG TAHUN HARI INI */}
+              {cfg.birthday && (
               <div className="bg-white border border-slate-200 rounded-2xl p-3.5 sm:p-4 space-y-3">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
@@ -912,8 +944,10 @@ export default function ZonaSeruDrawer({
                   </div>
                 )}
               </div>
+              )}
 
               {/* 3. CHECK-IN MOOD PAGI (RINGKAS TANPA KOMENTAR DI BAWAHNYA) */}
+              {cfg.mood && (
               <div className="bg-white border border-slate-200 rounded-2xl p-3.5 sm:p-4 space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
@@ -966,8 +1000,10 @@ export default function ZonaSeruDrawer({
                   </>
                 )}
               </div>
+              )}
 
               {/* 4. STREAK PRESENSI & LENCANA OTOMATIS */}
+              {cfg.streak && (
               <div className="bg-white border border-slate-200 rounded-2xl p-3.5 sm:p-4 space-y-3">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
@@ -1036,6 +1072,7 @@ export default function ZonaSeruDrawer({
                   ))}
                 </div>
               </div>
+              )}
 
               {loading && (
                 <p className="text-center text-[11px] text-slate-400">Menyinkronkan data...</p>
@@ -1123,6 +1160,7 @@ export default function ZonaSeruDrawer({
         studentData={studentData}
         activeTa={activeTa}
         wrappedData={wrappedData}
+        allowVideo={cfg.wrappedVideo}
       />
     </>
   )

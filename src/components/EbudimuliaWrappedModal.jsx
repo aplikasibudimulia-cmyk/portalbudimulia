@@ -217,6 +217,7 @@ export default function EbudimuliaWrappedModal({
   studentData,
   activeTa,
   wrappedData,
+  allowVideo = true,
 }) {
   const [slideIdx, setSlideIdx] = useState(0)
 
@@ -291,6 +292,8 @@ export default function EbudimuliaWrappedModal({
     moodCount,
     approvedMotivasiCount,
     totalMotivasiLikes,
+    schoolMessage,
+    schoolSigner,
   } = wrappedData
 
   const nama = studentData?.nama_lengkap || studentData?.nama || 'Siswa'
@@ -856,15 +859,26 @@ export default function EbudimuliaWrappedModal({
         })
       }
 
-      // 8. Footer Branding Crisp
+      // 8. Footer Branding Crisp (atau Pesan Khusus Sekolah jika diisi Admin)
       ctx.textAlign = 'center'
-      ctx.fillStyle = '#F9F7F7'
-      ctx.font = '800 26px system-ui, -apple-system, sans-serif'
-      ctx.fillText('eBudiMulia  •  Budi Mulia Space', W / 2, H - 96)
+      if (schoolMessage && schoolMessage.trim()) {
+        ctx.fillStyle = '#7AE582'
+        ctx.font = '800 24px system-ui, -apple-system, sans-serif'
+        const msgLine = wrapWords(ctx, `“${schoolMessage.trim()}”`, W - 160, 1)[0]
+        ctx.fillText(msgLine, W / 2, H - 102)
 
-      ctx.fillStyle = '#94A3B8'
-      ctx.font = '600 22px system-ui, -apple-system, sans-serif'
-      ctx.fillText('SMP Budi Mulia Jakarta — Cerdas Berkualitas', W / 2, H - 56)
+        ctx.fillStyle = '#94A3B8'
+        ctx.font = '700 22px system-ui, -apple-system, sans-serif'
+        ctx.fillText(`— ${schoolSigner || 'SMP Budi Mulia Jakarta'}  •  eBudiMulia`, W / 2, H - 56)
+      } else {
+        ctx.fillStyle = '#F9F7F7'
+        ctx.font = '800 26px system-ui, -apple-system, sans-serif'
+        ctx.fillText('eBudiMulia  •  Budi Mulia Space', W / 2, H - 96)
+
+        ctx.fillStyle = '#94A3B8'
+        ctx.font = '600 22px system-ui, -apple-system, sans-serif'
+        ctx.fillText('SMP Budi Mulia Jakarta — Cerdas Berkualitas', W / 2, H - 56)
+      }
 
       const pngBlob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'))
       if (pngBlob) {
@@ -1144,7 +1158,7 @@ export default function EbudimuliaWrappedModal({
               </div>
             )}
 
-            {/* SLIDE 5: VIDEO TIMELAPSE SELFIE PRESENSI + SIMPAN POSTER */}
+            {/* SLIDE 5: VIDEO TIMELAPSE SELFIE PRESENSI + PESAN SEKOLAH + SIMPAN POSTER */}
             {slideIdx === 4 && (
               <div className="space-y-3.5 animate-fade-in">
                 <div>
@@ -1152,122 +1166,135 @@ export default function EbudimuliaWrappedModal({
                     Momen Spesial
                   </p>
                   <h2 className="text-xl font-black text-white mt-0.5 leading-tight">
-                    Video Timelapse &amp; Poster Wrapped
+                    {allowVideo ? 'Video Timelapse & Poster Wrapped' : 'Simpan Poster Wrapped Kamu'}
                   </h2>
                 </div>
 
-                {selfies.length === 0 ? (
-                  <div className="p-4 rounded-2xl border border-slate-700 text-center space-y-1.5" style={{ backgroundColor: '#16213E' }}>
-                    <p className="text-xs font-bold text-white">Belum Ada Foto Selfie Presensi</p>
-                    <p className="text-[11px] text-slate-300 leading-relaxed">
-                      Setiap presensi masuk dengan selfie otomatis terkumpul di sini untuk dijadikan video timelapse!
+                {schoolMessage && schoolMessage.trim() && (
+                  <div className="p-3.5 rounded-2xl border border-slate-700 space-y-1" style={{ backgroundColor: '#0F3460' }}>
+                    <p className="text-xs font-semibold text-white leading-relaxed">
+                      &ldquo;{schoolMessage.trim()}&rdquo;
+                    </p>
+                    <p className="text-[10px] font-extrabold text-[#7AE582]">
+                      — {schoolSigner || 'SMP Budi Mulia Jakarta'}
                     </p>
                   </div>
-                ) : generatedVideo ? (
-                  <div className="space-y-2.5">
-                    <div className="rounded-2xl overflow-hidden border border-slate-700 bg-black flex items-center justify-center max-h-[240px]">
-                      <video
-                        src={generatedVideo.url}
-                        controls
-                        playsInline
-                        autoPlay
-                        loop
-                        className="max-h-[240px] w-auto object-contain"
-                      />
-                    </div>
-                    <div className="grid grid-cols-2 gap-2">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          triggerFileDownload(
-                            generatedVideo.blob,
-                            `eBudiMulia-Timelapse-${studentData?.nisn || 'siswa'}.${generatedVideo.ext}`,
-                            'Video Timelapse Presensi eBudiMulia'
-                          )
-                        }
-                        style={{ backgroundColor: '#7AE582', color: '#0F172A' }}
-                        className="py-2.5 px-3 rounded-xl text-xs font-extrabold hover:opacity-90 cursor-pointer"
-                      >
-                        Download (.{generatedVideo.ext})
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          URL.revokeObjectURL(generatedVideo.url)
-                          setGeneratedVideo(null)
-                        }}
-                        className="py-2.5 px-3 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-bold cursor-pointer"
-                      >
-                        Putar Pratinjau
-                      </button>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="space-y-2.5">
-                    <div className="relative rounded-2xl overflow-hidden border border-slate-700 bg-slate-950 aspect-square max-h-[200px] mx-auto w-full max-w-[220px] flex items-center justify-center">
-                      {activeSelfie && (
-                        <img
-                          src={activeSelfie.url}
-                          alt={activeSelfie.tanggal}
-                          className="w-full h-full object-cover"
-                        />
-                      )}
-                      <div className="absolute top-2 left-2 right-2 flex items-center justify-between gap-1.5">
-                        <span className="px-2 py-0.5 rounded-lg bg-black/75 text-white text-[10px] font-bold">
-                          {formatShortDate(activeSelfie?.tanggal)}{activeSelfie?.waktu ? ` • ${activeSelfie.waktu}` : ''}
-                        </span>
-                        <span className="px-1.5 py-0.5 rounded-lg bg-black/75 text-[#7AE582] text-[10px] font-extrabold tabular-nums">
-                          {playerIdx + 1}/{selfies.length}
-                        </span>
-                      </div>
-                      <div className="absolute bottom-2 left-2 right-2 flex items-center justify-between gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => setPlayerPlaying(p => !p)}
-                          className="px-2.5 py-1 rounded-lg bg-black/75 hover:bg-black text-white text-[10px] font-bold cursor-pointer"
-                        >
-                          {playerPlaying ? '⏸ Jeda' : '▶ Putar'}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setPlayerSpeed(s => (s === 280 ? 150 : 280))}
-                          className="px-2 py-1 rounded-lg bg-black/75 hover:bg-black text-white text-[10px] font-bold cursor-pointer"
-                        >
-                          {playerSpeed === 150 ? '2×' : '1×'}
-                        </button>
-                      </div>
-                    </div>
+                )}
 
-                    {renderingVideo ? (
-                      <div className="p-3 rounded-xl border border-slate-700 space-y-1.5" style={{ backgroundColor: '#16213E' }}>
-                        <div className="flex items-center justify-between text-[11px] font-bold">
-                          <span className="text-slate-200">{renderStatus}</span>
-                          <span className="text-[#7AE582] tabular-nums">{renderProgress}%</span>
-                        </div>
-                        <div className="h-2 rounded-full bg-slate-800 overflow-hidden">
-                          <div
-                            style={{ width: `${renderProgress}%`, backgroundColor: '#7AE582' }}
-                            className="h-full transition-all duration-200"
-                          />
-                        </div>
-                      </div>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={handleGenerateTimelapseVideo}
-                        style={{ backgroundColor: '#7AE582', color: '#0F172A' }}
-                        className="w-full py-2.5 px-4 rounded-xl text-xs font-extrabold hover:opacity-90 active:scale-[0.99] transition-all cursor-pointer"
-                      >
-                        🎬 Buat &amp; Download Video Timelapse ({selfies.length} Foto)
-                      </button>
-                    )}
-
-                    {renderError && (
-                      <p className="text-[11px] text-[#FF9248] font-semibold leading-relaxed">
-                        {renderError}
+                {allowVideo && (
+                  selfies.length === 0 ? (
+                    <div className="p-4 rounded-2xl border border-slate-700 text-center space-y-1.5" style={{ backgroundColor: '#16213E' }}>
+                      <p className="text-xs font-bold text-white">Belum Ada Foto Selfie Presensi</p>
+                      <p className="text-[11px] text-slate-300 leading-relaxed">
+                        Setiap presensi masuk dengan selfie otomatis terkumpul di sini untuk dijadikan video timelapse!
                       </p>
-                    )}
-                  </div>
+                    </div>
+                  ) : generatedVideo ? (
+                    <div className="space-y-2.5">
+                      <div className="rounded-2xl overflow-hidden border border-slate-700 bg-black flex items-center justify-center max-h-[240px]">
+                        <video
+                          src={generatedVideo.url}
+                          controls
+                          playsInline
+                          autoPlay
+                          loop
+                          className="max-h-[240px] w-auto object-contain"
+                        />
+                      </div>
+                      <div className="grid grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            triggerFileDownload(
+                              generatedVideo.blob,
+                              `eBudiMulia-Timelapse-${studentData?.nisn || 'siswa'}.${generatedVideo.ext}`,
+                              'Video Timelapse Presensi eBudiMulia'
+                            )
+                          }
+                          style={{ backgroundColor: '#7AE582', color: '#0F172A' }}
+                          className="py-2.5 px-3 rounded-xl text-xs font-extrabold hover:opacity-90 cursor-pointer"
+                        >
+                          Download (.{generatedVideo.ext})
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            URL.revokeObjectURL(generatedVideo.url)
+                            setGeneratedVideo(null)
+                          }}
+                          className="py-2.5 px-3 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-bold cursor-pointer"
+                        >
+                          Putar Pratinjau
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="space-y-2.5">
+                      <div className="relative rounded-2xl overflow-hidden border border-slate-700 bg-slate-950 aspect-square max-h-[200px] mx-auto w-full max-w-[220px] flex items-center justify-center">
+                        {activeSelfie && (
+                          <img
+                            src={activeSelfie.url}
+                            alt={activeSelfie.tanggal}
+                            className="w-full h-full object-cover"
+                          />
+                        )}
+                        <div className="absolute top-2 left-2 right-2 flex items-center justify-between gap-1.5">
+                          <span className="px-2 py-0.5 rounded-lg bg-black/75 text-white text-[10px] font-bold">
+                            {formatShortDate(activeSelfie?.tanggal)}{activeSelfie?.waktu ? ` • ${activeSelfie.waktu}` : ''}
+                          </span>
+                          <span className="px-1.5 py-0.5 rounded-lg bg-black/75 text-[#7AE582] text-[10px] font-extrabold tabular-nums">
+                            {playerIdx + 1}/{selfies.length}
+                          </span>
+                        </div>
+                        <div className="absolute bottom-2 left-2 right-2 flex items-center justify-between gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => setPlayerPlaying(p => !p)}
+                            className="px-2.5 py-1 rounded-lg bg-black/75 hover:bg-black text-white text-[10px] font-bold cursor-pointer"
+                          >
+                            {playerPlaying ? '⏸ Jeda' : '▶ Putar'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setPlayerSpeed(s => (s === 280 ? 150 : 280))}
+                            className="px-2 py-1 rounded-lg bg-black/75 hover:bg-black text-white text-[10px] font-bold cursor-pointer"
+                          >
+                            {playerSpeed === 150 ? '2×' : '1×'}
+                          </button>
+                        </div>
+                      </div>
+
+                      {renderingVideo ? (
+                        <div className="p-3 rounded-xl border border-slate-700 space-y-1.5" style={{ backgroundColor: '#16213E' }}>
+                          <div className="flex items-center justify-between text-[11px] font-bold">
+                            <span className="text-slate-200">{renderStatus}</span>
+                            <span className="text-[#7AE582] tabular-nums">{renderProgress}%</span>
+                          </div>
+                          <div className="h-2 rounded-full bg-slate-800 overflow-hidden">
+                            <div
+                              style={{ width: `${renderProgress}%`, backgroundColor: '#7AE582' }}
+                              className="h-full transition-all duration-200"
+                            />
+                          </div>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={handleGenerateTimelapseVideo}
+                          style={{ backgroundColor: '#7AE582', color: '#0F172A' }}
+                          className="w-full py-2.5 px-4 rounded-xl text-xs font-extrabold hover:opacity-90 active:scale-[0.99] transition-all cursor-pointer"
+                        >
+                          🎬 Buat &amp; Download Video Timelapse ({selfies.length} Foto)
+                        </button>
+                      )}
+
+                      {renderError && (
+                        <p className="text-[11px] text-[#FF9248] font-semibold leading-relaxed">
+                          {renderError}
+                        </p>
+                      )}
+                    </div>
+                  )
                 )}
 
                 <button

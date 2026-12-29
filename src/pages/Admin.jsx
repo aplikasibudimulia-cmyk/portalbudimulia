@@ -46,6 +46,7 @@ const AdminKartuPelajarSection = lazySection(() => import('../components/AdminKa
 const AdminKartuUjianSection = lazySection(() => import('../components/AdminKartuUjianSection'))
 const AdminBeritaSection = lazySection(() => import('../components/AdminBeritaSection'))
 const AdminMotivasiHarianSection = lazySection(() => import('../components/AdminMotivasiHarianSection'))
+const AdminBudiMuliaSpaceSection = lazySection(() => import('../components/AdminBudiMuliaSpaceSection'))
 const AdminNotifikasiSection = lazySection(() => import('../components/AdminNotifikasiSection'))
 const AdminSuratSebaranSection = lazySection(() => import('../components/AdminSuratSebaranSection'))
 const AdminSemesterSection = lazySection(() => import('../components/AdminSemesterSection'))
@@ -2927,6 +2928,10 @@ function Admin() {
 
           {activeMenu === 'motivasi_harian' && (
             <AdminMotivasiHarianSection onPendingCountChange={setPendingMotivasiCount} />
+          )}
+
+          {activeMenu === 'budi_mulia_space' && (
+            <AdminBudiMuliaSpaceSection activeTa={activeTa} students={students} />
           )}
 
           {activeMenu === 'notifikasi' && (
