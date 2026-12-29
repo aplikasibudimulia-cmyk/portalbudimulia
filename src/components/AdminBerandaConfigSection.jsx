@@ -20,7 +20,8 @@ export default function AdminBerandaConfigSection() {
     poinLeaderboard: true,
     poinTataTertib: true,
     poinKatalog: true,
-    kartuPelajar: true
+    kartuPelajar: true,
+    wrapped: true
   })
   const [showCalendar, setShowCalendar] = useState({
     siswa: true,
@@ -67,6 +68,7 @@ export default function AdminBerandaConfigSection() {
         if (item.setting_key === 'show_poin_tata_tertib') newShowFeature.poinTataTertib = item.setting_value === 'true'
         if (item.setting_key === 'show_poin_katalog') newShowFeature.poinKatalog = item.setting_value === 'true'
         if (item.setting_key === 'show_feature_kartu_pelajar') newShowFeature.kartuPelajar = item.setting_value === 'true'
+        if (item.setting_key === 'show_feature_wrapped') newShowFeature.wrapped = item.setting_value === 'true'
         if (item.setting_key === 'show_calendar_siswa') newShowCalendar.siswa = item.setting_value === 'true'
         if (item.setting_key === 'show_calendar_guru') newShowCalendar.guru = item.setting_value === 'true'
         if (item.setting_key === 'show_calendar_ortu') newShowCalendar.ortu = item.setting_value === 'true'
@@ -107,6 +109,7 @@ export default function AdminBerandaConfigSection() {
         { setting_key: 'show_poin_tata_tertib', setting_value: showFeature.poinTataTertib.toString() },
         { setting_key: 'show_poin_katalog', setting_value: showFeature.poinKatalog.toString() },
         { setting_key: 'show_feature_kartu_pelajar', setting_value: showFeature.kartuPelajar.toString() },
+        { setting_key: 'show_feature_wrapped', setting_value: showFeature.wrapped.toString() },
         { setting_key: 'show_calendar_siswa', setting_value: showCalendar.siswa.toString() },
         { setting_key: 'show_calendar_guru', setting_value: showCalendar.guru.toString() },
         { setting_key: 'show_calendar_ortu', setting_value: showCalendar.ortu.toString() },
@@ -232,6 +235,10 @@ export default function AdminBerandaConfigSection() {
           <label className="flex items-center gap-2 p-2 border border-slate-200 rounded-2xl cursor-pointer hover:bg-slate-50 transition-colors">
             <input type="checkbox" className="w-4 h-4 text-indigo-600 rounded" checked={showFeature.kartuPelajar} onChange={() => toggleFeature('kartuPelajar')} />
             <span className="text-xs font-medium text-slate-700">Kartu Pelajar Digital</span>
+          </label>
+          <label className="flex items-center gap-2 p-2 border border-slate-200 rounded-2xl cursor-pointer hover:bg-slate-50 transition-colors">
+            <input type="checkbox" className="w-4 h-4 text-indigo-600 rounded" checked={showFeature.wrapped} onChange={() => toggleFeature('wrapped')} />
+            <span className="text-xs font-medium text-slate-700">✨ eBudiMulia Wrapped</span>
           </label>
         </div>
 

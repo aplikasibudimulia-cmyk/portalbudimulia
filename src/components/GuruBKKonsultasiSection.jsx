@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { supabase } from '../supabaseClient'
 import { logActivity } from '../utils/logger'
+import BKMoodRadarCard from './BKMoodRadarCard'
 
 export default function GuruBKKonsultasiSection({ session }) {
   const [activeSubTab, setActiveSubTab] = useState('agenda') // 'agenda' atau 'slot'
@@ -310,6 +311,9 @@ export default function GuruBKKonsultasiSection({ session }) {
 
   return (
     <div className="space-y-6">
+      {/* Radar Mood Pagi Siswa */}
+      <BKMoodRadarCard />
+
       {/* Header Title */}
       <div className="flex flex-col md:flex-row md:items-center md:justify-between border-b border-slate-200 pb-4">
         <div>

@@ -11,6 +11,7 @@ import MultiAccountSwitcherModal from '../components/MultiAccountSwitcherModal'
 import ThemeModeToggle from '../components/ThemeModeToggle'
 import MobileBottomNav from '../components/MobileBottomNav'
 import BrandLoadingScreen from '../components/BrandLoadingScreen'
+import ZonaSeruDrawer from '../components/ZonaSeruDrawer'
 import { requestNotifPermission, showLocalNotif, isNotifGranted, subscribeToPushNotification, requestAllInitialPermissions, initNativePushNotifications } from '../utils/pushNotif'
 import { getTodayWIB, getDayIndexWIB, getCurrentTimeWIB } from '../utils/dateUtils'
 
@@ -580,6 +581,7 @@ function Dashboard() {
           jadwal: true,
           jadwalSemester: '2',
           kartuPelajar: true,
+          wrapped: true,
           kalender: true,
           tabunganOrtuSiswa: true,
           tabunganWaliKelas: true,
@@ -602,6 +604,7 @@ function Dashboard() {
           if (p.setting_key === 'show_jadwal_siswa') cfg.jadwal = p.setting_value === 'true'
           if (p.setting_key === 'jadwal_semester_aktif') cfg.jadwalSemester = p.setting_value || '2'
           if (p.setting_key === 'show_feature_kartu_pelajar') cfg.kartuPelajar = p.setting_value === 'true'
+          if (p.setting_key === 'show_feature_wrapped') cfg.wrapped = p.setting_value === 'true'
         })
         return cfg
       }
@@ -618,7 +621,8 @@ function Dashboard() {
       poinKatalog: true,
       jadwal: true,
       jadwalSemester: '2',
-      kartuPelajar: true
+      kartuPelajar: true,
+      wrapped: true
     }
   })
   const [recentNotifications, setRecentNotifications] = useState([])
@@ -874,7 +878,8 @@ function Dashboard() {
         tabunganWaliKelas: true,
         kasKelasSiswa: true,
         jadwalSemester: '2',
-        kartuPelajar: true
+        kartuPelajar: true,
+        wrapped: true
       }
       pengaturan.forEach(p => {
         if (p.setting_key === 'pengumuman_teks') setPengumuman(p.setting_value)
@@ -900,6 +905,7 @@ function Dashboard() {
         if (p.setting_key === 'show_jadwal_siswa') newShowFeature.jadwal = p.setting_value === 'true'
         if (p.setting_key === 'jadwal_semester_aktif') newShowFeature.jadwalSemester = p.setting_value || '2'
         if (p.setting_key === 'show_feature_kartu_pelajar') newShowFeature.kartuPelajar = p.setting_value === 'true'
+        if (p.setting_key === 'show_feature_wrapped') newShowFeature.wrapped = p.setting_value === 'true'
       })
       setShowProfileConfig(newShowProfile)
       setShowFeatureConfig(newShowFeature)
@@ -1294,7 +1300,8 @@ function Dashboard() {
           tabunganOrtuSiswa: true,
           kasKelasSiswa: true,
           jadwalSemester: '2',
-          kartuPelajar: true
+          kartuPelajar: true,
+          wrapped: true
         }
         pengaturan.forEach(p => {
           if (p.setting_key === 'pengumuman_teks') setPengumuman(p.setting_value)
@@ -1320,6 +1327,7 @@ function Dashboard() {
           if (p.setting_key === 'show_jadwal_siswa') newShowFeature.jadwal = p.setting_value === 'true'
           if (p.setting_key === 'jadwal_semester_aktif') newShowFeature.jadwalSemester = p.setting_value || '2'
           if (p.setting_key === 'show_feature_kartu_pelajar') newShowFeature.kartuPelajar = p.setting_value === 'true'
+          if (p.setting_key === 'show_feature_wrapped') newShowFeature.wrapped = p.setting_value === 'true'
         })
         setShowProfileConfig(prev => {
           if (JSON.stringify(prev) !== JSON.stringify(newShowProfile)) return newShowProfile
@@ -3195,6 +3203,15 @@ function Dashboard() {
           },
         ].filter(Boolean)}
       />
+      {/* Panel Tarik Kanan "Zona Seru" (Streak, Mood Pagi, Radar Ultah, eBudiMulia Wrapped) */}
+      {studentData?.nisn && (
+        <ZonaSeruDrawer
+          studentData={studentData}
+          activeTa={activeTaObj}
+          showWrapped={showFeatureConfig.wrapped !== false}
+          onNavigate={setSelectedType}
+        />
+      )}
     </div>
   )
 }

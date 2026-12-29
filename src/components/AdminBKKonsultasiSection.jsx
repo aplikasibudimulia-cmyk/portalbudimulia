@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { supabase } from '../supabaseClient'
 import { logActivity } from '../utils/logger'
+import BKMoodRadarCard from './BKMoodRadarCard'
 
 export default function AdminBKKonsultasiSection({ session }) {
   const [activeSubTab, setActiveSubTab] = useState('agenda') // 'agenda' atau 'slot'
@@ -301,6 +302,9 @@ export default function AdminBKKonsultasiSection({ session }) {
           </p>
         </div>
       </div>
+
+      {/* Radar Mood Pagi Siswa (Sinyal Lembut untuk BK) */}
+      <BKMoodRadarCard />
 
       {/* Database Error Alert */}
       {dbError && (
