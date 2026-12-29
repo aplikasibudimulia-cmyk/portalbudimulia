@@ -197,12 +197,12 @@ export default function AdminPersonalisasiSection() {
             </p>
           </div>
           <a
-            href="?test_update=1"
+            href="?test_update=1&platform=ios"
             target="_blank"
             rel="noreferrer"
             className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 rounded-lg transition-colors border border-indigo-200 self-start"
           >
-            <span>Preview Pop-up Update</span>
+            <span>Preview Pop-up iOS</span>
             <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
             </svg>

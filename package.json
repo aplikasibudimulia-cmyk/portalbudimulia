@@ -10,6 +10,7 @@
     "build": "vite build",
     "build:android": "npm run build && npx cap sync android",
     "build:ios": "npm run build && npx cap sync ios",
+    "build:ota": "node scripts/build-ota.cjs",
     "assets:generate": "npx @capacitor/assets generate",
     "lint": "eslint .",
     "preview": "vite preview"
@@ -24,6 +25,7 @@
     "@capacitor/push-notifications": "^8.1.2",
     "@capacitor/share": "^8.0.1",
     "@capawesome/capacitor-app-update": "^8.1.1",
+    "@capgo/capacitor-updater": "^8.54.11",
     "@coolicons/react": "^5.5.0",
     "@supabase/supabase-js": "^2.43.4",
     "@tabler/icons-react": "^3.54.0",

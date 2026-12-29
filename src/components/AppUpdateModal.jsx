@@ -9,6 +9,7 @@ import {
 } from '@capawesome/capacitor-app-update'
 import { supabase } from '../supabaseClient'
 import { useThemeMode } from './ThemeModeToggle'
+import { notifyOtaAppReady, checkAndApplyOtaUpdate } from '../utils/otaUpdater'
 
 function extractAppleAppId(url) {
   if (!url) return ''
@@ -45,6 +46,8 @@ export default function AppUpdateModal() {
   const [isOpen, setIsOpen] = useState(false)
   const [flexibleReady, setFlexibleReady] = useState(false)
   const [installingFlexible, setInstallingFlexible] = useState(false)
+  const [otaReady, setOtaReady] = useState(null) // { version, applyNow }
+  const [applyingOta, setApplyingOta] = useState(false)
   const nativeCheckInFlightRef = useRef(false)
   const [updateData, setUpdateData] = useState({
     currentVersion: '1.0',
@@ -66,10 +69,11 @@ export default function AppUpdateModal() {
     try {
       const isNative = Capacitor.isNativePlatform()
       const platform = Capacitor.getPlatform()
-      const isIos = platform === 'ios'
-      const isAndroid = platform === 'android'
       const urlParams = new URLSearchParams(window.location.search)
       const isTestMode = urlParams.get('test_update') === '1'
+      const testPlatform = urlParams.get('platform')
+      const isIos = platform === 'ios' || (isTestMode && testPlatform === 'ios')
+      const isAndroid = platform === 'android'
 
       // Hanya jalan di native platform Android/iOS atau saat mode pengetesan (?test_update=1)
       if (!isNative && !isTestMode) return
@@ -298,7 +302,13 @@ export default function AppUpdateModal() {
   }, [])
 
   useEffect(() => {
+    // WAJIB: tandai bundle OTA saat ini sehat agar tidak rollback
+    notifyOtaAppReady()
     checkUpdate()
+    checkAndApplyOtaUpdate({
+      force: true,
+      onReadyToRestart: (info) => setOtaReady(info)
+    })
 
     let appStateListener = null
     let flexListener = null
@@ -306,6 +316,9 @@ export default function AppUpdateModal() {
       CapApp.addListener('appStateChange', ({ isActive }) => {
         if (isActive) {
           checkUpdate()
+          checkAndApplyOtaUpdate({
+            onReadyToRestart: (info) => setOtaReady(info)
+          })
         }
       }).then(listener => {
         appStateListener = listener
@@ -403,8 +416,20 @@ export default function AppUpdateModal() {
     }
   }
 
-  // Banner ringan di bawah layar saat Flexible Update Android selesai diunduh
-  if (flexibleReady && !isOpen) {
+  const handleApplyOta = async () => {
+    if (!otaReady?.applyNow) return
+    setApplyingOta(true)
+    try {
+      await otaReady.applyNow()
+    } catch (err) {
+      console.warn('[AppUpdateModal] Gagal menerapkan OTA update:', err)
+      setApplyingOta(false)
+    }
+  }
+
+  // Banner ringan di bawah layar saat Flexible Update Android atau OTA Update selesai diunduh
+  if ((flexibleReady || otaReady) && !isOpen) {
+    const isOta = !flexibleReady && Boolean(otaReady)
     return (
       <div className="fixed bottom-4 left-3 right-3 z-[999998] flex justify-center pointer-events-none">
         <div
@@ -415,17 +440,21 @@ export default function AppUpdateModal() {
           }`}
         >
           <div className="min-w-0">
-            <p className="text-xs font-extrabold leading-tight">Pembaruan siap dipasang</p>
-            <p className="text-[11px] text-slate-300 truncate">Muat ulang aplikasi untuk memakai versi terbaru.</p>
+            <p className="text-xs font-extrabold leading-tight">
+              {isOta ? `Pembaruan v${otaReady.version} siap dipasang` : 'Pembaruan siap dipasang'}
+            </p>
+            <p className="text-[11px] text-slate-300 truncate">
+              Muat ulang aplikasi untuk memakai versi terbaru.
+            </p>
           </div>
           <button
             type="button"
-            disabled={installingFlexible}
-            onClick={handleCompleteFlexible}
+            disabled={isOta ? applyingOta : installingFlexible}
+            onClick={isOta ? handleApplyOta : handleCompleteFlexible}
             style={{ backgroundColor: '#7AE582', color: '#0F172A' }}
             className="shrink-0 px-3.5 py-2 rounded-xl text-xs font-black active:scale-95 transition disabled:opacity-60 cursor-pointer"
           >
-            {installingFlexible ? 'Memasang...' : 'Mulai Ulang'}
+            {(isOta ? applyingOta : installingFlexible) ? 'Memasang...' : 'Mulai Ulang'}
           </button>
         </div>
       </div>
@@ -434,103 +463,92 @@ export default function AppUpdateModal() {
 
   if (!isOpen) return null
 
-  // Format catatan rilis baris per baris
-  const notesLines = updateData.notes
-    ? updateData.notes.split('\n').map(line => line.trim()).filter(Boolean)
-    : []
-
   return (
     <div
       role="dialog"
       aria-modal="true"
-      className="fixed inset-0 z-[999999] flex items-center justify-center p-3 sm:p-4 bg-black/65 animate-fade-in"
+      className="fixed inset-0 z-[999999] flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-[2px] animate-fade-in"
     >
       <div
-        className={`w-full max-w-[340px] sm:max-w-[370px] rounded-2xl shadow-2xl border overflow-hidden transform transition-all animate-scale-up max-h-[92vh] flex flex-col ${
-          isDark ? 'bg-[#202020] border-slate-700 text-[#F9F7F7]' : 'bg-white border-slate-200 text-[#0F172A]'
+        className={`w-full max-w-[348px] sm:max-w-[372px] rounded-[24px] shadow-2xl border overflow-hidden transform transition-all animate-scale-up max-h-[90vh] flex flex-col ${
+          isDark
+            ? 'bg-[#1C1C1E] border-white/10 text-slate-100'
+            : 'bg-white border-slate-200/90 text-slate-900'
         }`}
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Header Solid Pekat (Nol Gradient, Nol Glossy) */}
-        <div
-          style={updateData.isForce
-            ? (isDark ? { backgroundColor: '#472614', color: '#FB923C' } : { backgroundColor: '#FF9248', color: '#0F172A' })
-            : (isDark ? { backgroundColor: '#163447', color: '#7DD3FC' } : { backgroundColor: '#7CD4FD', color: '#0F172A' })}
-          className="relative px-4 pt-5 pb-4 text-center shrink-0"
-        >
-          {/* Logo eBudiMulia */}
-          <div className="relative inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-white shadow-sm mb-2.5 p-2">
+        {/* Header Bersih & Elegan ala Native App */}
+        <div className="px-6 pt-7 pb-3 text-center shrink-0">
+          {/* Logo eBudiMulia Besar Tanpa Border */}
+          <div className="flex justify-center mb-3.5">
             <img
               src="/logo.png?v=1784818000"
               alt="eBudiMulia"
-              className="w-full h-full object-contain"
+              width="80"
+              height="80"
+              className="w-20 h-20 object-contain"
             />
-            <span className="absolute -top-1 -right-1 flex h-3.5 w-3.5">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#7AE582] opacity-75"></span>
-              <span className="relative inline-flex rounded-full h-3.5 w-3.5 bg-[#7AE582] border-2 border-white"></span>
-            </span>
           </div>
 
-          {/* Badge Label Solid Pekat */}
-          <div className="flex justify-center mb-1.5">
+          {/* Subtle Status Pill */}
+          <div className="flex justify-center mb-2">
             <span
-              style={updateData.isForce
-                ? { backgroundColor: '#E94560', color: '#F9F7F7' }
-                : (isDark ? { backgroundColor: '#163D3B', color: '#5EEAD4' } : { backgroundColor: '#7AE582', color: '#0F172A' })}
-              className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider shadow-xs"
+              className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold tracking-tight border ${
+                updateData.isForce
+                  ? (isDark
+                      ? 'bg-rose-500/15 text-rose-300 border-rose-500/25'
+                      : 'bg-rose-50 text-rose-700 border-rose-200/80')
+                  : (isDark
+                      ? 'bg-sky-500/15 text-sky-300 border-sky-500/25'
+                      : 'bg-slate-100 text-slate-700 border-slate-200/80')
+              }`}
             >
-              {updateData.isForce ? '⚠️ Pembaruan Wajib' : '✨ Versi Baru Tersedia'}
+              <span
+                className={`w-1.5 h-1.5 rounded-full ${
+                  updateData.isForce ? 'bg-rose-500' : 'bg-emerald-500'
+                }`}
+              />
+              {updateData.isForce ? 'Pembaruan Wajib' : 'Versi Baru Tersedia'}
             </span>
           </div>
 
-          <h3 className="text-base font-black tracking-tight">
+          <h3 className="text-[17px] font-bold tracking-tight leading-snug">
             {updateData.title.replace(/\s*🚀\s*$/, '')}
           </h3>
 
-          {/* Version comparison chip (Solid, nol backdrop-blur) */}
-          <div className="mt-2 inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-black/10 text-[11px] font-extrabold">
-            <span className="opacity-80">v{updateData.currentVersion}</span>
-            <span>→</span>
-            <span className="font-black">
-              v{updateData.latestVersion} ({updateData.isIos ? 'App Store' : 'Play Store'})
+          {/* Subtle Version Diff */}
+          <div
+            className={`mt-2 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-medium ${
+              isDark ? 'bg-white/5 text-slate-300' : 'bg-slate-100 text-slate-600'
+            }`}
+          >
+            <span className="font-mono opacity-75">v{updateData.currentVersion}</span>
+            <span className="opacity-50">→</span>
+            <span className={`font-mono font-bold ${isDark ? 'text-white' : 'text-slate-900'}`}>
+              v{updateData.latestVersion}
             </span>
           </div>
         </div>
 
-        {/* Content Body Compact */}
-        <div className="p-4 space-y-3 overflow-y-auto">
-          <p className={`text-xs leading-relaxed text-center font-medium ${isDark ? 'text-slate-300' : 'text-slate-600'}`}>
+        {/* Content Body */}
+        <div className="px-6 pb-6 space-y-5 overflow-y-auto">
+          <p className={`text-[13px] leading-relaxed text-center ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
             {updateData.isForce
-              ? 'Aplikasi versi ini sudah usang. Silakan perbarui aplikasi ke versi terbaru untuk menjaga kelancaran dan keamanan data.'
+              ? 'Perbarui eBudiMulia ke versi terbaru untuk melanjutkan penggunaan dengan performa dan keamanan terbaik.'
               : updateData.isIos
-              ? 'Versi terbaru aplikasi eBudiMulia telah rilis di Apple App Store. Dapatkan fitur terbaru dan peningkatan performa sekarang!'
-              : 'Versi terbaru aplikasi eBudiMulia telah rilis di Google Play Store. Dapatkan fitur terbaru dan peningkatan performa sekarang!'}
+              ? 'Pembaruan terbaru eBudiMulia sudah tersedia di App Store dengan peningkatan performa dan fitur baru.'
+              : 'Pembaruan terbaru eBudiMulia sudah tersedia di Google Play Store dengan peningkatan performa dan fitur baru.'}
           </p>
 
-          {/* Release Notes Box (Solid) */}
-          {notesLines.length > 0 && (
-            <div className={`border rounded-xl p-3 ${isDark ? 'bg-[#181818] border-slate-700/80' : 'bg-slate-100 border-slate-200'}`}>
-              <div className="flex items-center gap-1.5 mb-1.5">
-                <span className={`text-[10px] font-black uppercase tracking-wider ${isDark ? 'text-[#7DD3FC]' : 'text-[#0F172A]'}`}>📋 Apa yang baru:</span>
-              </div>
-              <ul className={`space-y-1 text-xs font-medium ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
-                {notesLines.map((line, idx) => (
-                  <li key={idx} className="flex items-start gap-1.5">
-                    <span className="text-[#22C55E] font-black shrink-0">✓</span>
-                    <span>{line.replace(/^[0-9]+[.)]\s*/, '')}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-
           {/* Action Buttons */}
-          <div className="pt-1 space-y-1.5">
-            {/* Primary Button Solid Pekat */}
+          <div className="space-y-2">
             <button
               onClick={handleOpenStore}
-              style={isDark ? { backgroundColor: '#163D3B', color: '#5EEAD4' } : { backgroundColor: '#7AE582', color: '#0F172A' }}
-              className="w-full py-2.5 px-4 font-black text-xs sm:text-sm rounded-xl shadow-xs hover:brightness-95 active:scale-[0.98] transition flex items-center justify-center gap-2 cursor-pointer"
+              className={`w-full py-3 px-4 font-semibold text-sm rounded-xl transition active:scale-[0.98] flex items-center justify-center gap-2 cursor-pointer shadow-sm ${
+                isDark
+                  ? 'bg-white text-slate-950 hover:bg-slate-100'
+                  : 'bg-slate-900 text-white hover:bg-slate-800'
+              }`}
             >
               {updateData.isIos ? (
                 <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="currentColor">
@@ -541,21 +559,25 @@ export default function AppUpdateModal() {
                   <path d="M3.609 1.814L13.792 12 3.61 22.186a2.036 2.036 0 0 1-.61-.954V2.768c.11-.377.33-.717.61-.954zm11.242 11.245l2.482-2.482-12.723-7.3a1.597 1.597 0 0 0-.573-.207l10.814 9.989zm0-2.118L4.036 1.777c.18.06.35.15.51.267l12.723 7.3-2.418 1.6zM15.545 12.7l2.418 1.6-12.723 7.3a1.644 1.644 0 0 1-.51.267l10.815-9.167zm1.748-1.077l4.084 2.345a1.235 1.235 0 0 1 0 2.146l-4.084 2.345-2.227-2.227 2.227-2.264z"/>
                 </svg>
               )}
-              <span>{updateData.isIos ? 'Perbarui di Apple App Store' : 'Perbarui di Google Play Store'}</span>
+              <span>{updateData.isIos ? 'Perbarui di App Store' : 'Perbarui di Play Store'}</span>
             </button>
 
             {/* Secondary Option */}
             {!updateData.isForce ? (
               <button
                 onClick={handleDismiss}
-                className={`w-full py-1.5 px-3 text-xs font-bold transition-colors rounded-xl cursor-pointer ${isDark ? 'text-slate-400 hover:text-slate-200' : 'text-slate-500 hover:text-[#0F172A]'}`}
+                className={`w-full py-2 px-3 text-xs font-medium transition-colors rounded-xl cursor-pointer ${
+                  isDark ? 'text-slate-400 hover:text-slate-200 hover:bg-white/5' : 'text-slate-500 hover:text-slate-800 hover:bg-slate-100'
+                }`}
               >
                 Nanti Saja
               </button>
             ) : updateData.isIos ? null : (
               <button
                 onClick={handleExitApp}
-                className="w-full py-1.5 px-3 text-[11px] font-bold text-slate-400 hover:text-[#E94560] transition-colors cursor-pointer"
+                className={`w-full py-2 px-3 text-xs font-medium transition-colors rounded-xl cursor-pointer ${
+                  isDark ? 'text-slate-500 hover:text-rose-400' : 'text-slate-400 hover:text-rose-600'
+                }`}
               >
                 Tutup Aplikasi
               </button>

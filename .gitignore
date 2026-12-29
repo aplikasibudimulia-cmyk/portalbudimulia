@@ -73,7 +73,9 @@ node_modules/
 dist/
 dist
 dist.zip
+ota-release/
 eBudimulia-v*.aab
+eBudiMulia-v*.aab
 eBudimulia_v*.aab
 
 # Android credentials and keystore
@@ -88,6 +90,7 @@ android/app/*.jks
 **/.DS_Store
 
 # Temporary database dumps and outputs
+backups/
 scratch/
 hasil.json
 *.log
