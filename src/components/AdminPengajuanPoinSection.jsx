@@ -60,6 +60,10 @@ export default function AdminPengajuanPoinSection({ session, activeTa, readOnly 
   const [studentModalSelectedIds, setStudentModalSelectedIds] = useState([])
   const [studentModalDetailItem, setStudentModalDetailItem] = useState(null)
   const [studentModalProcessing, setStudentModalProcessing] = useState(false)
+  const [detailCatatan, setDetailCatatan] = useState('')
+  const [detailEvidenceList, setDetailEvidenceList] = useState([])
+  const [detailEvidenceIdx, setDetailEvidenceIdx] = useState(0)
+  const [detailEvidenceLoading, setDetailEvidenceLoading] = useState(false)
 
   // Mode Review Kilat (Quick Review Queue)
   const [quickReviewOpen, setQuickReviewOpen] = useState(false)
@@ -186,6 +190,46 @@ export default function AdminPengajuanPoinSection({ session, activeTa, readOnly 
     })()
     return () => { cancelled = true }
   }, [quickReviewOpen, activeQuickItem?.id])
+
+  // Auto-load signed URL bukti saat membuka Detail Pengajuan di dalam Pop-up Per Murid
+  useEffect(() => {
+    if (!studentModalDetailItem) {
+      setDetailEvidenceList([])
+      setDetailEvidenceIdx(0)
+      setDetailCatatan('')
+      return
+    }
+    let cancelled = false
+    setDetailCatatan(studentModalDetailItem.catatan_reviewer || '')
+    setDetailEvidenceIdx(0)
+    const files = studentModalDetailItem.bukti_files || []
+    if (files.length === 0) {
+      setDetailEvidenceList([])
+      setDetailEvidenceLoading(false)
+      return
+    }
+    setDetailEvidenceLoading(true)
+    ;(async () => {
+      const resolved = await Promise.all(
+        files.map(async (bf, idx) => {
+          if (bf.type === 'link') {
+            return { url: bf.url, type: 'link', name: bf.name || `Tautan ${idx + 1}` }
+          }
+          try {
+            const { data } = await supabase.storage.from('bukti-pengajuan').createSignedUrl(bf.path, 300)
+            return { url: data?.signedUrl || '', type: bf.type || 'application/octet-stream', name: bf.name || `Bukti ${idx + 1}` }
+          } catch {
+            return { url: '', type: bf.type || 'application/octet-stream', name: bf.name || `Bukti ${idx + 1}` }
+          }
+        })
+      )
+      if (!cancelled) {
+        setDetailEvidenceList(resolved)
+        setDetailEvidenceLoading(false)
+      }
+    })()
+    return () => { cancelled = true }
+  }, [studentModalDetailItem?.id])
 
   useEffect(() => {
     fetchSettings()
@@ -604,6 +648,22 @@ export default function AdminPengajuanPoinSection({ session, activeTa, readOnly 
       approvedCount: allHist.filter(i => i.status === 'disetujui').length
     }
   }, [studentModalNisn, studentAllHistoryMap])
+
+  const handleStudentDetailAction = async (item, mode) => {
+    if (!item || studentModalProcessing) return
+    setStudentModalProcessing(true)
+    const ok = await executeReviewDecision({
+      pengajuan: item,
+      mode,
+      catatanText: detailCatatan
+    })
+    setStudentModalProcessing(false)
+    if (ok) {
+      setDetailCatatan('')
+      setStudentModalDetailItem(null)
+      await fetchPengajuan()
+    }
+  }
 
   const handleStudentModalApproveBatch = async (itemsToApprove) => {
     const targets = (itemsToApprove || []).filter(i => i.status !== 'disetujui')
@@ -1438,7 +1498,7 @@ export default function AdminPengajuanPoinSection({ session, activeTa, readOnly 
         </div>
       )}
 
-      {/* ─── POP-UP MODAL VALIDASI PENGAJUAN PER MURID (LIST RINGKAS + DETAIL VIEW) ─── */}
+      {/* ─── POP-UP MODAL VALIDASI PENGAJUAN PER MURID (LIST RINGKAS + DETAIL SPLIT FOTO ALA REVIEW KILAT) ─── */}
       {activeStudentModalGroup && createPortal(
         <div
           onClick={() => !studentModalProcessing && setStudentModalNisn(null)}
@@ -1446,153 +1506,248 @@ export default function AdminPengajuanPoinSection({ session, activeTa, readOnly 
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-2xl max-h-[88vh] flex flex-col overflow-hidden"
+            className={`bg-white rounded-2xl border border-slate-200 shadow-xl w-full max-h-[90vh] flex flex-col overflow-hidden transition-all ${
+              studentModalDetailItem ? 'max-w-5xl' : 'max-w-2xl'
+            }`}
           >
-            {/* Header Pop-up */}
-            <div className="px-5 py-4 bg-slate-900 text-white flex items-center justify-between gap-3 shrink-0">
-              <div className="min-w-0">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <h3 className="text-base font-extrabold truncate">{activeStudentModalGroup.nama_siswa}</h3>
-                  <span className="px-2 py-0.5 rounded-md bg-white/15 text-white text-[10px] font-extrabold">
-                    {activeStudentModalGroup.kelas}
-                  </span>
+            {/* Header Bersih Khas eBudiMulia */}
+            <div className="px-5 py-4 bg-white border-b border-slate-200 flex items-center justify-between gap-3 shrink-0">
+              <div className="flex items-center gap-2.5 min-w-0">
+                {studentModalDetailItem && (
+                  <button
+                    type="button"
+                    disabled={studentModalProcessing}
+                    onClick={() => setStudentModalDetailItem(null)}
+                    className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-200 text-slate-800 text-xs font-bold shrink-0 cursor-pointer transition-colors"
+                  >
+                    ← Kembali
+                  </button>
+                )}
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h3 className="text-base font-extrabold text-slate-900 truncate">{activeStudentModalGroup.nama_siswa}</h3>
+                    <span className="px-2 py-0.5 rounded-md bg-slate-100 border border-slate-200 text-slate-700 text-[10px] font-extrabold">
+                      {activeStudentModalGroup.kelas}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-slate-500 mt-0.5">
+                    NISN: <span className="font-mono">{activeStudentModalGroup.nisn}</span> • {activeStudentModalGroup.pendingItems.length} Menunggu • {activeStudentModalGroup.approvedCount} Disetujui • Total {activeStudentModalGroup.allHistory.length}
+                  </p>
                 </div>
-                <p className="text-[11px] text-slate-300 mt-0.5">
-                  NISN: {activeStudentModalGroup.nisn} • {activeStudentModalGroup.pendingItems.length} Menunggu • {activeStudentModalGroup.approvedCount} Disetujui • Total {activeStudentModalGroup.allHistory.length}
-                </p>
               </div>
               <button
                 type="button"
                 disabled={studentModalProcessing}
                 onClick={() => setStudentModalNisn(null)}
-                className="w-8 h-8 rounded-lg bg-white/10 hover:bg-white/20 text-white font-bold text-sm flex items-center justify-center cursor-pointer shrink-0"
+                className="w-8 h-8 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold text-sm flex items-center justify-center cursor-pointer shrink-0"
               >
                 ✕
               </button>
             </div>
 
             {studentModalDetailItem ? (() => {
-              // TAMPILAN 2: DETAIL LENGKAP 1 PENGAJUAN (BISA KEMBALI KE LIST MURID)
+              // TAMPILAN 2: DETAIL LENGKAP ALA REVIEW KILAT (FOTO LANGSUNG TERBUKA DI KIRI + RINCIAN & AKSI DI KANAN)
               const liveItem = activeStudentModalGroup.allHistory.find(i => i.id === studentModalDetailItem.id) || studentModalDetailItem
-              const sameList = studentCatalogMap[getCatalogKey(liveItem)] || []
-              const isRepeat = sameList.length > 1
+              const sameCatalogAll = studentCatalogMap[getCatalogKey(liveItem)] || []
+              const prevSameCatalog = sameCatalogAll.filter(x => x.id !== liveItem.id)
+              const activeFile = detailEvidenceList[detailEvidenceIdx] || null
+
               return (
-                <>
-                  <div className="px-5 py-3 bg-slate-100 border-b border-slate-200 flex items-center justify-between gap-2 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => setStudentModalDetailItem(null)}
-                      className="px-3 py-1.5 rounded-lg bg-white hover:bg-slate-200 border border-slate-300 text-slate-800 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
-                    >
-                      <span>← Kembali ke List {activeStudentModalGroup.nama_siswa.split(' ')[0]}</span>
-                    </button>
-                    <span className={`text-[10px] font-bold px-2.5 py-1 rounded-full border ${statusColor(liveItem.status)}`}>
-                      {statusLabel(liveItem.status)}
-                    </span>
+                <div className="flex-1 overflow-y-auto grid grid-cols-1 lg:grid-cols-12 min-h-0">
+                  {/* Kolom Kiri: Preview Bukti Langsung Terbuka */}
+                  <div className="lg:col-span-7 bg-slate-100 border-b lg:border-b-0 lg:border-r border-slate-200 p-4 flex flex-col gap-3 min-h-[300px]">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                        Bukti Pengajuan ({detailEvidenceList.length})
+                      </span>
+                      {activeFile?.url && (
+                        <a
+                          href={activeFile.url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="text-[11px] font-bold text-slate-700 hover:text-slate-950 underline"
+                        >
+                          Buka Penuh ↗
+                        </a>
+                      )}
+                    </div>
+
+                    <div className="flex-1 bg-white border border-slate-200 rounded-xl flex items-center justify-center overflow-hidden min-h-[260px] max-h-[55vh] p-2">
+                      {detailEvidenceLoading ? (
+                        <div className="w-8 h-8 border-4 border-slate-200 border-t-slate-800 rounded-full animate-spin" />
+                      ) : !activeFile ? (
+                        <p className="text-xs text-slate-400 font-semibold">Tidak ada file bukti dilampirkan.</p>
+                      ) : activeFile.type === 'link' ? (
+                        <div className="p-6 text-center space-y-3 max-w-sm">
+                          <div className="text-3xl">🔗</div>
+                          <p className="text-xs font-mono text-slate-700 break-all bg-slate-50 p-2.5 rounded-lg border border-slate-200">
+                            {activeFile.url}
+                          </p>
+                          <a
+                            href={activeFile.url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-block px-4 py-2 bg-slate-900 text-white rounded-xl text-xs font-bold"
+                          >
+                            Buka Tautan Bukti ↗
+                          </a>
+                        </div>
+                      ) : activeFile.type?.startsWith('image/') && activeFile.url ? (
+                        <img
+                          src={activeFile.url}
+                          alt={activeFile.name}
+                          className="max-w-full max-h-[52vh] object-contain rounded-lg"
+                        />
+                      ) : activeFile.url ? (
+                        <iframe
+                          src={activeFile.url}
+                          title={activeFile.name}
+                          className="w-full h-[50vh] rounded-lg border-0"
+                        />
+                      ) : (
+                        <p className="text-xs text-rose-500 font-semibold">Gagal memuat pratinjau file.</p>
+                      )}
+                    </div>
+
+                    {detailEvidenceList.length > 1 && (
+                      <div className="flex gap-1.5 flex-wrap">
+                        {detailEvidenceList.map((f, idx) => (
+                          <button
+                            key={idx}
+                            type="button"
+                            onClick={() => setDetailEvidenceIdx(idx)}
+                            className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border cursor-pointer ${
+                              detailEvidenceIdx === idx
+                                ? 'bg-slate-900 text-white border-slate-900'
+                                : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                            }`}
+                          >
+                            {f.type === 'link' ? '🔗' : f.type?.startsWith('image/') ? '🖼️' : '📄'} Bukti {idx + 1}
+                          </button>
+                        ))}
+                      </div>
+                    )}
                   </div>
 
-                  <div className="p-5 overflow-y-auto flex-1 space-y-4 text-xs">
-                    <div className={`p-4 rounded-xl border space-y-2 ${isRepeat ? 'bg-violet-50 border-violet-200 border-l-4 border-l-violet-600' : 'bg-slate-50 border-slate-200'}`}>
+                  {/* Kolom Kanan: Rincian, Riwayat Katalog Sama & Aksi Langsung */}
+                  <div className="lg:col-span-5 p-5 flex flex-col justify-between gap-4 bg-white">
+                    <div className="space-y-3.5 text-xs">
                       <div className="flex items-center justify-between gap-2 flex-wrap">
-                        <div className="flex items-center gap-1.5 flex-wrap">
-                          <span className="px-2 py-0.5 bg-white border border-slate-200 rounded text-[10px] font-bold text-slate-700">
-                            {liveItem.kategori || 'Umum'}
-                          </span>
-                          {liveItem.kode_katalog && (
-                            <span className="px-2 py-0.5 bg-white border border-slate-200 rounded font-mono text-[10px] font-bold text-slate-600">
-                              {liveItem.kode_katalog}
-                            </span>
-                          )}
-                          {isRepeat && (
-                            <span className="px-2 py-0.5 bg-violet-600 text-white rounded text-[10px] font-extrabold">
-                              🔁 Pernah diajukan ({sameList.length}x)
-                            </span>
-                          )}
-                        </div>
-                        <span className="px-2.5 py-1 bg-emerald-600 text-white rounded-lg text-xs font-black">
+                        <span className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full border ${statusColor(liveItem.status)}`}>
+                          {statusLabel(liveItem.status)}
+                        </span>
+                        <span className="px-2.5 py-1 rounded-lg bg-emerald-600 text-white text-xs font-black">
                           +{liveItem.poin_diajukan} Poin
                         </span>
                       </div>
-                      <p className="text-sm font-extrabold text-slate-900">{liveItem.jenis}</p>
-                      <div className="flex items-center gap-4 text-[11px] text-slate-500 pt-1">
-                        <span>Tgl Kegiatan: <strong className="text-slate-800">{liveItem.tanggal_kegiatan ? new Date(liveItem.tanggal_kegiatan).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }) : '-'}</strong></span>
-                        <span>Diajukan: <strong className="text-slate-800">{new Date(liveItem.created_at).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}</strong></span>
+
+                      <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5">
+                        <div className="flex items-center justify-between gap-2 flex-wrap">
+                          <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-600">
+                            {liveItem.kategori || 'Umum'}
+                          </span>
+                          <span className="text-[10px] font-semibold text-slate-500">
+                            Kegiatan: {liveItem.tanggal_kegiatan ? new Date(liveItem.tanggal_kegiatan).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' }) : '-'}
+                          </span>
+                        </div>
+                        <p className="font-extrabold text-slate-900 text-sm leading-snug">{liveItem.jenis}</p>
+                        <p className="text-slate-700 leading-relaxed pt-1.5 border-t border-slate-200">{liveItem.alasan}</p>
                       </div>
-                    </div>
 
-                    <div>
-                      <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">Deskripsi / Alasan Pengajuan</p>
-                      <p className="p-3.5 rounded-xl bg-white border border-slate-200 text-slate-800 leading-relaxed">
-                        {liveItem.alasan}
-                      </p>
-                    </div>
-
-                    {liveItem.catatan_reviewer && (
-                      <div>
-                        <p className="text-[10px] font-bold uppercase tracking-wider text-rose-600 mb-1">Catatan Reviewer ({liveItem.reviewed_by})</p>
-                        <p className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 font-medium">
-                          {liveItem.catatan_reviewer}
-                        </p>
-                      </div>
-                    )}
-
-                    <div>
-                      <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">
-                        Bukti Pendukung ({liveItem.bukti_files?.length || 0})
-                      </p>
-                      {liveItem.bukti_files?.length > 0 ? (
-                        <div className="flex gap-2 flex-wrap">
-                          {liveItem.bukti_files.map((bf, idx) => (
-                            <button
-                              key={idx}
-                              type="button"
-                              onClick={() => openFile(bf)}
-                              className="px-3 py-2 bg-slate-50 hover:bg-slate-100 border border-slate-300 rounded-xl text-xs font-bold text-slate-800 cursor-pointer flex items-center gap-1.5"
-                            >
-                              <span>{bf.type === 'link' ? '🔗' : bf.type?.startsWith('image/') ? '🖼️' : '📄'}</span>
-                              <span>{bf.name || `Bukti ${idx + 1}`}</span>
-                            </button>
-                          ))}
+                      {prevSameCatalog.length === 0 ? (
+                        <div className="px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] font-bold">
+                          ✓ Baru pertama kali mengajukan butir katalog ini.
                         </div>
                       ) : (
-                        <p className="text-slate-400 italic">Tidak ada file bukti.</p>
+                        <div className="p-3 rounded-xl bg-violet-50 border border-violet-300 space-y-2">
+                          <span className="text-[11px] font-extrabold text-violet-900 block">
+                            🔁 Pernah diajukan {prevSameCatalog.length}x sebelumnya oleh murid ini
+                          </span>
+                          <div className="space-y-1.5 max-h-28 overflow-y-auto pr-1">
+                            {prevSameCatalog.slice(0, 5).map(prev => (
+                              <div key={prev.id} className="p-2 rounded-lg bg-white border border-violet-200 flex items-start justify-between gap-2 text-[11px]">
+                                <div className="min-w-0">
+                                  <div className="flex items-center gap-1.5 flex-wrap">
+                                    <span className={`px-1.5 py-0.2 rounded text-[9px] font-bold border ${statusColor(prev.status)}`}>
+                                      {statusLabel(prev.status)}
+                                    </span>
+                                    <span className="text-[10px] text-slate-500 font-semibold">
+                                      {prev.tanggal_kegiatan ? new Date(prev.tanggal_kegiatan).toLocaleDateString('id-ID', { day: 'numeric', month: 'short' }) : new Date(prev.created_at).toLocaleDateString('id-ID', { day: 'numeric', month: 'short' })}
+                                    </span>
+                                  </div>
+                                  <p className="text-slate-700 truncate mt-0.5">{prev.alasan}</p>
+                                </div>
+                                {prev.bukti_files?.[0] && (
+                                  <button
+                                    type="button"
+                                    onClick={() => openFile(prev.bukti_files[0])}
+                                    className="px-2 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 text-[10px] font-bold shrink-0 cursor-pointer"
+                                  >
+                                    Bukti
+                                  </button>
+                                )}
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      {!readOnly && (
+                        <div>
+                          <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                            Catatan Guru <span className="font-normal text-slate-400">(wajib untuk Revisi/Tolak)</span>
+                          </label>
+                          <textarea
+                            rows={2}
+                            value={detailCatatan}
+                            onChange={e => setDetailCatatan(e.target.value)}
+                            placeholder="Tulis catatan singkat jika perlu revisi/tolak..."
+                            className="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs text-slate-900 outline-none focus:border-slate-900 resize-none"
+                          />
+                        </div>
                       )}
                     </div>
-                  </div>
 
-                  {!readOnly && (
-                    <div className="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-2 flex-wrap shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => openReviewModal(liveItem, 'setujui')}
-                        className="flex-1 py-2.5 px-3 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl text-xs cursor-pointer"
-                      >
-                        ✓ Setujui (+{liveItem.poin_diajukan})
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => openReviewModal(liveItem, 'revisi')}
-                        className="py-2.5 px-3.5 bg-amber-500 hover:bg-amber-600 text-white font-bold rounded-xl text-xs cursor-pointer"
-                      >
-                        Revisi
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => openReviewModal(liveItem, 'tolak')}
-                        className="py-2.5 px-3.5 bg-red-600 hover:bg-red-700 text-white font-bold rounded-xl text-xs cursor-pointer"
-                      >
-                        Tolak
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => openReviewModal(liveItem, 'spam')}
-                        className="py-2.5 px-3 bg-orange-500 hover:bg-orange-600 text-white font-bold rounded-xl text-xs cursor-pointer"
-                      >
-                        Spam
-                      </button>
-                    </div>
-                  )}
-                </>
+                    {!readOnly && (
+                      <div className="space-y-2 pt-3 border-t border-slate-200">
+                        <button
+                          type="button"
+                          disabled={studentModalProcessing}
+                          onClick={() => handleStudentDetailAction(liveItem, 'setujui')}
+                          className="w-full py-2.5 bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white font-extrabold rounded-xl text-xs transition-colors cursor-pointer"
+                        >
+                          {studentModalProcessing ? 'Memproses...' : `✓ Setujui (+${liveItem.poin_diajukan} Poin)`}
+                        </button>
+                        <div className="grid grid-cols-3 gap-2">
+                          <button
+                            type="button"
+                            disabled={studentModalProcessing}
+                            onClick={() => handleStudentDetailAction(liveItem, 'revisi')}
+                            className="py-2 bg-white hover:bg-slate-100 border border-slate-300 text-slate-800 font-bold rounded-xl text-xs cursor-pointer"
+                          >
+                            Revisi
+                          </button>
+                          <button
+                            type="button"
+                            disabled={studentModalProcessing}
+                            onClick={() => handleStudentDetailAction(liveItem, 'tolak')}
+                            className="py-2 bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 font-bold rounded-xl text-xs cursor-pointer"
+                          >
+                            Tolak
+                          </button>
+                          <button
+                            type="button"
+                            disabled={studentModalProcessing}
+                            onClick={() => handleStudentDetailAction(liveItem, 'spam')}
+                            className="py-2 bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-800 font-bold rounded-xl text-xs cursor-pointer"
+                          >
+                            Spam
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
               )
             })() : (() => {
               // TAMPILAN 1: LIST RINGKAS PENGAJUAN MURID (SEPERTI VALIDASI SETORAN TABUNGAN)
@@ -2074,27 +2229,39 @@ export default function AdminPengajuanPoinSection({ session, activeTa, readOnly 
         document.body
       )}
 
-      {/* ─── REVIEW MODAL ─── */}
+      {/* ─── REVIEW MODAL (FLAT SOLID KHAS eBudiMulia) ─── */}
       {reviewModal && createPortal(
-        <div className="fixed inset-0 z-[9999] bg-slate-900/65 backdrop-blur-md flex items-center justify-center p-4 animate-fade-in" onClick={e => e.target === e.currentTarget && setReviewModal(null)}>
-          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md animate-slide-up overflow-hidden border border-slate-100">
-            {/* Modal header */}
-            <div className={`px-5 py-4 flex items-center gap-3 ${
-              reviewModal.mode === 'setujui' ? 'bg-emerald-600' :
-              reviewModal.mode === 'revisi' ? 'bg-amber-600' :
-              reviewModal.mode === 'spam' ? 'bg-orange-500' : 'bg-red-600'
-            }`}>
-              <div className="w-8 h-8 bg-white/20 rounded-full flex items-center justify-center text-white shrink-0">
-                {reviewModal.mode === 'setujui' ? '✅' : reviewModal.mode === 'revisi' ? '✏️' : reviewModal.mode === 'spam' ? '🚫' : '❌'}
-              </div>
+        <div className="fixed inset-0 z-[9999] bg-black/60 flex items-center justify-center p-4 animate-fade-in" onClick={e => e.target === e.currentTarget && setReviewModal(null)}>
+          <div className="bg-white rounded-2xl shadow-xl w-full max-w-md overflow-hidden border border-slate-200">
+            {/* Modal header solid bersih */}
+            <div className="px-5 py-4 bg-white border-b border-slate-200 flex items-center justify-between gap-3">
               <div className="min-w-0 flex-1">
-                <p className="text-white font-bold text-sm">
-                  {reviewModal.mode === 'setujui' ? 'Setujui Pengajuan' :
-                   reviewModal.mode === 'revisi' ? 'Minta Revisi Kepada Siswa' :
-                   reviewModal.mode === 'spam' ? 'Tandai sebagai Spam' : 'Tolak Pengajuan'}
+                <div className="flex items-center gap-2 mb-0.5">
+                  <span className={`px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase tracking-wider border ${
+                    reviewModal.mode === 'setujui' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' :
+                    reviewModal.mode === 'revisi' ? 'bg-amber-50 text-amber-800 border-amber-200' :
+                    reviewModal.mode === 'spam' ? 'bg-orange-50 text-orange-800 border-orange-200' :
+                    'bg-rose-50 text-rose-700 border-rose-200'
+                  }`}>
+                    {reviewModal.mode === 'setujui' ? 'Persetujuan' :
+                     reviewModal.mode === 'revisi' ? 'Revisi' :
+                     reviewModal.mode === 'spam' ? 'Spam' : 'Penolakan'}
+                  </span>
+                </div>
+                <p className="text-slate-900 font-extrabold text-base">
+                  {reviewModal.mode === 'setujui' ? 'Setujui Pengajuan Poin' :
+                   reviewModal.mode === 'revisi' ? 'Minta Revisi ke Murid' :
+                   reviewModal.mode === 'spam' ? 'Tandai sebagai Spam' : 'Tolak Pengajuan Poin'}
                 </p>
-                <p className="text-white/80 text-xs truncate">{reviewModal.pengajuan.nama_siswa} — {reviewModal.pengajuan.jenis} (Status saat ini: <span className="font-bold uppercase">{statusLabel(reviewModal.pengajuan.status)}</span>)</p>
+                <p className="text-slate-500 text-xs truncate mt-0.5">{reviewModal.pengajuan.nama_siswa}</p>
               </div>
+              <button
+                type="button"
+                onClick={() => setReviewModal(null)}
+                className="w-8 h-8 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold text-sm flex items-center justify-center cursor-pointer shrink-0"
+              >
+                ✕
+              </button>
             </div>
 
             <div className="p-5 space-y-4">
