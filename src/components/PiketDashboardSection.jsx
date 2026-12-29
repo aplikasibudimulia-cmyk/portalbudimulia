@@ -576,11 +576,19 @@ export default function PiketDashboardSection({ session, activeTa, filterKelas }
 
       const maxRowsTH = Math.max(siswaSakit.length, siswaIzin.length, siswaAlpa.length, 1)
 
+      const escHtml = (v) =>
+        String(v ?? '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;')
+
       const html = `<!DOCTYPE html>
 <html lang="id">
 <head>
 <meta charset="UTF-8">
-<title>Laporan Piket Harian - ${tanggalStr}</title>
+<title>Laporan Piket Harian - ${escHtml(tanggalStr)}</title>
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; }
   body {
@@ -656,9 +664,9 @@ export default function PiketDashboardSection({ session, activeTa, filterKelas }
   <table class="header-table">
     <tr>
       <td>
-        <div class="school-name">${namaSekolah}</div>
-        ${alamatSekolah ? `<div class="school-sub">${alamatSekolah}</div>` : ''}
-        ${(teleponSekolah || websiteSekolah) ? `<div class="school-sub">${[teleponSekolah ? 'Telp. ' + teleponSekolah : '', websiteSekolah].filter(Boolean).join('  |  ')}</div>` : ''}
+        <div class="school-name">${escHtml(namaSekolah)}</div>
+        ${alamatSekolah ? `<div class="school-sub">${escHtml(alamatSekolah)}</div>` : ''}
+        ${(teleponSekolah || websiteSekolah) ? `<div class="school-sub">${escHtml([teleponSekolah ? 'Telp. ' + teleponSekolah : '', websiteSekolah].filter(Boolean).join('  |  '))}</div>` : ''}
       </td>
       <td>
         <div class="doc-info">
@@ -677,7 +685,7 @@ export default function PiketDashboardSection({ session, activeTa, filterKelas }
 
   <!-- HARI/TANGGAL -->
   <div class="info-row">
-    HARI / TANGGAL : <span>${hariStr} / ${tanggalStr}</span>
+    HARI / TANGGAL : <span>${escHtml(hariStr)} / ${escHtml(tanggalStr)}</span>
   </div>
 
   <!-- REKAP PER KELAS -->
@@ -700,7 +708,7 @@ export default function PiketDashboardSection({ session, activeTa, filterKelas }
       ${rekapKelas.map((r, i) => `
       <tr>
         <td class="num">${i + 1}.</td>
-        <td class="kelas-cell">${r.kelas}</td>
+        <td class="kelas-cell">${escHtml(r.kelas)}</td>
         <td class="center">${r.totalSiswa}</td>
         <td class="center">${r.hadir}</td>
         <td class="center">${r.terlambat > 0 ? r.terlambat : '-'}</td>
@@ -743,11 +751,11 @@ export default function PiketDashboardSection({ session, activeTa, filterKelas }
         const r = siswaTerlambatRight[i]
         return `<tr>
           <td class="num">${l ? (siswaTerlambatLeft.indexOf(l) + 1) + '.' : ''}</td>
-          <td class="kelas-cell">${l ? l.kelas : ''}</td>
-          <td>${l ? l.nama : ''}</td>
+          <td class="kelas-cell">${l ? escHtml(l.kelas) : ''}</td>
+          <td>${l ? escHtml(l.nama) : ''}</td>
           <td class="num">${r ? (midT + siswaTerlambatRight.indexOf(r) + 1) + '.' : ''}</td>
-          <td class="kelas-cell">${r ? r.kelas : ''}</td>
-          <td>${r ? r.nama : ''}</td>
+          <td class="kelas-cell">${r ? escHtml(r.kelas) : ''}</td>
+          <td>${r ? escHtml(r.nama) : ''}</td>
         </tr>`
       }).join('')}
     </tbody>
@@ -776,14 +784,14 @@ export default function PiketDashboardSection({ session, activeTa, filterKelas }
         const al = siswaAlpa[i]
         return `<tr>
           <td class="num">${s ? (i + 1) + '.' : ''}</td>
-          <td class="kelas-cell">${s ? s.kelas : ''}</td>
-          <td>${s ? s.nama : ''}</td>
+          <td class="kelas-cell">${s ? escHtml(s.kelas) : ''}</td>
+          <td>${s ? escHtml(s.nama) : ''}</td>
           <td class="num">${iz ? (i + 1) + '.' : ''}</td>
-          <td class="kelas-cell">${iz ? iz.kelas : ''}</td>
-          <td>${iz ? iz.nama : ''}</td>
+          <td class="kelas-cell">${iz ? escHtml(iz.kelas) : ''}</td>
+          <td>${iz ? escHtml(iz.nama) : ''}</td>
           <td class="num">${al ? (i + 1) + '.' : ''}</td>
-          <td class="kelas-cell">${al ? al.kelas : ''}</td>
-          <td>${al ? al.nama : ''}</td>
+          <td class="kelas-cell">${al ? escHtml(al.kelas) : ''}</td>
+          <td>${al ? escHtml(al.nama) : ''}</td>
         </tr>`
       }).join('')}
     </tbody>
@@ -807,10 +815,10 @@ export default function PiketDashboardSection({ session, activeTa, filterKelas }
         <div>( <span class="signature-name"></span> )</div>
       </td>
       <td>
-        Jakarta, ${tanggalStr}<br>
+        Jakarta, ${escHtml(tanggalStr)}<br>
         <strong>Koordinator Guru Piket</strong>
         <div class="signature-space"></div>
-        <div>( <span class="signature-name">${koordinator}</span> )</div>
+        <div>( <span class="signature-name">${escHtml(koordinator)}</span> )</div>
       </td>
     </tr>
   </table>

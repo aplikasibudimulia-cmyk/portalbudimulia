@@ -201,7 +201,14 @@ export function renderFormattedMath(text) {
     return storeKatexHtml(`${base}^{${mapped}}`, false)
   })
 
-  // 7. Pastikan semua <img> tag memiliki styling responsif yang konsisten dan interaktif untuk di-zoom
+  // 7. Sanitasi XSS sebelum render ke DOM (blok KaTeX sudah aman di dalam placeholder)
+  processed = processed
+    .replace(/<\s*(script|iframe|object|embed|form|meta|link|base|svg)\b[\s\S]*?(?:<\s*\/\s*\1\s*>|$)/gi, '')
+    .replace(/<\s*(script|iframe|object|embed|form|meta|link|base|svg)\b[^>]*\/?>/gi, '')
+    .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+    .replace(/\b(href|src|action|xlink:href)\s*=\s*(?:"\s*(?:javascript|vbscript|data:text\/html)[^"]*"|'\s*(?:javascript|vbscript|data:text\/html)[^']*'|[^\s>]*(?:javascript|vbscript):[^\s>]*)/gi, '$1=""')
+
+  // 8. Pastikan semua <img> tag memiliki styling responsif yang konsisten dan interaktif untuk di-zoom
   processed = processed.replace(/<img\s+([^>]*?)>/gi, (match, attrs) => {
     if (!attrs.includes('class=')) {
       return `<img class="cbt-soal-image cursor-pointer hover:opacity-95 active:scale-[0.99] transition-transform rounded-xl border border-slate-200/90 shadow-2xs max-w-full my-2 inline-block" title="Tahan atau ketuk untuk memperbesar gambar" ${attrs} />`
@@ -209,10 +216,10 @@ export function renderFormattedMath(text) {
     return match
   })
 
-  // 8. Convert newlines ke <br> untuk tampilan multi-baris (AMAN karena blok KaTeX sudah di dalam placeholder)
+  // 9. Convert newlines ke <br> untuk tampilan multi-baris (AMAN karena blok KaTeX sudah di dalam placeholder)
   processed = processed.replace(/\n/g, '<br />')
 
-  // 9. Kembalikan seluruh placeholder KaTeX HTML yang utuh
+  // 10. Kembalikan seluruh placeholder KaTeX HTML yang utuh
   processed = processed.replace(/@@EBM_KATEX_BLOCK_(\d+)@@/g, (match, idx) => {
     return katexBlocks[Number(idx)] ?? match
   })

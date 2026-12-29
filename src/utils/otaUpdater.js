@@ -98,9 +98,20 @@ export async function checkAndApplyOtaUpdate({ force = false, onReadyToRestart }
     const manifest = await res.json().catch(() => null)
     if (!manifest?.version || !manifest?.url) return
 
-    // Validasi keamanan: hanya izinkan unduh dari domain resmi sekolah (HTTPS)
-    if (!String(manifest.url).startsWith('https://edu.smpbudimuliajakarta.sch.id/')) {
-      console.warn('[OTA] Ditolak: URL bundle bukan dari domain resmi sekolah.')
+    // Validasi keamanan ketat: wajib HTTPS + hostname resmi sekolah + path /ota/
+    let parsedBundleUrl = null
+    try {
+      parsedBundleUrl = new URL(String(manifest.url))
+    } catch {
+      parsedBundleUrl = null
+    }
+    if (
+      !parsedBundleUrl ||
+      parsedBundleUrl.protocol !== 'https:' ||
+      parsedBundleUrl.hostname !== 'edu.smpbudimuliajakarta.sch.id' ||
+      !parsedBundleUrl.pathname.startsWith('/ota/')
+    ) {
+      console.warn('[OTA] Ditolak: URL bundle tidak berasal dari direktori /ota/ resmi sekolah.')
       return
     }
 
