@@ -174,7 +174,9 @@ export default function SiswaPengajuanPoinSection({ studentData, activeTa, initi
     if (!activeTa?.id) return
     const { data } = await supabase.from('semester').select('*').eq('tahun_ajaran_id', activeTa.id).order('nomor')
     const today = new Date().toISOString().slice(0, 10)
-    const active = (data || []).find(s => s.tanggal_mulai <= today && s.tanggal_selesai >= today)
+    const active =
+      (data || []).find(s => s.is_aktif) ||
+      (data || []).find(s => s.tanggal_mulai <= today && s.tanggal_selesai >= today)
     setSemester(active?.nomor || 1)
   }
 
@@ -338,6 +340,10 @@ export default function SiswaPengajuanPoinSection({ studentData, activeTa, initi
     if (!resubmitItem) return
     if (!resubmitTanggalKegiatan) { setResubmitError('Tanggal pelaksanaan wajib diisi.'); return }
     if (resubmitAlasan.trim().length < 20) { setResubmitError('Alasan minimal 20 karakter.'); return }
+    if (resubmitExistingFiles.length + resubmitNewFiles.length === 0) {
+      setResubmitError('Wajib melampirkan minimal 1 file bukti foto/dokumen. Jika tidak memiliki bukti, silakan ajukan langsung ke guru terkait.')
+      return
+    }
     setResubmitError(''); setResubmitSaving(true)
     try {
       const updatedBuktiFiles = [...resubmitExistingFiles]
@@ -484,7 +490,7 @@ export default function SiswaPengajuanPoinSection({ studentData, activeTa, initi
     e.preventDefault()
     if (!activeTa?.id || totalCartQty === 0) return
 
-    // Validasi setiap item di keranjang harus memiliki tanggal & alasan >= 20 karakter
+    // Validasi setiap item di keranjang harus memiliki tanggal, alasan >= 20 karakter, dan wajib minimal 1 file bukti
     for (let i = 0; i < cartList.length; i++) {
       const c = cartList[i]
       if (!c.tanggal_kegiatan) {
@@ -493,6 +499,10 @@ export default function SiswaPengajuanPoinSection({ studentData, activeTa, initi
       }
       if ((c.alasan || '').trim().length < 20) {
         setCheckoutError(`Rincian penjelasan pada butir #${i + 1} ("${c.item.jenis}") minimal 20 karakter.`)
+        return
+      }
+      if ((c.files || []).length === 0) {
+        setCheckoutError(`Bukti foto/dokumen pada butir #${i + 1} ("${c.item.jenis}") wajib diupload. Jika tidak memiliki bukti, silakan ajukan langsung ke guru terkait.`)
         return
       }
     }
@@ -596,6 +606,10 @@ export default function SiswaPengajuanPoinSection({ studentData, activeTa, initi
     if (!modal || !activeTa?.id) return
     if (!tanggalKegiatan) { setErrorMsg('Tanggal pelaksanaan wajib diisi.'); return }
     if (alasan.trim().length < 20) { setErrorMsg('Alasan minimal 20 karakter.'); return }
+    if (files.length === 0) {
+      setErrorMsg('Wajib upload minimal 1 file bukti foto/dokumen. Jika tidak memiliki bukti, silakan ajukan langsung ke guru terkait.')
+      return
+    }
     setErrorMsg(''); setSaving(true)
     try {
       setUploading(true)
@@ -702,6 +716,18 @@ export default function SiswaPengajuanPoinSection({ studentData, activeTa, initi
           </button>
         </div>
       </div>
+
+      {/* Ketentuan Wajib Upload Bukti */}
+      {activeTab === 'katalog' && !banInfo && (
+        <div className="px-4 py-3 bg-white border border-slate-200 border-l-4 border-l-slate-900 rounded-xl flex items-start gap-2.5 text-xs">
+          <svg className="w-4 h-4 text-slate-700 shrink-0 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.2">
+            <path strokeLinecap="round" strokeLinejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+          </svg>
+          <p className="text-slate-700 leading-relaxed">
+            <strong className="text-slate-900">Wajib Upload Bukti:</strong> Setiap pengajuan poin mandiri melalui aplikasi wajib melampirkan minimal 1 bukti foto/dokumen. Jika tidak memiliki bukti, silakan ajukan langsung ke guru yang bersangkutan.
+          </p>
+        </div>
+      )}
 
       {/* Ban Alert */}
       {banInfo && (
@@ -1125,10 +1151,11 @@ export default function SiswaPengajuanPoinSection({ studentData, activeTa, initi
                   className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs focus:ring-2 focus:ring-emerald-500 outline-none"/>
               </div>
 
-              {/* Upload bukti */}
+              {/* Upload bukti (WAJIB) */}
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                  Lampirkan foto / dokumen <span className="text-slate-400 font-normal">(opsional, maks {MAX_FILES} file × 1 MB)</span>
+                  Upload Bukti Foto / Dokumen <span className="text-red-500">*</span>{' '}
+                  <span className="text-slate-400 font-normal">(wajib min. 1 file, maks {MAX_FILES} file × 1 MB)</span>
                 </label>
 
                 {files.length > 0 && (
@@ -1152,10 +1179,14 @@ export default function SiswaPengajuanPoinSection({ studentData, activeTa, initi
 
                 {files.length < MAX_FILES && (
                   <button type="button" onClick={() => fileInputRef.current?.click()}
-                    className="w-full border-2 border-dashed border-slate-200 hover:border-emerald-400 hover:bg-emerald-50/30 rounded-xl py-5 flex flex-col items-center gap-1.5 text-slate-400 hover:text-emerald-600 transition-all">
+                    className={`w-full border-2 border-dashed rounded-xl py-5 flex flex-col items-center gap-1.5 transition-all cursor-pointer ${
+                      files.length === 0
+                        ? 'border-amber-300 bg-amber-50/40 text-amber-700 hover:border-emerald-400 hover:bg-emerald-50/30 hover:text-emerald-700'
+                        : 'border-slate-200 text-slate-400 hover:border-emerald-400 hover:bg-emerald-50/30 hover:text-emerald-600'
+                    }`}>
                     <svg className="w-7 h-7" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.5"><path strokeLinecap="round" strokeLinejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
-                    <span className="text-xs font-medium">Tambah foto / dokumen ({files.length}/{MAX_FILES})</span>
-                    <span className="text-[10px]">JPG, PNG, PDF, DOC — gambar dikompres otomatis</span>
+                    <span className="text-xs font-bold">Upload bukti foto / dokumen ({files.length}/{MAX_FILES})</span>
+                    <span className="text-[10px]">JPG, PNG, PDF, DOC — jika tidak ada bukti, ajukan langsung ke guru</span>
                   </button>
                 )}
                 <input ref={fileInputRef} type="file" multiple accept="image/*,.pdf,.doc,.docx" onChange={handleFileChange} className="hidden"/>
@@ -1171,7 +1202,7 @@ export default function SiswaPengajuanPoinSection({ studentData, activeTa, initi
                   className="flex-1 py-2.5 border border-slate-200 rounded-xl text-sm font-bold text-slate-600 hover:bg-slate-50 transition-colors disabled:opacity-50">
                   Batal
                 </button>
-                <button type="submit" disabled={saving || alasan.trim().length < 20}
+                <button type="submit" disabled={saving || alasan.trim().length < 20 || files.length === 0}
                   className="flex-1 py-2.5 bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 text-white font-bold rounded-xl text-sm transition-all flex items-center justify-center gap-2">
                   {saving
                     ? <><div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin"/>{uploading ? 'Mengupload...' : 'Mengirim...'}</>
@@ -1277,10 +1308,11 @@ export default function SiswaPengajuanPoinSection({ studentData, activeTa, initi
                 />
               </div>
 
-              {/* Bukti Existing & Bukti Baru */}
+              {/* Bukti Existing & Bukti Baru (WAJIB) */}
               <div>
                 <label className="block font-bold text-slate-700 mb-1.5">
-                  File Bukti Pendukung <span className="text-slate-400 font-normal">(Maksimal {MAX_FILES} file)</span>
+                  File Bukti Pendukung <span className="text-red-500">*</span>{' '}
+                  <span className="text-slate-400 font-normal">(wajib min. 1 file, maks {MAX_FILES} file)</span>
                 </label>
 
                 {/* Existing files */}
@@ -1340,8 +1372,8 @@ export default function SiswaPengajuanPoinSection({ studentData, activeTa, initi
                 </button>
                 <button
                   type="submit"
-                  disabled={resubmitSaving}
-                  className="flex-1 py-2.5 bg-amber-600 hover:bg-amber-700 text-white rounded-xl font-bold transition-colors shadow-sm flex items-center justify-center gap-2"
+                  disabled={resubmitSaving || resubmitExistingFiles.length + resubmitNewFiles.length === 0}
+                  className="flex-1 py-2.5 bg-amber-600 hover:bg-amber-700 disabled:bg-slate-300 text-white rounded-xl font-bold transition-colors shadow-sm flex items-center justify-center gap-2"
                 >
                   {resubmitSaving ? <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" /> : 'Kirim Ulang Revisi'}
                 </button>
@@ -1553,10 +1585,11 @@ export default function SiswaPengajuanPoinSection({ studentData, activeTa, initi
                           </div>
                         </div>
 
-                        {/* 3. Foto / Dokumen Bukti Khusus Butir Ini */}
+                        {/* 3. Foto / Dokumen Bukti Khusus Butir Ini (WAJIB) */}
                         <div>
                           <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                            Bukti Foto / Dokumen <span className="text-slate-400 font-normal">(opsional, maks {MAX_FILES} file)</span>
+                            Bukti Foto / Dokumen <span className="text-rose-500">*</span>{' '}
+                            <span className="text-slate-400 font-normal">(wajib min. 1 file, maks {MAX_FILES} file)</span>
                           </label>
 
                           {itemFiles.length > 0 && (
@@ -1601,16 +1634,28 @@ export default function SiswaPengajuanPoinSection({ studentData, activeTa, initi
                               />
                               <label
                                 htmlFor={inputId}
-                                className="w-full py-2 px-3 border border-dashed border-slate-300 hover:border-[#0F3460] rounded-xl text-slate-600 flex items-center justify-center gap-1.5 transition-colors cursor-pointer bg-slate-50"
+                                className={`w-full py-2 px-3 border border-dashed rounded-xl flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+                                  itemFiles.length === 0
+                                    ? 'border-amber-400 bg-amber-50 text-amber-800 hover:border-[#0F3460]'
+                                    : 'border-slate-300 bg-slate-50 text-slate-600 hover:border-[#0F3460]'
+                                }`}
                               >
                                 <svg className="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.2">
                                   <path strokeLinecap="round" strokeLinejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
                                 </svg>
                                 <span className="text-[11px] font-bold">
-                                  Tambah Bukti ({itemFiles.length}/{MAX_FILES})
+                                  {itemFiles.length === 0
+                                    ? `Upload Bukti Wajib (0/${MAX_FILES})`
+                                    : `Tambah Bukti (${itemFiles.length}/${MAX_FILES})`}
                                 </span>
                               </label>
                             </div>
+                          )}
+
+                          {itemFiles.length === 0 && (
+                            <p className="text-[10px] text-slate-500 mt-1">
+                              Wajib melampirkan bukti foto/dokumen. Jika tidak ada bukti, ajukan langsung ke guru terkait.
+                            </p>
                           )}
 
                           {c.fileError && (
