@@ -97,6 +97,8 @@ async function callServer(payload) {
   }
   if (!res.ok || (out && out.success === false)) {
     console.warn('[FCM Sender] Respons server notifikasi:', res.status, out)
+  } else {
+    console.info('[FCM Sender] Terkirim:', res.status, out)
   }
   return { fallback: false, ok: res.ok, status: res.status, out }
 }

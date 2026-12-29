@@ -249,9 +249,14 @@ async function sendOne(
   });
   if (res.ok) return true;
   const resJson = await res.json().catch(() => ({}));
-  console.warn("FCM send error:", res.status);
+  console.warn("FCM send error:", res.status, JSON.stringify(resJson?.error?.message || ""));
   // deno-lint-ignore no-explicit-any
-  if (res.status === 404 || resJson?.error?.details?.some((d: any) => d.errorCode === "UNREGISTERED")) {
+  const isInvalidToken =
+    res.status === 404 ||
+    // deno-lint-ignore no-explicit-any
+    resJson?.error?.details?.some((d: any) => d.errorCode === "UNREGISTERED" || d.errorCode === "INVALID_ARGUMENT") ||
+    (res.status === 400 && String(resJson?.error?.message || "").toLowerCase().includes("registration token"));
+  if (isInvalidToken) {
     await supabase.from("push_device_tokens").delete().eq("token", originalToken);
   }
   return false;
@@ -409,9 +414,10 @@ serve(async (req) => {
 
       const { data: deviceTokens, error: errToken } = await supabase
         .from("push_device_tokens")
-        .select("token, role")
+        .select("token, role, updated_at")
         .in("nisn", guruIds)
         .eq("role", "Guru")
+        .order("updated_at", { ascending: false })
         .limit(MAX_TOKENS_PER_TARGET * guruIds.length);
       if (errToken || !deviceTokens || deviceTokens.length === 0) {
         return jsonResponse({ success: false, message: "No registered device tokens for wali kelas" });
@@ -455,7 +461,7 @@ serve(async (req) => {
           console.warn("Token send error (wali):", e);
         }
       }
-      return jsonResponse({ success: true, sentCount });
+      return jsonResponse({ success: true, sentCount, attempted: deviceTokens.length });
     }
 
     // ───── Jalur 2: Siswa / Orang Tua / Guru (setara sendFCMPushNotification) ─────
@@ -502,7 +508,11 @@ serve(async (req) => {
     const targetMenu = clip(body.targetMenu || "PRESENSI", 50);
     const image = safeImage(body.image);
 
-    let query = supabase.from("push_device_tokens").select("token, role").eq("nisn", String(nisn));
+    let query = supabase
+      .from("push_device_tokens")
+      .select("token, role, updated_at")
+      .eq("nisn", String(nisn))
+      .order("updated_at", { ascending: false });
     if (role) query = query.eq("role", role);
     const { data: deviceTokens, error } = await query.limit(MAX_TOKENS_PER_TARGET);
     if (error || !deviceTokens || deviceTokens.length === 0) {
@@ -575,7 +585,7 @@ serve(async (req) => {
       }
     }
 
-    return jsonResponse({ success: true, sentCount });
+    return jsonResponse({ success: true, sentCount, attempted: deviceTokens.length });
   } catch (err) {
     console.error("fcm-send error:", err);
     return jsonResponse({ success: false, error: "Terjadi kesalahan pada server notifikasi" }, 500);
