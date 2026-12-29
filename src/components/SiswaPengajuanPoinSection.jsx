@@ -1020,7 +1020,7 @@ export default function SiswaPengajuanPoinSection({ studentData, activeTa, initi
                     onClick={() => fileInputRef.current?.click()}
                     className={`w-full border-2 border-dashed rounded-xl py-4 px-3 flex flex-col items-center gap-1 transition-colors cursor-pointer ${
                       files.length === 0
-                        ? 'border-amber-300 bg-amber-50/50 text-amber-800 hover:border-slate-400 hover:bg-slate-50 hover:text-slate-800'
+                        ? 'border-slate-300 bg-slate-50 text-slate-800 hover:border-slate-900 hover:bg-slate-100'
                         : 'border-slate-200 bg-slate-50 text-slate-600 hover:border-slate-400'
                     }`}
                   >
