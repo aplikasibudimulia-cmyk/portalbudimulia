@@ -38,7 +38,7 @@ async function compressImage(file, maxBytes = 1024 * 1024) {
 const MAX_FILE_SIZE = 1024 * 1024
 const MAX_FILES = 5
 const MIN_ALASAN_LENGTH = 15
-const ALLOWED_TYPES = ['image/jpeg','image/jpg','image/png','image/webp','image/gif','application/pdf','application/msword','application/vnd.openxmlformats-officedocument.wordprocessingml.document']
+const ALLOWED_TYPES = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp', 'image/gif', 'application/pdf', 'application/msword', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document']
 
 // ─── Helper urutan dan grouping sub-kategori ───
 function getSortRank(item) {
@@ -116,24 +116,31 @@ function getSubCategoryHint(subKat) {
   return null
 }
 
+function supportsMultiQuantity(item) {
+  const kode = String(item?.kode || '').toUpperCase().trim()
+  if (kode === 'POS-PA-1') return true
+  const jenis = String(item?.jenis || '').toLowerCase()
+  return jenis.includes('nilai 100')
+}
+
 export default function SiswaPengajuanPoinSection({ studentData, activeTa, initialTab = 'katalog' }) {
   const nisn = studentData?.nisn
 
   // ─── State ───
-  const [banInfo, setBanInfo]                 = useState(null)
-  const [banLoading, setBanLoading]           = useState(true)
-  const [katalog, setKatalog]                 = useState([])
-  const [katalogLoading, setKatalogLoading]   = useState(true)
-  const [byKategori, setByKategori]           = useState({})
+  const [banInfo, setBanInfo] = useState(null)
+  const [banLoading, setBanLoading] = useState(true)
+  const [katalog, setKatalog] = useState([])
+  const [katalogLoading, setKatalogLoading] = useState(true)
+  const [byKategori, setByKategori] = useState({})
   const [selectedKategori, setSelectedKategori] = useState('all')
-  const [openKategori, setOpenKategori]       = useState({})
-  const [search, setSearch]                   = useState('')
-  const [semester, setSemester]               = useState(1)
+  const [openKategori, setOpenKategori] = useState({})
+  const [search, setSearch] = useState('')
+  const [semester, setSemester] = useState(1)
 
   // Riwayat
-  const [activeTab, setActiveTab]             = useState(initialTab || 'katalog') // 'katalog' | 'riwayat'
-  const [riwayat, setRiwayat]                 = useState([])
-  const [riwayatLoading, setRiwayatLoading]   = useState(false)
+  const [activeTab, setActiveTab] = useState(initialTab || 'katalog') // 'katalog' | 'riwayat'
+  const [riwayat, setRiwayat] = useState([])
+  const [riwayatLoading, setRiwayatLoading] = useState(false)
 
   useEffect(() => {
     if (initialTab && initialTab !== activeTab) {
@@ -152,27 +159,28 @@ export default function SiswaPengajuanPoinSection({ studentData, activeTa, initi
   }, [])
 
   // Modal Pengajuan Satuan (Simpel & Jelas)
-  const [modal, setModal]                     = useState(null)
+  const [modal, setModal] = useState(null)
+  const [submitQty, setSubmitQty] = useState(1)
   const [tanggalKegiatan, setTanggalKegiatan] = useState(new Date().toISOString().slice(0, 10))
-  const [alasan, setAlasan]                   = useState('')
-  const [linkPendukung, setLinkPendukung]     = useState('')
-  const [files, setFiles]                     = useState([])
-  const [fileError, setFileError]             = useState('')
-  const [uploading, setUploading]             = useState(false)
-  const [saving, setSaving]                   = useState(false)
-  const [successMsg, setSuccessMsg]           = useState('')
-  const [errorMsg, setErrorMsg]               = useState('')
-  const [previewModal, setPreviewModal]       = useState(null)
+  const [alasan, setAlasan] = useState('')
+  const [linkPendukung, setLinkPendukung] = useState('')
+  const [files, setFiles] = useState([])
+  const [fileError, setFileError] = useState('')
+  const [uploading, setUploading] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [successMsg, setSuccessMsg] = useState('')
+  const [errorMsg, setErrorMsg] = useState('')
+  const [previewModal, setPreviewModal] = useState(null)
 
   // Modal Resubmit Revisi
-  const [resubmitItem, setResubmitItem]                       = useState(null)
+  const [resubmitItem, setResubmitItem] = useState(null)
   const [resubmitTanggalKegiatan, setResubmitTanggalKegiatan] = useState(new Date().toISOString().slice(0, 10))
-  const [resubmitAlasan, setResubmitAlasan]                   = useState('')
-  const [resubmitLink, setResubmitLink]                       = useState('')
-  const [resubmitExistingFiles, setResubmitExistingFiles]     = useState([])
-  const [resubmitNewFiles, setResubmitNewFiles]               = useState([])
-  const [resubmitError, setResubmitError]                     = useState('')
-  const [resubmitSaving, setResubmitSaving]                   = useState(false)
+  const [resubmitAlasan, setResubmitAlasan] = useState('')
+  const [resubmitLink, setResubmitLink] = useState('')
+  const [resubmitExistingFiles, setResubmitExistingFiles] = useState([])
+  const [resubmitNewFiles, setResubmitNewFiles] = useState([])
+  const [resubmitError, setResubmitError] = useState('')
+  const [resubmitSaving, setResubmitSaving] = useState(false)
 
   const fileInputRef = useRef()
 
@@ -275,12 +283,12 @@ export default function SiswaPengajuanPoinSection({ studentData, activeTa, initi
   // ─── Filter katalog berdasarkan search ───
   const filtered = search.trim()
     ? katalog.filter(k =>
-        k.jenis?.toLowerCase().includes(search.toLowerCase()) ||
-        k.kode?.toLowerCase().includes(search.toLowerCase()) ||
-        k.kategori?.toLowerCase().includes(search.toLowerCase()) ||
-        k.sub_kategori?.toLowerCase().includes(search.toLowerCase()) ||
-        k.keterangan?.toLowerCase().includes(search.toLowerCase())
-      )
+      k.jenis?.toLowerCase().includes(search.toLowerCase()) ||
+      k.kode?.toLowerCase().includes(search.toLowerCase()) ||
+      k.kategori?.toLowerCase().includes(search.toLowerCase()) ||
+      k.sub_kategori?.toLowerCase().includes(search.toLowerCase()) ||
+      k.keterangan?.toLowerCase().includes(search.toLowerCase())
+    )
     : null
 
   // ─── File handling ───
@@ -428,6 +436,7 @@ export default function SiswaPengajuanPoinSection({ studentData, activeTa, initi
   // ─── Submit pengajuan ───
   const openModal = (katalogItem) => {
     if (banInfo) return
+    setSubmitQty(1)
     setTanggalKegiatan(new Date().toISOString().slice(0, 10))
     setAlasan('')
     setLinkPendukung('')
@@ -447,6 +456,13 @@ export default function SiswaPengajuanPoinSection({ studentData, activeTa, initi
       setErrorMsg('Wajib upload minimal 1 foto atau dokumen bukti. Jika tidak memiliki bukti, silakan ajukan langsung ke guru terkait.')
       return
     }
+    const effectiveQty = supportsMultiQuantity(modal) ? Math.max(1, Math.min(10, submitQty || 1)) : 1
+    const totalPoinDiajukan = (Number(modal.poin) || 0) * effectiveQty
+    const finalJenis = effectiveQty > 1 ? `${modal.jenis} (${effectiveQty}x)` : modal.jenis
+    const finalAlasan = effectiveQty > 1
+      ? `${alasan.trim()}\n[Jumlah: ${effectiveQty}x (${effectiveQty} × +${modal.poin} = +${totalPoinDiajukan} Poin)]`
+      : alasan.trim()
+
     setErrorMsg('')
     setSaving(true)
     try {
@@ -476,11 +492,11 @@ export default function SiswaPengajuanPoinSection({ studentData, activeTa, initi
         semester,
         catalog_id: modal.id,
         kode_katalog: modal.kode,
-        jenis: modal.jenis,
+        jenis: finalJenis,
         kategori: modal.kategori,
-        poin_diajukan: modal.poin,
+        poin_diajukan: totalPoinDiajukan,
         tanggal_kegiatan: tanggalKegiatan,
-        alasan: alasan.trim(),
+        alasan: finalAlasan,
         bukti_files: buktiFiles,
         status: 'pending',
       }
@@ -493,13 +509,11 @@ export default function SiswaPengajuanPoinSection({ studentData, activeTa, initi
       }
 
       if (error) throw error
-      const modalJenis = modal.jenis
-      const modalPoin = modal.poin
       setModal(null)
-      setSuccessMsg(`Pengajuan "${modalJenis}" (+${modalPoin} Poin) berhasil dikirim! Menunggu verifikasi guru.`)
+      setSuccessMsg(`Pengajuan "${finalJenis}" (+${totalPoinDiajukan} Poin) berhasil dikirim! Menunggu verifikasi guru.`)
       showLocalNotif(
         '[Siswa] Pengajuan Poin Berhasil Dikirim',
-        `Pengajuan "${modalJenis}" (+${modalPoin} Poin) telah dikirim dan menunggu verifikasi guru.`,
+        `Pengajuan "${finalJenis}" (+${totalPoinDiajukan} Poin) telah dikirim dan menunggu verifikasi guru.`,
         {
           tag: `pengajuan-send-${pengajuanId}`,
           data: { url: '/dashboard?menu=AJUKAN_POIN&tab=riwayat', targetMenu: 'AJUKAN_POIN', targetTab: 'riwayat', role: 'Siswa' }
@@ -528,10 +542,10 @@ export default function SiswaPengajuanPoinSection({ studentData, activeTa, initi
   }
 
   const statusBadge = s => {
-    if (s === 'pending') return <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200"><span className="w-1.5 h-1.5 rounded-full bg-amber-500 inline-block" />Menunggu</span>
-    if (s === 'revisi') return <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 text-blue-700 border border-blue-200"><span className="w-1.5 h-1.5 rounded-full bg-blue-500 inline-block" />Perlu Revisi</span>
-    if (s === 'disetujui') return <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200"><span className="w-1.5 h-1.5 rounded-full bg-emerald-500 inline-block" />Disetujui</span>
-    if (s === 'ditolak') return <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-red-50 text-red-700 border border-red-200"><span className="w-1.5 h-1.5 rounded-full bg-red-500 inline-block" />Ditolak</span>
+    if (s === 'pending') return <span className="inline-flex items-center px-2.5 py-0.5 rounded-lg text-[10px] font-bold bg-amber-500 text-white">Menunggu</span>
+    if (s === 'revisi') return <span className="inline-flex items-center px-2.5 py-0.5 rounded-lg text-[10px] font-bold bg-blue-600 text-white">Perlu Revisi</span>
+    if (s === 'disetujui') return <span style={{ backgroundColor: '#7AE582', color: '#0F172A' }} className="inline-flex items-center px-2.5 py-0.5 rounded-lg text-[10px] font-extrabold">Disetujui</span>
+    if (s === 'ditolak') return <span style={{ backgroundColor: '#E94560', color: '#F9F7F7' }} className="inline-flex items-center px-2.5 py-0.5 rounded-lg text-[10px] font-bold">Ditolak</span>
     return null
   }
 
@@ -597,7 +611,7 @@ export default function SiswaPengajuanPoinSection({ studentData, activeTa, initi
       {banInfo && (
         <div className="bg-red-50 border border-red-200 rounded-2xl p-4 flex items-start gap-3">
           <div className="w-9 h-9 bg-red-100 rounded-full flex items-center justify-center shrink-0">
-            <svg className="w-5 h-5 text-red-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="10"/><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/></svg>
+            <svg className="w-5 h-5 text-red-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="10" /><line x1="4.93" y1="4.93" x2="19.07" y2="19.07" /></svg>
           </div>
           <div>
             <p className="font-bold text-red-800 text-sm">Pengajuan Diblokir</p>
@@ -618,7 +632,7 @@ export default function SiswaPengajuanPoinSection({ studentData, activeTa, initi
         <div className="space-y-3">
           {/* Pencarian */}
           <div className="relative">
-            <svg className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            <svg className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" /></svg>
             <input
               type="text"
               placeholder="Cari kegiatan (mis. juara lomba, nilai 100, OSIS, paduan suara)..."
@@ -628,7 +642,7 @@ export default function SiswaPengajuanPoinSection({ studentData, activeTa, initi
             />
             {search && (
               <button type="button" onClick={() => setSearch('')} className="absolute right-3 top-2.5 text-slate-400 hover:text-slate-700 cursor-pointer p-0.5">
-                <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg>
               </button>
             )}
           </div>
@@ -639,11 +653,10 @@ export default function SiswaPengajuanPoinSection({ studentData, activeTa, initi
               <button
                 type="button"
                 onClick={() => setSelectedKategori('all')}
-                className={`px-3 py-1.5 rounded-xl text-xs font-bold shrink-0 border transition-colors cursor-pointer ${
-                  selectedKategori === 'all'
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold shrink-0 border transition-colors cursor-pointer ${selectedKategori === 'all'
                     ? 'bg-slate-900 text-white border-slate-900'
                     : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
-                }`}
+                  }`}
               >
                 Semua ({katalog.length})
               </button>
@@ -655,11 +668,10 @@ export default function SiswaPengajuanPoinSection({ studentData, activeTa, initi
                     setSelectedKategori(kat)
                     setOpenKategori(prev => ({ ...prev, [kat]: true }))
                   }}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold shrink-0 border transition-colors cursor-pointer ${
-                    selectedKategori === kat
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold shrink-0 border transition-colors cursor-pointer ${selectedKategori === kat
                       ? 'bg-slate-900 text-white border-slate-900'
                       : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
-                  }`}
+                    }`}
                 >
                   {getCategoryChipLabel(kat)} ({byKategori[kat]?.length || 0})
                 </button>
@@ -706,9 +718,8 @@ export default function SiswaPengajuanPoinSection({ studentData, activeTa, initi
                           setOpenKategori(prev => ({ ...prev, [kat]: !prev[kat] }))
                         }
                       }}
-                      className={`w-full flex items-center justify-between px-4 py-3.5 text-left transition-colors ${
-                        selectedKategori === 'all' ? 'hover:bg-slate-50 cursor-pointer' : 'bg-slate-50 cursor-default'
-                      }`}
+                      className={`w-full flex items-center justify-between px-4 py-3.5 text-left transition-colors ${selectedKategori === 'all' ? 'hover:bg-slate-50 cursor-pointer' : 'bg-slate-50 cursor-default'
+                        }`}
                     >
                       <div className="min-w-0">
                         <p className="font-bold text-slate-900 text-xs sm:text-sm leading-snug">{kat}</p>
@@ -789,7 +800,7 @@ export default function SiswaPengajuanPoinSection({ studentData, activeTa, initi
             <div className="flex justify-center py-10"><div className="w-7 h-7 border-4 border-emerald-200 border-t-emerald-600 rounded-full animate-spin" /></div>
           ) : riwayat.length === 0 ? (
             <div className="py-14 text-center px-4">
-              <svg className="w-11 h-11 text-slate-200 mx-auto mb-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.2"><path strokeLinecap="round" strokeLinejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+              <svg className="w-11 h-11 text-slate-200 mx-auto mb-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.2"><path strokeLinecap="round" strokeLinejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
               <p className="text-slate-500 text-sm font-semibold">Belum ada pengajuan poin</p>
               <p className="text-slate-400 text-xs mt-1">Buka tab Ajukan Poin untuk mulai mengajukan prestasi atau kegiatanmu.</p>
             </div>
@@ -801,7 +812,7 @@ export default function SiswaPengajuanPoinSection({ studentData, activeTa, initi
                     <div className="min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
                         <span className="font-bold text-slate-900 text-sm leading-snug">{r.jenis}</span>
-                        <span className="text-xs font-extrabold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-lg tabular-nums">
+                        <span style={{ backgroundColor: '#7AE582', color: '#0F172A' }} className="text-xs font-extrabold px-2 py-0.5 rounded-lg tabular-nums">
                           +{r.poin_diajukan}
                         </span>
                       </div>
@@ -929,14 +940,17 @@ export default function SiswaPengajuanPoinSection({ studentData, activeTa, initi
                 )}
               </div>
               <div className="flex items-center gap-2 shrink-0">
-                <span className="px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-extrabold tabular-nums">
-                  +{modal.poin} Poin
+                <span
+                  style={{ backgroundColor: '#7AE582', color: '#0F172A' }}
+                  className="px-2.5 py-1 rounded-lg text-xs font-extrabold tabular-nums"
+                >
+                  +{(Number(modal.poin) || 0) * (supportsMultiQuantity(modal) ? submitQty : 1)} Poin
                 </span>
                 <button
                   type="button"
                   disabled={saving}
                   onClick={() => setModal(null)}
-                  className="w-8 h-8 rounded-lg hover:bg-slate-100 text-slate-500 hover:text-slate-900 font-bold text-sm flex items-center justify-center cursor-pointer"
+                  className="w-8 h-8 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 hover:text-slate-900 font-bold text-sm flex items-center justify-center cursor-pointer"
                 >
                   ✕
                 </button>
@@ -945,6 +959,39 @@ export default function SiswaPengajuanPoinSection({ studentData, activeTa, initi
 
             {/* Body Form */}
             <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-5 space-y-4">
+              {/* Stepper Jumlah (Khusus Nilai 100 Asesmen Harian) */}
+              {supportsMultiQuantity(modal) && (
+                <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-xl flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-slate-900">Jumlah Nilai 100 yang Diajukan</p>
+                    <p className="text-[11px] text-slate-500 mt-0.5">
+                      {submitQty} × +{modal.poin} = <strong className="text-slate-900">+{(Number(modal.poin) || 0) * submitQty} Poin</strong> (upload bukti semua nilai)
+                    </p>
+                  </div>
+                  <div className="inline-flex items-center bg-white border border-slate-300 rounded-xl p-0.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setSubmitQty(q => Math.max(1, q - 1))}
+                      disabled={submitQty <= 1 || saving}
+                      className="w-8 h-8 rounded-lg hover:bg-slate-100 disabled:opacity-35 text-slate-900 font-extrabold text-sm cursor-pointer"
+                    >
+                      −
+                    </button>
+                    <span className="w-8 text-center text-sm font-extrabold text-slate-900 tabular-nums">
+                      {submitQty}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setSubmitQty(q => Math.min(10, q + 1))}
+                      disabled={submitQty >= 10 || saving}
+                      className="w-8 h-8 rounded-lg hover:bg-slate-100 disabled:opacity-35 text-slate-900 font-extrabold text-sm cursor-pointer"
+                    >
+                      +
+                    </button>
+                  </div>
+                </div>
+              )}
+
               {/* 1. Tanggal Kegiatan */}
               <div>
                 <label className="block text-xs font-bold text-slate-800 mb-1.5">
@@ -996,9 +1043,9 @@ export default function SiswaPengajuanPoinSection({ studentData, activeTa, initi
                         {f.preview
                           ? <img src={f.preview} alt={f.name} className="w-full aspect-square object-cover rounded-xl border border-slate-200 cursor-pointer" onClick={() => setPreviewModal({ url: f.preview, type: f.type || 'image/jpeg', name: f.name })} />
                           : <div className="w-full aspect-square rounded-xl border border-slate-200 bg-slate-50 flex flex-col items-center justify-center gap-1 p-1.5">
-                              <span className="text-lg">📄</span>
-                              <span className="text-[9px] text-slate-500 text-center truncate w-full">{f.name}</span>
-                            </div>
+                            <span className="text-lg">📄</span>
+                            <span className="text-[9px] text-slate-500 text-center truncate w-full">{f.name}</span>
+                          </div>
                         }
                         <button
                           type="button"
@@ -1018,13 +1065,12 @@ export default function SiswaPengajuanPoinSection({ studentData, activeTa, initi
                   <button
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
-                    className={`w-full border-2 border-dashed rounded-xl py-4 px-3 flex flex-col items-center gap-1 transition-colors cursor-pointer ${
-                      files.length === 0
+                    className={`w-full border-2 border-dashed rounded-xl py-4 px-3 flex flex-col items-center gap-1 transition-colors cursor-pointer ${files.length === 0
                         ? 'border-slate-300 bg-slate-50 text-slate-800 hover:border-slate-900 hover:bg-slate-100'
                         : 'border-slate-200 bg-slate-50 text-slate-600 hover:border-slate-400'
-                    }`}
+                      }`}
                   >
-                    <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.8"><path strokeLinecap="round" strokeLinejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+                    <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.8"><path strokeLinecap="round" strokeLinejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>
                     <span className="text-xs font-bold">
                       {files.length === 0 ? 'Ketuk untuk Upload Foto / Dokumen Bukti' : `Tambah Bukti Lain (${files.length}/${MAX_FILES})`}
                     </span>
@@ -1083,7 +1129,9 @@ export default function SiswaPengajuanPoinSection({ studentData, activeTa, initi
                         <span>{uploading ? 'Mengupload bukti...' : 'Mengirim...'}</span>
                       </>
                     ) : (
-                      <span>Kirim Pengajuan (+{modal.poin} Poin)</span>
+                      <span>
+                        Kirim Pengajuan (+{(Number(modal.poin) || 0) * (supportsMultiQuantity(modal) ? submitQty : 1)} Poin)
+                      </span>
                     )}
                   </button>
                 </div>
@@ -1107,14 +1155,17 @@ export default function SiswaPengajuanPoinSection({ studentData, activeTa, initi
                 <p className="text-slate-900 font-bold text-sm sm:text-[15px] leading-snug mt-0.5">{resubmitItem.jenis}</p>
               </div>
               <div className="flex items-center gap-2 shrink-0">
-                <span className="px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-extrabold tabular-nums">
+                <span
+                  style={{ backgroundColor: '#7AE582', color: '#0F172A' }}
+                  className="px-2.5 py-1 rounded-lg text-xs font-extrabold tabular-nums"
+                >
                   +{resubmitItem.poin_diajukan} Poin
                 </span>
                 <button
                   type="button"
                   disabled={resubmitSaving}
                   onClick={() => setResubmitItem(null)}
-                  className="w-8 h-8 rounded-lg hover:bg-slate-100 text-slate-500 hover:text-slate-900 font-bold text-sm flex items-center justify-center cursor-pointer"
+                  className="w-8 h-8 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 hover:text-slate-900 font-bold text-sm flex items-center justify-center cursor-pointer"
                 >
                   ✕
                 </button>
@@ -1308,9 +1359,8 @@ function KatalogItem({ item, showCategory = false, onAjukan, disabled }) {
   return (
     <div
       onClick={() => !disabled && onAjukan(item)}
-      className={`flex items-center justify-between gap-3 px-4 py-3.5 transition-colors ${
-        disabled ? 'opacity-50 cursor-not-allowed' : 'hover:bg-slate-50 cursor-pointer'
-      }`}
+      className={`flex items-center justify-between gap-3 px-4 py-3.5 transition-colors ${disabled ? 'opacity-50 cursor-not-allowed' : 'hover:bg-slate-50 cursor-pointer'
+        }`}
     >
       <div className="min-w-0 flex-1">
         {showCategory && item.kategori && (
@@ -1329,7 +1379,10 @@ function KatalogItem({ item, showCategory = false, onAjukan, disabled }) {
       </div>
 
       <div className="flex items-center gap-2 shrink-0">
-        <span className="text-xs font-extrabold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-1 rounded-lg tabular-nums">
+        <span
+          style={{ backgroundColor: '#7AE582', color: '#0F172A' }}
+          className="text-xs font-extrabold px-2.5 py-1 rounded-lg tabular-nums"
+        >
           +{item.poin}
         </span>
         <button
@@ -1339,7 +1392,8 @@ function KatalogItem({ item, showCategory = false, onAjukan, disabled }) {
             e.stopPropagation()
             onAjukan(item)
           }}
-          className="px-3 py-1.5 bg-slate-900 hover:bg-slate-800 disabled:bg-slate-200 disabled:text-slate-400 text-white text-xs font-bold rounded-xl transition-colors cursor-pointer disabled:cursor-not-allowed"
+          style={{ backgroundColor: '#1A1A2E', color: '#F9F7F7' }}
+          className="px-3 py-1.5 hover:opacity-90 disabled:opacity-40 text-xs font-bold rounded-xl transition-opacity cursor-pointer disabled:cursor-not-allowed"
         >
           Ajukan
         </button>
