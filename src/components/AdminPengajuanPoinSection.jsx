@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react'
+import React, { useState, useEffect, useCallback, useMemo } from 'react'
 import { createPortal } from 'react-dom'
 import { supabase } from '../supabaseClient'
 import { fetchHiddenKelasSet, isHiddenKelas } from '../utils/kelasHelper'
@@ -53,11 +53,135 @@ export default function AdminPengajuanPoinSection({ session, activeTa, readOnly 
   const [selectedIds, setSelectedIds] = useState([])
   const [bulkProcessing, setBulkProcessing] = useState(false)
 
+  // View Mode ('daftar' | 'per_murid') & Expanded Student
+  const [viewMode, setViewMode] = useState('daftar')
+  const [expandedStudentNisn, setExpandedStudentNisn] = useState(null)
+
+  // Mode Review Kilat (Quick Review Queue)
+  const [quickReviewOpen, setQuickReviewOpen] = useState(false)
+  const [quickReviewIndex, setQuickReviewIndex] = useState(0)
+  const [quickCatatan, setQuickCatatan] = useState('')
+  const [quickSaving, setQuickSaving] = useState(false)
+  const [quickEvidenceList, setQuickEvidenceList] = useState([])
+  const [quickEvidenceIdx, setQuickEvidenceIdx] = useState(0)
+  const [quickEvidenceLoading, setQuickEvidenceLoading] = useState(false)
+
   const { requestConfirm, ConfirmModalComponent } = useConfirm()
 
   const reviewerName = session?.nama_guru || session?.email || 'Admin'
 
   const allKategori = [...new Set(allPengajuan.map(p => p.kategori).filter(Boolean))].sort()
+
+  // Key unik per (Murid + Katalog Poin) untuk deteksi pengajuan berulang
+  const getCatalogKey = useCallback((p) => {
+    const nisnKey = String(p?.nisn || '').trim()
+    const catKey = p?.catalog_id || p?.kode_katalog || String(p?.jenis || '').trim().toLowerCase()
+    return `${nisnKey}::${catKey}`
+  }, [])
+
+  // Peta seluruh pengajuan per (Murid + Katalog) lintas semua status (termasuk yg sudah disetujui/ditolak)
+  const studentCatalogMap = useMemo(() => {
+    const map = {}
+    allPengajuan.forEach(p => {
+      const key = getCatalogKey(p)
+      if (!map[key]) map[key] = []
+      map[key].push(p)
+    })
+    return map
+  }, [allPengajuan, getCatalogKey])
+
+  // Peta seluruh riwayat pengajuan per Murid (lintas semua status)
+  const studentAllHistoryMap = useMemo(() => {
+    const map = {}
+    allPengajuan.forEach(p => {
+      const key = String(p.nisn || '').trim()
+      if (!map[key]) map[key] = []
+      map[key].push(p)
+    })
+    return map
+  }, [allPengajuan])
+
+  // Pengelompokan Per Murid berdasarkan filter aktif (diurutkan dari pending terbanyak)
+  const studentGroups = useMemo(() => {
+    const groupMap = new Map()
+    pengajuanList.forEach(p => {
+      const nisnKey = String(p.nisn || '').trim()
+      if (!groupMap.has(nisnKey)) {
+        const allHist = studentAllHistoryMap[nisnKey] || []
+        const repeatItems = allHist.filter(item => (studentCatalogMap[getCatalogKey(item)]?.length || 0) > 1)
+        groupMap.set(nisnKey, {
+          nisn: nisnKey,
+          nama_siswa: p.nama_siswa,
+          kelas: p.kelas,
+          filteredItems: [],
+          allHistory: allHist,
+          pendingCount: allHist.filter(i => i.status === 'pending').length,
+          approvedCount: allHist.filter(i => i.status === 'disetujui').length,
+          rejectedCount: allHist.filter(i => i.status === 'ditolak').length,
+          hasRepeatCatalog: repeatItems.length > 0,
+          repeatCount: repeatItems.length
+        })
+      }
+      groupMap.get(nisnKey).filteredItems.push(p)
+    })
+    return Array.from(groupMap.values()).sort((a, b) => {
+      if (b.pendingCount !== a.pendingCount) return b.pendingCount - a.pendingCount
+      if (b.filteredItems.length !== a.filteredItems.length) return b.filteredItems.length - a.filteredItems.length
+      return String(a.nama_siswa || '').localeCompare(String(b.nama_siswa || ''))
+    })
+  }, [pengajuanList, studentAllHistoryMap, studentCatalogMap, getCatalogKey])
+
+  // Antrean Review Kilat (khusus status pending yang sesuai filter kategori/kelas/pencarian aktif)
+  const quickPendingQueue = useMemo(() => {
+    return allPengajuan.filter(p => {
+      if (p.status !== 'pending') return false
+      if (filterKategori !== 'all' && p.kategori !== filterKategori) return false
+      return true
+    })
+  }, [allPengajuan, filterKategori])
+
+  const activeQuickItem = quickReviewOpen
+    ? (quickPendingQueue[Math.min(quickReviewIndex, Math.max(0, quickPendingQueue.length - 1))] || null)
+    : null
+
+  // Auto-load signed URL bukti saat item Review Kilat berganti
+  useEffect(() => {
+    if (!quickReviewOpen || !activeQuickItem) {
+      setQuickEvidenceList([])
+      setQuickEvidenceIdx(0)
+      return
+    }
+    let cancelled = false
+    setQuickCatatan('')
+    setQuickEvidenceIdx(0)
+    const files = activeQuickItem.bukti_files || []
+    if (files.length === 0) {
+      setQuickEvidenceList([])
+      setQuickEvidenceLoading(false)
+      return
+    }
+    setQuickEvidenceLoading(true)
+    ;(async () => {
+      const resolved = await Promise.all(
+        files.map(async (bf, idx) => {
+          if (bf.type === 'link') {
+            return { url: bf.url, type: 'link', name: bf.name || `Tautan ${idx + 1}` }
+          }
+          try {
+            const { data } = await supabase.storage.from('bukti-pengajuan').createSignedUrl(bf.path, 300)
+            return { url: data?.signedUrl || '', type: bf.type || 'application/octet-stream', name: bf.name || `Bukti ${idx + 1}` }
+          } catch {
+            return { url: '', type: bf.type || 'application/octet-stream', name: bf.name || `Bukti ${idx + 1}` }
+          }
+        })
+      )
+      if (!cancelled) {
+        setQuickEvidenceList(resolved)
+        setQuickEvidenceLoading(false)
+      }
+    })()
+    return () => { cancelled = true }
+  }, [quickReviewOpen, activeQuickItem?.id])
 
   useEffect(() => {
     fetchSettings()
@@ -168,33 +292,31 @@ export default function AdminPengajuanPoinSection({ session, activeTa, readOnly 
     setReviewModal({ pengajuan, mode })
   }
 
-  const handleReview = async () => {
-    if (!reviewModal) return
-    const { pengajuan, mode } = reviewModal
+  // Core reusable decision processor (dipakai oleh Modal Review biasa & Mode Review Kilat)
+  const executeReviewDecision = async ({ pengajuan, mode, catatanText = '', attachmentFile = null }) => {
     const isSpam = mode === 'spam'
     const isDitolak = mode === 'tolak' || isSpam
     const isRevisi = mode === 'revisi'
 
-    if ((isDitolak || isRevisi) && !catatanReviewer.trim()) {
+    if ((isDitolak || isRevisi) && !catatanText.trim()) {
       alert(isRevisi ? 'Isi catatan/instruksi revisi untuk siswa terlebih dahulu.' : 'Isi catatan/alasan penolakan terlebih dahulu.')
-      return
+      return false
     }
 
-    setReviewSaving(true)
     const now = new Date().toISOString()
     const previousStatus = pengajuan.status
 
     let attachmentObj = pengajuan.reviewer_attachment || null
-    if (isRevisi && reviewerAttachmentFile) {
-      const ext = reviewerAttachmentFile.name.split('.').pop()
+    if (isRevisi && attachmentFile) {
+      const ext = attachmentFile.name.split('.').pop()
       const path = `teacher-attachments/${pengajuan.id}/${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`
-      const { error: upFileErr } = await supabase.storage.from('bukti-pengajuan').upload(path, reviewerAttachmentFile, { contentType: reviewerAttachmentFile.type })
+      const { error: upFileErr } = await supabase.storage.from('bukti-pengajuan').upload(path, attachmentFile, { contentType: attachmentFile.type })
       if (!upFileErr) {
         attachmentObj = {
           path,
-          name: reviewerAttachmentFile.name,
-          type: reviewerAttachmentFile.type,
-          size: reviewerAttachmentFile.size
+          name: attachmentFile.name,
+          type: attachmentFile.type,
+          size: attachmentFile.size
         }
       } else {
         console.error('Gagal upload lampiran guru:', upFileErr)
@@ -208,7 +330,7 @@ export default function AdminPengajuanPoinSection({ session, activeTa, readOnly 
     // 1. Update status pengajuan
     const updatePayload = {
       status: targetStatus,
-      catatan_reviewer: catatanReviewer.trim() || null,
+      catatan_reviewer: catatanText.trim() || null,
       reviewed_by: reviewerName,
       reviewed_at: now,
       is_spam: isSpam,
@@ -221,7 +343,6 @@ export default function AdminPengajuanPoinSection({ session, activeTa, readOnly 
 
     let { error: upErr } = await supabase.from('pengajuan_poin_positif').update(updatePayload).eq('id', pengajuan.id)
 
-    // Fallback jika kolom reviewer_attachment belum dibuat di database Supabase
     if (upErr && upErr.message?.includes('reviewer_attachment')) {
       delete updatePayload.reviewer_attachment
       const retryRes = await supabase.from('pengajuan_poin_positif').update(updatePayload).eq('id', pengajuan.id)
@@ -234,16 +355,12 @@ export default function AdminPengajuanPoinSection({ session, activeTa, readOnly 
       } else {
         alert('Gagal: ' + upErr.message)
       }
-      setReviewSaving(false)
-      return
+      return false
     }
 
     // 2. Logika Penyesuaian Poin:
-    // A. Jika status SEBELUMNYA bukan disetujui, dan SEKARANG menjadi disetujui: Tambah poin & insert point_records
     if (previousStatus !== 'disetujui' && targetStatus === 'disetujui') {
       const tanggalHariIni = new Date().toISOString().slice(0, 10)
-
-      // Resolve active NISN dari siswa_permanent jika ada pembaharuan NISN di sekolah
       let targetNisn = pengajuan.nisn
       if (pengajuan.nama_siswa) {
         try {
@@ -260,7 +377,6 @@ export default function AdminPengajuanPoinSection({ session, activeTa, readOnly 
         }
       }
 
-      // Insert point_records
       const { error: recErr } = await supabase.from('point_records').insert({
         nisn: targetNisn,
         nama_siswa: pengajuan.nama_siswa,
@@ -277,7 +393,6 @@ export default function AdminPengajuanPoinSection({ session, activeTa, readOnly 
       })
       if (recErr) console.error('Gagal insert point_records:', recErr)
 
-      // Update student_points
       const { data: spData } = await supabase.from('student_points').select('*')
         .eq('nisn', targetNisn).eq('tahun_ajaran_id', pengajuan.tahun_ajaran_id)
         .eq('semester', pengajuan.semester).maybeSingle()
@@ -296,9 +411,7 @@ export default function AdminPengajuanPoinSection({ session, activeTa, readOnly 
       }, { onConflict: 'nisn,tahun_ajaran_id,semester' })
     }
 
-    // B. Jika status SEBELUMNYA disetujui, dan SEKARANG diubah menjadi BUKAN disetujui: Deduct poin & hapus point_records
     if (previousStatus === 'disetujui' && targetStatus !== 'disetujui') {
-      // Hapus point_records terkait
       await supabase.from('point_records')
         .delete()
         .eq('nisn', pengajuan.nisn)
@@ -307,7 +420,6 @@ export default function AdminPengajuanPoinSection({ session, activeTa, readOnly 
         .eq('catalog_id', pengajuan.catalog_id)
         .ilike('keterangan', '%[Pengajuan Mandiri]%')
 
-      // Kurangi student_points
       const { data: spData } = await supabase.from('student_points').select('*')
         .eq('nisn', pengajuan.nisn).eq('tahun_ajaran_id', pengajuan.tahun_ajaran_id)
         .eq('semester', pengajuan.semester).maybeSingle()
@@ -355,26 +467,26 @@ export default function AdminPengajuanPoinSection({ session, activeTa, readOnly 
       }, { onConflict: 'nisn' })
     }
 
-    // 4. Kirim notifikasi sistem ke akun siswa & Push Notification Realtime
+    // 4. Kirim notifikasi sistem & FCM Push Notification
     try {
       let notifJudul = ''
       let notifPesan = ''
       let notifTipe = 'info'
 
       const alasanRingkas = pengajuan.alasan ? (pengajuan.alasan.length > 50 ? pengajuan.alasan.slice(0, 50) + '...' : pengajuan.alasan) : 'Kegiatan Positif'
-      const catatanText = catatanReviewer.trim()
+      const cleanCatatan = catatanText.trim()
 
       if (targetStatus === 'disetujui') {
         notifJudul = `Pengajuan Poin Disetujui (+${pengajuan.poin_diajukan} Poin)`
-        notifPesan = `Selamat! Pengajuan poin mandiri Anda untuk "${alasanRingkas}" telah disetujui oleh ${reviewerName}. Poin Anda bertambah +${pengajuan.poin_diajukan} poin.` + (catatanText ? `\n\nCatatan Guru: "${catatanText}"` : '')
+        notifPesan = `Selamat! Pengajuan poin mandiri Anda untuk "${alasanRingkas}" telah disetujui oleh ${reviewerName}. Poin Anda bertambah +${pengajuan.poin_diajukan} poin.` + (cleanCatatan ? `\n\nCatatan Guru: "${cleanCatatan}"` : '')
         notifTipe = 'poin'
       } else if (targetStatus === 'revisi') {
         notifJudul = `Pengajuan Poin Memerlukan Revisi`
-        notifPesan = `Pengajuan poin mandiri Anda untuk "${alasanRingkas}" memerlukan perbaikan/kelengkapan bukti.` + (catatanText ? `\n\nCatatan Guru: "${catatanText}"` : '\n\nSilakan periksa catatan dan kirim ulang di menu Pengajuan Poin Positif.')
+        notifPesan = `Pengajuan poin mandiri Anda untuk "${alasanRingkas}" memerlukan perbaikan/kelengkapan bukti.` + (cleanCatatan ? `\n\nCatatan Guru: "${cleanCatatan}"` : '\n\nSilakan periksa catatan dan kirim ulang di menu Pengajuan Poin Positif.')
         notifTipe = 'warning'
       } else if (targetStatus === 'ditolak') {
         notifJudul = `Pengajuan Poin Ditolak`
-        notifPesan = `Pengajuan poin mandiri Anda untuk "${alasanRingkas}" belum dapat disetujui oleh ${reviewerName}.` + (catatanText ? `\n\nAlasan Penolakan: "${catatanText}"` : '')
+        notifPesan = `Pengajuan poin mandiri Anda untuk "${alasanRingkas}" belum dapat disetujui oleh ${reviewerName}.` + (cleanCatatan ? `\n\nAlasan Penolakan: "${cleanCatatan}"` : '')
         notifTipe = 'info'
       } else if (isSpam) {
         notifJudul = `Pengajuan Ditandai Sebagai Spam`
@@ -383,7 +495,6 @@ export default function AdminPengajuanPoinSection({ session, activeTa, readOnly 
       }
 
       if (notifJudul) {
-        // Insert ke database notifikasi
         await supabase.from('notifikasi').insert({
           judul: notifJudul,
           pesan: notifPesan,
@@ -394,7 +505,6 @@ export default function AdminPengajuanPoinSection({ session, activeTa, readOnly 
           created_at: now
         })
 
-        // Kirim realtime broadcast ke HP siswa (kedua channel)
         const targetChannels = [
           `dashboard-siswa-live-${pengajuan.nisn}`,
           `app-notif-${pengajuan.nisn}`
@@ -405,13 +515,7 @@ export default function AdminPengajuanPoinSection({ session, activeTa, readOnly 
             notifChannel.send({
               type: 'broadcast',
               event: 'pengajuan_poin_update',
-              payload: {
-                judul: notifJudul,
-                pesan: notifPesan,
-                status: targetStatus,
-                poin: pengajuan.poin_diajukan,
-                nisn: pengajuan.nisn
-              }
+              payload: { judul: notifJudul, pesan: notifPesan, status: targetStatus, poin: pengajuan.poin_diajukan, nisn: pengajuan.nisn }
             })
           } else {
             notifChannel.subscribe(async (status) => {
@@ -419,13 +523,7 @@ export default function AdminPengajuanPoinSection({ session, activeTa, readOnly 
                 await notifChannel.send({
                   type: 'broadcast',
                   event: 'pengajuan_poin_update',
-                  payload: {
-                    judul: notifJudul,
-                    pesan: notifPesan,
-                    status: targetStatus,
-                    poin: pengajuan.poin_diajukan,
-                    nisn: pengajuan.nisn
-                  }
+                  payload: { judul: notifJudul, pesan: notifPesan, status: targetStatus, poin: pengajuan.poin_diajukan, nisn: pengajuan.nisn }
                 })
                 setTimeout(() => supabase.removeChannel(notifChannel), 3000)
               }
@@ -433,26 +531,57 @@ export default function AdminPengajuanPoinSection({ session, activeTa, readOnly 
           }
         })
 
-        // Kirim Google FCM Push Notification (membangunkan HP walau aplikasi tertutup)
         sendFCMPushNotification({
           nisn: pengajuan.nisn,
           role: 'Siswa',
           title: notifJudul,
           body: notifPesan,
           targetMenu: 'AJUKAN_POIN',
-          data: {
-            targetTab: 'riwayat',
-            url: '/dashboard?menu=AJUKAN_POIN&tab=riwayat'
-          }
+          data: { targetTab: 'riwayat', url: '/dashboard?menu=AJUKAN_POIN&tab=riwayat' }
         }).catch(fcmErr => console.warn('[FCM Poin] Push error:', fcmErr))
       }
     } catch (notifErr) {
       console.warn('Gagal insert notifikasi siswa:', notifErr)
     }
 
-    setReviewModal(null)
+    return true
+  }
+
+  const handleReview = async () => {
+    if (!reviewModal) return
+    setReviewSaving(true)
+    const ok = await executeReviewDecision({
+      pengajuan: reviewModal.pengajuan,
+      mode: reviewModal.mode,
+      catatanText: catatanReviewer,
+      attachmentFile: reviewerAttachmentFile
+    })
     setReviewSaving(false)
-    fetchPengajuan()
+    if (ok) {
+      setReviewModal(null)
+      fetchPengajuan()
+    }
+  }
+
+  const handleQuickReviewAction = async (mode) => {
+    if (!activeQuickItem || quickSaving) return
+    setQuickSaving(true)
+    const ok = await executeReviewDecision({
+      pengajuan: activeQuickItem,
+      mode,
+      catatanText: quickCatatan
+    })
+    setQuickSaving(false)
+    if (ok) {
+      setQuickCatatan('')
+      await fetchPengajuan()
+    }
+  }
+
+  const jumpToStudentHistory = (nisn, e) => {
+    if (e) e.stopPropagation()
+    setViewMode('per_murid')
+    setExpandedStudentNisn(String(nisn || '').trim())
   }
 
   const handleToggleSelectAll = () => {
@@ -713,7 +842,19 @@ export default function AdminPengajuanPoinSection({ session, activeTa, readOnly 
           </h2>
           <p className="text-slate-500 text-sm mt-0.5">{activeTa?.nama} — Review pengajuan poin mandiri dari siswa</p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex gap-2 flex-wrap">
+          {!readOnly && activeTab === 'pengajuan' && quickPendingQueue.length > 0 && (
+            <button
+              type="button"
+              onClick={() => { setQuickReviewIndex(0); setQuickReviewOpen(true) }}
+              className="px-4 py-2 rounded-xl text-xs font-bold bg-slate-900 hover:bg-slate-800 text-white transition-all flex items-center gap-1.5 cursor-pointer"
+            >
+              <span>⚡ Review Kilat</span>
+              <span className="px-1.5 py-0.5 rounded-md bg-amber-400 text-slate-950 text-[10px] font-black">
+                {quickPendingQueue.length}
+              </span>
+            </button>
+          )}
           <button onClick={() => setActiveTab('pengajuan')}
             className={`px-4 py-2 rounded-xl text-xs font-bold transition-all ${activeTab === 'pengajuan' ? 'bg-indigo-600 text-white shadow-sm' : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'}`}>
             📋 Daftar Pengajuan
@@ -811,8 +952,32 @@ export default function AdminPengajuanPoinSection({ session, activeTa, readOnly 
             </button>
           </div>
 
-          {/* Search Bar & Class Filter */}
-          <div className="flex flex-wrap gap-2">
+          {/* Search Bar, View Switcher & Class Filter */}
+          <div className="flex flex-wrap gap-2 items-center">
+            <div className="inline-flex bg-slate-100 p-1 rounded-xl border border-slate-200 shrink-0">
+              <button
+                type="button"
+                onClick={() => setViewMode('daftar')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                  viewMode === 'daftar' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                📋 Daftar
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode('per_murid')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer flex items-center gap-1.5 ${
+                  viewMode === 'per_murid' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <span>👤 Per Murid</span>
+                <span className="px-1.5 py-0.2 rounded-full bg-slate-200 text-slate-700 text-[10px] font-extrabold">
+                  {studentGroups.length}
+                </span>
+              </button>
+            </div>
+
             <div className="relative flex-1 min-w-[200px]">
               <svg className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
               <input type="text" placeholder="Cari nama atau NISN..." value={search} onChange={e => setSearch(e.target.value)}
@@ -844,6 +1009,173 @@ export default function AdminPengajuanPoinSection({ session, activeTa, readOnly 
             <div className="bg-white border border-slate-200 rounded-2xl py-16 text-center shadow-sm">
               <svg className="w-12 h-12 text-slate-200 mx-auto mb-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1"><path strokeLinecap="round" strokeLinejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
               <p className="text-slate-400 font-medium text-sm">Tidak ada pengajuan {filterStatus !== 'all' ? `dengan status "${statusLabel(filterStatus)}"` : ''}</p>
+            </div>
+          ) : viewMode === 'per_murid' ? (
+            /* ─── TAMPILAN KELOMPOK PER MURID (LIHAT SEMUA RIWAYAT & DUPLIKAT KATALOG) ─── */
+            <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
+              <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-200 text-xs text-slate-500 font-semibold flex justify-between items-center flex-wrap gap-2">
+                <span>{studentGroups.length} Murid Memiliki Pengajuan</span>
+                <span className="text-[11px] text-violet-700 font-semibold">
+                  Sorotan ungu = katalog poin yang pernah diajukan lebih dari 1x oleh murid yang sama
+                </span>
+              </div>
+              <div className="divide-y divide-slate-100">
+                {studentGroups.map(sg => {
+                  const isOpen = expandedStudentNisn === sg.nisn
+                  return (
+                    <div key={sg.nisn}>
+                      <button
+                        type="button"
+                        onClick={() => setExpandedStudentNisn(isOpen ? null : sg.nisn)}
+                        className={`w-full px-4 py-3 text-left flex items-center justify-between gap-3 transition-colors cursor-pointer ${
+                          isOpen ? 'bg-slate-100' : 'hover:bg-slate-50'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0 flex-1 flex-wrap">
+                          <span className="font-bold text-slate-900 text-sm truncate">{sg.nama_siswa}</span>
+                          <span className="text-[10px] font-extrabold bg-slate-200 text-slate-700 px-2 py-0.5 rounded-md shrink-0">
+                            {sg.kelas}
+                          </span>
+                          <span className="text-[11px] font-mono text-slate-400 hidden sm:inline">NISN: {sg.nisn}</span>
+                          {sg.hasRepeatCatalog && (
+                            <span className="text-[10px] font-bold bg-violet-100 text-violet-800 border border-violet-200 px-2 py-0.5 rounded-full shrink-0">
+                              🔁 Ada Katalog Berulang
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          {sg.pendingCount > 0 && (
+                            <span className="text-[10px] font-black bg-amber-100 text-amber-800 border border-amber-200 px-2 py-0.5 rounded-full">
+                              ⏳ {sg.pendingCount} Menunggu
+                            </span>
+                          )}
+                          <span className="text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.5 rounded-full hidden sm:inline">
+                            ✅ {sg.approvedCount} Disetujui
+                          </span>
+                          <span className="text-[11px] font-bold text-slate-500">
+                            Total {sg.allHistory.length}
+                          </span>
+                          <svg
+                            className={`w-4 h-4 text-slate-400 transition-transform ${isOpen ? 'rotate-180 text-slate-900' : ''}`}
+                            fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5"
+                          >
+                            <path strokeLinecap="round" strokeLinejoin="round" d="M19.5 8.25l-7.5 7.5-7.5-7.5" />
+                          </svg>
+                        </div>
+                      </button>
+
+                      {isOpen && (
+                        <div className="px-4 py-3 bg-slate-50 border-t border-slate-200 space-y-2">
+                          <div className="flex items-center justify-between text-[11px] text-slate-500 font-semibold pb-1">
+                            <span>Seluruh Riwayat Pengajuan Poin — {sg.nama_siswa} ({sg.allHistory.length} pengajuan)</span>
+                            <span>Urutan terbaru di atas</span>
+                          </div>
+                          {sg.allHistory.map(item => {
+                            const sameList = studentCatalogMap[getCatalogKey(item)] || []
+                            const isRepeat = sameList.length > 1
+                            return (
+                              <div
+                                key={item.id}
+                                className={`rounded-xl border p-3.5 space-y-2 text-xs ${
+                                  isRepeat
+                                    ? 'bg-violet-50 border-violet-200 border-l-4 border-l-violet-600'
+                                    : 'bg-white border-slate-200'
+                                }`}
+                              >
+                                <div className="flex items-start justify-between gap-2 flex-wrap">
+                                  <div className="space-y-1 min-w-0 flex-1">
+                                    <div className="flex items-center gap-1.5 flex-wrap">
+                                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${statusColor(item.status)}`}>
+                                        {statusLabel(item.status)}
+                                      </span>
+                                      <span className="text-[10px] font-black bg-emerald-600 text-white px-2 py-0.5 rounded-md">
+                                        +{item.poin_diajukan} Poin
+                                      </span>
+                                      <span className="text-[10px] font-bold bg-slate-100 text-slate-700 border border-slate-200 px-2 py-0.5 rounded-md">
+                                        {item.kategori || 'Umum'}
+                                      </span>
+                                      {isRepeat && (
+                                        <span className="text-[10px] font-extrabold bg-violet-600 text-white px-2 py-0.5 rounded-md">
+                                          🔁 Pernah diajukan ({sameList.length}x)
+                                        </span>
+                                      )}
+                                    </div>
+                                    <p className="font-extrabold text-slate-900 text-sm">{item.jenis}</p>
+                                  </div>
+                                  <div className="text-right text-[11px] text-slate-500 shrink-0">
+                                    <p className="font-semibold text-slate-700">
+                                      Tgl Kegiatan: {item.tanggal_kegiatan ? new Date(item.tanggal_kegiatan).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' }) : '-'}
+                                    </p>
+                                    <p className="text-[10px]">
+                                      Diajukan: {new Date(item.created_at).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}
+                                    </p>
+                                  </div>
+                                </div>
+
+                                <p className="text-slate-700 bg-white border border-slate-200 rounded-lg px-3 py-2 leading-relaxed">
+                                  {item.alasan}
+                                </p>
+
+                                <div className="flex items-center justify-between gap-2 flex-wrap pt-1">
+                                  <div className="flex items-center gap-1.5 flex-wrap">
+                                    {(item.bukti_files || []).map((bf, idx) => (
+                                      <button
+                                        key={idx}
+                                        type="button"
+                                        onClick={() => openFile(bf)}
+                                        className="px-2.5 py-1 bg-white hover:bg-slate-100 border border-slate-300 rounded-lg text-[11px] font-semibold text-slate-700 cursor-pointer"
+                                      >
+                                        {bf.type === 'link' ? '🔗' : bf.type?.startsWith('image/') ? '🖼️' : '📄'} {bf.name || `Bukti ${idx + 1}`}
+                                      </button>
+                                    ))}
+                                  </div>
+
+                                  {!readOnly && (
+                                    <div className="flex items-center gap-1.5 flex-wrap">
+                                      <button
+                                        type="button"
+                                        onClick={() => openReviewModal(item, 'setujui')}
+                                        className={`px-3 py-1 rounded-lg text-[11px] font-bold cursor-pointer ${
+                                          item.status === 'disetujui'
+                                            ? 'bg-emerald-100 text-emerald-800 border border-emerald-300'
+                                            : 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                                        }`}
+                                      >
+                                        {item.status === 'disetujui' ? '✓ Disetujui' : 'Setujui'}
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => openReviewModal(item, 'revisi')}
+                                        className="px-3 py-1 rounded-lg text-[11px] font-bold bg-amber-500 hover:bg-amber-600 text-white cursor-pointer"
+                                      >
+                                        Revisi
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => openReviewModal(item, 'tolak')}
+                                        className="px-3 py-1 rounded-lg text-[11px] font-bold bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 cursor-pointer"
+                                      >
+                                        Tolak
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => openReviewModal(item, 'spam')}
+                                        className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-orange-50 hover:bg-orange-100 text-orange-700 border border-orange-200 cursor-pointer"
+                                      >
+                                        Spam
+                                      </button>
+                                    </div>
+                                  )}
+                                </div>
+                              </div>
+                            )
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  )
+                })}
+              </div>
             </div>
           ) : (
             <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
@@ -902,11 +1234,20 @@ export default function AdminPengajuanPoinSection({ session, activeTa, readOnly 
                 {pengajuanList.map(p => {
                   const isExpanded = expandedId === p.id
                   const isSelected = selectedIds.includes(p.id)
+                  const sameCatalogList = studentCatalogMap[getCatalogKey(p)] || []
+                  const isRepeatCatalog = sameCatalogList.length > 1
                   const dateFormatted = new Date(p.created_at).toLocaleDateString('id-ID', {
                     day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit'
                   })
                   return (
-                    <div key={p.id} className="transition-colors hover:bg-slate-50/70">
+                    <div
+                      key={p.id}
+                      className={`transition-colors ${
+                        isRepeatCatalog
+                          ? 'bg-violet-50/70 border-l-4 border-l-violet-500 hover:bg-violet-50'
+                          : 'hover:bg-slate-50/70'
+                      }`}
+                    >
                       {/* Baris Ringkas (1 Baris Default) */}
                       <div className="flex items-center">
                         {!readOnly && (
@@ -924,11 +1265,11 @@ export default function AdminPengajuanPoinSection({ session, activeTa, readOnly 
                           type="button"
                           onClick={() => setExpandedId(isExpanded ? null : p.id)}
                           className={`w-full px-3.5 sm:px-4 py-2.5 sm:py-3 text-left transition-colors flex items-center justify-between gap-3 ${
-                            isExpanded ? 'bg-indigo-50/50' : 'hover:bg-slate-50/80'
+                            isExpanded ? 'bg-indigo-50/50' : ''
                           } ${isSelected ? 'bg-indigo-50/20' : ''}`}
                         >
                           {/* Kiri: Nama Siswa & Kelas (dan Waktu di desktop) */}
-                          <div className="flex items-center gap-2 min-w-0 flex-1">
+                          <div className="flex items-center gap-2 min-w-0 flex-1 flex-wrap sm:flex-nowrap">
                             <span className="text-[11px] font-mono text-slate-400 shrink-0 w-24 hidden sm:inline">
                               {dateFormatted}
                             </span>
@@ -938,6 +1279,17 @@ export default function AdminPengajuanPoinSection({ session, activeTa, readOnly 
                             <span className="text-[9px] font-extrabold bg-indigo-50 text-indigo-700 border border-indigo-100 px-1.5 py-0.2 rounded-full shrink-0">
                               {p.kelas}
                             </span>
+                            {isRepeatCatalog && (
+                              <span
+                                role="button"
+                                tabIndex={0}
+                                onClick={(e) => jumpToStudentHistory(p.nisn, e)}
+                                title="Murid ini mengajukan katalog poin yang sama lebih dari 1x. Klik untuk bandingkan riwayat murid."
+                                className="text-[10px] font-extrabold bg-violet-600 hover:bg-violet-700 text-white px-2 py-0.5 rounded-full shrink-0 cursor-pointer transition-colors"
+                              >
+                                🔁 Pernah diajukan ({sameCatalogList.length}x)
+                              </span>
+                            )}
                             {p.is_spam && (
                               <span className="text-[9px] font-bold bg-orange-100 text-orange-700 border border-orange-200 px-1 rounded shrink-0">
                                 Spam
@@ -1155,6 +1507,303 @@ export default function AdminPengajuanPoinSection({ session, activeTa, readOnly 
             )}
           </div>
         </div>
+      )}
+
+      {/* ─── MODE REVIEW KILAT MODAL (FLAT SOLID, FOTO LANGSUNG TERBUKA + RIWAYAT KATALOG SAMA) ─── */}
+      {quickReviewOpen && createPortal(
+        <div
+          onClick={() => !quickSaving && setQuickReviewOpen(false)}
+          className="fixed inset-0 z-[9998] bg-black/65 flex items-center justify-center p-3 sm:p-5 animate-fade-in"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-5xl max-h-[92vh] flex flex-col overflow-hidden"
+          >
+            {/* Top Bar */}
+            <div className="px-5 py-3.5 bg-slate-900 text-white flex items-center justify-between gap-3 shrink-0">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span className="px-2.5 py-1 rounded-lg bg-amber-400 text-slate-950 text-xs font-black shrink-0">
+                  ⚡ Review Kilat
+                </span>
+                {quickPendingQueue.length > 0 && activeQuickItem ? (
+                  <p className="text-xs sm:text-sm font-bold truncate">
+                    Antrean {Math.min(quickReviewIndex + 1, quickPendingQueue.length)} dari {quickPendingQueue.length} Menunggu
+                  </p>
+                ) : (
+                  <p className="text-xs sm:text-sm font-bold">Semua Pengajuan Selesai Direview!</p>
+                )}
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                {quickPendingQueue.length > 1 && (
+                  <>
+                    <button
+                      type="button"
+                      disabled={quickSaving}
+                      onClick={() => setQuickReviewIndex(i => (i - 1 + quickPendingQueue.length) % quickPendingQueue.length)}
+                      className="px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-bold cursor-pointer"
+                    >
+                      ← Sebelumnya
+                    </button>
+                    <button
+                      type="button"
+                      disabled={quickSaving}
+                      onClick={() => setQuickReviewIndex(i => (i + 1) % quickPendingQueue.length)}
+                      className="px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-bold cursor-pointer"
+                    >
+                      Lewati →
+                    </button>
+                  </>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setQuickReviewOpen(false)}
+                  className="w-8 h-8 rounded-lg bg-white/10 hover:bg-white/20 font-bold text-sm flex items-center justify-center cursor-pointer"
+                >
+                  ✕
+                </button>
+              </div>
+            </div>
+
+            {!activeQuickItem ? (
+              <div className="p-12 text-center space-y-3">
+                <div className="w-14 h-14 rounded-2xl bg-emerald-100 text-emerald-700 font-black text-2xl flex items-center justify-center mx-auto">
+                  ✓
+                </div>
+                <h3 className="text-lg font-extrabold text-slate-900">Antrean Menunggu Sudah Habis!</h3>
+                <p className="text-xs text-slate-500">Semua pengajuan poin yang menunggu review telah diproses.</p>
+                <button
+                  type="button"
+                  onClick={() => setQuickReviewOpen(false)}
+                  className="px-5 py-2.5 bg-slate-900 text-white rounded-xl text-xs font-bold cursor-pointer"
+                >
+                  Tutup
+                </button>
+              </div>
+            ) : (() => {
+              const sameCatalogAll = studentCatalogMap[getCatalogKey(activeQuickItem)] || []
+              const prevSameCatalog = sameCatalogAll.filter(x => x.id !== activeQuickItem.id)
+              const activeFile = quickEvidenceList[quickEvidenceIdx] || null
+
+              return (
+                <div className="flex-1 overflow-y-auto grid grid-cols-1 lg:grid-cols-12 min-h-0">
+                  {/* Kolom Kiri: Preview Bukti Langsung Terbuka */}
+                  <div className="lg:col-span-7 bg-slate-100 border-b lg:border-b-0 lg:border-r border-slate-200 p-4 flex flex-col gap-3 min-h-[300px]">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                        Bukti Pengajuan ({quickEvidenceList.length})
+                      </span>
+                      {activeFile?.url && (
+                        <a
+                          href={activeFile.url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="text-[11px] font-bold text-slate-700 hover:text-slate-950 underline"
+                        >
+                          Buka Penuh ↗
+                        </a>
+                      )}
+                    </div>
+
+                    <div className="flex-1 bg-white border border-slate-200 rounded-xl flex items-center justify-center overflow-hidden min-h-[260px] max-h-[55vh] p-2">
+                      {quickEvidenceLoading ? (
+                        <div className="w-8 h-8 border-4 border-slate-200 border-t-slate-800 rounded-full animate-spin" />
+                      ) : !activeFile ? (
+                        <p className="text-xs text-slate-400 font-semibold">Tidak ada file bukti dilampirkan.</p>
+                      ) : activeFile.type === 'link' ? (
+                        <div className="p-6 text-center space-y-3 max-w-sm">
+                          <div className="text-3xl">🔗</div>
+                          <p className="text-xs font-mono text-slate-700 break-all bg-slate-50 p-2.5 rounded-lg border border-slate-200">
+                            {activeFile.url}
+                          </p>
+                          <a
+                            href={activeFile.url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-block px-4 py-2 bg-slate-900 text-white rounded-xl text-xs font-bold"
+                          >
+                            Buka Tautan Bukti ↗
+                          </a>
+                        </div>
+                      ) : activeFile.type?.startsWith('image/') && activeFile.url ? (
+                        <img
+                          src={activeFile.url}
+                          alt={activeFile.name}
+                          className="max-w-full max-h-[52vh] object-contain rounded-lg"
+                        />
+                      ) : activeFile.url ? (
+                        <iframe
+                          src={activeFile.url}
+                          title={activeFile.name}
+                          className="w-full h-[50vh] rounded-lg border-0"
+                        />
+                      ) : (
+                        <p className="text-xs text-rose-500 font-semibold">Gagal memuat pratinjau file.</p>
+                      )}
+                    </div>
+
+                    {quickEvidenceList.length > 1 && (
+                      <div className="flex gap-1.5 flex-wrap">
+                        {quickEvidenceList.map((f, idx) => (
+                          <button
+                            key={idx}
+                            type="button"
+                            onClick={() => setQuickEvidenceIdx(idx)}
+                            className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border cursor-pointer ${
+                              quickEvidenceIdx === idx
+                                ? 'bg-slate-900 text-white border-slate-900'
+                                : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                            }`}
+                          >
+                            {f.type === 'link' ? '🔗' : f.type?.startsWith('image/') ? '🖼️' : '📄'} Bukti {idx + 1}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Kolom Kanan: Rincian, Deteksi Katalog Berulang, & Tombol Aksi Cepat */}
+                  <div className="lg:col-span-5 p-5 flex flex-col justify-between gap-4 bg-white">
+                    <div className="space-y-3.5 text-xs">
+                      {/* Header Murid & Poin */}
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <h3 className="text-base font-extrabold text-slate-900">{activeQuickItem.nama_siswa}</h3>
+                            <span className="px-2 py-0.5 rounded-md bg-slate-200 text-slate-800 text-[10px] font-extrabold">
+                              {activeQuickItem.kelas}
+                            </span>
+                          </div>
+                          <p className="text-[11px] text-slate-500 font-mono mt-0.5">NISN: {activeQuickItem.nisn}</p>
+                        </div>
+                        <span className="px-2.5 py-1 rounded-xl bg-emerald-600 text-white text-xs font-black shrink-0">
+                          +{activeQuickItem.poin_diajukan} Poin
+                        </span>
+                      </div>
+
+                      {/* Katalog & Alasan */}
+                      <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5">
+                        <div className="flex items-center justify-between gap-2 flex-wrap">
+                          <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-600">
+                            {activeQuickItem.kategori || 'Umum'}
+                          </span>
+                          <span className="text-[10px] font-semibold text-slate-500">
+                            Kegiatan: {activeQuickItem.tanggal_kegiatan ? new Date(activeQuickItem.tanggal_kegiatan).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' }) : '-'}
+                          </span>
+                        </div>
+                        <p className="font-extrabold text-slate-900 text-sm leading-snug">{activeQuickItem.jenis}</p>
+                        <p className="text-slate-700 leading-relaxed pt-1 border-t border-slate-200">{activeQuickItem.alasan}</p>
+                      </div>
+
+                      {/* Box Cek Riwayat Katalog Sama oleh Murid Ini */}
+                      {prevSameCatalog.length === 0 ? (
+                        <div className="px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] font-bold">
+                          ✓ Baru pertama kali mengajukan butir katalog ini.
+                        </div>
+                      ) : (
+                        <div className="p-3 rounded-xl bg-violet-50 border border-violet-300 space-y-2">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[11px] font-extrabold text-violet-900">
+                              🔁 Pernah diajukan {prevSameCatalog.length}x sebelumnya
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setQuickReviewOpen(false)
+                                jumpToStudentHistory(activeQuickItem.nisn)
+                              }}
+                              className="text-[10px] font-bold text-violet-700 hover:underline cursor-pointer"
+                            >
+                              Lihat Semua →
+                            </button>
+                          </div>
+                          <div className="space-y-1.5 max-h-28 overflow-y-auto pr-1">
+                            {prevSameCatalog.slice(0, 5).map(prev => (
+                              <div key={prev.id} className="p-2 rounded-lg bg-white border border-violet-200 flex items-start justify-between gap-2 text-[11px]">
+                                <div className="min-w-0">
+                                  <div className="flex items-center gap-1.5 flex-wrap">
+                                    <span className={`px-1.5 py-0.2 rounded text-[9px] font-bold border ${statusColor(prev.status)}`}>
+                                      {statusLabel(prev.status)}
+                                    </span>
+                                    <span className="text-[10px] text-slate-500 font-semibold">
+                                      {prev.tanggal_kegiatan ? new Date(prev.tanggal_kegiatan).toLocaleDateString('id-ID', { day: 'numeric', month: 'short' }) : new Date(prev.created_at).toLocaleDateString('id-ID', { day: 'numeric', month: 'short' })}
+                                    </span>
+                                  </div>
+                                  <p className="text-slate-700 truncate mt-0.5">{prev.alasan}</p>
+                                </div>
+                                {prev.bukti_files?.[0] && (
+                                  <button
+                                    type="button"
+                                    onClick={() => openFile(prev.bukti_files[0])}
+                                    className="px-2 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 text-[10px] font-bold shrink-0 cursor-pointer"
+                                  >
+                                    Bukti
+                                  </button>
+                                )}
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Catatan Cepat */}
+                      <div>
+                        <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                          Catatan Guru <span className="font-normal text-slate-400">(opsional untuk Setujui, wajib untuk Revisi/Tolak)</span>
+                        </label>
+                        <textarea
+                          rows={2}
+                          value={quickCatatan}
+                          onChange={e => setQuickCatatan(e.target.value)}
+                          placeholder="Tulis catatan singkat jika perlu revisi/tolak..."
+                          className="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs text-slate-900 outline-none focus:border-slate-900 resize-none"
+                        />
+                      </div>
+                    </div>
+
+                    {/* Tombol Aksi Cepat */}
+                    <div className="space-y-2 pt-3 border-t border-slate-200">
+                      <button
+                        type="button"
+                        disabled={quickSaving}
+                        onClick={() => handleQuickReviewAction('setujui')}
+                        className="w-full py-2.5 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-extrabold rounded-xl text-xs transition-colors cursor-pointer"
+                      >
+                        {quickSaving ? 'Memproses...' : `✓ Setujui (+${activeQuickItem.poin_diajukan} Poin)`}
+                      </button>
+                      <div className="grid grid-cols-3 gap-2">
+                        <button
+                          type="button"
+                          disabled={quickSaving}
+                          onClick={() => handleQuickReviewAction('revisi')}
+                          className="py-2 bg-amber-500 hover:bg-amber-600 disabled:opacity-50 text-white font-bold rounded-xl text-xs cursor-pointer"
+                        >
+                          ✏️ Revisi
+                        </button>
+                        <button
+                          type="button"
+                          disabled={quickSaving}
+                          onClick={() => handleQuickReviewAction('tolak')}
+                          className="py-2 bg-red-600 hover:bg-red-700 disabled:opacity-50 text-white font-bold rounded-xl text-xs cursor-pointer"
+                        >
+                          ✕ Tolak
+                        </button>
+                        <button
+                          type="button"
+                          disabled={quickSaving}
+                          onClick={() => handleQuickReviewAction('spam')}
+                          className="py-2 bg-orange-500 hover:bg-orange-600 disabled:opacity-50 text-white font-bold rounded-xl text-xs cursor-pointer"
+                        >
+                          🚫 Spam
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )
+            })()}
+          </div>
+        </div>,
+        document.body
       )}
 
       {/* ─── REVIEW MODAL ─── */}
