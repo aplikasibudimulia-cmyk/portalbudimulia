@@ -2294,20 +2294,23 @@ export default function AdminPengajuanPoinSection({ session, activeTa, readOnly 
 
                       {detailEvidenceList.length > 1 && (
                         <div className="px-4 py-2.5 bg-white border-t border-slate-200 flex items-center justify-center gap-1.5 flex-wrap shrink-0">
-                          {detailEvidenceList.map((f, idx) => (
-                            <button
-                              key={idx}
-                              type="button"
-                              onClick={() => setDetailEvidenceIdx(idx)}
-                              className={`px-3 py-1 rounded-lg text-[11px] font-bold border cursor-pointer transition-colors ${
-                                detailEvidenceIdx === idx
-                                  ? 'bg-slate-900 text-white border-slate-900'
-                                  : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
-                              }`}
-                            >
-                              Bukti {idx + 1}
-                            </button>
-                          ))}
+                          {detailEvidenceList.map((f, idx) => {
+                            const mapelTag = f.name?.startsWith('#') ? f.name.split(' - ')[0] : `Bukti ${idx + 1}`
+                            return (
+                              <button
+                                key={idx}
+                                type="button"
+                                onClick={() => setDetailEvidenceIdx(idx)}
+                                className={`px-3 py-1 rounded-lg text-[11px] font-bold border cursor-pointer transition-colors ${
+                                  detailEvidenceIdx === idx
+                                    ? 'bg-slate-900 text-white border-slate-900'
+                                    : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                                }`}
+                              >
+                                {mapelTag}
+                              </button>
+                            )
+                          })}
                         </div>
                       )}
                     </div>
@@ -2412,7 +2415,7 @@ export default function AdminPengajuanPoinSection({ session, activeTa, readOnly 
                           <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
                             Keterangan Siswa
                           </p>
-                          <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-[13px] text-slate-700 leading-relaxed">
+                          <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-[13px] text-slate-700 leading-relaxed whitespace-pre-line">
                             {liveDetailItem.alasan || '-'}
                           </div>
                         </div>
@@ -2689,20 +2692,23 @@ export default function AdminPengajuanPoinSection({ session, activeTa, readOnly 
 
                     {quickEvidenceList.length > 1 && (
                       <div className="flex gap-1.5 flex-wrap">
-                        {quickEvidenceList.map((f, idx) => (
-                          <button
-                            key={idx}
-                            type="button"
-                            onClick={() => setQuickEvidenceIdx(idx)}
-                            className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border cursor-pointer ${
-                              quickEvidenceIdx === idx
-                                ? 'bg-slate-900 text-white border-slate-900'
-                                : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
-                            }`}
-                          >
-                            {f.type === 'link' ? '🔗' : f.type?.startsWith('image/') ? '🖼️' : '📄'} Bukti {idx + 1}
-                          </button>
-                        ))}
+                        {quickEvidenceList.map((f, idx) => {
+                          const mapelTag = f.name?.startsWith('#') ? f.name.split(' - ')[0] : `Bukti ${idx + 1}`
+                          return (
+                            <button
+                              key={idx}
+                              type="button"
+                              onClick={() => setQuickEvidenceIdx(idx)}
+                              className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border cursor-pointer ${
+                                quickEvidenceIdx === idx
+                                  ? 'bg-slate-900 text-white border-slate-900'
+                                  : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                              }`}
+                            >
+                              {f.type === 'link' ? '🔗' : f.type?.startsWith('image/') ? '🖼️' : '📄'} {mapelTag}
+                            </button>
+                          )
+                        })}
                       </div>
                     )}
                   </div>
@@ -2783,7 +2789,7 @@ export default function AdminPengajuanPoinSection({ session, activeTa, readOnly 
                             </div>
                           </div>
                         )}
-                        <p className="text-slate-700 leading-relaxed pt-1 border-t border-slate-200">{activeQuickItem.alasan}</p>
+                        <p className="text-slate-700 leading-relaxed pt-1 border-t border-slate-200 whitespace-pre-line">{activeQuickItem.alasan}</p>
                       </div>
 
                       {/* Box Cek Riwayat Katalog Sama oleh Murid Ini (Flat Solid) */}
