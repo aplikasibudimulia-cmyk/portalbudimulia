@@ -1,6 +1,7 @@
 import { useState, useMemo } from 'react'
 import { createPortal } from 'react-dom'
 import { supabase } from '../supabaseClient'
+import { useConfirm } from '../utils/useConfirm'
 
 const MONTH_NAMES = [
   'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
@@ -237,6 +238,7 @@ export default function MonthlyDisciplineRewardModal({
   const [processing, setProcessing] = useState(false)
   const [progress, setProgress] = useState({ current: 0, total: 0, percent: 0 })
   const [alert, setAlert] = useState(null)
+  const { requestConfirm, ConfirmModalComponent } = useConfirm()
 
   // Map siswa_lengkap untuk lookup cepat nama & kelas
   const studentMap = useMemo(() => {
@@ -556,8 +558,14 @@ export default function MonthlyDisciplineRewardModal({
     const labelPeriode = isSemesterMode
       ? `Semester ${selectedSemester} (${activeTa?.nama || ''})`
       : `${namaBulan} ${selectedYear}`
-    const confirmMsg = `Yakin ingin mengkreditkan +${activeRewardPoints} Poin Disiplin (${labelPeriode}) kepada ${selectedNisns.size} siswa terpilih?`
-    if (!window.confirm(confirmMsg)) return
+    const confirmed = await requestConfirm({
+      title: `Kreditkan +${activeRewardPoints} Poin Disiplin?`,
+      message: `Yakin ingin mengkreditkan +${activeRewardPoints} Poin Disiplin (${labelPeriode}) kepada ${selectedNisns.size} siswa terpilih?`,
+      confirmLabel: `Ya, Kreditkan (${selectedNisns.size})`,
+      confirmColor: 'slate',
+      icon: 'success'
+    })
+    if (!confirmed) return
 
     setProcessing(true)
     setAlert(null)
@@ -668,7 +676,9 @@ export default function MonthlyDisciplineRewardModal({
   const alreadyClaimedCount = eligibleList.filter(s => s.isClaimed).length
 
   return createPortal(
-    <div className="fixed inset-0 z-[9999] flex items-center justify-center p-3 sm:p-5 bg-black/55" style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0 }}>
+    <>
+      {ConfirmModalComponent}
+      <div className="fixed inset-0 z-[9999] flex items-center justify-center p-3 sm:p-5 bg-black/55" style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0 }}>
       <div className="bg-white w-full max-w-4xl max-h-[92vh] rounded-2xl shadow-xl flex flex-col overflow-hidden border border-slate-200">
         
         {/* Header Putih Bersih Khas eBudiMulia */}
@@ -1146,7 +1156,8 @@ export default function MonthlyDisciplineRewardModal({
         </div>
 
       </div>
-    </div>,
+      </div>
+    </>,
     document.body
   )
 }
