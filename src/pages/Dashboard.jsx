@@ -1046,7 +1046,7 @@ function Dashboard() {
     if (!studentData?.nisn) return
     setLoadingBerandaPoints(true)
     try {
-      // 1. Ambil data skor poin aktif
+      // 1. Ambil poin_default siswa & seluruh catatan poin sepanjang Tahun Ajaran aktif (Full TA)
       let ptQuery = supabase
         .from('student_points')
         .select('total_poin, poin_default, semester')
@@ -1055,11 +1055,9 @@ function Dashboard() {
       if (studentData.tahun_ajaran_id) {
         ptQuery = ptQuery.eq('tahun_ajaran_id', studentData.tahun_ajaran_id)
       }
-      const { data: ptData } = await ptQuery.order('semester', { ascending: false }).limit(1).maybeSingle()
-      setBerandaStudentPoints(ptData || null)
-      try { localStorage.setItem('ebm_cached_beranda_student_points', JSON.stringify(ptData || null)) } catch {}
+      const { data: ptData } = await ptQuery.order('semester', { ascending: true }).limit(1).maybeSingle()
 
-      // 2. Ambil catatan kasus poin positif & negatif
+      // 2. Ambil catatan kasus poin positif & negatif (Full Tahun Ajaran)
       let recQuery = supabase
         .from('point_records')
         .select('*')
@@ -1073,8 +1071,19 @@ function Dashboard() {
         .order('tanggal', { ascending: false })
         .order('created_at', { ascending: false })
 
-      setBerandaPointRecords(recData || [])
-      try { localStorage.setItem('ebm_cached_beranda_point_records', JSON.stringify(recData || [])) } catch {}
+      const recordsList = recData || []
+      const poinDefault = ptData?.poin_default ?? 100
+      const totalDelta = recordsList.reduce((sum, r) => sum + (Number(r.poin_diberikan) || 0), 0)
+      const computedFullTaPoints = {
+        poin_default: poinDefault,
+        total_poin: poinDefault + totalDelta
+      }
+
+      setBerandaStudentPoints(computedFullTaPoints)
+      try { localStorage.setItem('ebm_cached_beranda_student_points', JSON.stringify(computedFullTaPoints)) } catch {}
+
+      setBerandaPointRecords(recordsList)
+      try { localStorage.setItem('ebm_cached_beranda_point_records', JSON.stringify(recordsList)) } catch {}
     } catch (err) {
       console.error('Error fetching beranda point records:', err)
     } finally {
@@ -2234,7 +2243,7 @@ function Dashboard() {
                         </span>
                         <div>
                           <h3 className="font-bold text-slate-900 text-base leading-tight">Catatan Poin Siswa</h3>
-                          <p className="text-xs text-slate-500 mt-0.5">Daftar riwayat penghargaan &amp; kedisiplinan semester ini</p>
+                          <p className="text-xs text-slate-500 mt-0.5">Akumulasi penghargaan &amp; kedisiplinan tahun ajaran ini</p>
                         </div>
                       </div>
 

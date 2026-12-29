@@ -212,11 +212,27 @@ export default function SiswaDashboardWidgets({ studentData, menuTypes, onNaviga
           }
         }
 
-        // Fetch poin with the default from settings
-        supabase.from('student_points').select('total_poin, poin_default').eq('nisn', studentData.nisn).eq('tahun_ajaran_id', studentData.tahun_ajaran_id).order('semester', { ascending: false }).limit(1).maybeSingle()
-          .then(({ data: poinResData }) => {
-            const currentPoin = poinResData?.total_poin ?? defaultPoin
+        // Fetch poin Full Tahun Ajaran: poin_default + akumulasi seluruh point_records di tahun ajaran aktif
+        Promise.all([
+          supabase
+            .from('student_points')
+            .select('poin_default')
+            .eq('nisn', studentData.nisn)
+            .eq('tahun_ajaran_id', studentData.tahun_ajaran_id)
+            .order('semester', { ascending: true })
+            .limit(1)
+            .maybeSingle(),
+          supabase
+            .from('point_records')
+            .select('poin_diberikan')
+            .eq('nisn', studentData.nisn)
+            .eq('tahun_ajaran_id', studentData.tahun_ajaran_id)
+            .limit(5000)
+        ])
+          .then(([{ data: poinResData }, { data: recRows }]) => {
             const maxPoin = poinResData?.poin_default ?? defaultPoin
+            const deltaPoin = (recRows || []).reduce((sum, r) => sum + (Number(r.poin_diberikan) || 0), 0)
+            const currentPoin = maxPoin + deltaPoin
             setPoinData({ current: currentPoin, max: maxPoin })
           })
           .catch(() => setPoinData({ current: defaultPoin, max: defaultPoin }))

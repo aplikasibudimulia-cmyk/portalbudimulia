@@ -222,15 +222,24 @@ export default function HallOfFameModal({
 
       const studentList = Object.values(statsMap)
 
-      // Query akumulasi student_points dari database
+      // Query poin_default dari student_points (deduplikasi per NISN agar Sem 1 & Sem 2 tidak dobel)
       const { data: spPoints } = await supabase
         .from('student_points')
-        .select('nisn, total_poin, poin_default')
+        .select('nisn, poin_default')
         .eq('tahun_ajaran_id', activeTa.id)
-        .order('total_poin', { ascending: false })
+        .limit(5000)
 
-      if (spPoints && spPoints.length > 0) {
-        const spNisns = spPoints.map(s => s.nisn)
+      const defaultPoinMap = {}
+      const uniqueNisnSet = new Set(studentList.map(s => s.nisn))
+      ;(spPoints || []).forEach(sp => {
+        uniqueNisnSet.add(sp.nisn)
+        if (defaultPoinMap[sp.nisn] === undefined) {
+          defaultPoinMap[sp.nisn] = sp.poin_default ?? 100
+        }
+      })
+
+      const spNisns = Array.from(uniqueNisnSet)
+      if (spNisns.length > 0) {
         const [{ data: spSiswaNames }, hiddenSet] = await Promise.all([
           supabase
             .from('siswa_lengkap')
@@ -246,20 +255,22 @@ export default function HallOfFameModal({
           classMap[s.nisn] = s.kelas
         })
 
-        const kumulatifList = spPoints
-          .filter(sp => !isHiddenKelas(classMap[sp.nisn], hiddenSet))
-          .map(sp => {
-          const matched = statsMap[sp.nisn] || { prestasiPoin: 0, pelanggaranPoin: 0 }
-          return {
-            nisn: sp.nisn,
-            nama: nameMap[sp.nisn] || 'Siswa',
-            kelas: classMap[sp.nisn] || '-',
-            poinAwal: sp.poin_default ?? 100,
-            prestasiPoin: matched.prestasiPoin,
-            pelanggaranPoin: matched.pelanggaranPoin,
-            totalPoinAkhir: sp.total_poin
-          }
-        })
+        const kumulatifList = spNisns
+          .filter(nisn => nameMap[nisn] && !isHiddenKelas(classMap[nisn], hiddenSet))
+          .map(nisn => {
+            const matched = statsMap[nisn] || { prestasiPoin: 0, pelanggaranPoin: 0 }
+            const poinAwal = defaultPoinMap[nisn] ?? 100
+            return {
+              nisn,
+              nama: nameMap[nisn] || 'Siswa',
+              kelas: classMap[nisn] || '-',
+              poinAwal,
+              prestasiPoin: matched.prestasiPoin,
+              pelanggaranPoin: matched.pelanggaranPoin,
+              totalPoinAkhir: poinAwal + matched.prestasiPoin - matched.pelanggaranPoin
+            }
+          })
+          .sort((a, b) => b.totalPoinAkhir - a.totalPoinAkhir)
 
         setTotalPointsList(assignTieRanks(kumulatifList, s => s.totalPoinAkhir))
       } else {

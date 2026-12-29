@@ -75,6 +75,7 @@ export default function SiswaPoinSection({
   const [katalogTab, setKatalogTab] = useState('negative') // 'negative' | 'positive'
   const [katalogSearch, setKatalogSearch] = useState('')
   const [historyFilter, setHistoryFilter] = useState('all') // 'all' | 'positive' | 'negative'
+  const [semesterFilter, setSemesterFilter] = useState('all') // 'all' (Full Tahun Ajaran - Default) | '1' | '2'
   const [openSubKatalog, setOpenSubKatalog] = useState({})
   const [openBabKatalog, setOpenBabKatalog] = useState({})
   const [loading, setLoading] = useState(true)
@@ -121,19 +122,17 @@ export default function SiswaPoinSection({
     if (!siswaNisn || !activeTa?.id) return
     setFetchingPersonal(true)
     try {
-      // 1. Ambil data total poin aktif
+      // 1. Ambil poin_default siswa di Tahun Ajaran aktif
       const { data: ptData } = await supabase
         .from('student_points')
         .select('total_poin, poin_default')
         .eq('nisn', siswaNisn)
         .eq('tahun_ajaran_id', activeTa.id)
-        .order('semester', { ascending: false })
+        .order('semester', { ascending: true })
         .limit(1)
         .maybeSingle()
 
-      setMyPoints(ptData || null)
-
-      // 2. Ambil riwayat kasus pelanggaran/prestasi
+      // 2. Ambil seluruh riwayat kasus pelanggaran/prestasi sepanjang Tahun Ajaran aktif
       const { data: recData } = await supabase
         .from('point_records')
         .select('*')
@@ -141,8 +140,17 @@ export default function SiswaPoinSection({
         .eq('tahun_ajaran_id', activeTa.id)
         .order('tanggal', { ascending: false })
         .order('created_at', { ascending: false })
+        .limit(5000)
 
-      setMyHistory(recData || [])
+      const records = recData || []
+      const poinDefault = ptData?.poin_default ?? 100
+      const fullTaDelta = records.reduce((sum, r) => sum + (Number(r.poin ?? r.poin_diberikan) || 0), 0)
+
+      setMyPoints({
+        poin_default: poinDefault,
+        total_poin: poinDefault + fullTaDelta
+      })
+      setMyHistory(records)
     } catch (err) {
       console.error("Error fetching personal points:", err)
     } finally {
@@ -153,29 +161,62 @@ export default function SiswaPoinSection({
   const fetchLeaderboardData = async () => {
     if (!activeTa?.id) return
     try {
-      const { data } = await supabase
-        .from('student_points')
-        .select(`
-          nisn,
-          total_poin,
-          poin_default,
-          siswa_lengkap (nama_lengkap, kelas)
-        `)
-        .eq('tahun_ajaran_id', activeTa.id)
-        .order('total_poin', { ascending: false })
-        .limit(10)
+      // Ambil seluruh point_records Tahun Ajaran aktif (Full TA) + deduplikasi per NISN agar Sem 1 & Sem 2 tidak terpecah/dobel
+      let allRecords = []
+      let from = 0
+      const pageSize = 1000
+      while (true) {
+        const { data: chunk, error } = await supabase
+          .from('point_records')
+          .select('nisn, poin_diberikan')
+          .eq('tahun_ajaran_id', activeTa.id)
+          .range(from, from + pageSize - 1)
+        if (error || !chunk || chunk.length === 0) break
+        allRecords = allRecords.concat(chunk)
+        if (chunk.length < pageSize) break
+        from += pageSize
+      }
 
-      // Format data untuk menghindari properti kosong jika ada siswa yang tidak memiliki relasi lengkap
-      const formatted = (data || [])
-        .filter(item => item.siswa_lengkap)
-        .map((item, idx) => ({
-          rank: idx + 1,
-          nisn: item.nisn,
-          nama: item.siswa_lengkap.nama_lengkap,
-          kelas: item.siswa_lengkap.kelas,
-          totalPoin: item.total_poin,
-          poinDefault: item.poin_default
-        }))
+      const [{ data: spRows }, { data: siswaRows }] = await Promise.all([
+        supabase
+          .from('student_points')
+          .select('nisn, poin_default')
+          .eq('tahun_ajaran_id', activeTa.id)
+          .limit(5000),
+        supabase
+          .from('siswa_lengkap')
+          .select('nisn, nama_lengkap, kelas')
+          .eq('is_aktif', true)
+          .limit(2000)
+      ])
+
+      const defaultMap = {}
+      ;(spRows || []).forEach(sp => {
+        if (defaultMap[sp.nisn] === undefined) {
+          defaultMap[sp.nisn] = sp.poin_default ?? 100
+        }
+      })
+
+      const deltaMap = {}
+      allRecords.forEach(r => {
+        deltaMap[r.nisn] = (deltaMap[r.nisn] || 0) + (Number(r.poin_diberikan) || 0)
+      })
+
+      const formatted = (siswaRows || [])
+        .map(s => {
+          const poinDefault = defaultMap[s.nisn] ?? 100
+          const totalPoin = poinDefault + (deltaMap[s.nisn] || 0)
+          return {
+            nisn: s.nisn,
+            nama: s.nama_lengkap,
+            kelas: s.kelas,
+            totalPoin,
+            poinDefault
+          }
+        })
+        .sort((a, b) => b.totalPoin - a.totalPoin)
+        .slice(0, 10)
+        .map((item, idx) => ({ ...item, rank: idx + 1 }))
 
       setLeaderboardList(formatted)
     } catch (err) {
@@ -232,12 +273,19 @@ export default function SiswaPoinSection({
   }
 
   const defaultMaxPoin = 100
-  const currentPoin = myPoints?.total_poin ?? defaultMaxPoin
   const maxPoin = myPoints?.poin_default ?? defaultMaxPoin
+  const semesterScopedHistory = myHistory.filter((rec) => {
+    if (semesterFilter === 'all') return true
+    return String(rec.semester || 1) === String(semesterFilter)
+  })
+  const scopedDelta = semesterScopedHistory.reduce((sum, r) => sum + (Number(r.poin ?? r.poin_diberikan) || 0), 0)
+  const currentPoin = semesterFilter === 'all'
+    ? (myPoints?.total_poin ?? (maxPoin + scopedDelta))
+    : (maxPoin + scopedDelta)
   const status = getDisciplineStatus(currentPoin, maxPoin)
   const percentVal = Math.max(0, Math.min(100, maxPoin > 0 ? (currentPoin / maxPoin) * 100 : 100))
 
-  const displayedHistory = myHistory.filter((rec) => {
+  const displayedHistory = semesterScopedHistory.filter((rec) => {
     const pts = rec.poin ?? rec.poin_diberikan ?? 0
     const isMinus = pts < 0
     if (isMinus) return showPoinNegatif
@@ -297,33 +345,60 @@ export default function SiswaPoinSection({
               <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-sm">
                 <div className="px-5 py-4 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-50/50">
                   <div>
-                    <h4 className="font-extrabold text-slate-800 text-sm">Riwayat Catatan Pelanggaran & Prestasi</h4>
-                    <p className="text-xs text-slate-400 mt-0.5">Daftar pencatatan poin resmi oleh pihak sekolah</p>
+                    <h4 className="font-extrabold text-slate-800 text-sm">Riwayat Catatan Pelanggaran &amp; Prestasi</h4>
+                    <p className="text-xs text-slate-400 mt-0.5">
+                      {semesterFilter === 'all'
+                        ? 'Akumulasi Full Tahun Ajaran (Default)'
+                        : `Filter Semester ${semesterFilter} — Tahun Ajaran ${activeTa?.nama || ''}`}
+                    </p>
                   </div>
                   
-                  {/* Filter Sub-Tabs Solid Pekat */}
-                  <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl text-[11px] font-bold">
-                    <button
-                      onClick={() => setHistoryFilter('all')}
-                      style={historyFilter === 'all' ? { backgroundColor: '#1A1A2E', color: '#F9F7F7' } : undefined}
-                      className={`px-2.5 py-1.5 rounded-lg transition-all ${historyFilter === 'all' ? '' : 'text-slate-600 hover:text-slate-900'}`}
-                    >
-                      Semua ({displayedHistory.length})
-                    </button>
-                    <button
-                      onClick={() => setHistoryFilter('positive')}
-                      style={historyFilter === 'positive' ? { backgroundColor: '#7AE582', color: '#0F172A' } : undefined}
-                      className={`px-2.5 py-1.5 rounded-lg transition-all ${historyFilter === 'positive' ? '' : 'text-slate-600 hover:text-slate-900'}`}
-                    >
-                      Prestasi (+{positifCount})
-                    </button>
-                    <button
-                      onClick={() => setHistoryFilter('negative')}
-                      style={historyFilter === 'negative' ? { backgroundColor: '#E94560', color: '#F9F7F7' } : undefined}
-                      className={`px-2.5 py-1.5 rounded-lg transition-all ${historyFilter === 'negative' ? '' : 'text-slate-600 hover:text-slate-900'}`}
-                    >
-                      Pelanggaran (-{negatifCount})
-                    </button>
+                  {/* Filter Periode (Full TA / Sem 1 / Sem 2) & Jenis */}
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl text-[11px] font-bold">
+                      {[
+                        { id: 'all', label: 'Full TA' },
+                        { id: '1', label: 'Sem 1' },
+                        { id: '2', label: 'Sem 2' }
+                      ].map(opt => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => setSemesterFilter(opt.id)}
+                          className={`px-2.5 py-1.5 rounded-lg transition-all cursor-pointer ${
+                            semesterFilter === opt.id
+                              ? 'bg-slate-900 text-white'
+                              : 'text-slate-600 hover:text-slate-900'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+
+                    <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl text-[11px] font-bold">
+                      <button
+                        onClick={() => setHistoryFilter('all')}
+                        style={historyFilter === 'all' ? { backgroundColor: '#1A1A2E', color: '#F9F7F7' } : undefined}
+                        className={`px-2.5 py-1.5 rounded-lg transition-all ${historyFilter === 'all' ? '' : 'text-slate-600 hover:text-slate-900'}`}
+                      >
+                        Semua ({displayedHistory.length})
+                      </button>
+                      <button
+                        onClick={() => setHistoryFilter('positive')}
+                        style={historyFilter === 'positive' ? { backgroundColor: '#7AE582', color: '#0F172A' } : undefined}
+                        className={`px-2.5 py-1.5 rounded-lg transition-all ${historyFilter === 'positive' ? '' : 'text-slate-600 hover:text-slate-900'}`}
+                      >
+                        Prestasi (+{positifCount})
+                      </button>
+                      <button
+                        onClick={() => setHistoryFilter('negative')}
+                        style={historyFilter === 'negative' ? { backgroundColor: '#E94560', color: '#F9F7F7' } : undefined}
+                        className={`px-2.5 py-1.5 rounded-lg transition-all ${historyFilter === 'negative' ? '' : 'text-slate-600 hover:text-slate-900'}`}
+                      >
+                        Pelanggaran (-{negatifCount})
+                      </button>
+                    </div>
                   </div>
                 </div>
 
