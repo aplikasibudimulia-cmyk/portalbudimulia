@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react'
+import { createPortal } from 'react-dom'
 import { supabase } from '../supabaseClient'
 // XLSX & ExcelJS di-lazy-load saat dibutuhkan (hemat ~1MB dari initial load)
 import { downloadFile } from '../utils/fileDownloader'
@@ -1896,9 +1897,15 @@ export default function TagihanSppSection({ session, activeTa, readOnly = false 
       {/* ========================================================================= */}
       {/* MODAL INPUT PEMBAYARAN MANUAL & POTONGAN KHUSUS PER BULAN                 */}
       {/* ========================================================================= */}
-      {isPayModalOpen && selectedStudentForPay && selectedBulanForPay && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fade-in">
-          <div className="bg-white rounded-3xl border border-slate-200 shadow-2xl p-6 max-w-md w-full space-y-4 max-h-[92vh] overflow-y-auto">
+      {isPayModalOpen && selectedStudentForPay && selectedBulanForPay && createPortal(
+        <div
+          onClick={() => setIsPayModalOpen(false)}
+          className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fade-in"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white rounded-3xl border border-slate-200 shadow-2xl p-6 max-w-md w-full space-y-4 max-h-[90vh] overflow-y-auto"
+          >
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <div>
                 <p className="text-[10px] font-bold text-indigo-600 uppercase tracking-widest">Pembayaran &amp; Potongan Khusus</p>
@@ -2049,15 +2056,22 @@ export default function TagihanSppSection({ session, activeTa, readOnly = false 
               </button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* ========================================================================= */}
       {/* MODAL ATUR TARIF KHUSUS / POTONGAN PERMANEN PER SISWA                     */}
       {/* ========================================================================= */}
-      {isTarifModalOpen && selectedStudentForTarif && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fade-in">
-          <div className="bg-white rounded-3xl border border-slate-200 shadow-2xl p-6 max-w-md w-full space-y-4">
+      {isTarifModalOpen && selectedStudentForTarif && createPortal(
+        <div
+          onClick={() => setIsTarifModalOpen(false)}
+          className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fade-in"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white rounded-3xl border border-slate-200 shadow-2xl p-6 max-w-md w-full space-y-4 max-h-[90vh] overflow-y-auto"
+          >
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <div>
                 <p className="text-[10px] font-bold text-indigo-600 uppercase tracking-widest">Tarif SPP Khusus</p>
@@ -2153,7 +2167,8 @@ export default function TagihanSppSection({ session, activeTa, readOnly = false 
               </button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   )
