@@ -2,6 +2,7 @@ import { useState, useMemo } from 'react'
 import { createPortal } from 'react-dom'
 import { supabase } from '../supabaseClient'
 import { useConfirm } from '../utils/useConfirm'
+import { sendFCMPushNotification } from '../utils/fcmSender'
 
 const MONTH_NAMES = [
   'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
@@ -651,9 +652,57 @@ export default function MonthlyDisciplineRewardModal({
         }
       }
 
+      // Kirim Notifikasi Lonceng + Push Notification layar usap (khusus Murid) secara batch
+      try {
+        const notifJudul = isSemesterMode
+          ? `🏆 Reward Disiplin 1 Semester (+${activeRewardPoints} Poin)`
+          : `🏆 Reward Disiplin Bulanan (+${activeRewardPoints} Poin)`
+
+        const notifRows = targetStudents.map(s => ({
+          judul: notifJudul,
+          pesan: isSemesterMode
+            ? `Selamat ${s.nama_lengkap}! Kamu mendapatkan +${activeRewardPoints} Poin atas Kehadiran Sempurna selama 1 Semester (${labelPeriode}). Pertahankan terus kedisiplinanmu!`
+            : `Selamat ${s.nama_lengkap}! Kamu mendapatkan +${activeRewardPoints} Poin karena tidak pernah terlambat & tidak pernah alfa pada bulan ${labelPeriode}. Pertahankan terus kedisiplinanmu!`,
+          tipe: 'poin',
+          target_nisn: s.nisn,
+          target_kelas: s.kelas || null,
+          dibuat_oleh: petugasName,
+          created_at: nowIso
+        }))
+
+        // 1. Batch insert ke tabel notifikasi per 50 baris
+        for (let i = 0; i < notifRows.length; i += 50) {
+          await supabase.from('notifikasi').insert(notifRows.slice(i, i + 50))
+        }
+
+        // 2. Kirim FCM Push Notification layar usap khusus Murid secara paralel (per 10 murid agar ringan)
+        const fcmBatchSize = 10
+        ;(async () => {
+          for (let i = 0; i < targetStudents.length; i += fcmBatchSize) {
+            const slice = targetStudents.slice(i, i + fcmBatchSize)
+            await Promise.allSettled(
+              slice.map(s =>
+                sendFCMPushNotification({
+                  nisn: s.nisn,
+                  role: 'Siswa',
+                  title: notifJudul,
+                  body: isSemesterMode
+                    ? `Selamat ${s.nama_lengkap}! Kamu mendapat +${activeRewardPoints} Poin atas kehadiran sempurna (${labelPeriode}).`
+                    : `Selamat ${s.nama_lengkap}! Kamu mendapat +${activeRewardPoints} Poin karena 0 terlambat & 0 alfa di bulan ${labelPeriode}.`,
+                  targetMenu: 'POIN',
+                  data: { url: '/dashboard?menu=POIN' }
+                })
+              )
+            )
+          }
+        })().catch(fcmErr => console.warn('[Reward FCM] Background push error:', fcmErr))
+      } catch (notifErr) {
+        console.warn('Gagal mengirim notifikasi reward murid:', notifErr)
+      }
+
       setAlert({
         type: 'success',
-        message: `Berhasil! Sebanyak ${insertedCount} siswa telah menerima +${activeRewardPoints} Poin Disiplin (${labelPeriode}).${skippedCount > 0 ? ` (${skippedCount} dilewati karena sudah menerima sebelumnya)` : ''}${cleanedPendingCount > 0 ? ` • ${cleanedPendingCount} pengajuan mandiri POS-PKET-2 dari siswa ikut dibersihkan otomatis.` : ''}`
+        message: `Berhasil! Sebanyak ${insertedCount} siswa telah menerima +${activeRewardPoints} Poin Disiplin (${labelPeriode}) & notifikasi layar usap sedang dikirim ke HP murid.${skippedCount > 0 ? ` (${skippedCount} dilewati karena sudah menerima sebelumnya)` : ''}${cleanedPendingCount > 0 ? ` • ${cleanedPendingCount} pengajuan mandiri POS-PKET-2 dari siswa ikut dibersihkan otomatis.` : ''}`
       })
 
       setEligibleList(prev => prev.map(s => (selectedNisns.has(s.nisn) || freshClaimed.has(s.nisn)) ? { ...s, isClaimed: true } : s))
