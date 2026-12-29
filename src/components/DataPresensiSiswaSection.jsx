@@ -8,6 +8,7 @@ import { getTodayWIB, getDayIndexWIB, getCurrentTimeWIB } from '../utils/dateUti
 import PresensiMatriksRekapSection from './PresensiMatriksRekapSection'
 import { sortKelasList, fetchHiddenKelasSet, isHiddenKelas } from '../utils/kelasHelper'
 import { useThemeMode } from './ThemeModeToggle'
+import { sendFCMPushNotification } from '../utils/fcmSender'
 
 export default function DataPresensiSiswaSection({ session, activeTa, isFullScreen, toggleFullScreen }) {
   const { isDark } = useThemeMode()
@@ -42,8 +43,9 @@ export default function DataPresensiSiswaSection({ session, activeTa, isFullScre
   // Laporan Kendala Presensi & Sanksi States
   const [laporanKendala, setLaporanKendala] = useState([])
   const [showBulkPenaltyModal, setShowBulkPenaltyModal] = useState(false)
-  const [penaltyPoints, setPenaltyPoints] = useState(5)
+  const [penaltyPoints, setPenaltyPoints] = useState(2)
   const [penaltyReason, setPenaltyReason] = useState('Kelalaian presensi mandiri (tidak presensi & tanpa laporan kendala)')
+  const [penaltySiaConfirmed, setPenaltySiaConfirmed] = useState(false)
   const [isProcessingPenalty, setIsProcessingPenalty] = useState(false)
   const [lightboxKendalaImg, setLightboxKendalaImg] = useState(null)
 
@@ -1668,9 +1670,27 @@ export default function DataPresensiSiswaSection({ session, activeTa, isFullScre
     try {
       const currentTimeStr = getCurrentTimeWIB()
       const nowIso = new Date().toISOString()
-      const currentSemester = activeTa?.semester || 1
       const activeTaId = activeTa?.id || null
-      const petugasName = session?.nama_lengkap || session?.username || 'Petugas Piket'
+      const petugasName = session?.nama_lengkap || session?.nama_guru || session?.username || 'Petugas Piket'
+
+      // Resolusi nomor semester akurat berdasarkan tabel semester & tanggal presensi (fix bug Semester 2!)
+      let currentSemester = new Date(`${tanggal}T00:00:00`).getMonth() < 6 ? 2 : 1
+      if (activeTaId) {
+        try {
+          const { data: semRows } = await supabase
+            .from('semester')
+            .select('nomor, tanggal_mulai, tanggal_selesai')
+            .eq('tahun_ajaran_id', activeTaId)
+          const matchedSem = (semRows || []).find(s =>
+            s.tanggal_mulai && s.tanggal_selesai &&
+            tanggal >= String(s.tanggal_mulai).slice(0, 10) &&
+            tanggal <= String(s.tanggal_selesai).slice(0, 10)
+          )
+          if (matchedSem?.nomor) currentSemester = Number(matchedSem.nomor)
+        } catch {
+          // fallback ke bulan kalender
+        }
+      }
 
       // 1. Records for presensi_harian: Semua di-set HADIR (H)
       const presensiRecords = targetStudents.map(s => {
@@ -1693,72 +1713,93 @@ export default function DataPresensiSiswaSection({ session, activeTa, isFullScre
         }
       })
 
-      // 2. Records for point_records: Catat pengurangan poin
-      const pointRecords = targetStudents.map(s => {
-        const actualKelas = (s.kelas && !s.kelas.toLowerCase().includes('semua'))
-          ? s.kelas
-          : (selectedKelas && !selectedKelas.toLowerCase().includes('semua') ? selectedKelas : '-')
-        return {
-          nisn: s.nisn,
-          nama_siswa: s.nama_lengkap,
-          kelas: actualKelas,
-          tahun_ajaran_id: activeTaId,
-          semester: currentSemester,
-          kode_katalog: 'PRESENSI-LALAI',
-          jenis: 'pelanggaran',
-          poin_diberikan: -poinNum,
-          keterangan: penaltyReason || `Kelalaian presensi mandiri tgl ${tanggal} (-${poinNum} poin)`,
-          dicatat_oleh: petugasName,
-          tanggal,
-          created_at: nowIso
-        }
-      })
-
       // Upsert presensi_harian
       const { error: prErr } = await supabase
         .from('presensi_harian')
         .upsert(presensiRecords, { onConflict: 'tanggal,siswa_nisn,tipe' })
       if (prErr) throw prErr
 
-      // Insert point_records & update student_points jika activeTaId ada
+      // 2. Anti-Duplikasi: cek siapa yang sudah tercatat PRESENSI-LALAI pada tanggal ini
+      let penalizedStudents = targetStudents
       if (activeTaId) {
-        const { error: ptErr } = await supabase
+        const { data: existingPenalties } = await supabase
           .from('point_records')
-          .insert(pointRecords)
-        if (ptErr) console.warn('Gagal mencatat point_records:', ptErr)
+          .select('nisn')
+          .eq('tahun_ajaran_id', activeTaId)
+          .eq('tanggal', tanggal)
+          .eq('kode_katalog', 'PRESENSI-LALAI')
+        const alreadyPenalizedSet = new Set((existingPenalties || []).map(r => String(r.nisn)))
+        penalizedStudents = targetStudents.filter(s => !alreadyPenalizedSet.has(String(s.nisn)))
 
-        for (const s of targetStudents) {
+        if (penalizedStudents.length > 0) {
+          const pointRecords = penalizedStudents.map(s => {
+            const actualKelas = (s.kelas && !s.kelas.toLowerCase().includes('semua'))
+              ? s.kelas
+              : (selectedKelas && !selectedKelas.toLowerCase().includes('semua') ? selectedKelas : '-')
+            return {
+              nisn: s.nisn,
+              nama_siswa: s.nama_lengkap,
+              kelas: actualKelas,
+              tahun_ajaran_id: activeTaId,
+              semester: currentSemester,
+              kode_katalog: 'PRESENSI-LALAI',
+              jenis: 'pelanggaran',
+              poin_diberikan: -poinNum,
+              keterangan: penaltyReason || `Kelalaian presensi mandiri tgl ${tanggal} (-${poinNum} poin)`,
+              dicatat_oleh: petugasName,
+              tanggal,
+              created_at: nowIso
+            }
+          })
+
+          // Insert ke point_records (trigger DB trg_after_point_records_change otomatis menyinkronkan student_points)
+          const { error: ptErr } = await supabase
+            .from('point_records')
+            .insert(pointRecords)
+          if (ptErr) throw ptErr
+
+          // 3. Kirim Notifikasi Lonceng & Push layar usap khusus Murid
           try {
-            const { data: spData } = await supabase
-              .from('student_points')
-              .select('*')
-              .eq('nisn', s.nisn)
-              .eq('tahun_ajaran_id', activeTaId)
-              .eq('semester', currentSemester)
-              .maybeSingle()
-
-            const defaultPoin = spData?.poin_default ?? 100
-            const currentPoin = spData?.total_poin ?? defaultPoin
-            const newPoin = currentPoin - poinNum
-
-            await supabase
-              .from('student_points')
-              .upsert({
-                nisn: s.nisn,
-                tahun_ajaran_id: activeTaId,
-                semester: currentSemester,
-                total_poin: newPoin,
-                poin_default: defaultPoin,
-                updated_at: nowIso
-              }, { onConflict: 'nisn,tahun_ajaran_id,semester' })
-          } catch (spErr) {
-            console.warn(`Gagal update student_points untuk ${s.nisn}:`, spErr)
+            const notifJudul = `Pengurangan Poin Presensi (-${poinNum} Poin)`
+            const notifRows = penalizedStudents.map(s => ({
+              judul: notifJudul,
+              pesan: `Halo ${s.nama_lengkap}, kehadiranmu tanggal ${tanggal} dicatat Hadir oleh piket, namun poin disiplinmu berkurang -${poinNum} poin karena lalai tidak melakukan presensi mandiri.`,
+              tipe: 'warning',
+              target_nisn: s.nisn,
+              target_kelas: s.kelas || null,
+              dibuat_oleh: petugasName,
+              created_at: nowIso
+            }))
+            for (let i = 0; i < notifRows.length; i += 50) {
+              await supabase.from('notifikasi').insert(notifRows.slice(i, i + 50))
+            }
+            ;(async () => {
+              for (let i = 0; i < penalizedStudents.length; i += 10) {
+                const slice = penalizedStudents.slice(i, i + 10)
+                await Promise.allSettled(
+                  slice.map(s =>
+                    sendFCMPushNotification({
+                      nisn: s.nisn,
+                      role: 'Siswa',
+                      title: notifJudul,
+                      body: `Poin disiplin berkurang -${poinNum} poin karena tidak melakukan presensi mandiri (${tanggal}).`,
+                      targetMenu: 'POIN',
+                      data: { url: '/dashboard?menu=POIN' }
+                    })
+                  )
+                )
+              }
+            })().catch(() => {})
+          } catch (notifErr) {
+            console.warn('Gagal mengirim notifikasi sanksi presensi:', notifErr)
           }
         }
       }
 
+      const skippedDup = targetStudents.length - penalizedStudents.length
+      setPenaltySiaConfirmed(false)
       setShowBulkPenaltyModal(false)
-      alert(`Berhasil! Sebanyak ${targetStudents.length} siswa telah di-set HADIR (H) dan masing-masing dikenakan pengurangan ${poinNum} poin.`)
+      alert(`Berhasil! ${targetStudents.length} siswa di-set HADIR (H) dan ${penalizedStudents.length} siswa dikenakan -${poinNum} poin (Semester ${currentSemester}).${skippedDup > 0 ? ` (${skippedDup} siswa dilewati karena sudah tercatat hari ini)` : ''}`)
       if (latestFetchRef.current) latestFetchRef.current(true)
     } catch (err) {
       console.error(err)
@@ -3026,12 +3067,12 @@ export default function DataPresensiSiswaSection({ session, activeTa, isFullScre
                   />
                   <span className="text-xs font-bold text-slate-500">Poin Pelanggaran</span>
                   <div className="flex gap-1 ml-auto">
-                    {[5, 10, 15].map(pt => (
+                    {[2, 5, 10].map(pt => (
                       <button
                         key={pt}
                         type="button"
                         onClick={() => setPenaltyPoints(pt)}
-                        className={`px-2.5 py-1 rounded-lg text-xs font-bold border transition-colors cursor-pointer ${Number(penaltyPoints) === pt ? 'bg-rose-600 text-white border-rose-600' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
+                        className={`px-2.5 py-1 rounded-lg text-xs font-bold border transition-colors cursor-pointer ${Number(penaltyPoints) === pt ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
                           }`}
                       >
                         -{pt}
@@ -3071,23 +3112,35 @@ export default function DataPresensiSiswaSection({ session, activeTa, isFullScre
                     ))}
                 </div>
               </div>
+              {/* Checkbox Pengaman SOP Konfirmasi Wali Kelas & S/I/A */}
+              <label className="flex items-start gap-2.5 p-3 bg-slate-50 border border-slate-300 rounded-xl cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={penaltySiaConfirmed}
+                  onChange={e => setPenaltySiaConfirmed(e.target.checked)}
+                  className="w-4 h-4 rounded text-slate-900 mt-0.5 cursor-pointer"
+                />
+                <span className="text-[11px] font-semibold text-slate-800 leading-relaxed">
+                  Saya sudah <strong>konfirmasi ke Wali Kelas</strong> dan selesai menginput seluruh data <strong>Sakit / Izin / Alfa (S/I/A)</strong> hari ini. Siswa di atas benar-benar hadir namun lalai presensi mandiri.
+                </span>
+              </label>
             </div>
 
             {/* Modal Footer */}
-            <div className="p-4 bg-slate-50 border-t border-slate-100 flex items-center justify-end gap-2.5">
+            <div className="p-4 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2.5">
               <button
                 type="button"
-                onClick={() => setShowBulkPenaltyModal(false)}
+                onClick={() => { setPenaltySiaConfirmed(false); setShowBulkPenaltyModal(false) }}
                 disabled={isProcessingPenalty}
-                className="px-4 py-2 text-xs font-bold text-slate-600 hover:text-slate-800 bg-white border border-slate-200 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer"
+                className="px-4 py-2 text-xs font-bold text-slate-600 hover:text-slate-800 bg-white border border-slate-300 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer"
               >
                 Batal
               </button>
               <button
                 type="button"
                 onClick={handleExecutePenalty}
-                disabled={isProcessingPenalty || statusCounts.belumTanpaLaporan === 0}
-                className="px-5 py-2 text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 active:scale-95 disabled:bg-rose-300 rounded-xl shadow-xs transition-all flex items-center gap-1.5 cursor-pointer"
+                disabled={isProcessingPenalty || statusCounts.belumTanpaLaporan === 0 || !penaltySiaConfirmed}
+                className="px-5 py-2 text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 active:scale-95 disabled:bg-slate-300 rounded-xl transition-all flex items-center gap-1.5 cursor-pointer"
               >
                 {isProcessingPenalty ? (
                   <>
