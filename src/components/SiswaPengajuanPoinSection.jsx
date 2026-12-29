@@ -191,8 +191,14 @@ export default function SiswaPengajuanPoinSection({ studentData, activeTa, initi
   const fetchKatalog = async () => {
     setKatalogLoading(true)
     const { data } = await supabase.from('point_catalog').select('*').gt('poin', 0)
-    // Sembunyikan POS-PKET-1 (Bulanan) & POS-PKET-2 (1 Semester) karena keduanya diproses otomatis massal oleh sekolah
-    const list = (data || []).filter(k => k.kode !== 'POS-PKET-1' && k.kode !== 'POS-PKET-2')
+    // Sembunyikan POS-PKET-1 (Bulanan), POS-PKET-2 (1 Semester), dan POS-PKET-6 (Menolong warga sekolah) dari pengajuan mandiri siswa
+    const list = (data || []).filter(k => {
+      const kode = String(k.kode || '').toUpperCase().trim()
+      const jenis = String(k.jenis || '').toLowerCase()
+      if (kode === 'POS-PKET-1' || kode === 'POS-PKET-2' || kode === 'POS-PKET-6' || kode === 'SP-1') return false
+      if (jenis.includes('menolong warga sekolah')) return false
+      return true
+    })
     
     // Group per Kategori
     const grouped = {}
@@ -274,9 +280,13 @@ export default function SiswaPengajuanPoinSection({ studentData, activeTa, initi
 
   const isAutoDisciplineItem = (item) => {
     const kode = String(item?.kode_katalog || '').toUpperCase().trim()
-    if (kode === 'POS-PKET-1' || kode === 'POS-PKET-2') return true
+    if (kode === 'POS-PKET-1' || kode === 'POS-PKET-2' || kode === 'POS-PKET-6' || kode === 'SP-1') return true
     const jenis = String(item?.jenis || '').toLowerCase()
-    return jenis.includes('tidak pernah terlambat dalam 1 bulan') || jenis.includes('kehadiran sempurna')
+    return (
+      jenis.includes('tidak pernah terlambat dalam 1 bulan') ||
+      jenis.includes('kehadiran sempurna') ||
+      jenis.includes('menolong warga sekolah')
+    )
   }
 
   // ─── Resubmit Handling ───
@@ -1016,7 +1026,7 @@ export default function SiswaPengajuanPoinSection({ studentData, activeTa, initi
                       <div className="pt-1">
                         {isAutoDisciplineItem(r) ? (
                           <p className="text-[11px] font-semibold text-slate-600 bg-white border border-slate-200 rounded-lg px-3 py-2">
-                            Poin kedisiplinan bulanan &amp; per semester kini diproses otomatis oleh sekolah tanpa pengajuan mandiri.
+                            Butir katalog ini kini tidak lagi melalui pengajuan mandiri siswa (diproses langsung oleh sekolah/guru).
                           </p>
                         ) : (
                           <button

@@ -54,6 +54,12 @@ export default function AdminPengajuanPoinSection({ session, activeTa, readOnly 
   const [bulkProcessing, setBulkProcessing] = useState(false)
   const [cleaningLegacyAuto, setCleaningLegacyAuto] = useState(false)
 
+  // Katalog Poin Positif (untuk fitur Ubah Katalog langsung oleh Admin saat review)
+  const [positiveCatalogList, setPositiveCatalogList] = useState([])
+  const [catalogEditTargetId, setCatalogEditTargetId] = useState(null)
+  const [catalogSearch, setCatalogSearch] = useState('')
+  const [catalogUpdating, setCatalogUpdating] = useState(false)
+
   // View Mode ('daftar' | 'per_murid') & Pop-up Modal Per Murid
   const [viewMode, setViewMode] = useState('daftar')
   const [studentModalNisn, setStudentModalNisn] = useState(null)
@@ -86,9 +92,13 @@ export default function AdminPengajuanPoinSection({ session, activeTa, readOnly 
 
   const isAutoDisciplineSubmission = useCallback((p) => {
     const kode = String(p?.kode_katalog || '').toUpperCase().trim()
-    if (kode === 'POS-PKET-1' || kode === 'POS-PKET-2') return true
+    if (kode === 'POS-PKET-1' || kode === 'POS-PKET-2' || kode === 'POS-PKET-6' || kode === 'SP-1') return true
     const jenis = String(p?.jenis || '').toLowerCase()
-    return jenis.includes('tidak pernah terlambat dalam 1 bulan') || jenis.includes('kehadiran sempurna')
+    return (
+      jenis.includes('tidak pernah terlambat dalam 1 bulan') ||
+      jenis.includes('kehadiran sempurna') ||
+      jenis.includes('menolong warga sekolah')
+    )
   }, [])
 
   const legacyAutoDisciplinePending = useMemo(() => {
@@ -99,10 +109,16 @@ export default function AdminPengajuanPoinSection({ session, activeTa, readOnly 
     if (cleaningLegacyAuto || legacyAutoDisciplinePending.length === 0) return
     const ids = legacyAutoDisciplinePending.map(p => p.id)
     const countBulan = legacyAutoDisciplinePending.filter(p => String(p.kode_katalog || '').toUpperCase() === 'POS-PKET-1' || String(p.jenis || '').toLowerCase().includes('1 bulan')).length
-    const countSem = ids.length - countBulan
+    const countSem = legacyAutoDisciplinePending.filter(p => String(p.kode_katalog || '').toUpperCase() === 'POS-PKET-2' || String(p.jenis || '').toLowerCase().includes('kehadiran sempurna')).length
+    const countMenolong = ids.length - countBulan - countSem
+    const parts = [
+      countBulan > 0 ? `${countBulan} bulanan POS-PKET-1` : null,
+      countSem > 0 ? `${countSem} semester POS-PKET-2` : null,
+      countMenolong > 0 ? `${countMenolong} menolong warga sekolah POS-PKET-6` : null
+    ].filter(Boolean).join(', ')
     const confirmed = await requestConfirm({
       title: `Hapus ${ids.length} Pengajuan Tertunda?`,
-      message: `Hapus permanen ${ids.length} sisa pengajuan mandiri (${countBulan} bulanan POS-PKET-1${countSem > 0 ? `, ${countSem} semester POS-PKET-2` : ''}) yang masih berstatus Menunggu/Revisi? Poin disiplin bulanan & 1 semester kini diproses otomatis dari menu Admin.`,
+      message: `Hapus permanen ${ids.length} sisa pengajuan mandiri (${parts}) yang masih berstatus Menunggu/Revisi? Katalog tersebut kini sudah dinonaktifkan dari pengajuan mandiri siswa.`,
       confirmLabel: `Ya, Hapus (${ids.length})`,
       confirmColor: 'red',
       icon: 'danger'
@@ -127,6 +143,53 @@ export default function AdminPengajuanPoinSection({ session, activeTa, readOnly 
       alert('Gagal menghapus sisa pengajuan: ' + (err?.message || err))
     } finally {
       setCleaningLegacyAuto(false)
+    }
+  }
+
+  const filteredPositiveCatalogs = useMemo(() => {
+    const q = catalogSearch.trim().toLowerCase()
+    if (!q) return positiveCatalogList
+    return positiveCatalogList.filter(c =>
+      String(c.jenis || '').toLowerCase().includes(q) ||
+      String(c.kategori || '').toLowerCase().includes(q) ||
+      String(c.kode || '').toLowerCase().includes(q)
+    )
+  }, [positiveCatalogList, catalogSearch])
+
+  const handleChangeSubmissionCatalog = async (item, newCatalog) => {
+    if (readOnly || !item || !newCatalog || catalogUpdating || item.status === 'disetujui') return
+    setCatalogUpdating(true)
+    try {
+      const updateFields = {
+        catalog_id: newCatalog.id,
+        kode_katalog: newCatalog.kode || null,
+        kategori: newCatalog.kategori || 'Umum',
+        jenis: newCatalog.jenis,
+        poin_diajukan: Number(newCatalog.poin) || 0,
+        updated_at: new Date().toISOString()
+      }
+      const { error } = await supabase
+        .from('pengajuan_poin_positif')
+        .update(updateFields)
+        .eq('id', item.id)
+
+      if (error) throw error
+
+      const updatedItem = { ...item, ...updateFields }
+      setAllPengajuan(prev => prev.map(p => (p.id === item.id ? { ...p, ...updateFields } : p)))
+      if (studentModalDetailItem?.id === item.id) {
+        setStudentModalDetailItem(updatedItem)
+      }
+      if (quickSelectedOverride?.id === item.id) {
+        setQuickSelectedOverride(updatedItem)
+      }
+      setCatalogEditTargetId(null)
+      setCatalogSearch('')
+    } catch (err) {
+      console.error('Gagal mengubah katalog pengajuan:', err)
+      alert('Gagal mengubah katalog pengajuan: ' + (err?.message || err))
+    } finally {
+      setCatalogUpdating(false)
     }
   }
 
@@ -284,8 +347,14 @@ export default function AdminPengajuanPoinSection({ session, activeTa, readOnly 
   }, [studentModalDetailItem?.id])
 
   useEffect(() => {
+    setCatalogEditTargetId(null)
+    setCatalogSearch('')
+  }, [studentModalDetailItem?.id, activeQuickItem?.id, studentModalNisn])
+
+  useEffect(() => {
     fetchSettings()
     fetchKelas()
+    fetchPositiveCatalog()
   }, [])
 
   useEffect(() => {
@@ -328,6 +397,16 @@ export default function AdminPengajuanPoinSection({ session, activeTa, readOnly 
     ])
     const unique = [...new Set((data || []).map(d => d.kelas).filter(k => k && !isHiddenKelas(k, hiddenSet)))].sort()
     setAllKelas(unique)
+  }
+
+  const fetchPositiveCatalog = async () => {
+    const { data } = await supabase
+      .from('point_catalog')
+      .select('id, kode, kategori, sub_kategori, jenis, poin')
+      .gt('poin', 0)
+      .order('kategori')
+      .order('kode')
+    setPositiveCatalogList(data || [])
   }
 
   const fetchPengajuan = async () => {
@@ -1301,15 +1380,15 @@ export default function AdminPengajuanPoinSection({ session, activeTa, readOnly 
             </button>
           </div>
 
-          {/* Banner Pembersihan Sisa Pengajuan Lama POS-PKET-1 / POS-PKET-2 (Otomatis Hilang Jika Sudah 0) */}
+          {/* Banner Pembersihan Sisa Pengajuan Lama POS-PKET-1 / POS-PKET-2 / POS-PKET-6 (Otomatis Hilang Jika Sudah 0) */}
           {!readOnly && legacyAutoDisciplinePending.length > 0 && (
             <div className="px-4 py-3 bg-white border border-slate-200 border-l-4 border-l-slate-900 rounded-xl flex items-center justify-between gap-3 flex-wrap">
               <div className="min-w-0">
                 <p className="text-xs font-bold text-slate-900">
-                  Ditemukan {legacyAutoDisciplinePending.length} sisa pengajuan tertunda (Tidak Pernah Terlambat Bulanan / 1 Semester)
+                  Ditemukan {legacyAutoDisciplinePending.length} sisa pengajuan tertunda dari katalog non-mandiri (Bulanan / 1 Semester / Menolong Warga Sekolah)
                 </p>
                 <p className="text-[11px] text-slate-500 mt-0.5">
-                  Poin disiplin bulanan (POS-PKET-1) &amp; 1 semester (POS-PKET-2) kini diproses otomatis oleh sekolah. Sisa pengajuan lama yang masih Menunggu/Revisi bisa langsung dihapus sekaligus.
+                  Katalog POS-PKET-1, POS-PKET-2, dan Menolong Warga Sekolah (POS-PKET-6) sudah dinonaktifkan dari pengajuan mandiri siswa. Sisa pengajuan tertunda bisa langsung dihapus sekaligus.
                 </p>
               </div>
               <button
@@ -2219,9 +2298,76 @@ export default function AdminPengajuanPoinSection({ session, activeTa, readOnly 
                             </span>
                           </div>
 
-                          <p className="text-[11px] text-slate-500">
-                            Tanggal kegiatan: <span className="font-semibold text-slate-700">{liveDetailItem.tanggal_kegiatan ? new Date(liveDetailItem.tanggal_kegiatan).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' }) : '-'}</span>
-                          </p>
+                          <div className="flex items-center justify-between gap-2 flex-wrap">
+                            <p className="text-[11px] text-slate-500">
+                              Tanggal kegiatan: <span className="font-semibold text-slate-700">{liveDetailItem.tanggal_kegiatan ? new Date(liveDetailItem.tanggal_kegiatan).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' }) : '-'}</span>
+                            </p>
+                            {!readOnly && liveDetailItem.status !== 'disetujui' && positiveCatalogList.length > 0 && (
+                              <button
+                                type="button"
+                                disabled={catalogUpdating || studentModalProcessing}
+                                onClick={() => {
+                                  if (catalogEditTargetId === liveDetailItem.id) {
+                                    setCatalogEditTargetId(null)
+                                    setCatalogSearch('')
+                                  } else {
+                                    setCatalogEditTargetId(liveDetailItem.id)
+                                    setCatalogSearch('')
+                                  }
+                                }}
+                                className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-200 text-slate-700 text-[11px] font-bold cursor-pointer transition-colors"
+                              >
+                                {catalogEditTargetId === liveDetailItem.id ? 'Batal Ubah' : 'Ubah Katalog'}
+                              </button>
+                            )}
+                          </div>
+
+                          {/* Panel Inline Ubah Katalog Pengajuan */}
+                          {catalogEditTargetId === liveDetailItem.id && (
+                            <div className="p-3 rounded-xl bg-slate-50 border border-slate-300 space-y-2 animate-fade-in">
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-600">
+                                  Pilih Katalog Pengganti (Poin Otomatis Ikut Berubah)
+                                </span>
+                              </div>
+                              <input
+                                type="text"
+                                autoFocus
+                                value={catalogSearch}
+                                onChange={e => setCatalogSearch(e.target.value)}
+                                placeholder="Cari katalog (mis. juara 1, antar kelas, OSIS)..."
+                                className="w-full px-3 py-1.5 bg-white border border-slate-200 focus:border-slate-400 rounded-lg text-xs text-slate-800 outline-none"
+                              />
+                              <div className="max-h-44 overflow-y-auto divide-y divide-slate-100 bg-white border border-slate-200 rounded-lg">
+                                {filteredPositiveCatalogs.length === 0 ? (
+                                  <p className="p-3 text-center text-[11px] text-slate-400">Katalog tidak ditemukan.</p>
+                                ) : (
+                                  filteredPositiveCatalogs.map(cat => {
+                                    const isCurrent = cat.id === liveDetailItem.catalog_id || (cat.kode && cat.kode === liveDetailItem.kode_katalog)
+                                    return (
+                                      <button
+                                        key={cat.id}
+                                        type="button"
+                                        disabled={catalogUpdating}
+                                        onClick={() => handleChangeSubmissionCatalog(liveDetailItem, cat)}
+                                        className={`w-full px-3 py-2 text-left flex items-start justify-between gap-2 transition-colors cursor-pointer disabled:opacity-50 ${
+                                          isCurrent ? 'bg-slate-100' : 'hover:bg-slate-50'
+                                        }`}
+                                      >
+                                        <div className="min-w-0 flex-1">
+                                          <p className="text-xs font-semibold text-slate-800 leading-snug">{cat.jenis}</p>
+                                          <p className="text-[10px] text-slate-400 truncate mt-0.5">{cat.kategori}</p>
+                                        </div>
+                                        <span className="text-[11px] font-extrabold text-emerald-700 tabular-nums shrink-0 mt-0.5">
+                                          +{cat.poin}
+                                        </span>
+                                      </button>
+                                    )
+                                  })
+                                )}
+                              </div>
+                            </div>
+                          )}
                         </div>
 
                         {/* Keterangan Siswa */}
@@ -2549,11 +2695,57 @@ export default function AdminPengajuanPoinSection({ session, activeTa, readOnly 
                           <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-600">
                             {activeQuickItem.kategori || 'Umum'}
                           </span>
-                          <span className="text-[10px] font-semibold text-slate-500">
-                            Kegiatan: {activeQuickItem.tanggal_kegiatan ? new Date(activeQuickItem.tanggal_kegiatan).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' }) : '-'}
-                          </span>
+                          <div className="flex items-center gap-2">
+                            <span className="text-[10px] font-semibold text-slate-500">
+                              Kegiatan: {activeQuickItem.tanggal_kegiatan ? new Date(activeQuickItem.tanggal_kegiatan).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' }) : '-'}
+                            </span>
+                            {!readOnly && activeQuickItem.status !== 'disetujui' && positiveCatalogList.length > 0 && (
+                              <button
+                                type="button"
+                                disabled={catalogUpdating || quickSaving}
+                                onClick={() => {
+                                  if (catalogEditTargetId === activeQuickItem.id) {
+                                    setCatalogEditTargetId(null)
+                                    setCatalogSearch('')
+                                  } else {
+                                    setCatalogEditTargetId(activeQuickItem.id)
+                                    setCatalogSearch('')
+                                  }
+                                }}
+                                className="px-2 py-0.5 rounded-md bg-white hover:bg-slate-200 border border-slate-300 text-slate-700 text-[10px] font-bold cursor-pointer"
+                              >
+                                {catalogEditTargetId === activeQuickItem.id ? 'Batal' : 'Ubah Katalog'}
+                              </button>
+                            )}
+                          </div>
                         </div>
                         <p className="font-extrabold text-slate-900 text-sm leading-snug">{activeQuickItem.jenis}</p>
+                        {catalogEditTargetId === activeQuickItem.id && (
+                          <div className="p-2.5 rounded-xl bg-white border border-slate-300 space-y-2 mt-1.5">
+                            <input
+                              type="text"
+                              autoFocus
+                              value={catalogSearch}
+                              onChange={e => setCatalogSearch(e.target.value)}
+                              placeholder="Cari katalog pengganti..."
+                              className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-800 outline-none"
+                            />
+                            <div className="max-h-36 overflow-y-auto divide-y divide-slate-100 border border-slate-200 rounded-lg">
+                              {filteredPositiveCatalogs.map(cat => (
+                                <button
+                                  key={cat.id}
+                                  type="button"
+                                  disabled={catalogUpdating}
+                                  onClick={() => handleChangeSubmissionCatalog(activeQuickItem, cat)}
+                                  className="w-full px-2.5 py-1.5 text-left flex items-start justify-between gap-2 hover:bg-slate-50 cursor-pointer"
+                                >
+                                  <span className="text-[11px] font-semibold text-slate-800 leading-snug">{cat.jenis}</span>
+                                  <span className="text-[11px] font-extrabold text-emerald-700 shrink-0">+{cat.poin}</span>
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                        )}
                         <p className="text-slate-700 leading-relaxed pt-1 border-t border-slate-200">{activeQuickItem.alasan}</p>
                       </div>
 
