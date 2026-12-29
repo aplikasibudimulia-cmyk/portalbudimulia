@@ -634,22 +634,20 @@ export default function MonthlyDisciplineRewardModal({
         })
       }
 
-      // Jika mode 1 Semester: bersihkan otomatis pengajuan mandiri POS-PKET-2 yang masih pending/revisi dari siswa
+      // Bersihkan otomatis pengajuan mandiri POS-PKET-1 (Bulanan) atau POS-PKET-2 (1 Semester) yang masih pending/revisi
       let cleanedPendingCount = 0
-      if (isSemesterMode) {
-        try {
-          let delQ = supabase
-            .from('pengajuan_poin_positif')
-            .delete({ count: 'exact' })
-            .eq('kode_katalog', 'POS-PKET-2')
-            .eq('semester', targetSem)
-            .in('status', ['pending', 'revisi'])
-          if (activeTa?.id) delQ = delQ.eq('tahun_ajaran_id', activeTa.id)
-          const { count } = await delQ
-          cleanedPendingCount = count || 0
-        } catch (cleanErr) {
-          console.warn('Gagal membersihkan pengajuan mandiri POS-PKET-2:', cleanErr)
-        }
+      try {
+        let delQ = supabase
+          .from('pengajuan_poin_positif')
+          .delete({ count: 'exact' })
+          .eq('kode_katalog', activeCatalogCode)
+          .in('status', ['pending', 'revisi'])
+        if (isSemesterMode) delQ = delQ.eq('semester', targetSem)
+        if (activeTa?.id) delQ = delQ.eq('tahun_ajaran_id', activeTa.id)
+        const { count } = await delQ
+        cleanedPendingCount = count || 0
+      } catch (cleanErr) {
+        console.warn(`Gagal membersihkan pengajuan mandiri ${activeCatalogCode}:`, cleanErr)
       }
 
       // Kirim Notifikasi Lonceng + Push Notification layar usap (khusus Murid) secara batch
@@ -702,7 +700,7 @@ export default function MonthlyDisciplineRewardModal({
 
       setAlert({
         type: 'success',
-        message: `Berhasil! Sebanyak ${insertedCount} siswa telah menerima +${activeRewardPoints} Poin Disiplin (${labelPeriode}) & notifikasi layar usap sedang dikirim ke HP murid.${skippedCount > 0 ? ` (${skippedCount} dilewati karena sudah menerima sebelumnya)` : ''}${cleanedPendingCount > 0 ? ` • ${cleanedPendingCount} pengajuan mandiri POS-PKET-2 dari siswa ikut dibersihkan otomatis.` : ''}`
+        message: `Berhasil! Sebanyak ${insertedCount} siswa telah menerima +${activeRewardPoints} Poin Disiplin (${labelPeriode}) & notifikasi layar usap sedang dikirim ke HP murid.${skippedCount > 0 ? ` (${skippedCount} dilewati karena sudah menerima sebelumnya)` : ''}${cleanedPendingCount > 0 ? ` • ${cleanedPendingCount} pengajuan mandiri ${activeCatalogCode} dari siswa ikut dibersihkan otomatis.` : ''}`
       })
 
       setEligibleList(prev => prev.map(s => (selectedNisns.has(s.nisn) || freshClaimed.has(s.nisn)) ? { ...s, isClaimed: true } : s))

@@ -52,6 +52,7 @@ export default function AdminPengajuanPoinSection({ session, activeTa, readOnly 
   // Selection / Bulk approval state
   const [selectedIds, setSelectedIds] = useState([])
   const [bulkProcessing, setBulkProcessing] = useState(false)
+  const [cleaningLegacyAuto, setCleaningLegacyAuto] = useState(false)
 
   // View Mode ('daftar' | 'per_murid') & Pop-up Modal Per Murid
   const [viewMode, setViewMode] = useState('daftar')
@@ -82,6 +83,52 @@ export default function AdminPengajuanPoinSection({ session, activeTa, readOnly 
   const reviewerName = session?.nama_guru || session?.email || 'Admin'
 
   const allKategori = [...new Set(allPengajuan.map(p => p.kategori).filter(Boolean))].sort()
+
+  const isAutoDisciplineSubmission = useCallback((p) => {
+    const kode = String(p?.kode_katalog || '').toUpperCase().trim()
+    if (kode === 'POS-PKET-1' || kode === 'POS-PKET-2') return true
+    const jenis = String(p?.jenis || '').toLowerCase()
+    return jenis.includes('tidak pernah terlambat dalam 1 bulan') || jenis.includes('kehadiran sempurna')
+  }, [])
+
+  const legacyAutoDisciplinePending = useMemo(() => {
+    return allPengajuan.filter(p => (p.status === 'pending' || p.status === 'revisi') && isAutoDisciplineSubmission(p))
+  }, [allPengajuan, isAutoDisciplineSubmission])
+
+  const handleCleanupLegacyAutoDiscipline = async () => {
+    if (cleaningLegacyAuto || legacyAutoDisciplinePending.length === 0) return
+    const ids = legacyAutoDisciplinePending.map(p => p.id)
+    const countBulan = legacyAutoDisciplinePending.filter(p => String(p.kode_katalog || '').toUpperCase() === 'POS-PKET-1' || String(p.jenis || '').toLowerCase().includes('1 bulan')).length
+    const countSem = ids.length - countBulan
+    const confirmed = await requestConfirm({
+      title: `Hapus ${ids.length} Pengajuan Tertunda?`,
+      message: `Hapus permanen ${ids.length} sisa pengajuan mandiri (${countBulan} bulanan POS-PKET-1${countSem > 0 ? `, ${countSem} semester POS-PKET-2` : ''}) yang masih berstatus Menunggu/Revisi? Poin disiplin bulanan & 1 semester kini diproses otomatis dari menu Admin.`,
+      confirmLabel: `Ya, Hapus (${ids.length})`,
+      confirmColor: 'red',
+      icon: 'danger'
+    })
+    if (!confirmed) return
+
+    setCleaningLegacyAuto(true)
+    try {
+      const chunkSize = 100
+      for (let i = 0; i < ids.length; i += chunkSize) {
+        const chunk = ids.slice(i, i + chunkSize)
+        const { error } = await supabase.from('pengajuan_poin_positif').delete().in('id', chunk)
+        if (error) throw error
+      }
+      setStudentModalSelectedIds(prev => prev.filter(id => !ids.includes(id)))
+      if (studentModalDetailItem && ids.includes(studentModalDetailItem.id)) {
+        setStudentModalDetailItem(null)
+      }
+      await fetchPengajuan()
+    } catch (err) {
+      console.error('Gagal menghapus sisa pengajuan POS-PKET:', err)
+      alert('Gagal menghapus sisa pengajuan: ' + (err?.message || err))
+    } finally {
+      setCleaningLegacyAuto(false)
+    }
+  }
 
   // Key unik per (Murid + Katalog Poin) untuk deteksi pengajuan berulang
   const getCatalogKey = useCallback((p) => {
@@ -1253,6 +1300,28 @@ export default function AdminPengajuanPoinSection({ session, activeTa, readOnly 
               🔄 Refresh
             </button>
           </div>
+
+          {/* Banner Pembersihan Sisa Pengajuan Lama POS-PKET-1 / POS-PKET-2 (Otomatis Hilang Jika Sudah 0) */}
+          {!readOnly && legacyAutoDisciplinePending.length > 0 && (
+            <div className="px-4 py-3 bg-white border border-slate-200 border-l-4 border-l-slate-900 rounded-xl flex items-center justify-between gap-3 flex-wrap">
+              <div className="min-w-0">
+                <p className="text-xs font-bold text-slate-900">
+                  Ditemukan {legacyAutoDisciplinePending.length} sisa pengajuan tertunda (Tidak Pernah Terlambat Bulanan / 1 Semester)
+                </p>
+                <p className="text-[11px] text-slate-500 mt-0.5">
+                  Poin disiplin bulanan (POS-PKET-1) &amp; 1 semester (POS-PKET-2) kini diproses otomatis oleh sekolah. Sisa pengajuan lama yang masih Menunggu/Revisi bisa langsung dihapus sekaligus.
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={cleaningLegacyAuto}
+                onClick={handleCleanupLegacyAutoDiscipline}
+                className="px-3.5 py-2 rounded-xl bg-red-600 hover:bg-red-700 disabled:opacity-50 text-white text-xs font-bold cursor-pointer transition-colors shrink-0"
+              >
+                {cleaningLegacyAuto ? 'Menghapus...' : `Hapus Semua Tertunda (${legacyAutoDisciplinePending.length})`}
+              </button>
+            </div>
+          )}
 
           {/* Tabel / List Ringkas Expandable */}
           {loading ? (

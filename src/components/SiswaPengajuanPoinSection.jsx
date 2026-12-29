@@ -272,8 +272,16 @@ export default function SiswaPengajuanPoinSection({ studentData, activeTa, initi
 
   const formatSize = b => b < 1024 ? b + ' B' : b < 1048576 ? (b/1024).toFixed(1) + ' KB' : (b/1048576).toFixed(1) + ' MB'
 
+  const isAutoDisciplineItem = (item) => {
+    const kode = String(item?.kode_katalog || '').toUpperCase().trim()
+    if (kode === 'POS-PKET-1' || kode === 'POS-PKET-2') return true
+    const jenis = String(item?.jenis || '').toLowerCase()
+    return jenis.includes('tidak pernah terlambat dalam 1 bulan') || jenis.includes('kehadiran sempurna')
+  }
+
   // ─── Resubmit Handling ───
   const openResubmitModal = (item) => {
+    if (isAutoDisciplineItem(item)) return
     setResubmitItem(item)
     setResubmitTanggalKegiatan(item.tanggal_kegiatan || item.created_at?.slice(0, 10) || new Date().toISOString().slice(0, 10))
     setResubmitAlasan(item.alasan || '')
@@ -1004,18 +1012,24 @@ export default function SiswaPengajuanPoinSection({ studentData, activeTa, initi
                         </div>
                       )}
 
-                      {/* Tombol Edit & Kirim Ulang */}
+                      {/* Tombol Edit & Kirim Ulang (dikunci untuk POS-PKET-1 / POS-PKET-2 yang sudah otomatis dari sekolah) */}
                       <div className="pt-1">
-                        <button
-                          type="button"
-                          onClick={() => openResubmitModal(r)}
-                          className="w-full sm:w-auto px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs rounded-xl shadow-xs transition-colors flex items-center justify-center gap-1.5"
-                        >
-                          <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5">
-                            <path strokeLinecap="round" strokeLinejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
-                          </svg>
-                          Edit &amp; Kirim Ulang Revisi
-                        </button>
+                        {isAutoDisciplineItem(r) ? (
+                          <p className="text-[11px] font-semibold text-slate-600 bg-white border border-slate-200 rounded-lg px-3 py-2">
+                            Poin kedisiplinan bulanan &amp; per semester kini diproses otomatis oleh sekolah tanpa pengajuan mandiri.
+                          </p>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => openResubmitModal(r)}
+                            className="w-full sm:w-auto px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs rounded-xl shadow-xs transition-colors flex items-center justify-center gap-1.5"
+                          >
+                            <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5">
+                              <path strokeLinecap="round" strokeLinejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
+                            </svg>
+                            Edit &amp; Kirim Ulang Revisi
+                          </button>
+                        )}
                       </div>
                     </div>
                   )}
