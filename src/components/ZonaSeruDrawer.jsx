@@ -1,29 +1,73 @@
-import { useState, useEffect, useCallback, useMemo } from 'react'
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { supabase } from '../supabaseClient'
 import { getTodayWIB } from '../utils/dateUtils'
 import {
   MOOD_OPTIONS,
-  MOOD_BY_ID,
   computePresensiStreak,
   computeStudentBadges,
 } from '../utils/zonaSeruUtils'
 import EbudimuliaWrappedModal from './EbudimuliaWrappedModal'
 
+const HANDLE_POS_STORAGE_KEY = 'ebm_bm_space_handle_pos_v1'
+
+function loadSavedHandlePos() {
+  try {
+    const raw = localStorage.getItem(HANDLE_POS_STORAGE_KEY)
+    if (raw) {
+      const parsed = JSON.parse(raw)
+      if (
+        parsed &&
+        ['left', 'right', 'top', 'bottom'].includes(parsed.edge) &&
+        typeof parsed.ratio === 'number' &&
+        Number.isFinite(parsed.ratio)
+      ) {
+        return {
+          edge: parsed.edge,
+          ratio: Math.max(0.14, Math.min(0.84, parsed.ratio)),
+        }
+      }
+    }
+  } catch {}
+  return { edge: 'right', ratio: 0.44 }
+}
+
+function saveHandlePos(pos) {
+  try {
+    localStorage.setItem(HANDLE_POS_STORAGE_KEY, JSON.stringify(pos))
+  } catch {}
+}
+
 export default function ZonaSeruDrawer({
   studentData,
   activeTa,
   showWrapped = true,
-  onNavigate,
 }) {
   const nisn = studentData?.nisn ? String(studentData.nisn) : ''
   const namaSiswa = studentData?.nama_lengkap || studentData?.nama || 'Siswa'
   const kelasSiswa = studentData?.kelas || ''
   const activeTaId = activeTa?.id || studentData?.tahun_ajaran_id || null
 
-  const [drawerOpen, setDrawerOpen] = useState(false)
+  // Genie Modal Animation states: 'closed' | 'opening' | 'open' | 'closing'
+  const [panelPhase, setPanelPhase] = useState('closed')
+  const [genieVector, setGenieVector] = useState({ dx: 180, dy: 0, edge: 'right' })
+  const closeTimerRef = useRef(null)
+
   const [wrappedOpen, setWrappedOpen] = useState(false)
+  const [wishersModalOpen, setWishersModalOpen] = useState(false)
   const [loading, setLoading] = useState(false)
+
+  // Draggable Handle Position (4-edge magnetic snap)
+  const [handlePos, setHandlePos] = useState(loadSavedHandlePos)
+  const [dragCoords, setDragCoords] = useState(null) // { x, y } while dragging
+  const handleRef = useRef(null)
+  const dragStateRef = useRef({
+    active: false,
+    moved: false,
+    pointerId: null,
+    startX: 0,
+    startY: 0,
+  })
 
   // 1. Streak & Lencana + Wrapped data
   const [streakStats, setStreakStats] = useState({
@@ -60,7 +104,6 @@ export default function ZonaSeruDrawer({
     const currentYear = Number(todayStr.slice(0, 4))
 
     try {
-      // Jalankan semua kueri ringan secara paralel (masing-masing aman jika tabel baru belum di-migrate)
       const [presensiRes, poinRes, nilaiRes, motivasiRes, moodRes, bdayRes] = await Promise.all([
         (activeTaId
           ? supabase
@@ -119,23 +162,19 @@ export default function ZonaSeruDrawer({
           .catch(() => ({ data: [] })),
       ])
 
-      // 1. Presensi Streak & Selfies
       const computedStreak = computePresensiStreak(presensiRes?.data || [])
       setStreakStats(computedStreak)
 
-      // 2. Total Poin Positif
       const posTotal = (poinRes?.data || []).reduce(
         (acc, row) => acc + (Number(row.poin_diberikan) > 0 ? Number(row.poin_diberikan) : 0),
         0
       )
       setTotalPositifPoin(posTotal)
 
-      // 3. Nilai 100 & Mapel Terkuat
       const visibleNilai = (nilaiRes?.data || []).filter(
         n => n.nilai !== null && n.nilai !== undefined && n.nilai_komponen?.is_nilai_visible !== false
       )
-      const count100 = visibleNilai.filter(n => Number(n.nilai) >= 100).length
-      setNilai100Count(count100)
+      setNilai100Count(visibleNilai.filter(n => Number(n.nilai) >= 100).length)
 
       const mapelTotals = {}
       visibleNilai.forEach(n => {
@@ -152,12 +191,10 @@ export default function ZonaSeruDrawer({
       })
       setTopMapel(best)
 
-      // 4. Motivasi Disetujui
       const motList = motivasiRes?.data || []
       setApprovedMotivasiCount(motList.length)
       setTotalMotivasiLikes(motList.reduce((acc, m) => acc + (Number(m.likes_count) || 0), 0))
 
-      // 5. Mood Harian
       if (moodRes?.error && (moodRes.error.code === '42P01' || String(moodRes.error.message || '').includes('siswa_mood_harian'))) {
         setMoodTableMissing(true)
       } else {
@@ -168,7 +205,6 @@ export default function ZonaSeruDrawer({
         setTodayMood(foundToday?.mood || null)
       }
 
-      // 6. Radar Ultah
       const bList = Array.isArray(bdayRes?.data) ? bdayRes.data : []
       setBirthdays(bList)
 
@@ -176,11 +212,11 @@ export default function ZonaSeruDrawer({
       if (isMyBirthday) {
         const { data: wishRows } = await supabase
           .from('siswa_ucapan_ultah')
-          .select('sender_nama, sender_kelas')
+          .select('id, sender_nama, sender_kelas, created_at')
           .eq('target_nisn', nisn)
           .eq('tahun', currentYear)
           .order('created_at', { ascending: false })
-          .limit(30)
+          .limit(200)
         setMyWishers(wishRows || [])
       } else {
         setMyWishers([])
@@ -193,6 +229,139 @@ export default function ZonaSeruDrawer({
   useEffect(() => {
     fetchZonaData()
   }, [fetchZonaData])
+
+  useEffect(() => {
+    return () => {
+      if (closeTimerRef.current) clearTimeout(closeTimerRef.current)
+    }
+  }, [])
+
+  // Hitung vektor asal/tujuan animasi "Jin Keluar & Masuk Toples" dari posisi tombol saat ini
+  const computeGenieOrigin = useCallback(() => {
+    const vw = typeof window !== 'undefined' ? window.innerWidth : 400
+    const vh = typeof window !== 'undefined' ? window.innerHeight : 800
+    const rect = handleRef.current?.getBoundingClientRect()
+    if (rect) {
+      const hx = rect.left + rect.width / 2
+      const hy = rect.top + rect.height / 2
+      return { dx: Math.round(hx - vw / 2), dy: Math.round(hy - vh / 2), edge: handlePos.edge }
+    }
+    return { dx: Math.round(vw / 2 - 20), dy: 0, edge: handlePos.edge }
+  }, [handlePos.edge])
+
+  const openPanelWithGenie = useCallback(() => {
+    if (closeTimerRef.current) {
+      clearTimeout(closeTimerRef.current)
+      closeTimerRef.current = null
+    }
+    setGenieVector(computeGenieOrigin())
+    setPanelPhase('opening')
+    fetchZonaData()
+    // 2x window.requestAnimationFrame memastikan browser merender posisi collapsed dulu sebelum transisi keluar
+    window.requestAnimationFrame(() => {
+      window.requestAnimationFrame(() => {
+        setPanelPhase('open')
+      })
+    })
+  }, [computeGenieOrigin, fetchZonaData])
+
+  const closePanelWithGenie = useCallback(() => {
+    setWishersModalOpen(false)
+    setGenieVector(computeGenieOrigin())
+    setPanelPhase('closing')
+    if (closeTimerRef.current) clearTimeout(closeTimerRef.current)
+    closeTimerRef.current = setTimeout(() => {
+      setPanelPhase('closed')
+      closeTimerRef.current = null
+    }, 300)
+  }, [computeGenieOrigin])
+
+  // Escape key closes panel cleanly
+  useEffect(() => {
+    if (panelPhase === 'closed' || wrappedOpen) return
+    const onKey = (e) => {
+      if (e.key === 'Escape') {
+        if (wishersModalOpen) setWishersModalOpen(false)
+        else closePanelWithGenie()
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [panelPhase, wrappedOpen, wishersModalOpen, closePanelWithGenie])
+
+  // ─── Pointer Drag Handlers untuk Memindahkan Tombol ke 4 Sisi Layar (Kiri / Kanan / Atas / Bawah) ───
+  const handlePointerDown = (e) => {
+    if (e.button !== undefined && e.button !== 0) return
+    dragStateRef.current = {
+      active: true,
+      moved: false,
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+    }
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId)
+    } catch {}
+  }
+
+  const handlePointerMove = (e) => {
+    const st = dragStateRef.current
+    if (!st.active || st.pointerId !== e.pointerId) return
+    const dist = Math.hypot(e.clientX - st.startX, e.clientY - st.startY)
+    if (!st.moved && dist >= 8) {
+      st.moved = true
+    }
+    if (st.moved) {
+      const vw = window.innerWidth
+      const vh = window.innerHeight
+      setDragCoords({
+        x: Math.max(24, Math.min(vw - 24, e.clientX)),
+        y: Math.max(24, Math.min(vh - 24, e.clientY)),
+      })
+    }
+  }
+
+  const finishDrag = (e) => {
+    const st = dragStateRef.current
+    if (!st.active || st.pointerId !== e.pointerId) return
+    const wasMoved = st.moved
+    dragStateRef.current = { active: false, moved: false, pointerId: null, startX: 0, startY: 0 }
+    try {
+      e.currentTarget.releasePointerCapture(e.pointerId)
+    } catch {}
+
+    if (wasMoved) {
+      const vw = window.innerWidth
+      const vh = window.innerHeight
+      const x = Math.max(0, Math.min(vw, e.clientX))
+      const y = Math.max(0, Math.min(vh, e.clientY))
+
+      // Hitung jarak ke 4 tepi layar dan tempel magnetis ke tepi terdekat
+      const dists = [
+        { edge: 'left', d: x },
+        { edge: 'right', d: vw - x },
+        { edge: 'top', d: y },
+        { edge: 'bottom', d: vh - y },
+      ].sort((a, b) => a.d - b.d)
+
+      const nearestEdge = dists[0].edge
+      const rawRatio = (nearestEdge === 'left' || nearestEdge === 'right') ? y / vh : x / vw
+      const nextPos = {
+        edge: nearestEdge,
+        ratio: Math.max(0.14, Math.min(0.84, rawRatio)),
+      }
+      setHandlePos(nextPos)
+      saveHandlePos(nextPos)
+      setDragCoords(null)
+    } else {
+      setDragCoords(null)
+      if (panelPhase === 'open' || panelPhase === 'opening') {
+        closePanelWithGenie()
+      } else {
+        openPanelWithGenie()
+      }
+    }
+  }
 
   const badges = useMemo(
     () =>
@@ -252,30 +421,55 @@ export default function ZonaSeruDrawer({
       })
     } catch (err) {
       setTodayMood(prevMood)
-      console.warn('[ZonaSeru] Gagal menyimpan mood:', err?.message || err)
+      console.warn('[BM Space] Gagal menyimpan mood:', err?.message || err)
     } finally {
       setMoodSaving(false)
     }
   }
 
-  const handleSendBirthdayWish = async (targetNisn) => {
-    if (!targetNisn || wishingNisn) return
+  // Toggle Kirim / Batalkan Ucapan Ulang Tahun
+  const handleToggleBirthdayWish = async (targetEntry) => {
+    if (!targetEntry?.nisn || wishingNisn) return
+    const targetNisn = targetEntry.nisn
+    const todayStr = getTodayWIB()
+    const currentYear = Number(todayStr.slice(0, 4))
     setWishingNisn(targetNisn)
+
     try {
-      const { data, error } = await supabase.rpc('fn_send_birthday_wish', {
-        p_target_nisn: targetNisn,
-        p_sender_nama: namaSiswa,
-        p_sender_kelas: kelasSiswa || null,
-        p_today: getTodayWIB(),
-      })
-      if (!error && data?.ok) {
-        setBirthdays(prev =>
-          prev.map(b =>
-            b.nisn === targetNisn
-              ? { ...b, already_wished: true, ucapan_count: data.ucapan_count ?? (b.ucapan_count + 1) }
-              : b
+      if (targetEntry.already_wished) {
+        // Batalkan ucapan (kalau salah pencet)
+        const { error } = await supabase
+          .from('siswa_ucapan_ultah')
+          .delete()
+          .eq('target_nisn', targetNisn)
+          .eq('sender_nisn', nisn)
+          .eq('tahun', currentYear)
+        if (!error) {
+          setBirthdays(prev =>
+            prev.map(b =>
+              b.nisn === targetNisn
+                ? { ...b, already_wished: false, ucapan_count: Math.max(0, (b.ucapan_count || 1) - 1) }
+                : b
+            )
           )
-        )
+        }
+      } else {
+        // Kirim ucapan 1-tap
+        const { data, error } = await supabase.rpc('fn_send_birthday_wish', {
+          p_target_nisn: targetNisn,
+          p_sender_nama: namaSiswa,
+          p_sender_kelas: kelasSiswa || null,
+          p_today: todayStr,
+        })
+        if (!error && data?.ok) {
+          setBirthdays(prev =>
+            prev.map(b =>
+              b.nisn === targetNisn
+                ? { ...b, already_wished: true, ucapan_count: data.ucapan_count ?? ((b.ucapan_count || 0) + 1) }
+                : b
+            )
+          )
+        }
       }
     } finally {
       setWishingNisn(null)
@@ -287,7 +481,8 @@ export default function ZonaSeruDrawer({
   const myBirthdayEntry = birthdays.find(b => b.is_me) || null
   const friendsBirthdays = birthdays.filter(b => !b.is_me)
   const hasAttentionDot = (!todayMood && !moodTableMissing) || birthdays.length > 0
-  const activeMoodObj = todayMood ? MOOD_BY_ID[todayMood] : null
+  const isPanelOpen = panelPhase === 'open'
+  const isHorizontalEdge = handlePos.edge === 'top' || handlePos.edge === 'bottom'
 
   const wrappedData = {
     streakStats,
@@ -301,22 +496,121 @@ export default function ZonaSeruDrawer({
     totalMotivasiLikes,
   }
 
+  // Gaya & posisi tombol tarik (bisa di kiri, kanan, atas, bawah, atau melayang saat sedang digeser)
+  const getHandleStyleAndClass = () => {
+    if (dragCoords) {
+      return {
+        style: {
+          backgroundColor: '#1A1A2E',
+          color: '#F9F7F7',
+          left: `${dragCoords.x}px`,
+          top: `${dragCoords.y}px`,
+          transform: 'translate(-50%, -50%) scale(1.06)',
+          touchAction: 'none',
+        },
+        className:
+          'fixed z-[75] px-3 py-2.5 rounded-2xl border border-slate-600 shadow-2xl flex items-center gap-1.5 cursor-grabbing select-none print:hidden',
+      }
+    }
+
+    const pct = `${Math.round(handlePos.ratio * 100)}%`
+    if (handlePos.edge === 'left') {
+      return {
+        style: {
+          backgroundColor: '#1A1A2E',
+          color: '#F9F7F7',
+          left: 0,
+          top: pct,
+          transform: 'translateY(-50%)',
+          touchAction: 'none',
+        },
+        className:
+          'fixed z-[65] pl-2 pr-2.5 py-2.5 rounded-r-2xl border border-l-0 border-slate-700/60 shadow-lg flex flex-col items-center gap-1 cursor-grab active:cursor-grabbing select-none transition-[top,left,right,bottom] duration-200 print:hidden',
+      }
+    }
+    if (handlePos.edge === 'top') {
+      return {
+        style: {
+          backgroundColor: '#1A1A2E',
+          color: '#F9F7F7',
+          top: 'env(safe-area-inset-top, 0px)',
+          left: pct,
+          transform: 'translateX(-50%)',
+          touchAction: 'none',
+        },
+        className:
+          'fixed z-[65] px-3 pt-1.5 pb-2 rounded-b-2xl border border-t-0 border-slate-700/60 shadow-lg flex flex-row items-center gap-1.5 cursor-grab active:cursor-grabbing select-none transition-[top,left,right,bottom] duration-200 print:hidden',
+      }
+    }
+    if (handlePos.edge === 'bottom') {
+      return {
+        style: {
+          backgroundColor: '#1A1A2E',
+          color: '#F9F7F7',
+          left: pct,
+          transform: 'translateX(-50%)',
+          touchAction: 'none',
+        },
+        className:
+          'fixed bottom-[calc(env(safe-area-inset-bottom,0px)+68px)] md:bottom-0 z-[65] px-3 py-2 rounded-2xl md:rounded-b-none md:rounded-t-2xl border md:border-b-0 border-slate-700/60 shadow-lg flex flex-row items-center gap-1.5 cursor-grab active:cursor-grabbing select-none transition-[top,left,right,bottom] duration-200 print:hidden',
+      }
+    }
+    // Default: right edge
+    return {
+      style: {
+        backgroundColor: '#1A1A2E',
+        color: '#F9F7F7',
+        right: 0,
+        top: pct,
+        transform: 'translateY(-50%)',
+        touchAction: 'none',
+      },
+      className:
+        'fixed z-[65] pl-2.5 pr-2 py-2.5 rounded-l-2xl border border-r-0 border-slate-700/60 shadow-lg flex flex-col items-center gap-1 cursor-grab active:cursor-grabbing select-none transition-[top,left,right,bottom] duration-200 print:hidden',
+    }
+  }
+
+  // Chevron path pointing LEFT by default (d="M15 19l-7-7 7-7")
+  const getChevronClass = () => {
+    if (handlePos.edge === 'right') return isPanelOpen ? 'rotate-180' : 'rotate-0'
+    if (handlePos.edge === 'left') return isPanelOpen ? 'rotate-0' : 'rotate-180'
+    if (handlePos.edge === 'top') return isPanelOpen ? 'rotate-90' : '-rotate-90'
+    if (handlePos.edge === 'bottom') return isPanelOpen ? '-rotate-90' : 'rotate-90'
+    return ''
+  }
+
+  // Transformasi Genie (keluar dari tombol & tersedot kembali ke dalam tombol!)
+  const isGenieCollapsed = panelPhase === 'opening' || panelPhase === 'closing'
+  const isHorizontalGenie = genieVector.edge === 'top' || genieVector.edge === 'bottom'
+  const genieCardStyle = {
+    transform: isGenieCollapsed
+      ? `translate3d(${genieVector.dx}px, ${genieVector.dy}px, 0) scaleX(${isHorizontalGenie ? 0.16 : 0.05}) scaleY(${isHorizontalGenie ? 0.05 : 0.16})`
+      : 'translate3d(0px, 0px, 0) scaleX(1) scaleY(1)',
+    opacity: isGenieCollapsed ? 0 : 1,
+    borderRadius: isGenieCollapsed ? '48px' : '24px',
+    transition:
+      panelPhase === 'closing'
+        ? 'transform 280ms cubic-bezier(0.55, 0.02, 0.85, 0.25), opacity 220ms ease-in, border-radius 260ms ease-in'
+        : 'transform 380ms cubic-bezier(0.22, 1.12, 0.36, 1), opacity 220ms ease-out, border-radius 320ms ease-out',
+    willChange: 'transform, opacity',
+  }
+
+  const handleVisual = getHandleStyleAndClass()
+
   return (
     <>
-      {/* TOMBOL KHUSUS DI SISI KANAN LAYAR (FLAT SOLID eBUDIMULIA, TIDAK MENUTUPI KONTEN / NAV BAWAH) */}
+      {/* TOMBOL KHUSUS BISA DIGESER KE 4 SISI LAYAR (KIRI / KANAN / ATAS / BAWAH) */}
       <button
+        ref={handleRef}
         type="button"
-        onClick={() => {
-          setDrawerOpen(prev => {
-            const next = !prev
-            if (next) fetchZonaData()
-            return next
-          })
-        }}
-        style={{ backgroundColor: '#1A1A2E', color: '#F9F7F7' }}
-        className="fixed right-0 top-[44%] -translate-y-1/2 z-[60] pl-2.5 pr-2 py-3 rounded-l-2xl border border-r-0 border-slate-700/60 shadow-lg hover:pl-3.5 transition-all flex flex-col items-center gap-1 cursor-pointer print:hidden"
-        title="Buka Zona Seru (Streak, Mood, Ultah, Wrapped)"
-        aria-label="Buka Zona Seru"
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={finishDrag}
+        onPointerCancel={finishDrag}
+        style={handleVisual.style}
+        className={handleVisual.className}
+        title="Ketuk untuk buka BM Space • Tahan & geser untuk pindah posisi"
+        aria-label="Buka BM Space"
       >
         <div className="relative">
           <span
@@ -332,17 +626,19 @@ export default function ZonaSeruDrawer({
             />
           )}
         </div>
+
         {streakStats.currentStreak > 0 ? (
           <span className="text-[11px] font-extrabold text-[#7AE582] tabular-nums leading-none">
             {streakStats.currentStreak}
           </span>
         ) : (
           <span className="text-[9px] font-extrabold uppercase tracking-wider text-slate-200 leading-none">
-            Seru
+            {isHorizontalEdge ? 'BM Space' : 'BM'}
           </span>
         )}
+
         <svg
-          className={`w-3.5 h-3.5 text-slate-300 transition-transform duration-200 ${drawerOpen ? 'rotate-180' : ''}`}
+          className={`w-3.5 h-3.5 text-slate-300 transition-transform duration-200 ${getChevronClass()}`}
           fill="none"
           viewBox="0 0 24 24"
           stroke="currentColor"
@@ -352,15 +648,22 @@ export default function ZonaSeruDrawer({
         </svg>
       </button>
 
-      {/* PANEL SLIDE-OVER KANAN (FLAT SOLID eBUDIMULIA) */}
-      {drawerOpen && createPortal(
+      {/* POP-UP MELENGKUNG RESPONSIF DENGAN ANIMASI JIN KELUAR/MASUK TOPLES */}
+      {panelPhase !== 'closed' && createPortal(
         <div
-          className="fixed inset-0 z-[9990] bg-black/50 flex justify-end animate-fade-in"
-          onClick={e => e.target === e.currentTarget && setDrawerOpen(false)}
+          className="fixed inset-0 z-[9990] p-4 sm:p-6 flex items-center justify-center"
+          style={{
+            backgroundColor: isGenieCollapsed ? 'rgba(0, 0, 0, 0)' : 'rgba(15, 23, 42, 0.55)',
+            transition: 'background-color 260ms ease',
+          }}
+          onClick={e => e.target === e.currentTarget && closePanelWithGenie()}
         >
-          <div className="bg-white w-[92vw] max-w-[390px] h-full border-l border-slate-200 shadow-2xl flex flex-col">
-            {/* Drawer Header */}
-            <div className="px-5 py-4 bg-white border-b border-slate-200 flex items-center justify-between gap-3 shrink-0">
+          <div
+            style={genieCardStyle}
+            className="bg-white w-[calc(100vw-2rem)] max-w-[380px] max-h-[78dvh] border border-slate-200 shadow-2xl overflow-hidden flex flex-col"
+          >
+            {/* Header Panel */}
+            <div className="px-4 sm:px-5 py-3.5 bg-white border-b border-slate-200 flex items-center justify-between gap-3 shrink-0">
               <div className="flex items-center gap-2.5 min-w-0">
                 <span
                   style={{ backgroundColor: '#1A1A2E', color: '#7AE582' }}
@@ -369,7 +672,7 @@ export default function ZonaSeruDrawer({
                   ✨
                 </span>
                 <div className="min-w-0">
-                  <h3 className="text-sm font-extrabold text-slate-900 leading-tight">Zona Seru</h3>
+                  <h3 className="text-sm font-extrabold text-slate-900 leading-tight">BM Space</h3>
                   <p className="text-[11px] text-slate-500 truncate">
                     Streak, mood pagi, ultah &amp; rekapmu
                   </p>
@@ -377,20 +680,21 @@ export default function ZonaSeruDrawer({
               </div>
               <button
                 type="button"
-                onClick={() => setDrawerOpen(false)}
-                className="w-8 h-8 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 hover:text-slate-900 font-bold text-sm flex items-center justify-center cursor-pointer shrink-0"
+                onClick={closePanelWithGenie}
+                className="w-8 h-8 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 hover:text-slate-900 font-bold text-sm flex items-center justify-center cursor-pointer shrink-0"
+                aria-label="Tutup BM Space"
               >
                 ✕
               </button>
             </div>
 
-            {/* Drawer Body */}
-            <div className="flex-1 overflow-y-auto p-4 space-y-4 bg-slate-50">
+            {/* Body Panel */}
+            <div className="flex-1 overflow-y-auto p-3.5 sm:p-4 space-y-3.5 bg-slate-50">
               {/* 1. eBUDIMULIA WRAPPED (DIKONTROL SAKLAR ADMIN ON/OFF) */}
               {showWrapped && (
                 <div
                   style={{ backgroundColor: '#1A1A2E', color: '#F9F7F7' }}
-                  className="p-4 rounded-2xl border border-slate-800 space-y-3"
+                  className="p-4 rounded-2xl border border-slate-800 space-y-2.5"
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span
@@ -423,7 +727,7 @@ export default function ZonaSeruDrawer({
               )}
 
               {/* 2. RADAR ULANG TAHUN HARI INI */}
-              <div className="bg-white border border-slate-200 rounded-2xl p-4 space-y-3">
+              <div className="bg-white border border-slate-200 rounded-2xl p-3.5 sm:p-4 space-y-3">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
                     <span className="text-base">🎂</span>
@@ -444,35 +748,31 @@ export default function ZonaSeruDrawer({
                 {myBirthdayEntry && (
                   <div
                     style={{ backgroundColor: '#0F3460', color: '#F9F7F7' }}
-                    className="p-3.5 rounded-xl space-y-2"
+                    className="p-3.5 rounded-xl space-y-2.5"
                   >
-                    <p className="text-xs font-extrabold text-[#7AE582]">
-                      🎉 Selamat Ulang Tahun, {namaSiswa.split(' ')[0]}!
-                    </p>
-                    <p className="text-[11px] text-slate-200 leading-relaxed">
-                      Semoga sehat selalu, makin berprestasi, dan penuh kebahagiaan di usia baru!
-                    </p>
-                    <div className="pt-1 border-t border-white/15 text-[11px] font-bold text-white">
-                      {myBirthdayEntry.ucapan_count > 0
-                        ? `🎈 ${myBirthdayEntry.ucapan_count} teman sudah mengucapkan selamat untukmu!`
-                        : 'Teman-temanmu bisa mengirim ucapan selamat lewat tombol di sini.'}
+                    <div>
+                      <p className="text-xs font-extrabold text-[#7AE582]">
+                        🎉 Selamat Ulang Tahun, {namaSiswa.split(' ')[0]}!
+                      </p>
+                      <p className="text-[11px] text-slate-200 mt-1 leading-relaxed">
+                        Semoga sehat selalu, makin berprestasi, dan penuh kebahagiaan di usia baru!
+                      </p>
                     </div>
-                    {myWishers.length > 0 && (
-                      <div className="flex flex-wrap gap-1 pt-0.5">
-                        {myWishers.slice(0, 8).map((w, idx) => (
-                          <span
-                            key={idx}
-                            className="px-2 py-0.5 rounded-md bg-white/15 text-white text-[10px] font-semibold"
-                          >
-                            {w.sender_nama}{w.sender_kelas ? ` (${w.sender_kelas})` : ''}
-                          </span>
-                        ))}
-                        {myWishers.length > 8 && (
-                          <span className="text-[10px] text-slate-300 font-semibold self-center">
-                            +{myWishers.length - 8} lainnya
-                          </span>
-                        )}
-                      </div>
+
+                    {myBirthdayEntry.ucapan_count > 0 ? (
+                      <button
+                        type="button"
+                        onClick={() => setWishersModalOpen(true)}
+                        style={{ backgroundColor: '#F9F7F7', color: '#0F172A' }}
+                        className="w-full py-2 px-3 rounded-xl text-[11px] font-extrabold hover:opacity-95 active:scale-[0.99] transition-all flex items-center justify-between gap-2 cursor-pointer"
+                      >
+                        <span>🎈 Lihat yang Mengucapkan ({myBirthdayEntry.ucapan_count})</span>
+                        <span>→</span>
+                      </button>
+                    ) : (
+                      <p className="text-[11px] text-slate-300 pt-1 border-t border-white/15">
+                        Belum ada ucapan masuk hari ini.
+                      </p>
                     )}
                   </div>
                 )}
@@ -491,17 +791,22 @@ export default function ZonaSeruDrawer({
                           </p>
                         </div>
                         {b.already_wished ? (
-                          <span
+                          <button
+                            type="button"
+                            disabled={wishingNisn === b.nisn}
+                            onClick={() => handleToggleBirthdayWish(b)}
                             style={{ backgroundColor: '#7AE582', color: '#0F172A' }}
-                            className="px-2.5 py-1.5 rounded-lg text-[10px] font-extrabold shrink-0"
+                            className="px-2.5 py-1.5 rounded-lg text-[10px] font-extrabold shrink-0 hover:opacity-90 cursor-pointer disabled:opacity-50 inline-flex items-center gap-1"
+                            title="Ketuk untuk batalkan ucapan"
                           >
-                            ✓ Terkirim
-                          </span>
+                            <span>{wishingNisn === b.nisn ? '...' : '✓ Terkirim'}</span>
+                            <span className="opacity-65 text-[9px]">✕</span>
+                          </button>
                         ) : (
                           <button
                             type="button"
                             disabled={wishingNisn === b.nisn}
-                            onClick={() => handleSendBirthdayWish(b.nisn)}
+                            onClick={() => handleToggleBirthdayWish(b)}
                             style={{ backgroundColor: '#1A1A2E', color: '#F9F7F7' }}
                             className="px-2.5 py-1.5 rounded-lg text-[10px] font-bold hover:opacity-90 cursor-pointer shrink-0 disabled:opacity-50"
                           >
@@ -518,8 +823,8 @@ export default function ZonaSeruDrawer({
                 ) : null}
               </div>
 
-              {/* 3. CHECK-IN MOOD PAGI */}
-              <div className="bg-white border border-slate-200 rounded-2xl p-4 space-y-3">
+              {/* 3. CHECK-IN MOOD PAGI (RINGKAS TANPA KOMENTAR DI BAWAHNYA) */}
+              <div className="bg-white border border-slate-200 rounded-2xl p-3.5 sm:p-4 space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
                     <span className="text-base">😊</span>
@@ -568,33 +873,12 @@ export default function ZonaSeruDrawer({
                         )
                       })}
                     </div>
-
-                    {activeMoodObj && (
-                      <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 border-l-4 border-l-[#1A1A2E] space-y-2">
-                        <p className="text-[11px] text-slate-700 leading-relaxed font-medium">
-                          {activeMoodObj.reply}
-                        </p>
-                        {activeMoodObj.id === 'butuh_cerita' && typeof onNavigate === 'function' && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setDrawerOpen(false)
-                              onNavigate('KONSULTASI_BK')
-                            }}
-                            style={{ backgroundColor: '#1A1A2E', color: '#F9F7F7' }}
-                            className="px-3 py-1.5 rounded-lg text-[11px] font-bold hover:opacity-90 cursor-pointer"
-                          >
-                            Jadwalkan Konsultasi BK →
-                          </button>
-                        )}
-                      </div>
-                    )}
                   </>
                 )}
               </div>
 
               {/* 4. STREAK PRESENSI & LENCANA OTOMATIS */}
-              <div className="bg-white border border-slate-200 rounded-2xl p-4 space-y-3">
+              <div className="bg-white border border-slate-200 rounded-2xl p-3.5 sm:p-4 space-y-3">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
                     <span className="text-base">🔥</span>
@@ -607,7 +891,6 @@ export default function ZonaSeruDrawer({
                   </span>
                 </div>
 
-                {/* Strip Statistik Streak */}
                 <div className="grid grid-cols-3 gap-2 text-center">
                   <div style={{ backgroundColor: '#1A1A2E', color: '#F9F7F7' }} className="p-2.5 rounded-xl">
                     <p className="text-[9px] font-bold uppercase text-slate-400">Streak Aktif</p>
@@ -632,7 +915,6 @@ export default function ZonaSeruDrawer({
                   </div>
                 </div>
 
-                {/* Grid Lencana */}
                 <div className="grid grid-cols-2 gap-2">
                   {badges.map(b => (
                     <div
@@ -668,6 +950,76 @@ export default function ZonaSeruDrawer({
               {loading && (
                 <p className="text-center text-[11px] text-slate-400">Menyinkronkan data...</p>
               )}
+            </div>
+          </div>
+        </div>,
+        document.body
+      )}
+
+      {/* POP-UP DAFTAR TEMAN YANG MENGUCAPKAN ULANG TAHUN */}
+      {wishersModalOpen && createPortal(
+        <div
+          className="fixed inset-0 z-[10001] bg-black/60 p-4 flex items-center justify-center animate-fade-in"
+          onClick={e => e.target === e.currentTarget && setWishersModalOpen(false)}
+        >
+          <div className="bg-white w-[calc(100vw-2rem)] max-w-sm max-h-[72dvh] rounded-3xl border border-slate-200 shadow-2xl overflow-hidden flex flex-col">
+            <div className="px-5 py-4 bg-white border-b border-slate-200 flex items-center justify-between gap-2 shrink-0">
+              <div className="min-w-0">
+                <h4 className="text-sm font-extrabold text-slate-900 leading-tight">
+                  🎈 Ucapan Ulang Tahun ({myWishers.length})
+                </h4>
+                <p className="text-[11px] text-slate-500 mt-0.5">
+                  Teman-teman yang mengucapkan selamat untukmu
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setWishersModalOpen(false)}
+                className="w-8 h-8 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold text-sm flex items-center justify-center cursor-pointer shrink-0"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto divide-y divide-slate-100 bg-white">
+              {myWishers.length === 0 ? (
+                <div className="py-10 text-center text-xs text-slate-400">
+                  Belum ada ucapan yang masuk.
+                </div>
+              ) : (
+                myWishers.map((w, idx) => (
+                  <div key={w.id || idx} className="px-5 py-3 flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-slate-900 truncate">{w.sender_nama}</p>
+                      {w.created_at && (
+                        <p className="text-[10px] text-slate-400 mt-0.5">
+                          {new Date(w.created_at).toLocaleTimeString('id-ID', {
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })}{' '}
+                          WIB
+                        </p>
+                      )}
+                    </div>
+                    {w.sender_kelas && (
+                      <span className="px-2 py-0.5 rounded-md bg-slate-100 border border-slate-200 text-slate-700 text-[10px] font-extrabold shrink-0">
+                        {w.sender_kelas}
+                      </span>
+                    )}
+                  </div>
+                ))
+              )}
+            </div>
+
+            <div className="p-3.5 bg-slate-50 border-t border-slate-200 shrink-0">
+              <button
+                type="button"
+                onClick={() => setWishersModalOpen(false)}
+                style={{ backgroundColor: '#1A1A2E', color: '#F9F7F7' }}
+                className="w-full py-2.5 rounded-xl text-xs font-bold hover:opacity-90 cursor-pointer"
+              >
+                Tutup
+              </button>
             </div>
           </div>
         </div>,
