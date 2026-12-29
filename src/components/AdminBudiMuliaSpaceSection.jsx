@@ -40,7 +40,29 @@ export default function AdminBudiMuliaSpaceSection({ activeTa, students = [] }) 
 
   // School Wrapped stats
   const [schoolStatsLoading, setSchoolStatsLoading] = useState(false)
+  const [schoolStatsProgress, setSchoolStatsProgress] = useState(0)
   const [schoolStats, setSchoolStats] = useState(null)
+
+  // Deduplikasi siswa per NISN dengan prioritas Tahun Ajaran aktif (agar kelas selalu sesuai TA aktif, bukan TA lama)
+  const dedupedStudents = useMemo(() => {
+    const taId = activeTa?.id || null
+    const bestByNisn = new Map()
+    ;(students || []).forEach(s => {
+      const nisn = String(s?.nisn || '').trim()
+      if (!nisn) return
+      const score =
+        (taId && s.tahun_ajaran_id === taId ? 4 : 0) +
+        (s.is_aktif ? 2 : 0) +
+        (s.kelas && s.kelas !== '-' ? 1 : 0)
+      const prev = bestByNisn.get(nisn)
+      if (!prev || score > prev.score) {
+        bestByNisn.set(nisn, { score, student: s })
+      }
+    })
+    return Array.from(bestByNisn.values())
+      .map(v => v.student)
+      .sort((a, b) => String(a.nama_lengkap || a.nama || '').localeCompare(String(b.nama_lengkap || b.nama || '')))
+  }, [students, activeTa?.id])
 
   // Preview Siswa Wrapped
   const [previewSearch, setPreviewSearch] = useState('')
@@ -197,34 +219,78 @@ export default function AdminBudiMuliaSpaceSection({ activeTa, students = [] }) 
     }
   }
 
-  // Hitung Rekap "School Wrapped" 1 Sekolah
+  // Hitung Rekap "School Wrapped" 1 Sekolah (seluruh hari dalam TA aktif, tanpa batas 15.000 baris)
   const fetchSchoolWrapped = useCallback(async () => {
     setSchoolStatsLoading(true)
+    setSchoolStatsProgress(0)
     try {
       const taId = activeTa?.id || null
 
-      // Bangun lookup nama/kelas siswa dari prop students
+      // Bangun lookup nama/kelas siswa dari daftar yang sudah diprioritaskan untuk TA aktif
       const studentMap = new Map()
-      ;(students || []).forEach(s => {
-        if (s?.nisn) studentMap.set(String(s.nisn), { nama: s.nama_lengkap || s.nama || s.nisn, kelas: s.kelas || '-' })
+      dedupedStudents.forEach(s => {
+        const nisn = String(s?.nisn || '').trim()
+        if (nisn) studentMap.set(nisn, { nama: s.nama_lengkap || s.nama || nisn, kelas: s.kelas || '-' })
       })
 
-      // Ambil presensi masuk TA aktif (paginated ringan maks 15.000 baris)
-      let allPresensi = []
-      let offset = 0
+      // 1. Hitung total baris presensi MASUK pada TA aktif agar bisa dimuat penuh secara paralel
+      let countQuery = supabase
+        .from('presensi_harian')
+        .select('id', { count: 'exact', head: true })
+        .or('tipe.eq.masuk,tipe.is.null')
+      if (taId) countQuery = countQuery.eq('tahun_ajaran_id', taId)
+      const { count: totalRowsCount } = await countQuery
+
+      // 2. Muat seluruh halaman presensi MASUK secara paralel (6 batch bersamaan, urutan deterministik tanggal+id)
       const pageSize = 1000
-      while (offset < 15000) {
-        let q = supabase
-          .from('presensi_harian')
-          .select('siswa_nisn, tanggal, status, waktu, tipe, kelas')
-          .order('tanggal', { ascending: true })
-          .range(offset, offset + pageSize - 1)
-        if (taId) q = q.eq('tahun_ajaran_id', taId)
-        const { data, error } = await q
-        if (error || !data || data.length === 0) break
-        allPresensi = allPresensi.concat(data)
-        if (data.length < pageSize) break
-        offset += pageSize
+      const totalPages = totalRowsCount ? Math.ceil(totalRowsCount / pageSize) : 0
+      const allPresensi = []
+
+      if (totalPages > 0) {
+        const concurrency = 6
+        let completedPages = 0
+        for (let startPage = 0; startPage < totalPages; startPage += concurrency) {
+          const endPage = Math.min(totalPages, startPage + concurrency)
+          const batchPromises = []
+          for (let page = startPage; page < endPage; page++) {
+            const from = page * pageSize
+            let q = supabase
+              .from('presensi_harian')
+              .select('siswa_nisn, tanggal, status, waktu, kelas')
+              .or('tipe.eq.masuk,tipe.is.null')
+              .order('tanggal', { ascending: true })
+              .order('id', { ascending: true })
+              .range(from, from + pageSize - 1)
+            if (taId) q = q.eq('tahun_ajaran_id', taId)
+            batchPromises.push(q)
+          }
+          const results = await Promise.all(batchPromises)
+          results.forEach(({ data }) => {
+            if (Array.isArray(data) && data.length > 0) {
+              for (let i = 0; i < data.length; i++) allPresensi.push(data[i])
+            }
+          })
+          completedPages = endPage
+          setSchoolStatsProgress(Math.round((completedPages / totalPages) * 90))
+        }
+      } else {
+        // Fallback jika count header tidak tersedia: muat bertahap sampai habis
+        let offset = 0
+        while (true) {
+          let q = supabase
+            .from('presensi_harian')
+            .select('siswa_nisn, tanggal, status, waktu, kelas')
+            .or('tipe.eq.masuk,tipe.is.null')
+            .order('tanggal', { ascending: true })
+            .order('id', { ascending: true })
+            .range(offset, offset + pageSize - 1)
+          if (taId) q = q.eq('tahun_ajaran_id', taId)
+          const { data, error } = await q
+          if (error || !data || data.length === 0) break
+          for (let i = 0; i < data.length; i++) allPresensi.push(data[i])
+          if (data.length < pageSize) break
+          offset += pageSize
+        }
       }
 
       const [moodRes, nilai100Res, bdayRes] = await Promise.all([
@@ -246,33 +312,32 @@ export default function AdminBudiMuliaSpaceSection({ activeTa, students = [] }) 
           .catch(() => ({ data: [] })),
       ])
 
-      // Kelompokkan presensi per siswa
+      // Kelompokkan presensi per siswa (deduplikasi tanggal dikerjakan oleh computePresensiStreak)
       const perStudent = new Map()
-      let totalMasuk = 0
-      let totalTepatWaktu = 0
-      let earliestSchool = []
+      const earliestSchool = []
 
       allPresensi.forEach(row => {
-        if (row.tipe && row.tipe !== 'masuk') return
-        const sNisn = String(row.siswa_nisn || '')
+        const sNisn = String(row.siswa_nisn || '').trim()
         if (!sNisn) return
         if (!perStudent.has(sNisn)) perStudent.set(sNisn, [])
         perStudent.get(sNisn).push(row)
-        const st = String(row.status || '').toUpperCase()
-        if (st === 'H' || st === 'T') {
-          totalMasuk += 1
-          if (st === 'H') totalTepatWaktu += 1
-        }
       })
 
+      let totalMasuk = 0
+      let totalTepatWaktu = 0
       const leaderboardStreak = []
+
       perStudent.forEach((rows, sNisn) => {
         const stats = computePresensiStreak(rows)
-        const info = studentMap.get(sNisn) || { nama: sNisn, kelas: rows[0]?.kelas || '-' }
+        totalMasuk += stats.totalHadir
+        totalTepatWaktu += stats.totalTepatWaktu
+
+        const fallbackKelas = rows[rows.length - 1]?.kelas || '-'
+        const info = studentMap.get(sNisn) || { nama: sNisn, kelas: fallbackKelas }
         leaderboardStreak.push({
           nisn: sNisn,
           nama: info.nama,
-          kelas: info.kelas,
+          kelas: info.kelas !== '-' ? info.kelas : fallbackKelas,
           longestStreak: stats.longestStreak,
           currentStreak: stats.currentStreak,
           totalHadir: stats.totalHadir,
@@ -282,15 +347,21 @@ export default function AdminBudiMuliaSpaceSection({ activeTa, students = [] }) 
           earliestSchool.push({
             nisn: sNisn,
             nama: info.nama,
-            kelas: info.kelas,
+            kelas: info.kelas !== '-' ? info.kelas : fallbackKelas,
             waktu: stats.earliestCheckin.waktu,
             tanggal: stats.earliestCheckin.tanggal,
           })
         }
       })
 
-      leaderboardStreak.sort((a, b) => b.longestStreak - a.longestStreak || b.totalHadir - a.totalHadir)
-      earliestSchool.sort((a, b) => a.waktu.localeCompare(b.waktu))
+      leaderboardStreak.sort(
+        (a, b) =>
+          b.longestStreak - a.longestStreak ||
+          b.totalHadir - a.totalHadir ||
+          b.earlyBirdCount - a.earlyBirdCount ||
+          a.nama.localeCompare(b.nama)
+      )
+      earliestSchool.sort((a, b) => a.waktu.localeCompare(b.waktu) || a.tanggal.localeCompare(b.tanggal))
 
       const moodCounts = { semangat: 0, santai: 0, capek: 0, butuh_cerita: 0 }
       const moodRows = moodRes?.data || []
@@ -298,6 +369,7 @@ export default function AdminBudiMuliaSpaceSection({ activeTa, students = [] }) 
         if (moodCounts[m.mood] !== undefined) moodCounts[m.mood] += 1
       })
 
+      setSchoolStatsProgress(100)
       setSchoolStats({
         totalMasuk,
         onTimePct: totalMasuk > 0 ? Math.round((totalTepatWaktu / totalMasuk) * 100) : 0,
@@ -311,7 +383,7 @@ export default function AdminBudiMuliaSpaceSection({ activeTa, students = [] }) 
     } finally {
       setSchoolStatsLoading(false)
     }
-  }, [activeTa?.id, students, todayWib])
+  }, [activeTa?.id, dedupedStudents, todayWib])
 
   useEffect(() => {
     if (activeTab === 'school_wrapped' && !schoolStats) {
@@ -334,11 +406,13 @@ export default function AdminBudiMuliaSpaceSection({ activeTa, students = [] }) 
               .select('tanggal, status, waktu, tipe, selfie_url')
               .eq('siswa_nisn', sNisn)
               .eq('tahun_ajaran_id', taId)
+              .or('tipe.eq.masuk,tipe.is.null')
               .order('tanggal', { ascending: true })
           : supabase
               .from('presensi_harian')
               .select('tanggal, status, waktu, tipe, selfie_url')
               .eq('siswa_nisn', sNisn)
+              .or('tipe.eq.masuk,tipe.is.null')
               .order('tanggal', { ascending: true })
         ).then(r => r).catch(() => ({ data: [] })),
 
@@ -451,9 +525,8 @@ export default function AdminBudiMuliaSpaceSection({ activeTa, students = [] }) 
 
   const filteredStudents = useMemo(() => {
     const q = previewSearch.trim().toLowerCase()
-    const list = (students || []).filter(s => s?.nisn)
-    if (!q) return list.slice(0, 40)
-    return list
+    if (!q) return dedupedStudents.slice(0, 40)
+    return dedupedStudents
       .filter(
         s =>
           String(s.nama_lengkap || '').toLowerCase().includes(q) ||
@@ -461,7 +534,7 @@ export default function AdminBudiMuliaSpaceSection({ activeTa, students = [] }) 
           String(s.nisn || '').toLowerCase().includes(q)
       )
       .slice(0, 50)
-  }, [students, previewSearch])
+  }, [dedupedStudents, previewSearch])
 
   const renderToggle = (checked, onChange, disabled = false) => (
     <button
@@ -763,13 +836,16 @@ export default function AdminBudiMuliaSpaceSection({ activeTa, students = [] }) 
               onClick={fetchSchoolWrapped}
               className="px-3 py-1.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-xs font-bold cursor-pointer"
             >
-              {schoolStatsLoading ? 'Menghitung...' : 'Refresh Statistik'}
+              {schoolStatsLoading ? `Menghitung (${schoolStatsProgress}%)...` : 'Refresh Statistik'}
             </button>
           </div>
 
           {schoolStatsLoading || !schoolStats ? (
-            <div className="py-16 flex justify-center">
+            <div className="py-16 flex flex-col items-center justify-center gap-3">
               <div className="w-7 h-7 border-3 border-slate-200 border-t-slate-900 rounded-full animate-spin" />
+              <p className="text-xs font-bold text-slate-500">
+                Menghitung seluruh data presensi tahun ajaran ({schoolStatsProgress}%)...
+              </p>
             </div>
           ) : (
             <>

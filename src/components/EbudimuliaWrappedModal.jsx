@@ -3,6 +3,20 @@ import { createPortal } from 'react-dom'
 import { Capacitor } from '@capacitor/core'
 import { MOOD_BY_ID } from '../utils/zonaSeruUtils'
 import { downloadFile } from '../utils/fileDownloader'
+import {
+  PAL,
+  computePersona,
+  drawWrappedPoster,
+  loadImage,
+  loadSelfieFrames,
+  pickSupportedVideoMime,
+  renderWrappedReel,
+} from '../utils/wrappedArt'
+
+const SLIDE_DURATION_MS = 5800
+const TOTAL_SLIDES = 6
+const STICKER_BG_CYCLE = [PAL.cream, PAL.yellow, PAL.sky, PAL.orange, PAL.violet, PAL.lime]
+const MONTH_BG_CYCLE = [PAL.lime, PAL.sky, PAL.orange, PAL.violet, PAL.yellow, PAL.coral]
 
 function formatShortDate(dateStr) {
   if (!dateStr) return '-'
@@ -17,198 +31,80 @@ function formatShortDate(dateStr) {
   }
 }
 
-async function loadImageForCanvas(url) {
-  try {
-    const res = await fetch(url, { mode: 'cors' })
-    if (!res.ok) return null
-    const blob = await res.blob()
-    const objUrl = URL.createObjectURL(blob)
-    return await new Promise((resolve) => {
-      const img = new Image()
-      img.onload = () => {
-        URL.revokeObjectURL(objUrl)
-        resolve(img)
-      }
-      img.onerror = () => {
-        URL.revokeObjectURL(objUrl)
-        resolve(null)
-      }
-      img.src = objUrl
-    })
-  } catch {
-    return await new Promise((resolve) => {
-      const img = new Image()
-      img.crossOrigin = 'anonymous'
-      img.onload = () => resolve(img)
-      img.onerror = () => resolve(null)
-      img.src = url
-    })
-  }
-}
-
-function drawRoundedRect(ctx, x, y, w, h, r) {
-  const rad = Math.min(r, w / 2, h / 2)
-  ctx.beginPath()
-  ctx.moveTo(x + rad, y)
-  ctx.lineTo(x + w - rad, y)
-  ctx.quadraticCurveTo(x + w, y, x + w, y + rad)
-  ctx.lineTo(x + w, y + h - rad)
-  ctx.quadraticCurveTo(x + w, y + h, x + w - rad, y + h)
-  ctx.lineTo(x + rad, y + h)
-  ctx.quadraticCurveTo(x, y + h, x, y + h - rad)
-  ctx.lineTo(x, y + rad)
-  ctx.quadraticCurveTo(x, y, x + rad, y)
-  ctx.closePath()
-}
-
-function drawCoverImage(ctx, img, dx, dy, dWidth, dHeight) {
-  const sRatio = img.width / img.height
-  const dRatio = dWidth / dHeight
-  let sx = 0
-  let sy = 0
-  let sWidth = img.width
-  let sHeight = img.height
-  if (sRatio > dRatio) {
-    sWidth = img.height * dRatio
-    sx = (img.width - sWidth) / 2
-  } else {
-    sHeight = img.width / dRatio
-    sy = (img.height - sHeight) / 2
-  }
-  ctx.drawImage(img, sx, sy, sWidth, sHeight, dx, dy, dWidth, dHeight)
-}
-
-/**
- * Bungkus teks berdasarkan batas kata (TIDAK PERNAH memotong kata di tengah!)
- */
-function wrapWords(ctx, text, maxWidth, maxLines = 2) {
-  const words = String(text || '').trim().split(/\s+/).filter(Boolean)
-  if (words.length === 0) return ['']
-  const lines = []
-  let current = words[0]
-  for (let i = 1; i < words.length; i++) {
-    const candidate = `${current} ${words[i]}`
-    if (ctx.measureText(candidate).width <= maxWidth) {
-      current = candidate
-    } else {
-      lines.push(current)
-      current = words[i]
-      if (lines.length === maxLines - 1) {
-        // Sisa kata masuk ke baris terakhir (di-ellipsis rapi kalau masih kepanjangan)
-        const rest = words.slice(i).join(' ')
-        let trimmed = rest
-        while (trimmed.length > 3 && ctx.measureText(`${trimmed}…`).width > maxWidth) {
-          trimmed = trimmed.slice(0, -1).trimEnd()
-        }
-        lines.push(trimmed === rest ? rest : `${trimmed}…`)
-        return lines
+/** Hitung naik angka yang mulus menggunakan window.requestAnimationFrame */
+function useCountUp(target, triggerKey, duration = 850) {
+  const [val, setVal] = useState(0)
+  useEffect(() => {
+    const end = Number(target) || 0
+    if (end <= 0) {
+      setVal(0)
+      return
+    }
+    let rafId = null
+    const startAt = Date.now()
+    const step = () => {
+      const elapsed = Date.now() - startAt
+      const p = Math.min(1, elapsed / duration)
+      const eased = 1 - Math.pow(1 - p, 3)
+      setVal(Math.round(end * eased))
+      if (p < 1) {
+        rafId = window.requestAnimationFrame(step)
       }
     }
-  }
-  lines.push(current)
-  return lines
-}
-
-/**
- * Hitung julukan (Persona) unik bergaya Spotify Wrapped berdasarkan pencapaian riil siswa
- */
-function computeWrappedPersona({ streakStats, totalPositifPoin, nilai100Count, approvedMotivasiCount }) {
-  const longest = streakStats?.longestStreak || 0
-  const early = streakStats?.earlyBirdCount || 0
-  const totalHadir = streakStats?.totalHadir || 0
-  const pctTepat = totalHadir > 0 ? Math.round(((streakStats?.totalTepatWaktu || 0) / totalHadir) * 100) : 0
-
-  if (longest >= 30 && early >= 5) {
-    return { title: 'LEGENDA SUBUH', tag: 'ULTRA DISIPLIN', sub: 'Selalu datang lebih pagi dari bel sekolah!', color: '#7AE582', fg: '#0F172A' }
-  }
-  if (nilai100Count >= 5) {
-    return { title: 'MESIN NILAI 100', tag: 'OTAK ENCER', sub: 'Koleksi nilai sempurna yang bikin kagum!', color: '#FF9248', fg: '#0F172A' }
-  }
-  if (totalPositifPoin >= 40) {
-    return { title: 'BINTANG PRESTASI', tag: 'PANUTAN SEKOLAH', sub: 'Aktif berprestasi dan bawa nama baik sekolah!', color: '#7CD4FD', fg: '#0F172A' }
-  }
-  if (longest >= 15 || (totalHadir >= 10 && pctTepat >= 95)) {
-    return { title: 'PEJUANG PAGI', tag: 'ANTI TELAT', sub: 'Konsisten hadir tepat waktu setiap hari!', color: '#7AE582', fg: '#0F172A' }
-  }
-  if (approvedMotivasiCount >= 1) {
-    return { title: 'SANG INSPIRATOR', tag: 'PENULIS KEREN', sub: 'Kata-katamu menyemangati satu sekolah!', color: '#E94560', fg: '#F9F7F7' }
-  }
-  return { title: 'BINTANG BUDI MULIA', tag: 'CERDAS BERKUALITAS', sub: 'Terus melangkah & cetak rekor terbaikmu!', color: '#7AE582', fg: '#0F172A' }
-}
-
-/**
- * Latar belakang grafis editorial (geometris bold modern, zero blur/glossy)
- */
-function drawEditorialBackdrop(ctx, W, H, taLabel) {
-  // Base deep ink
-  ctx.fillStyle = '#0D1326'
-  ctx.fillRect(0, 0, W, H)
-
-  // Subtle dot-matrix grid pattern
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.045)'
-  for (let gx = 48; gx < W; gx += 48) {
-    for (let gy = 48; gy < H; gy += 48) {
-      ctx.beginPath()
-      ctx.arc(gx, gy, 2.2, 0, Math.PI * 2)
-      ctx.fill()
+    rafId = window.requestAnimationFrame(step)
+    return () => {
+      if (rafId) window.cancelAnimationFrame(rafId)
     }
-  }
-
-  // Bold geometric rings & color blocks (Spotify Wrapped / Bauhaus vibe)
-  ctx.save()
-  ctx.strokeStyle = 'rgba(122, 229, 130, 0.16)'
-  ctx.lineWidth = 42
-  ctx.beginPath()
-  ctx.arc(W - 40, 140, 290, 0, Math.PI * 2)
-  ctx.stroke()
-
-  ctx.strokeStyle = 'rgba(124, 212, 253, 0.12)'
-  ctx.lineWidth = 28
-  ctx.beginPath()
-  ctx.arc(70, H - 180, 250, 0, Math.PI * 2)
-  ctx.stroke()
-
-  // Diagonal solid accent ribbon di kanan atas
-  ctx.fillStyle = '#E94560'
-  ctx.beginPath()
-  ctx.moveTo(W - 220, 0)
-  ctx.lineTo(W, 0)
-  ctx.lineTo(W, 220)
-  ctx.closePath()
-  ctx.fill()
-
-  ctx.fillStyle = '#FF9248'
-  ctx.beginPath()
-  ctx.moveTo(W - 115, 0)
-  ctx.lineTo(W, 0)
-  ctx.lineTo(W, 115)
-  ctx.closePath()
-  ctx.fill()
-
-  // Oversized watermark year on side
-  ctx.translate(W - 56, H * 0.52)
-  ctx.rotate(-Math.PI / 2)
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.04)'
-  ctx.font = '900 130px system-ui, -apple-system, sans-serif'
-  ctx.textAlign = 'center'
-  ctx.fillText(String(taLabel || '2026/2027').toUpperCase(), 0, 0)
-  ctx.restore()
+  }, [target, triggerKey, duration])
+  return val
 }
 
-function pickSupportedVideoMime() {
-  const RecorderCtor = typeof window !== 'undefined' ? window.MediaRecorder : null
-  if (!RecorderCtor) return ''
-  const candidates = [
-    'video/mp4;codecs=avc1.42E01E',
-    'video/mp4',
-    'video/webm;codecs=vp9',
-    'video/webm;codecs=vp8',
-    'video/webm',
-  ]
-  for (const mime of candidates) {
-    if (RecorderCtor.isTypeSupported(mime)) return mime
+/** Ornamen bintang geometris flat solid (SVG murni, tanpa blur/gradient) */
+function StarburstSvg({ points = 8, color = PAL.yellow, size = 84, className = '' }) {
+  const cx = 50
+  const cy = 50
+  const ro = 48
+  const ri = 22
+  const pts = []
+  for (let i = 0; i < points * 2; i++) {
+    const r = i % 2 === 0 ? ro : ri
+    const a = (Math.PI * i) / points - Math.PI / 2
+    pts.push(`${(cx + Math.cos(a) * r).toFixed(1)},${(cy + Math.sin(a) * r).toFixed(1)}`)
   }
-  return ''
+  return (
+    <svg width={size} height={size} viewBox="0 0 100 100" className={className} aria-hidden="true">
+      <polygon points={pts.join(' ')} fill={color} />
+    </svg>
+  )
+}
+
+/** Garis zigzag grafis flat solid */
+function ZigzagSvg({ color = PAL.coral, width = 128, className = '' }) {
+  return (
+    <svg width={width} height="22" viewBox="0 0 128 22" fill="none" className={className} aria-hidden="true">
+      <polyline
+        points="4,18 20,4 36,18 52,4 68,18 84,4 100,18 116,4 124,11"
+        stroke={color}
+        strokeWidth="6"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  )
+}
+
+/** Latar titik halus berbasis SVG pattern (100% solid flat, zero gradient) */
+function DotGridSvg({ color = 'rgba(13,19,38,0.09)', id = 'bm-dots' }) {
+  return (
+    <svg className="absolute inset-0 w-full h-full pointer-events-none" aria-hidden="true">
+      <defs>
+        <pattern id={id} width="24" height="24" patternUnits="userSpaceOnUse">
+          <circle cx="12" cy="12" r="1.5" fill={color} />
+        </pattern>
+      </defs>
+      <rect width="100%" height="100%" fill={`url(#${id})`} />
+    </svg>
+  )
 }
 
 export default function EbudimuliaWrappedModal({
@@ -220,13 +116,15 @@ export default function EbudimuliaWrappedModal({
   allowVideo = true,
 }) {
   const [slideIdx, setSlideIdx] = useState(0)
+  const [isPaused, setIsPaused] = useState(false)
+  const [slideProgress, setSlideProgress] = useState(0)
 
-  // Live Timelapse Player state (Slide 5)
+  // Live Polaroid Timelapse Preview (Slide 5)
   const [playerPlaying, setPlayerPlaying] = useState(true)
   const [playerIdx, setPlayerIdx] = useState(0)
-  const [playerSpeed, setPlayerSpeed] = useState(280)
+  const [playerSpeed, setPlayerSpeed] = useState(260)
 
-  // Client-side Video Render state
+  // Client-side Animated Reel & Poster Export State
   const [renderingVideo, setRenderingVideo] = useState(false)
   const [renderStatus, setRenderStatus] = useState('')
   const [renderProgress, setRenderProgress] = useState(0)
@@ -235,25 +133,30 @@ export default function EbudimuliaWrappedModal({
   const [savingPoster, setSavingPoster] = useState(false)
 
   const cancelRenderRef = useRef(false)
+  const progressRef = useRef(0)
 
   const selfies = useMemo(() => wrappedData?.streakStats?.selfieEntries || [], [wrappedData])
-  const totalSlides = 5
 
+  // Reset saat modal dibuka/ditutup
   useEffect(() => {
     if (open) {
       setSlideIdx(0)
+      setIsPaused(false)
+      setSlideProgress(0)
+      progressRef.current = 0
       setPlayerIdx(0)
       setPlayerPlaying(true)
       setRenderError('')
     } else {
       cancelRenderRef.current = true
-      if (generatedVideo?.url) {
-        URL.revokeObjectURL(generatedVideo.url)
-        setGeneratedVideo(null)
-      }
+      setGeneratedVideo((prev) => {
+        if (prev?.url) URL.revokeObjectURL(prev.url)
+        return null
+      })
     }
   }, [open])
 
+  // Cleanup blob URL saat unmount
   useEffect(() => {
     return () => {
       cancelRenderRef.current = true
@@ -261,63 +164,175 @@ export default function EbudimuliaWrappedModal({
     }
   }, [generatedVideo])
 
+  // Auto-advance Story progress bar (Slide 0..4; Slide 5 Studio berhenti otomatis)
   useEffect(() => {
-    if (!open || slideIdx !== 4 || !playerPlaying || selfies.length <= 1) return
-    const id = setInterval(() => {
-      setPlayerIdx(prev => (prev + 1) % selfies.length)
-    }, playerSpeed)
-    return () => clearInterval(id)
-  }, [open, slideIdx, playerPlaying, selfies.length, playerSpeed])
+    if (!open) return
+    if (slideIdx >= TOTAL_SLIDES - 1 || isPaused || renderingVideo) return
 
+    let rafId = null
+    let lastTs = Date.now()
+    const tick = () => {
+      const now = Date.now()
+      const dt = now - lastTs
+      lastTs = now
+      const next = progressRef.current + dt / SLIDE_DURATION_MS
+      if (next >= 1) {
+        progressRef.current = 0
+        setSlideProgress(0)
+        setSlideIdx((prev) => Math.min(TOTAL_SLIDES - 1, prev + 1))
+        return
+      }
+      progressRef.current = next
+      setSlideProgress(next)
+      rafId = window.requestAnimationFrame(tick)
+    }
+    rafId = window.requestAnimationFrame(tick)
+    return () => {
+      if (rafId) window.cancelAnimationFrame(rafId)
+    }
+  }, [open, slideIdx, isPaused, renderingVideo])
+
+  // Reset progress ketika berpindah slide secara manual
+  const goToSlide = (nextIdx) => {
+    const bounded = Math.max(0, Math.min(TOTAL_SLIDES - 1, nextIdx))
+    progressRef.current = 0
+    setSlideProgress(0)
+    setSlideIdx(bounded)
+  }
+
+  // Siklus mini polaroid timelapse di Slide 5
+  useEffect(() => {
+    if (!open || slideIdx !== TOTAL_SLIDES - 1 || !playerPlaying || generatedVideo || selfies.length <= 1) return
+    const id = window.setInterval(() => {
+      setPlayerIdx((prev) => (prev + 1) % selfies.length)
+    }, playerSpeed)
+    return () => window.clearInterval(id)
+  }, [open, slideIdx, playerPlaying, generatedVideo, selfies.length, playerSpeed])
+
+  // Navigasi keyboard (Desktop)
   useEffect(() => {
     if (!open) return
     const onKey = (e) => {
       if (e.key === 'Escape' && !renderingVideo) onClose()
-      if (e.key === 'ArrowRight') setSlideIdx(i => Math.min(totalSlides - 1, i + 1))
-      if (e.key === 'ArrowLeft') setSlideIdx(i => Math.max(0, i - 1))
+      if (e.key === 'ArrowRight') goToSlide(slideIdx + 1)
+      if (e.key === 'ArrowLeft') goToSlide(slideIdx - 1)
+      if (e.key === ' ' && slideIdx < TOTAL_SLIDES - 1) {
+        e.preventDefault()
+        setIsPaused((p) => !p)
+      }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [open, renderingVideo, onClose])
+  }, [open, slideIdx, renderingVideo, onClose])
 
-  if (!open || !wrappedData) return null
-
-  const {
-    streakStats,
-    totalPositifPoin,
-    nilai100Count,
-    topMapel,
-    unlockedBadges,
-    topMoodId,
-    moodCount,
-    approvedMotivasiCount,
-    totalMotivasiLikes,
-    schoolMessage,
-    schoolSigner,
-  } = wrappedData
+  // Data terstruktur untuk slide & renderer canvas
+  const streakStats = wrappedData?.streakStats || {
+    currentStreak: 0,
+    longestStreak: 0,
+    totalHadir: 0,
+    totalTepatWaktu: 0,
+    totalTerlambat: 0,
+    earlyBirdCount: 0,
+    earliestCheckin: null,
+    selfieEntries: [],
+  }
+  const totalPositifPoin = wrappedData?.totalPositifPoin || 0
+  const nilai100Count = wrappedData?.nilai100Count || 0
+  const topMapel = wrappedData?.topMapel || null
+  const unlockedBadges = wrappedData?.unlockedBadges || []
+  const topMoodId = wrappedData?.topMoodId || null
+  const moodCount = wrappedData?.moodCount || 0
+  const approvedMotivasiCount = wrappedData?.approvedMotivasiCount || 0
+  const totalMotivasiLikes = wrappedData?.totalMotivasiLikes || 0
+  const schoolMessage = wrappedData?.schoolMessage || ''
+  const schoolSigner = wrappedData?.schoolSigner || 'SMP Budi Mulia Jakarta'
 
   const nama = studentData?.nama_lengkap || studentData?.nama || 'Siswa'
+  const firstName = String(nama).trim().split(/\s+/)[0] || 'Sobat'
   const kelas = studentData?.kelas || '-'
   const taNama = activeTa?.nama || studentData?.tahun_ajaran || 'Tahun Ajaran Aktif'
   const topMood = topMoodId ? MOOD_BY_ID[topMoodId] : null
   const onTimePct = streakStats.totalHadir > 0
     ? Math.round((streakStats.totalTepatWaktu / streakStats.totalHadir) * 100)
     : 0
-  const persona = computeWrappedPersona({
+  const hasPointsFocus = totalPositifPoin > 0 || nilai100Count > 0
+
+  const persona = useMemo(
+    () =>
+      computePersona({
+        streakStats,
+        totalPositifPoin,
+        nilai100Count,
+        approvedMotivasiCount,
+      }),
+    [streakStats, totalPositifPoin, nilai100Count, approvedMotivasiCount]
+  )
+
+  // Angka beranimasi (count-up per slide)
+  const animHadir = useCountUp(slideIdx === 1 ? streakStats.totalHadir : 0, `s1-${slideIdx}-${open}`, 900)
+  const animStreak = useCountUp(slideIdx === 2 ? streakStats.longestStreak : 0, `s2-${slideIdx}-${open}`, 900)
+  const animTile1 = useCountUp(
+    slideIdx === 3 ? (hasPointsFocus ? totalPositifPoin : streakStats.earlyBirdCount) : 0,
+    `s3a-${slideIdx}-${open}`,
+    800
+  )
+  const animTile2 = useCountUp(
+    slideIdx === 3 ? (hasPointsFocus ? nilai100Count : onTimePct) : 0,
+    `s3b-${slideIdx}-${open}`,
+    900
+  )
+
+  if (!open || !wrappedData) return null
+
+  const artData = {
+    nama,
+    firstName,
+    kelas,
+    taNama,
     streakStats,
+    onTimePct,
     totalPositifPoin,
     nilai100Count,
+    topMapel,
+    unlockedBadges,
+    topMood,
+    moodCount,
     approvedMotivasiCount,
-  })
+    totalMotivasiLikes,
+    schoolMessage,
+    schoolSigner,
+    persona,
+  }
+
+  // Tema solid pekat per slide (setiap slide punya karakter warna sendiri seperti Spotify Wrapped!)
+  const SLIDE_THEMES = [
+    { bg: PAL.violet, fg: PAL.ink, chipBg: PAL.ink, chipFg: PAL.lime, trackBg: 'rgba(13,19,38,0.18)', fillBg: PAL.ink, dotColor: 'rgba(13,19,38,0.09)' },
+    { bg: PAL.lime, fg: PAL.ink, chipBg: PAL.ink, chipFg: PAL.lime, trackBg: 'rgba(13,19,38,0.18)', fillBg: PAL.ink, dotColor: 'rgba(13,19,38,0.08)' },
+    { bg: PAL.coral, fg: PAL.cream, chipBg: PAL.ink, chipFg: PAL.yellow, trackBg: 'rgba(249,247,247,0.28)', fillBg: PAL.cream, dotColor: 'rgba(13,19,38,0.10)' },
+    { bg: PAL.sky, fg: PAL.ink, chipBg: PAL.ink, chipFg: PAL.sky, trackBg: 'rgba(13,19,38,0.18)', fillBg: PAL.ink, dotColor: 'rgba(13,19,38,0.08)' },
+    {
+      bg: persona.color,
+      fg: persona.fg,
+      chipBg: persona.fg === PAL.ink ? PAL.ink : PAL.cream,
+      chipFg: persona.color,
+      trackBg: persona.fg === PAL.ink ? 'rgba(13,19,38,0.18)' : 'rgba(249,247,247,0.28)',
+      fillBg: persona.fg,
+      dotColor: 'rgba(13,19,38,0.09)',
+    },
+    { bg: PAL.ink, fg: PAL.cream, chipBg: PAL.lime, chipFg: PAL.ink, trackBg: 'rgba(249,247,247,0.22)', fillBg: PAL.lime, dotColor: 'rgba(255,255,255,0.06)' },
+  ]
+  const theme = SLIDE_THEMES[slideIdx] || SLIDE_THEMES[0]
+
+  const safeSlug = String(nama)
+    .replace(/[^a-zA-Z0-9]+/g, '_')
+    .replace(/^_|_$/g, '')
+    .slice(0, 26) || 'Siswa'
 
   const triggerFileDownload = async (blob, filename, shareTitle) => {
-    // Jika berjalan di aplikasi native Android/iOS (Capacitor), gunakan Filesystem + Share Sheet native
     if (Capacitor.isNativePlatform()) {
       await downloadFile(blob, filename, blob.type || 'application/octet-stream')
       return
     }
-
-    // Di Web Mobile (Safari iOS / Chrome Android): coba Web Share API agar bisa langsung Simpan ke Galeri / Kirim ke WA
     try {
       const fileObj = new File([blob], filename, { type: blob.type })
       if (
@@ -332,25 +347,29 @@ export default function EbudimuliaWrappedModal({
     } catch (shareErr) {
       if (shareErr?.name === 'AbortError') return
     }
-
-    // Fallback standar Web (Desktop & semua browser): langsung ter-download
     await downloadFile(blob, filename, blob.type || 'application/octet-stream')
   }
 
-  // ─── Generator Video Timelapse Selfie 100% Client-Side (0 AI API, 0 Server Storage) ───
-  const handleGenerateTimelapseVideo = async () => {
-    if (renderingVideo || selfies.length === 0) return
+  // ── Generator Video Reel Beranimasi (100% Client-Side, 0 AI API, 0 Server Storage) ──
+  const handleGenerateWrappedReel = async () => {
+    if (renderingVideo || !allowVideo) return
     const mimeType = pickSupportedVideoMime()
     if (!mimeType) {
-      setRenderError('Browser di perangkat ini belum mendukung perekaman video langsung. Kamu tetap bisa menonton Timelapse langsung di layar dan menyimpan Kartu Ringkasan PNG.')
+      setRenderError(
+        'Browser di perangkat ini belum mendukung perekaman video langsung. Kamu tetap bisa simpan Poster Kolase Story PNG di bawah!'
+      )
       return
     }
 
     cancelRenderRef.current = false
     setRenderingVideo(true)
     setRenderError('')
-    setRenderProgress(5)
-    setRenderStatus(`Memuat foto selfie presensi (0/${selfies.length})...`)
+    setRenderProgress(4)
+    setRenderStatus(
+      selfies.length > 0
+        ? `Memuat momen selfie presensi (0/${Math.min(selfies.length, 80)})...`
+        : 'Menyiapkan animasi Wrapped Reel...'
+    )
 
     if (generatedVideo?.url) {
       URL.revokeObjectURL(generatedVideo.url)
@@ -358,981 +377,913 @@ export default function EbudimuliaWrappedModal({
     }
 
     try {
-      const maxFrames = 120
-      const sampled = selfies.length <= maxFrames
-        ? selfies
-        : Array.from({ length: maxFrames }, (_, i) => selfies[Math.floor((i * selfies.length) / maxFrames)])
+      const [logo, frames] = await Promise.all([
+        loadImage('/logo.png').catch(() => null),
+        selfies.length > 0
+          ? loadSelfieFrames(selfies, {
+              max: 80,
+              shouldCancel: () => cancelRenderRef.current,
+              onProgress: (done, total) => {
+                setRenderProgress(Math.round(4 + (done / Math.max(1, total)) * 34))
+                setRenderStatus(`Memuat momen selfie (${done}/${total})...`)
+              },
+            })
+          : Promise.resolve([]),
+      ])
 
-      const loadedFrames = []
-      for (let i = 0; i < sampled.length; i++) {
-        if (cancelRenderRef.current) return
-        const entry = sampled[i]
-        const img = await loadImageForCanvas(entry.url)
-        if (img) loadedFrames.push({ ...entry, img })
-        const pct = Math.round(5 + ((i + 1) / sampled.length) * 45)
-        setRenderProgress(pct)
-        setRenderStatus(`Memuat foto selfie (${i + 1}/${sampled.length})...`)
-      }
+      if (cancelRenderRef.current) return
 
-      if (loadedFrames.length === 0) {
-        throw new Error('Tidak ada foto selfie presensi yang bisa dimuat untuk dijadikan video.')
-      }
-
-      const logoImg = await loadImageForCanvas('/logo.png').catch(() => null)
-
-      setRenderStatus('Merekam video Timelapse...')
-      const W = 720
-      const H = 1280
-      const canvas = document.createElement('canvas')
-      canvas.width = W
-      canvas.height = H
-      const ctx = canvas.getContext('2d')
-
-      const stream = canvas.captureStream(30)
-      const RecorderCtor = window.MediaRecorder
-      const recorder = new RecorderCtor(stream, {
+      setRenderStatus('Merekam animasi Wrapped Reel (30fps)...')
+      const result = await renderWrappedReel({
+        data: artData,
+        frames,
+        logo,
         mimeType,
-        videoBitsPerSecond: 2_200_000,
+        shouldCancel: () => cancelRenderRef.current,
+        onProgress: (p) => {
+          const pct = Math.round(38 + p * 60)
+          setRenderProgress(pct)
+          setRenderStatus(`Merekam animasi Wrapped Reel (${pct}%)...`)
+        },
       })
 
-      const chunks = []
-      recorder.ondataavailable = (ev) => {
-        if (ev.data && ev.data.size > 0) chunks.push(ev.data)
-      }
+      if (!result || cancelRenderRef.current) return
 
-      const stoppedPromise = new Promise((resolve) => {
-        recorder.onstop = () => resolve()
+      const url = URL.createObjectURL(result.blob)
+      setGeneratedVideo({
+        url,
+        blob: result.blob,
+        ext: result.ext,
+        frameCount: frames.length,
       })
-
-      const waitMs = (ms) => new Promise(r => setTimeout(r, ms))
-      recorder.start(100)
-
-      // ── 1. INTRO SLIDE (Editorial Bold, 1.4s) ──
-      drawEditorialBackdrop(ctx, W, H, taNama)
-
-      if (logoImg) {
-        ctx.drawImage(logoImg, W / 2 - 44, 300, 88, 88)
-      }
-
-      ctx.fillStyle = '#7AE582'
-      drawRoundedRect(ctx, W / 2 - 170, 418, 340, 48, 24)
-      ctx.fill()
-      ctx.fillStyle = '#0F172A'
-      ctx.font = '900 20px system-ui, -apple-system, sans-serif'
-      ctx.textAlign = 'center'
-      ctx.fillText('eBUDIMULIA WRAPPED', W / 2, 450)
-
-      ctx.fillStyle = '#F9F7F7'
-      ctx.font = '900 50px system-ui, -apple-system, sans-serif'
-      ctx.fillText('Jejak Presensiku', W / 2, 540)
-
-      ctx.fillStyle = '#7CD4FD'
-      ctx.font = '800 32px system-ui, -apple-system, sans-serif'
-      const introNameLines = wrapWords(ctx, nama, W - 120, 2)
-      introNameLines.forEach((ln, idx) => ctx.fillText(ln, W / 2, 616 + idx * 42))
-
-      ctx.fillStyle = '#CBD5E1'
-      ctx.font = '700 24px system-ui, -apple-system, sans-serif'
-      ctx.fillText(`Kelas ${kelas}  •  ${taNama}`, W / 2, 636 + introNameLines.length * 42)
-
-      // Persona pill
-      ctx.fillStyle = persona.color
-      drawRoundedRect(ctx, W / 2 - 180, 748, 360, 56, 18)
-      ctx.fill()
-      ctx.fillStyle = persona.fg
-      ctx.font = '900 24px system-ui, -apple-system, sans-serif'
-      ctx.fillText(`★ ${persona.title}`, W / 2, 784)
-
-      ctx.fillStyle = '#94A3B8'
-      ctx.font = '700 22px system-ui, -apple-system, sans-serif'
-      ctx.fillText(`${loadedFrames.length} Momen Selfie Kehadiran`, W / 2, 864)
-
-      await waitMs(1400)
-
-      // ── 2. FRAME SELFIE HARIAN ──
-      const frameDurationMs = loadedFrames.length > 50 ? 220 : 300
-      for (let i = 0; i < loadedFrames.length; i++) {
-        if (cancelRenderRef.current) {
-          recorder.stop()
-          return
-        }
-        const f = loadedFrames[i]
-        ctx.fillStyle = '#0D1326'
-        ctx.fillRect(0, 0, W, H)
-
-        ctx.save()
-        drawRoundedRect(ctx, 40, 152, W - 80, 872, 36)
-        ctx.clip()
-        drawCoverImage(ctx, f.img, 40, 152, W - 80, 872)
-        ctx.restore()
-
-        ctx.strokeStyle = '#7AE582'
-        ctx.lineWidth = 4
-        drawRoundedRect(ctx, 40, 152, W - 80, 872, 36)
-        ctx.stroke()
-
-        ctx.textAlign = 'left'
-        ctx.fillStyle = '#7AE582'
-        ctx.font = '900 20px system-ui, -apple-system, sans-serif'
-        ctx.fillText('eBUDIMULIA WRAPPED', 46, 78)
-
-        ctx.fillStyle = '#F9F7F7'
-        ctx.font = '800 26px system-ui, -apple-system, sans-serif'
-        const shortHeaderName = wrapWords(ctx, `${nama} (${kelas})`, W - 210, 1)[0]
-        ctx.fillText(shortHeaderName, 46, 118)
-
-        ctx.fillStyle = '#1E293B'
-        drawRoundedRect(ctx, W - 156, 56, 114, 44, 14)
-        ctx.fill()
-        ctx.fillStyle = '#7AE582'
-        ctx.font = '800 20px system-ui, -apple-system, sans-serif'
-        ctx.textAlign = 'center'
-        ctx.fillText(`${i + 1}/${loadedFrames.length}`, W - 99, 85)
-
-        // Footer solid bawah (tanggal & jam)
-        ctx.fillStyle = '#16213E'
-        drawRoundedRect(ctx, 40, 1054, W - 80, 144, 28)
-        ctx.fill()
-
-        ctx.textAlign = 'left'
-        ctx.fillStyle = '#F9F7F7'
-        ctx.font = '900 34px system-ui, -apple-system, sans-serif'
-        ctx.fillText(formatShortDate(f.tanggal), 72, 1114)
-
-        ctx.fillStyle = '#CBD5E1'
-        ctx.font = '700 24px system-ui, -apple-system, sans-serif'
-        ctx.fillText(f.waktu ? `Presensi pukul ${f.waktu} WIB` : 'Tercatat Hadir', 72, 1158)
-
-        const isLate = String(f.status || '').toUpperCase() === 'T'
-        ctx.fillStyle = isLate ? '#FF9248' : '#7AE582'
-        drawRoundedRect(ctx, W - 256, 1094, 184, 58, 16)
-        ctx.fill()
-        ctx.fillStyle = '#0F172A'
-        ctx.font = '900 22px system-ui, -apple-system, sans-serif'
-        ctx.textAlign = 'center'
-        ctx.fillText(isLate ? 'Terlambat' : 'Tepat Waktu', W - 164, 1131)
-
-        const pct = Math.round(50 + ((i + 1) / loadedFrames.length) * 44)
-        setRenderProgress(pct)
-        setRenderStatus(`Merekam video (${i + 1}/${loadedFrames.length})...`)
-        await waitMs(frameDurationMs)
-      }
-
-      // ── 3. OUTRO SLIDE (1.6s) ──
-      drawEditorialBackdrop(ctx, W, H, taNama)
-
-      ctx.textAlign = 'center'
-      ctx.fillStyle = persona.color
-      drawRoundedRect(ctx, W / 2 - 190, 320, 380, 56, 20)
-      ctx.fill()
-      ctx.fillStyle = persona.fg
-      ctx.font = '900 24px system-ui, -apple-system, sans-serif'
-      ctx.fillText(`★ ${persona.title}`, W / 2, 356)
-
-      ctx.fillStyle = '#F9F7F7'
-      ctx.font = '900 40px system-ui, -apple-system, sans-serif'
-      const outroLines = wrapWords(ctx, nama, W - 120, 2)
-      outroLines.forEach((ln, idx) => ctx.fillText(ln, W / 2, 444 + idx * 48))
-
-      const statRows = [
-        ['Total Hadir', `${streakStats.totalHadir} Hari`, '#7AE582'],
-        ['Rekor Streak', `${streakStats.longestStreak} Hari`, '#7CD4FD'],
-        ['Tepat Waktu', `${onTimePct}%`, '#FF9248'],
-      ]
-      statRows.forEach(([lbl, val, acc], idx) => {
-        const y = 556 + idx * 116
-        ctx.fillStyle = '#16213E'
-        drawRoundedRect(ctx, 76, y, W - 152, 92, 24)
-        ctx.fill()
-        ctx.textAlign = 'left'
-        ctx.fillStyle = '#CBD5E1'
-        ctx.font = '700 24px system-ui, -apple-system, sans-serif'
-        ctx.fillText(lbl, 112, y + 55)
-        ctx.textAlign = 'right'
-        ctx.fillStyle = acc
-        ctx.font = '900 32px system-ui, -apple-system, sans-serif'
-        ctx.fillText(val, W - 112, y + 57)
-      })
-
-      ctx.textAlign = 'center'
-      ctx.fillStyle = '#94A3B8'
-      ctx.font = '700 22px system-ui, -apple-system, sans-serif'
-      ctx.fillText(`SMP Budi Mulia Jakarta  •  ${taNama}`, W / 2, 1020)
-
-      setRenderProgress(98)
-      await waitMs(1600)
-
-      recorder.stop()
-      await stoppedPromise
-      stream.getTracks().forEach(t => t.stop())
-
-      const ext = mimeType.includes('mp4') ? 'mp4' : 'webm'
-      const videoBlob = new Blob(chunks, { type: mimeType })
-      const videoUrl = URL.createObjectURL(videoBlob)
-      setGeneratedVideo({ url: videoUrl, blob: videoBlob, ext, count: loadedFrames.length })
       setRenderProgress(100)
-      setRenderStatus('Video siap disimpan!')
+      setRenderStatus('Video Wrapped Reel siap dibagikan!')
     } catch (err) {
-      setRenderError(err?.message || 'Gagal membuat video timelapse.')
+      setRenderError(err?.message || 'Gagal merender Video Wrapped Reel.')
     } finally {
       setRenderingVideo(false)
     }
   }
 
-  // ─── Simpan Poster Ringkasan Wrapped PNG (1080×1920, Gaya Majalah / Spotify Wrapped Bold!) ───
-  const handleDownloadPosterPng = async () => {
+  const handleCancelRender = () => {
+    cancelRenderRef.current = true
+    setRenderingVideo(false)
+    setRenderStatus('')
+    setRenderProgress(0)
+  }
+
+  // ── Export Poster Kolase Story PNG (1080×1920) ──
+  const handleDownloadPoster = async () => {
+    if (savingPoster) return
     setSavingPoster(true)
     try {
-      const W = 1080
-      const H = 1920
-      const canvas = document.createElement('canvas')
-      canvas.width = W
-      canvas.height = H
-      const ctx = canvas.getContext('2d')
-
-      // 1. Latar editorial geometris dinamis
-      drawEditorialBackdrop(ctx, W, H, taNama)
-
-      // Muat logo sekolah + maks. 3 foto selfie pilihan (jika tersedia) untuk sentuhan personal!
-      const [logoImg, ...sampleSelfies] = await Promise.all([
-        loadImageForCanvas('/logo.png').catch(() => null),
-        ...selfies.slice(-3).map(s => loadImageForCanvas(s.url).catch(() => null)),
+      const [logo, ...recentSelfies] = await Promise.all([
+        loadImage('/logo.png').catch(() => null),
+        ...selfies.slice(-2).map((s) => loadImage(s.url).catch(() => null)),
       ])
-      const validThumbs = sampleSelfies.filter(Boolean)
-
-      // 2. Top Brand Header + Tahun Ajaran Pill
-      let headerX = 76
-      if (logoImg) {
-        ctx.fillStyle = '#FFFFFF'
-        drawRoundedRect(ctx, 76, 86, 78, 78, 22)
-        ctx.fill()
-        ctx.drawImage(logoImg, 86, 96, 58, 58)
-        headerX = 174
-      }
-
-      ctx.textAlign = 'left'
-      ctx.fillStyle = '#7AE582'
-      ctx.font = '900 24px system-ui, -apple-system, sans-serif'
-      ctx.fillText('eBUDIMULIA WRAPPED', headerX, 118)
-
-      ctx.fillStyle = '#CBD5E1'
-      ctx.font = '700 24px system-ui, -apple-system, sans-serif'
-      ctx.fillText(`SMP Budi Mulia Jakarta  •  ${taNama}`, headerX, 152)
-
-      // 3. Nama Lengkap Siswa (Auto-wrap berdasarkan kata — TIDAK PERNAH terpotong di tengah!)
-      ctx.fillStyle = '#FFFFFF'
-      const nameFontSize = nama.length > 26 ? 52 : 64
-      ctx.font = `900 ${nameFontSize}px system-ui, -apple-system, sans-serif`
-      const nameLines = wrapWords(ctx, nama, W - 180, 2)
-      let cursorY = 258
-      nameLines.forEach((line) => {
-        ctx.fillText(line, 76, cursorY)
-        cursorY += nameFontSize + 12
-      })
-
-      // Baris Pill Kelas + Persona Stamp!
-      const pillY = cursorY - 12
-      ctx.fillStyle = '#1E293B'
-      drawRoundedRect(ctx, 76, pillY, 178, 52, 16)
-      ctx.fill()
-      ctx.fillStyle = '#F9F7F7'
-      ctx.font = '800 24px system-ui, -apple-system, sans-serif'
-      ctx.textAlign = 'center'
-      ctx.fillText(`KELAS ${kelas}`, 76 + 89, pillY + 34)
-
-      // Persona Stamp Pill (Bold Color!)
-      ctx.font = '900 24px system-ui, -apple-system, sans-serif'
-      const personaText = `★  ${persona.title}`
-      const personaW = Math.min(W - 350, ctx.measureText(personaText).width + 54)
-      ctx.fillStyle = persona.color
-      drawRoundedRect(ctx, 272, pillY, personaW, 52, 16)
-      ctx.fill()
-      ctx.fillStyle = persona.fg
-      ctx.textAlign = 'center'
-      ctx.fillText(personaText, 272 + personaW / 2, pillY + 34)
-
-      // 4. BIG HERO SPOTLIGHT CARD (Electric Lime #7AE582 — Menonjol banget di Story WA!)
-      const heroY = pillY + 86
-      const heroH = 384
-      ctx.fillStyle = '#7AE582'
-      drawRoundedRect(ctx, 76, heroY, W - 152, heroH, 38)
-      ctx.fill()
-
-      // Dekorasi garis miring tegas di pojok kanan kartu Hero
-      ctx.save()
-      drawRoundedRect(ctx, 76, heroY, W - 152, heroH, 38)
-      ctx.clip()
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.08)'
-      ctx.beginPath()
-      ctx.arc(W - 120, heroY + 60, 210, 0, Math.PI * 2)
-      ctx.fill()
-      ctx.beginPath()
-      ctx.arc(W - 40, heroY + 320, 150, 0, Math.PI * 2)
-      ctx.fill()
-      ctx.restore()
-
-      ctx.textAlign = 'left'
-      ctx.fillStyle = '#0F172A'
-      ctx.font = '900 24px system-ui, -apple-system, sans-serif'
-      ctx.fillText('TOTAL KEHADIRAN & DISIPLIN', 118, heroY + 66)
-
-      // Angka Hero Raksasa
-      ctx.font = '900 154px system-ui, -apple-system, sans-serif'
-      const hadirNumStr = String(streakStats.totalHadir)
-      ctx.fillText(hadirNumStr, 114, heroY + 224)
-      const numW = ctx.measureText(hadirNumStr).width
-      ctx.font = '900 44px system-ui, -apple-system, sans-serif'
-      ctx.fillText('HARI', 132 + numW, heroY + 188)
-      ctx.font = '800 28px system-ui, -apple-system, sans-serif'
-      ctx.fillText(`${onTimePct}% tepat waktu`, 132 + numW, heroY + 226)
-
-      // 2 Highlight Dark Pills di bagian bawah Hero Card
-      const subPillY = heroY + 278
-      ctx.fillStyle = '#0F172A'
-      drawRoundedRect(ctx, 116, subPillY, 396, 66, 20)
-      ctx.fill()
-      ctx.fillStyle = '#7AE582'
-      ctx.font = '800 25px system-ui, -apple-system, sans-serif'
-      ctx.fillText(`🔥  Rekor Streak: ${streakStats.longestStreak} Hari`, 144, subPillY + 42)
-
-      ctx.fillStyle = '#0F172A'
-      drawRoundedRect(ctx, 530, subPillY, 430, 66, 20)
-      ctx.fill()
-      ctx.fillStyle = '#7CD4FD'
-      ctx.font = '800 25px system-ui, -apple-system, sans-serif'
-      const earlyLabel = streakStats.earliestCheckin
-        ? `🌅  Terpagi: ${streakStats.earliestCheckin.waktu} WIB`
-        : `🌅  Early Bird: ${streakStats.earlyBirdCount}×`
-      ctx.fillText(earlyLabel, 558, subPillY + 42)
-
-      // 5. ASYMMETRIC COLOR-BLOCK BENTO ROW (Vibrant Sky Blue & Coral Orange — Tidak ada kartu "Belum ada" yang sedih!)
-      const bentoY = heroY + heroH + 34
-      const bentoH = 266
-      const leftCardW = 446
-      const rightCardW = 446
-
-      // Kartu Kiri: Sky Blue (#7CD4FD) -> Poin Positif ATAU Early Bird
-      const showPointsFocus = totalPositifPoin > 0 || nilai100Count > 0
-      ctx.fillStyle = '#7CD4FD'
-      drawRoundedRect(ctx, 76, bentoY, leftCardW, bentoH, 34)
-      ctx.fill()
-      ctx.fillStyle = '#0F172A'
-      ctx.textAlign = 'left'
-      ctx.font = '900 22px system-ui, -apple-system, sans-serif'
-      ctx.fillText(showPointsFocus ? 'POIN POSITIF' : 'PEJUANG PAGI', 112, bentoY + 60)
-
-      ctx.font = '900 84px system-ui, -apple-system, sans-serif'
-      ctx.fillText(showPointsFocus ? `+${totalPositifPoin}` : `${streakStats.earlyBirdCount}×`, 112, bentoY + 160)
-
-      ctx.font = '800 25px system-ui, -apple-system, sans-serif'
-      ctx.fillText(
-        showPointsFocus ? `${nilai100Count}× nilai 100 asesmen` : 'Datang sebelum 06:40 WIB',
-        112,
-        bentoY + 218
-      )
-
-      // Kartu Kanan: Coral Orange (#FF9248) -> Mapel Terkuat (kalau ada) ATAU Streak Aktif
-      ctx.fillStyle = '#FF9248'
-      drawRoundedRect(ctx, 76 + leftCardW + 36, bentoY, rightCardW, bentoH, 34)
-      ctx.fill()
-      ctx.fillStyle = '#0F172A'
-      const rx = 76 + leftCardW + 36 + 36
-      ctx.font = '900 22px system-ui, -apple-system, sans-serif'
-      ctx.fillText(topMapel ? 'MAPEL TERKUAT' : 'STREAK AKTIF', rx, bentoY + 60)
-
-      if (topMapel) {
-        ctx.font = '900 44px system-ui, -apple-system, sans-serif'
-        const mapelLines = wrapWords(ctx, topMapel.nama, rightCardW - 72, 2)
-        mapelLines.forEach((ln, i) => ctx.fillText(ln, rx, bentoY + 124 + i * 48))
-        ctx.font = '800 25px system-ui, -apple-system, sans-serif'
-        ctx.fillText(`Rata-rata ${topMapel.avg}`, rx, bentoY + 226)
-      } else {
-        ctx.font = '900 84px system-ui, -apple-system, sans-serif'
-        ctx.fillText(`${streakStats.currentStreak}`, rx, bentoY + 160)
-        ctx.font = '800 25px system-ui, -apple-system, sans-serif'
-        ctx.fillText('Hari tepat waktu beruntun', rx, bentoY + 218)
-      }
-
-      // 6. KARTU LENCANA (Pill-Tag Flow Wrapping — TIDAK PERNAH memotong kata seperti "E / arly Bird"!)
-      const badgeBoxY = bentoY + bentoH + 34
-      const badgeBoxH = 278
-      ctx.fillStyle = '#16213E'
-      drawRoundedRect(ctx, 76, badgeBoxY, W - 152, badgeBoxH, 34)
-      ctx.fill()
-      ctx.strokeStyle = 'rgba(255,255,255,0.1)'
-      ctx.lineWidth = 2
-      drawRoundedRect(ctx, 76, badgeBoxY, W - 152, badgeBoxH, 34)
-      ctx.stroke()
-
-      ctx.textAlign = 'left'
-      ctx.fillStyle = '#94A3B8'
-      ctx.font = '900 22px system-ui, -apple-system, sans-serif'
-      ctx.fillText(`KOLEKSI LENCANA TERBUKA  (${unlockedBadges.length}/6)`, 114, badgeBoxY + 58)
-
-      if (unlockedBadges.length === 0) {
-        ctx.fillStyle = '#E2E8F0'
-        ctx.font = '700 28px system-ui, -apple-system, sans-serif'
-        ctx.fillText('Terus semangat hadir & berprestasi untuk buka lencanamu!', 114, badgeBoxY + 146)
-      } else {
-        let px = 114
-        let py = badgeBoxY + 92
-        const maxRowX = W - 114
-        const pillColors = ['#7AE582', '#7CD4FD', '#FF9248', '#E94560', '#F9F7F7', '#7AE582']
-        const pillFgs = ['#0F172A', '#0F172A', '#0F172A', '#F9F7F7', '#0F172A', '#0F172A']
-
-        ctx.font = '800 24px system-ui, -apple-system, sans-serif'
-        unlockedBadges.forEach((b, idx) => {
-          const label = `${b.icon} ${b.name}`
-          const pillW = Math.ceil(ctx.measureText(label).width) + 38
-          if (px + pillW > maxRowX) {
-            px = 114
-            py += 72
-          }
-          ctx.fillStyle = pillColors[idx % pillColors.length]
-          drawRoundedRect(ctx, px, py, pillW, 54, 18)
-          ctx.fill()
-
-          ctx.fillStyle = pillFgs[idx % pillFgs.length]
-          ctx.textAlign = 'center'
-          ctx.fillText(label, px + pillW / 2, py + 35)
-          ctx.textAlign = 'left'
-          px += pillW + 14
-        })
-      }
-
-      // 7. KARTU BAWAH: JEJAK MOOD & MOTIVASI + MINI POLAROID SELFIE (jika ada!)
-      const bottomBoxY = badgeBoxY + badgeBoxH + 34
-      const bottomBoxH = 264
-      ctx.fillStyle = '#0F3460'
-      drawRoundedRect(ctx, 76, bottomBoxY, W - 152, bottomBoxH, 34)
-      ctx.fill()
-
-      const hasThumbs = validThumbs.length > 0
-      const textRightLimit = hasThumbs ? 620 : W - 152
-
-      ctx.textAlign = 'left'
-      ctx.fillStyle = '#7CD4FD'
-      ctx.font = '900 22px system-ui, -apple-system, sans-serif'
-      ctx.fillText('WARNA HARIMU', 114, bottomBoxY + 58)
-
-      ctx.fillStyle = '#FFFFFF'
-      ctx.font = '800 32px system-ui, -apple-system, sans-serif'
-      const moodLine = topMood
-        ? `${topMood.emoji}  ${topMood.label}`
-        : persona.sub
-      const wrappedMood = wrapWords(ctx, moodLine, textRightLimit - 114, 2)
-      wrappedMood.forEach((ln, idx) => ctx.fillText(ln, 114, bottomBoxY + 114 + idx * 42))
-
-      ctx.fillStyle = '#CBD5E1'
-      ctx.font = '700 24px system-ui, -apple-system, sans-serif'
-      const secondLine = topMood
-        ? `Mood tersering (${moodCount}× check-in)`
-        : `Julukan: ${persona.tag}`
-      ctx.fillText(secondLine, 114, bottomBoxY + 194)
-
-      ctx.fillStyle = '#7AE582'
-      ctx.font = '800 24px system-ui, -apple-system, sans-serif'
-      ctx.fillText(
-        approvedMotivasiCount > 0
-          ? `✍️ ${approvedMotivasiCount} motivasi tayang  •  ♥ ${totalMotivasiLikes}`
-          : `📸 ${selfies.length} momen selfie presensi`,
-        114,
-        bottomBoxY + 232
-      )
-
-      // Mini Polaroid Selfie Strip di kanan kartu bawah (keren banget di WA Status!)
-      if (hasThumbs) {
-        validThumbs.slice(0, 3).forEach((thumbImg, idx) => {
-          const size = 112
-          const tx = W - 114 - (validThumbs.length - idx) * 102
-          const ty = bottomBoxY + 76 + (idx % 2 === 0 ? -8 : 10)
-          ctx.save()
-          ctx.translate(tx + size / 2, ty + size / 2)
-          ctx.rotate((idx - 1) * 0.08)
-          ctx.fillStyle = '#FFFFFF'
-          drawRoundedRect(ctx, -size / 2 - 6, -size / 2 - 6, size + 12, size + 12, 22)
-          ctx.fill()
-          drawRoundedRect(ctx, -size / 2, -size / 2, size, size, 16)
-          ctx.clip()
-          drawCoverImage(ctx, thumbImg, -size / 2, -size / 2, size, size)
-          ctx.restore()
-        })
-      }
-
-      // 8. Footer Branding Crisp (atau Pesan Khusus Sekolah jika diisi Admin)
-      ctx.textAlign = 'center'
-      if (schoolMessage && schoolMessage.trim()) {
-        ctx.fillStyle = '#7AE582'
-        ctx.font = '800 24px system-ui, -apple-system, sans-serif'
-        const msgLine = wrapWords(ctx, `“${schoolMessage.trim()}”`, W - 160, 1)[0]
-        ctx.fillText(msgLine, W / 2, H - 102)
-
-        ctx.fillStyle = '#94A3B8'
-        ctx.font = '700 22px system-ui, -apple-system, sans-serif'
-        ctx.fillText(`— ${schoolSigner || 'SMP Budi Mulia Jakarta'}  •  eBudiMulia`, W / 2, H - 56)
-      } else {
-        ctx.fillStyle = '#F9F7F7'
-        ctx.font = '800 26px system-ui, -apple-system, sans-serif'
-        ctx.fillText('eBudiMulia  •  Budi Mulia Space', W / 2, H - 96)
-
-        ctx.fillStyle = '#94A3B8'
-        ctx.font = '600 22px system-ui, -apple-system, sans-serif'
-        ctx.fillText('SMP Budi Mulia Jakarta — Cerdas Berkualitas', W / 2, H - 56)
-      }
-
-      const pngBlob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'))
-      if (pngBlob) {
-        await triggerFileDownload(pngBlob, `eBudiMulia-Wrapped-${studentData?.nisn || 'siswa'}.png`, 'eBudiMulia Wrapped Saya')
-      }
+      const selfieImgs = recentSelfies.filter(Boolean)
+      const blob = await drawWrappedPoster({ data: artData, selfieImgs, logo })
+      if (!blob) throw new Error('Gagal membuat gambar poster.')
+      await triggerFileDownload(blob, `eBudiMulia_Wrapped_${safeSlug}.png`, `eBudiMulia Wrapped — ${nama}`)
+    } catch (err) {
+      setRenderError(err?.message || 'Gagal menyimpan poster kolase.')
     } finally {
       setSavingPoster(false)
     }
   }
 
-  const activeSelfie = selfies[playerIdx] || null
+  // Tap kiri/kanan seperti Story (khusus Slide 0..4, tidak mengganggu tombol interaktif di Slide 5)
+  const handleStageTap = (e) => {
+    if (slideIdx >= TOTAL_SLIDES - 1) return
+    if (e.target.closest('button, a, video')) return
+    const rect = e.currentTarget.getBoundingClientRect()
+    const relX = (e.clientX - rect.left) / rect.width
+    if (relX < 0.32) {
+      if (slideIdx > 0) goToSlide(slideIdx - 1)
+    } else {
+      goToSlide(slideIdx + 1)
+    }
+  }
+
+  const currentPreviewSelfie = selfies.length > 0 ? selfies[playerIdx % selfies.length] : null
+  const previewMonthIdx = currentPreviewSelfie
+    ? Number(String(currentPreviewSelfie.tanggal || '').slice(5, 7)) || 1
+    : 0
+  const previewMatColor = MONTH_BG_CYCLE[previewMonthIdx % MONTH_BG_CYCLE.length]
+  const personaWords = persona.title.split(' ')
 
   return createPortal(
     <div
-      className="fixed inset-0 h-[100dvh] z-[10000] bg-black/80 px-4 py-5 sm:p-6 flex items-center justify-center animate-fade-in"
-      onClick={e => e.target === e.currentTarget && !renderingVideo && onClose()}
+      className="fixed inset-0 h-[100dvh] z-[10000] bg-slate-950/90 flex items-center justify-center p-3 sm:p-5 overflow-hidden"
+      onClick={(e) => {
+        if (e.target === e.currentTarget && !renderingVideo) onClose()
+      }}
     >
+      {/* Animasi ringan murni transform/opacity — zero blur, zero gradient */}
+      <style>{`
+        @keyframes bmWrapPop {
+          0% { opacity: 0; transform: scale(0.84) translateY(14px); }
+          100% { opacity: 1; transform: scale(1) translateY(0); }
+        }
+        @keyframes bmWrapSlideUp {
+          0% { opacity: 0; transform: translateY(20px); }
+          100% { opacity: 1; transform: translateY(0); }
+        }
+        @keyframes bmWrapSpin {
+          0% { transform: rotate(0deg); }
+          100% { transform: rotate(360deg); }
+        }
+        @keyframes bmWrapFloat {
+          0%, 100% { transform: translateY(0px) rotate(-2deg); }
+          50% { transform: translateY(-7px) rotate(2deg); }
+        }
+        .bm-wrap-pop { animation: bmWrapPop 0.48s cubic-bezier(0.22, 1.25, 0.36, 1) both; }
+        .bm-wrap-up { animation: bmWrapSlideUp 0.45s cubic-bezier(0.22, 1, 0.36, 1) both; }
+        .bm-wrap-spin { animation: bmWrapSpin 18s linear infinite; }
+        .bm-wrap-spin-rev { animation: bmWrapSpin 22s linear infinite reverse; }
+        .bm-wrap-float { animation: bmWrapFloat 2.8s ease-in-out infinite; }
+      `}</style>
+
+      {/* Kartu Story Vertikal (aman di semua layar HP & Desktop) */}
       <div
-        style={{ backgroundColor: '#0D1326', color: '#F9F7F7' }}
-        className="w-[calc(100vw-2rem)] max-w-[390px] max-h-[calc(100dvh-2.5rem)] sm:max-h-[680px] rounded-3xl border border-slate-700 shadow-2xl overflow-hidden flex flex-col relative"
+        style={{ backgroundColor: theme.bg, color: theme.fg }}
+        className="relative w-[calc(100vw-1.5rem)] max-w-[396px] h-[min(748px,calc(100dvh-2rem))] rounded-[30px] overflow-hidden flex flex-col border-2 border-white/15 shadow-2xl transition-colors duration-300 select-none"
       >
-        {/* Top Progress Bars + Close */}
-        <div className="px-4 sm:px-5 pt-4 pb-2 shrink-0 space-y-2.5">
-          <div className="grid grid-cols-5 gap-1.5">
-            {Array.from({ length: totalSlides }, (_, idx) => (
+        {/* Pola titik flat halus */}
+        <DotGridSvg color={theme.dotColor} id={`bm-dots-${slideIdx}`} />
+
+        {/* ── Progress Bar Story di Atas ── */}
+        <div className="relative z-20 px-4 pt-3.5 pb-1.5 flex items-center gap-1.5 shrink-0">
+          {Array.from({ length: TOTAL_SLIDES }).map((_, idx) => {
+            const widthPct =
+              idx < slideIdx ? 100 : idx === slideIdx ? (slideIdx === TOTAL_SLIDES - 1 ? 100 : Math.round(slideProgress * 100)) : 0
+            return (
               <button
                 key={idx}
                 type="button"
-                onClick={() => !renderingVideo && setSlideIdx(idx)}
-                className="h-1.5 rounded-full overflow-hidden bg-white/20 cursor-pointer"
                 aria-label={`Slide ${idx + 1}`}
+                onClick={() => goToSlide(idx)}
+                style={{ backgroundColor: theme.trackBg }}
+                className="flex-1 h-1.5 rounded-full overflow-hidden cursor-pointer"
               >
                 <div
-                  style={{ backgroundColor: idx <= slideIdx ? '#7AE582' : 'transparent' }}
-                  className="h-full w-full transition-colors"
+                  style={{ width: `${widthPct}%`, backgroundColor: theme.fillBg }}
+                  className="h-full rounded-full"
                 />
               </button>
-            ))}
-          </div>
+            )
+          })}
+        </div>
 
-          <div className="flex items-center justify-between gap-2">
-            <span
-              style={{ backgroundColor: '#7AE582', color: '#0F172A' }}
-              className="px-2.5 py-0.5 rounded-lg text-[10px] font-extrabold uppercase tracking-wider"
-            >
-              eBudiMulia Wrapped
-            </span>
+        {/* ── Top Bar: Brand Sticker + Pause + Close ── */}
+        <div className="relative z-20 px-4 pt-1 pb-2 flex items-center justify-between gap-2 shrink-0">
+          <span
+            style={{ backgroundColor: theme.chipBg, color: theme.chipFg }}
+            className="px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-wider -rotate-1 inline-block"
+          >
+            eBUDIMULIA WRAPPED
+          </span>
+          <div className="flex items-center gap-1.5">
+            {slideIdx < TOTAL_SLIDES - 1 && (
+              <button
+                type="button"
+                onClick={() => setIsPaused((p) => !p)}
+                title={isPaused ? 'Lanjutkan otomatis' : 'Jeda slide'}
+                style={{ backgroundColor: theme.trackBg, color: theme.fg }}
+                className="w-8 h-8 rounded-full flex items-center justify-center text-xs font-black hover:opacity-80 cursor-pointer"
+              >
+                {isPaused ? '▶' : '❚❚'}
+              </button>
+            )}
             <button
               type="button"
               disabled={renderingVideo}
               onClick={onClose}
-              className="w-8 h-8 rounded-xl bg-white/10 hover:bg-white/20 text-white font-bold text-sm flex items-center justify-center cursor-pointer disabled:opacity-40"
+              aria-label="Tutup Wrapped"
+              style={{ backgroundColor: theme.trackBg, color: theme.fg }}
+              className="w-8 h-8 rounded-full flex items-center justify-center text-sm font-black hover:opacity-80 cursor-pointer disabled:opacity-40"
             >
               ✕
             </button>
           </div>
         </div>
 
-        {/* Slide Content */}
-        <div className="flex-1 min-h-0 overflow-y-auto px-5 py-3 flex flex-col">
-          <div className="my-auto py-1">
-            {/* SLIDE 1: COVER + JULUKAN */}
-            {slideIdx === 0 && (
-              <div className="space-y-4 animate-fade-in">
-                <div className="space-y-1.5">
-                  <p className="text-[11px] font-extrabold uppercase tracking-widest text-[#7CD4FD]">
-                    {taNama}
-                  </p>
-                  <h2 className="text-3xl font-black leading-tight text-white">
-                    Halo, {nama.split(' ')[0]}!
-                  </h2>
-                  <p className="text-xs text-slate-300 leading-relaxed">
-                    Ini rangkuman perjalanan kerenmu di <strong className="text-white">SMP Budi Mulia Jakarta</strong>.
-                  </p>
-                </div>
+        {/* ── AREA SLIDE UTAMA ── */}
+        <div
+          key={slideIdx}
+          onClick={handleStageTap}
+          className="relative z-10 flex-1 overflow-y-auto px-5 py-2 flex flex-col"
+        >
+          {/* ════════════════ SLIDE 0: COVER BOLD ════════════════ */}
+          {slideIdx === 0 && (
+            <div className="relative flex-1 flex flex-col justify-between py-2">
+              {/* Dekorasi geometris */}
+              <div
+                style={{ backgroundColor: PAL.sky }}
+                className="w-44 h-44 rounded-full absolute -top-12 -right-14 pointer-events-none"
+              />
+              <StarburstSvg
+                color={PAL.yellow}
+                size={96}
+                className="absolute bottom-8 -left-7 pointer-events-none bm-wrap-spin"
+              />
+              <ZigzagSvg
+                color={PAL.coral}
+                width={118}
+                className="absolute bottom-2 right-1 pointer-events-none"
+              />
 
-                {/* Persona Stamp */}
+              {/* Identitas sekolah */}
+              <div className="relative z-10 flex items-center gap-2.5 bm-wrap-up">
                 <div
-                  style={{ backgroundColor: persona.color, color: persona.fg }}
-                  className="p-4 rounded-2xl space-y-1"
+                  style={{ backgroundColor: PAL.cream }}
+                  className="w-11 h-11 rounded-2xl flex items-center justify-center p-1.5 shrink-0"
                 >
-                  <span className="text-[10px] font-black uppercase tracking-widest opacity-75 block">
-                    JULUKANMU TAHUN INI
+                  <img src="/logo.png" alt="Logo" className="w-full h-full object-contain" />
+                </div>
+                <div>
+                  <p className="text-[11px] font-black uppercase tracking-wider leading-tight">SMP Budi Mulia</p>
+                  <p className="text-[10px] font-bold opacity-75">Budi Mulia Space</p>
+                </div>
+              </div>
+
+              {/* Headline raksasa */}
+              <div className="relative z-10 my-auto py-4">
+                <div className="flex flex-wrap items-center gap-2 mb-3 bm-wrap-pop">
+                  <span
+                    style={{ backgroundColor: PAL.ink, color: PAL.cream }}
+                    className="px-3.5 py-1 rounded-full text-xs font-black tracking-wide -rotate-2 inline-block"
+                  >
+                    {taNama}
                   </span>
+                  <span
+                    style={{ backgroundColor: PAL.lime, color: PAL.ink }}
+                    className="px-3.5 py-1 rounded-full text-xs font-black tracking-wide rotate-2 inline-block"
+                  >
+                    KELAS {kelas}
+                  </span>
+                </div>
+
+                <h1 className="text-[54px] sm:text-[60px] font-black leading-[0.9] tracking-tighter uppercase bm-wrap-pop">
+                  WRAPPED
+                </h1>
+
+                <div className="mt-4 space-y-1.5 bm-wrap-up" style={{ animationDelay: '120ms' }}>
                   <p className="text-2xl font-black tracking-tight leading-tight">
-                    ★ {persona.title}
+                    Halo, {firstName}!
                   </p>
-                  <p className="text-xs font-bold opacity-85">{persona.sub}</p>
-                </div>
-
-                {/* Big Attendance Box */}
-                <div className="p-4 rounded-2xl border border-slate-700 flex items-center justify-between gap-3" style={{ backgroundColor: '#16213E' }}>
-                  <div>
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                      Total Kehadiran
-                    </span>
-                    <p className="text-4xl font-black text-[#7AE582] tabular-nums leading-none mt-1">
-                      {streakStats.totalHadir} <span className="text-base font-bold text-white">Hari</span>
-                    </p>
-                  </div>
-                  <div className="text-right">
-                    <span className="px-2.5 py-1 rounded-lg bg-[#0F3460] text-[#7CD4FD] text-xs font-extrabold">
-                      Kelas {kelas}
-                    </span>
-                    <p className="text-[11px] text-slate-300 mt-1.5 font-semibold">
-                      {onTimePct}% tepat waktu
-                    </p>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* SLIDE 2: PEJUANG PAGI & STREAK */}
-            {slideIdx === 1 && (
-              <div className="space-y-4 animate-fade-in">
-                <div>
-                  <p className="text-[11px] font-extrabold uppercase tracking-widest text-[#7AE582]">
-                    Pejuang Pagi
+                  <p className="text-xs font-bold opacity-85 leading-relaxed max-w-[290px]">
+                    Ini kilas balik perjalananmu di SMP Budi Mulia Jakarta — dari rekor pagi sampai julukan spesialmu!
                   </p>
-                  <h2 className="text-2xl font-black text-white mt-0.5 leading-tight">
-                    Disiplinmu Patut Diacungi Jempol!
-                  </h2>
                 </div>
 
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="p-4 rounded-2xl" style={{ backgroundColor: '#7AE582', color: '#0F172A' }}>
-                    <p className="text-[10px] font-black uppercase tracking-wider opacity-75">Rekor Streak</p>
-                    <p className="text-3xl font-black mt-1 tabular-nums">
-                      🔥 {streakStats.longestStreak}
-                    </p>
-                    <p className="text-[11px] font-bold opacity-80 mt-0.5">Hari beruntun</p>
-                  </div>
-
-                  <div className="p-4 rounded-2xl" style={{ backgroundColor: '#7CD4FD', color: '#0F172A' }}>
-                    <p className="text-[10px] font-black uppercase tracking-wider opacity-75">Datang Terpagi</p>
-                    <p className="text-3xl font-black mt-1 tabular-nums">
-                      {streakStats.earliestCheckin ? streakStats.earliestCheckin.waktu : '--:--'}
-                    </p>
-                    <p className="text-[11px] font-bold opacity-80 mt-0.5">
-                      {streakStats.earliestCheckin ? formatShortDate(streakStats.earliestCheckin.tanggal) : 'Belum tercatat'}
-                    </p>
-                  </div>
-                </div>
-
-                <div className="p-4 rounded-2xl border border-slate-700 space-y-2" style={{ backgroundColor: '#16213E' }}>
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="text-slate-300 font-semibold">Streak Aktif Sekarang</span>
-                    <span className="font-extrabold text-[#7AE582]">{streakStats.currentStreak} Hari</span>
-                  </div>
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="text-slate-300 font-semibold">Early Bird (&le; 06:40 WIB)</span>
-                    <span className="font-extrabold text-white">{streakStats.earlyBirdCount}×</span>
-                  </div>
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="text-slate-300 font-semibold">Momen Selfie Presensi</span>
-                    <span className="font-extrabold text-[#7CD4FD]">{selfies.length} Foto</span>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* SLIDE 3: PRESTASI, POIN & LENCANA */}
-            {slideIdx === 2 && (
-              <div className="space-y-4 animate-fade-in">
-                <div>
-                  <p className="text-[11px] font-extrabold uppercase tracking-widest text-[#FF9248]">
-                    Prestasi &amp; Lencana
-                  </p>
-                  <h2 className="text-2xl font-black text-white mt-0.5 leading-tight">
-                    Langkah Nyata Menuju Hebat!
-                  </h2>
-                </div>
-
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="p-4 rounded-2xl" style={{ backgroundColor: '#16213E' }}>
-                    <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Poin Positif</p>
-                    <p className="text-3xl font-black text-[#7AE582] mt-1 tabular-nums">
-                      +{totalPositifPoin}
-                    </p>
-                    <p className="text-[11px] text-slate-300 mt-0.5">Penghargaan tahun ini</p>
-                  </div>
-                  <div className="p-4 rounded-2xl" style={{ backgroundColor: '#FF9248', color: '#0F172A' }}>
-                    <p className="text-[10px] font-black uppercase tracking-wider opacity-75">Nilai 100</p>
-                    <p className="text-3xl font-black mt-1 tabular-nums">
-                      {nilai100Count}×
-                    </p>
-                    <p className="text-[11px] font-bold opacity-80 mt-0.5">Nilai sempurna</p>
-                  </div>
-                </div>
-
-                {topMapel && (
-                  <div className="p-4 rounded-2xl border border-slate-700 space-y-0.5" style={{ backgroundColor: '#0F3460' }}>
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-300">
-                      Mata Pelajaran Terkuatmu
-                    </span>
-                    <p className="text-lg font-black text-white">{topMapel.nama}</p>
-                    <p className="text-xs font-bold text-[#7AE582]">
-                      Rata-rata {topMapel.avg} ({topMapel.count} penilaian)
-                    </p>
+                {/* Cuplikan polaroid mini jika siswa punya foto selfie presensi */}
+                {selfies.length > 0 && (
+                  <div
+                    className="mt-5 flex items-center gap-3 bm-wrap-pop"
+                    style={{ animationDelay: '220ms' }}
+                  >
+                    <div className="flex -space-x-3">
+                      {selfies.slice(-2).map((s, idx) => (
+                        <div
+                          key={`${s.tanggal}-${idx}`}
+                          style={{ backgroundColor: PAL.cream }}
+                          className={`w-14 h-16 p-1 pb-2.5 rounded-lg border-2 border-[#0D1326] ${
+                            idx === 0 ? '-rotate-6' : 'rotate-6'
+                          }`}
+                        >
+                          <img
+                            src={s.url}
+                            alt=""
+                            className="w-full h-full object-cover rounded-sm"
+                          />
+                        </div>
+                      ))}
+                    </div>
+                    <div
+                      style={{ backgroundColor: PAL.cream, color: PAL.ink }}
+                      className="px-3 py-2 rounded-2xl text-[11px] font-extrabold leading-snug rotate-1"
+                    >
+                      📸 {selfies.length} momen selfie siap jadi Video Reel!
+                    </div>
                   </div>
                 )}
+              </div>
 
-                <div>
-                  <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-2">
-                    Lencana Terbuka ({unlockedBadges.length}/6)
+              <div className="relative z-10 text-center">
+                <span
+                  style={{ backgroundColor: PAL.ink, color: PAL.yellow }}
+                  className="inline-block px-3.5 py-1 rounded-full text-[11px] font-extrabold"
+                >
+                  Ketuk kanan atau Lanjut untuk mulai →
+                </span>
+              </div>
+            </div>
+          )}
+
+          {/* ════════════════ SLIDE 1: TOTAL KEHADIRAN ════════════════ */}
+          {slideIdx === 1 && (
+            <div className="relative flex-1 flex flex-col justify-between py-2">
+              <StarburstSvg
+                color={PAL.ink}
+                size={84}
+                points={6}
+                className="absolute -top-2 -right-4 pointer-events-none bm-wrap-spin-rev"
+              />
+
+              <div className="relative z-10 bm-wrap-pop">
+                <span
+                  style={{ backgroundColor: PAL.ink, color: PAL.lime }}
+                  className="inline-block px-3.5 py-1.5 rounded-full text-xs font-black tracking-wider uppercase -rotate-2"
+                >
+                  KEHADIRANMU
+                </span>
+              </div>
+
+              <div className="relative z-10 my-auto py-2">
+                <div className="flex items-end gap-2.5 bm-wrap-pop">
+                  <span className="text-[92px] sm:text-[104px] font-black leading-[0.86] tracking-tighter tabular-nums">
+                    {animHadir}
+                  </span>
+                  <span className="text-3xl font-black uppercase pb-2 tracking-tight">HARI</span>
+                </div>
+                <p className="text-base font-extrabold mt-2 leading-snug bm-wrap-up" style={{ animationDelay: '100ms' }}>
+                  kamu hadir ke sekolah sepanjang {taNama}.
+                </p>
+
+                {/* Progress bar solid tepat waktu */}
+                <div className="mt-5 space-y-2 bm-wrap-up" style={{ animationDelay: '180ms' }}>
+                  <div className="h-5 rounded-full bg-[#0D1326]/20 overflow-hidden p-1">
+                    <div
+                      style={{ width: `${Math.max(10, onTimePct)}%`, backgroundColor: PAL.ink }}
+                      className="h-full rounded-full transition-all duration-700"
+                    />
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 pt-1">
+                    <span
+                      style={{ backgroundColor: PAL.cream, color: PAL.ink }}
+                      className="px-3.5 py-1.5 rounded-full text-xs font-black rotate-1 inline-block"
+                    >
+                      {onTimePct}% TEPAT WAKTU
+                    </span>
+                    <span
+                      style={{ backgroundColor: PAL.coral, color: PAL.cream }}
+                      className="px-3.5 py-1.5 rounded-full text-xs font-black -rotate-2 inline-block"
+                    >
+                      {streakStats.totalTepatWaktu} HARI ON-TIME
+                    </span>
+                  </div>
+                </div>
+
+                {/* Mini 2-Polaroid collage */}
+                {selfies.length > 0 && (
+                  <div className="mt-5 flex justify-end gap-2 bm-wrap-pop" style={{ animationDelay: '260ms' }}>
+                    {selfies.slice(-2).map((s, idx) => (
+                      <div
+                        key={`${s.tanggal}-${idx}`}
+                        style={{ backgroundColor: PAL.cream, color: PAL.ink }}
+                        className={`w-24 p-1.5 pb-2 rounded-xl border-2 border-[#0D1326] ${
+                          idx === 0 ? '-rotate-6' : 'rotate-3 translate-y-1.5'
+                        }`}
+                      >
+                        <div className="aspect-square rounded-md overflow-hidden bg-slate-900">
+                          <img src={s.url} alt="" className="w-full h-full object-cover" />
+                        </div>
+                        <p className="text-[9px] font-black text-center mt-1 truncate">
+                          {formatShortDate(s.tanggal)}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <p className="relative z-10 text-xs font-extrabold opacity-80">
+                {onTimePct >= 95
+                  ? 'Disiplin level atas! Hampir nggak pernah telat sama sekali.'
+                  : onTimePct >= 80
+                    ? 'Konsistensi yang keren banget, terus pertahankan!'
+                    : 'Setiap langkah pagi ke sekolah selalu berarti!'}
+              </p>
+            </div>
+          )}
+
+          {/* ════════════════ SLIDE 2: REKOR STREAK ════════════════ */}
+          {slideIdx === 2 && (
+            <div className="relative flex-1 flex flex-col justify-between py-2">
+              <StarburstSvg
+                color={PAL.yellow}
+                size={76}
+                className="absolute top-12 -left-5 pointer-events-none bm-wrap-spin"
+              />
+              <ZigzagSvg
+                color={PAL.ink}
+                width={108}
+                className="absolute top-2 right-0 pointer-events-none"
+              />
+
+              <div className="relative z-10 bm-wrap-pop">
+                <span
+                  style={{ backgroundColor: PAL.ink, color: PAL.cream }}
+                  className="inline-block px-3.5 py-1.5 rounded-full text-xs font-black tracking-wider uppercase -rotate-2"
+                >
+                  REKOR STREAK
+                </span>
+              </div>
+
+              <div className="relative z-10 my-auto text-center py-2">
+                <div className="text-[76px] leading-none bm-wrap-float inline-block">🔥</div>
+                <div className="mt-1 bm-wrap-pop">
+                  <span className="text-[92px] sm:text-[102px] font-black leading-[0.88] tracking-tighter tabular-nums block">
+                    {animStreak}
+                  </span>
+                  <span className="text-xs font-black uppercase tracking-[0.16em] opacity-95 mt-1 block">
+                    HARI TEPAT WAKTU BERUNTUN
+                  </span>
+                </div>
+
+                {/* 3 Stiker Miring Dinamis */}
+                <div className="mt-6 flex flex-col items-center gap-2.5">
+                  <span
+                    style={{ backgroundColor: PAL.sky, color: PAL.ink, animationDelay: '120ms' }}
+                    className="px-4 py-1.5 rounded-full text-xs font-black -rotate-2 inline-block bm-wrap-pop"
+                  >
+                    🌅 TERPAGI{' '}
+                    {streakStats.earliestCheckin
+                      ? `${streakStats.earliestCheckin.waktu} WIB (${formatShortDate(streakStats.earliestCheckin.tanggal)})`
+                      : 'BELUM TERCATAT'}
+                  </span>
+                  <span
+                    style={{ backgroundColor: PAL.yellow, color: PAL.ink, animationDelay: '220ms' }}
+                    className="px-4 py-1.5 rounded-full text-xs font-black rotate-2 inline-block bm-wrap-pop"
+                  >
+                    ⚡ EARLY BIRD {streakStats.earlyBirdCount}× SEBELUM 06:40
+                  </span>
+                  <span
+                    style={{ backgroundColor: PAL.ink, color: PAL.lime, animationDelay: '320ms' }}
+                    className="px-4 py-1.5 rounded-full text-xs font-black -rotate-1 inline-block bm-wrap-pop"
+                  >
+                    🔥 STREAK AKTIF SAAT INI: {streakStats.currentStreak} HARI
+                  </span>
+                </div>
+              </div>
+
+              <div className="h-2" />
+            </div>
+          )}
+
+          {/* ════════════════ SLIDE 3: PRESTASI & JEJAK (KOLASE BENTO) ════════════════ */}
+          {slideIdx === 3 && (
+            <div className="relative flex-1 flex flex-col justify-between py-1">
+              <StarburstSvg
+                color={PAL.coral}
+                size={64}
+                className="absolute -top-2 -right-3 pointer-events-none bm-wrap-spin"
+              />
+
+              <div className="relative z-10 bm-wrap-pop">
+                <span
+                  style={{ backgroundColor: PAL.ink, color: PAL.sky }}
+                  className="inline-block px-3.5 py-1.5 rounded-full text-xs font-black tracking-wider uppercase -rotate-2"
+                >
+                  PRESTASI &amp; JEJAK
+                </span>
+              </div>
+
+              <div className="relative z-10 my-auto space-y-2.5 py-2">
+                {/* Tile 1: Poin Positif atau Pejuang Pagi */}
+                <div
+                  style={{ backgroundColor: PAL.cream, color: PAL.ink }}
+                  className="p-4 rounded-3xl bm-wrap-up"
+                >
+                  <p className="text-[10px] font-black uppercase tracking-wider opacity-70">
+                    {hasPointsFocus ? 'POIN POSITIF TERKUMPUL' : 'PEJUANG PAGI (< 06:40)'}
                   </p>
-                  {unlockedBadges.length === 0 ? (
-                    <p className="text-xs text-slate-400">Terus tingkatkan kehadiran &amp; prestasi untuk membuka lencana pertamamu!</p>
-                  ) : (
-                    <div className="flex flex-wrap gap-1.5">
-                      {unlockedBadges.map(b => (
+                  <div className="flex items-baseline justify-between gap-2 mt-0.5">
+                    <p className="text-5xl font-black tracking-tight tabular-nums">
+                      {hasPointsFocus ? `+${animTile1}` : `${animTile1}×`}
+                    </p>
+                    <span
+                      style={{ backgroundColor: PAL.lime, color: PAL.ink }}
+                      className="px-2.5 py-1 rounded-full text-[10px] font-black -rotate-2"
+                    >
+                      {hasPointsFocus ? 'PRESTASI' : 'ANTI TELAT'}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Tile 2: Nilai 100 atau Disiplin Tepat Waktu */}
+                <div
+                  style={{ backgroundColor: PAL.coral, color: PAL.cream, animationDelay: '100ms' }}
+                  className="p-4 rounded-3xl bm-wrap-up"
+                >
+                  <p className="text-[10px] font-black uppercase tracking-wider opacity-85">
+                    {hasPointsFocus ? 'KOLEKSI NILAI 100 ASESMEN' : 'TINGKAT KETEPATAN WAKTU'}
+                  </p>
+                  <div className="flex items-baseline justify-between gap-2 mt-0.5">
+                    <p className="text-5xl font-black tracking-tight tabular-nums">
+                      {hasPointsFocus ? `${animTile2}×` : `${animTile2}%`}
+                    </p>
+                    <span
+                      style={{ backgroundColor: PAL.yellow, color: PAL.ink }}
+                      className="px-2.5 py-1 rounded-full text-[10px] font-black rotate-2"
+                    >
+                      {hasPointsFocus ? 'SEMPURNA 💯' : 'KONSISTEN'}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Tile 3: Mapel Terkuat / Mood / Streak Aktif */}
+                <div
+                  style={{ backgroundColor: PAL.ink, color: PAL.cream, animationDelay: '200ms' }}
+                  className="p-4 rounded-3xl bm-wrap-up"
+                >
+                  <p style={{ color: PAL.lime }} className="text-[10px] font-black uppercase tracking-wider">
+                    {topMapel ? 'MAPEL TERKUATMU' : topMood ? 'MOOD TERBANYAKMU' : 'STREAK AKTIF SAAT INI'}
+                  </p>
+                  <p className="text-2xl font-black tracking-tight leading-snug mt-1 line-clamp-2">
+                    {topMapel
+                      ? topMapel.nama
+                      : topMood
+                        ? `${topMood.emoji} ${topMood.label}`
+                        : `${streakStats.currentStreak} Hari Beruntun`}
+                  </p>
+                  <p style={{ color: PAL.sky }} className="text-xs font-bold mt-1">
+                    {topMapel
+                      ? `Rata-rata ${topMapel.avg} (${topMapel.count} penilaian)`
+                      : topMood
+                        ? `${moodCount}× check-in mood pagi`
+                        : 'Pertahankan terus ritme terbaikmu!'}
+                  </p>
+                </div>
+
+                {/* Strip ekstra Mood & Motivasi bila ada */}
+                {(topMood || approvedMotivasiCount > 0) && (
+                  <div className="flex flex-wrap gap-1.5 pt-1 bm-wrap-pop" style={{ animationDelay: '280ms' }}>
+                    {topMood && topMapel && (
+                      <span
+                        style={{ backgroundColor: PAL.yellow, color: PAL.ink }}
+                        className="px-3 py-1 rounded-full text-[11px] font-black -rotate-1"
+                      >
+                        {topMood.emoji} Mood: {topMood.label} ({moodCount}×)
+                      </span>
+                    )}
+                    {approvedMotivasiCount > 0 && (
+                      <span
+                        style={{ backgroundColor: PAL.violet, color: PAL.ink }}
+                        className="px-3 py-1 rounded-full text-[11px] font-black rotate-1"
+                      >
+                        ✍️ {approvedMotivasiCount} Motivasi • ❤️ {totalMotivasiLikes}
+                      </span>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              <div className="h-1" />
+            </div>
+          )}
+
+          {/* ════════════════ SLIDE 4: REVEAL JULUKAN & STIKER LENCANA ════════════════ */}
+          {slideIdx === 4 && (
+            <div className="relative flex-1 flex flex-col justify-between py-2 text-center">
+              <StarburstSvg
+                color={persona.fg}
+                size={68}
+                className="absolute top-6 -right-4 opacity-90 pointer-events-none bm-wrap-spin"
+              />
+              <StarburstSvg
+                color={persona.fg}
+                size={54}
+                points={6}
+                className="absolute bottom-24 -left-3 opacity-90 pointer-events-none bm-wrap-spin-rev"
+              />
+
+              <div className="relative z-10 bm-wrap-pop">
+                <span
+                  style={{
+                    backgroundColor: persona.fg === PAL.ink ? PAL.ink : PAL.cream,
+                    color: persona.color,
+                  }}
+                  className="inline-block px-3.5 py-1.5 rounded-full text-[11px] font-black uppercase tracking-wider -rotate-2"
+                >
+                  ★ {persona.tag}
+                </span>
+              </div>
+
+              <div className="relative z-10 my-auto py-2">
+                <p className="text-[11px] font-black uppercase tracking-[0.2em] opacity-80 bm-wrap-up">
+                  JULUKANMU TAHUN INI
+                </p>
+
+                <div className="mt-2 bm-wrap-pop" style={{ animationDelay: '100ms' }}>
+                  {personaWords.map((w, idx) => (
+                    <span
+                      key={`${w}-${idx}`}
+                      className="block text-[44px] sm:text-[50px] font-black leading-[0.94] tracking-tighter uppercase"
+                    >
+                      {w}
+                    </span>
+                  ))}
+                </div>
+
+                <p
+                  className="text-xs sm:text-sm font-extrabold mt-3 max-w-[280px] mx-auto leading-snug opacity-90 bm-wrap-up"
+                  style={{ animationDelay: '200ms' }}
+                >
+                  {persona.sub}
+                </p>
+
+                {/* Dinding Stiker Lencana Miring */}
+                <div className="mt-5">
+                  <p className="text-[10px] font-black uppercase tracking-wider opacity-75 mb-2">
+                    LENCANA TERBUKA ({unlockedBadges.length}/6)
+                  </p>
+                  <div className="flex flex-wrap justify-center gap-2">
+                    {unlockedBadges.length === 0 ? (
+                      <span
+                        style={{ backgroundColor: PAL.ink, color: PAL.cream }}
+                        className="px-3.5 py-1.5 rounded-full text-xs font-extrabold -rotate-1 inline-block"
+                      >
+                        Terus semangat buka lencana pertamamu!
+                      </span>
+                    ) : (
+                      unlockedBadges.map((b, i) => (
                         <span
                           key={b.id}
-                          style={{ backgroundColor: '#7AE582', color: '#0F172A' }}
-                          className="px-2.5 py-1 rounded-xl text-xs font-extrabold"
+                          style={{
+                            backgroundColor: STICKER_BG_CYCLE[i % STICKER_BG_CYCLE.length],
+                            color: PAL.ink,
+                            animationDelay: `${240 + i * 70}ms`,
+                          }}
+                          className={`px-3 py-1.5 rounded-full text-xs font-black border-2 border-[#0D1326] inline-block bm-wrap-pop ${
+                            i % 2 === 0 ? '-rotate-2' : 'rotate-2'
+                          }`}
                         >
                           {b.icon} {b.name}
                         </span>
-                      ))}
-                    </div>
-                  )}
+                      ))
+                    )}
+                  </div>
                 </div>
               </div>
-            )}
 
-            {/* SLIDE 4: JEJAK MOOD & MOTIVASI */}
-            {slideIdx === 3 && (
-              <div className="space-y-4 animate-fade-in">
-                <div>
-                  <p className="text-[11px] font-extrabold uppercase tracking-widest text-[#7CD4FD]">
-                    Warna Harimu
-                  </p>
-                  <h2 className="text-2xl font-black text-white mt-0.5 leading-tight">
-                    Mood &amp; Suara Inspirasimu
-                  </h2>
+              <p className="relative z-10 text-[11px] font-extrabold opacity-80">
+                Geser ke slide terakhir untuk bikin Video Reel &amp; Poster PNG →
+              </p>
+            </div>
+          )}
+
+          {/* ════════════════ SLIDE 5: STUDIO VIDEO REEL & POSTER KOLASE ════════════════ */}
+          {slideIdx === 5 && (
+            <div className="relative flex-1 flex flex-col gap-3 py-1">
+              {/* Pesan khusus dari Sekolah (jika diisi Admin) */}
+              {schoolMessage && schoolMessage.trim() && (
+                <div
+                  style={{ backgroundColor: PAL.yellow, color: PAL.ink }}
+                  className="px-3.5 py-2.5 rounded-2xl -rotate-1 shrink-0 bm-wrap-pop"
+                >
+                  <p className="text-[11px] font-black leading-snug">“{schoolMessage.trim()}”</p>
+                  <p className="text-[10px] font-extrabold opacity-75 mt-0.5">— {schoolSigner}</p>
                 </div>
+              )}
 
-                <div className="p-4 rounded-2xl border border-slate-700 space-y-2" style={{ backgroundColor: '#16213E' }}>
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                    Mood Paling Sering Kamu Rasakan
-                  </span>
-                  {topMood ? (
-                    <div className="flex items-center gap-3 pt-1">
+              {/* Panggung Pratinjau Visual: Video Hasil Render / Polaroid Timelapse / Mini Poster */}
+              <div className="flex-1 min-h-[210px] flex flex-col justify-center">
+                {generatedVideo ? (
+                  <div className="space-y-2 bm-wrap-pop">
+                    <div className="relative rounded-2xl overflow-hidden bg-black border-2 border-[#7AE582] aspect-[9/12] max-h-[300px] mx-auto">
+                      <video
+                        src={generatedVideo.url}
+                        controls
+                        autoPlay
+                        loop
+                        playsInline
+                        className="w-full h-full object-contain bg-black"
+                      />
+                    </div>
+                    <div className="flex items-center justify-center gap-2">
                       <span
-                        style={{ backgroundColor: topMood.bg, color: topMood.fg }}
-                        className="w-12 h-12 rounded-2xl flex items-center justify-center text-2xl shrink-0"
+                        style={{ backgroundColor: PAL.lime, color: PAL.ink }}
+                        className="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase"
                       >
-                        {topMood.emoji}
+                        ✓ REEL SIAP ({generatedVideo.ext.toUpperCase()})
                       </span>
-                      <div>
-                        <p className="text-xl font-black text-white">{topMood.label}</p>
-                        <p className="text-xs text-slate-300">Dari {moodCount} kali check-in pagi</p>
-                      </div>
-                    </div>
-                  ) : (
-                    <p className="text-xs text-slate-300">
-                      Yuk rutin isi Check-in Mood Pagi di Budi Mulia Space agar rangkuman moodmu muncul di sini!
-                    </p>
-                  )}
-                </div>
-
-                <div className="p-4 rounded-2xl border border-slate-700 space-y-2" style={{ backgroundColor: '#0F3460' }}>
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-slate-300">
-                    Kontribusi Motivasi Harian
-                  </span>
-                  <div className="flex items-baseline gap-5">
-                    <div>
-                      <p className="text-3xl font-black text-[#7AE582] tabular-nums">{approvedMotivasiCount}</p>
-                      <p className="text-[11px] text-slate-300">Karya disetujui</p>
-                    </div>
-                    <div>
-                      <p className="text-3xl font-black text-[#E94560] tabular-nums">♥ {totalMotivasiLikes}</p>
-                      <p className="text-[11px] text-slate-300">Total apresiasi</p>
+                      <span className="text-[10px] font-bold text-slate-300">
+                        {generatedVideo.frameCount > 0
+                          ? `7 scene • ${generatedVideo.frameCount} foto`
+                          : '6 scene animasi penuh'}
+                      </span>
                     </div>
                   </div>
-                </div>
-              </div>
-            )}
-
-            {/* SLIDE 5: VIDEO TIMELAPSE SELFIE PRESENSI + PESAN SEKOLAH + SIMPAN POSTER */}
-            {slideIdx === 4 && (
-              <div className="space-y-3.5 animate-fade-in">
-                <div>
-                  <p className="text-[11px] font-extrabold uppercase tracking-widest text-[#7AE582]">
-                    Momen Spesial
-                  </p>
-                  <h2 className="text-xl font-black text-white mt-0.5 leading-tight">
-                    {allowVideo ? 'Video Timelapse & Poster Wrapped' : 'Simpan Poster Wrapped Kamu'}
-                  </h2>
-                </div>
-
-                {schoolMessage && schoolMessage.trim() && (
-                  <div className="p-3.5 rounded-2xl border border-slate-700 space-y-1" style={{ backgroundColor: '#0F3460' }}>
-                    <p className="text-xs font-semibold text-white leading-relaxed">
-                      &ldquo;{schoolMessage.trim()}&rdquo;
-                    </p>
-                    <p className="text-[10px] font-extrabold text-[#7AE582]">
-                      — {schoolSigner || 'SMP Budi Mulia Jakarta'}
-                    </p>
-                  </div>
-                )}
-
-                {allowVideo && (
-                  selfies.length === 0 ? (
-                    <div className="p-4 rounded-2xl border border-slate-700 text-center space-y-1.5" style={{ backgroundColor: '#16213E' }}>
-                      <p className="text-xs font-bold text-white">Belum Ada Foto Selfie Presensi</p>
-                      <p className="text-[11px] text-slate-300 leading-relaxed">
-                        Setiap presensi masuk dengan selfie otomatis terkumpul di sini untuk dijadikan video timelapse!
-                      </p>
+                ) : allowVideo && currentPreviewSelfie ? (
+                  <div
+                    style={{ backgroundColor: previewMatColor, color: PAL.ink }}
+                    className="rounded-3xl p-3.5 flex flex-col items-center justify-between gap-2.5 transition-colors duration-300 bm-wrap-pop"
+                  >
+                    <div className="w-full flex items-center justify-between gap-2">
+                      <span
+                        style={{ backgroundColor: PAL.ink, color: PAL.cream }}
+                        className="px-2.5 py-1 rounded-full text-[10px] font-black uppercase -rotate-1"
+                      >
+                        PRATINJAU TIMELAPSE
+                      </span>
+                      <span
+                        style={{ backgroundColor: PAL.cream, color: PAL.ink }}
+                        className="px-2.5 py-1 rounded-full text-[10px] font-black tabular-nums rotate-1"
+                      >
+                        {playerIdx + 1} / {selfies.length}
+                      </span>
                     </div>
-                  ) : generatedVideo ? (
-                    <div className="space-y-2.5">
-                      <div className="rounded-2xl overflow-hidden border border-slate-700 bg-black flex items-center justify-center max-h-[240px]">
-                        <video
-                          src={generatedVideo.url}
-                          controls
-                          playsInline
-                          autoPlay
-                          loop
-                          className="max-h-[240px] w-auto object-contain"
+
+                    {/* Kartu Polaroid Miring */}
+                    <div
+                      style={{ backgroundColor: PAL.cream, color: PAL.ink }}
+                      className={`w-44 sm:w-48 p-2 pb-2.5 rounded-2xl border-2 border-[#0D1326] transition-transform duration-200 ${
+                        playerIdx % 2 === 0 ? '-rotate-2' : 'rotate-2'
+                      }`}
+                    >
+                      <div className="aspect-square rounded-xl overflow-hidden bg-slate-900">
+                        <img
+                          src={currentPreviewSelfie.url}
+                          alt={`Selfie ${currentPreviewSelfie.tanggal}`}
+                          className="w-full h-full object-cover"
                         />
                       </div>
-                      <div className="grid grid-cols-2 gap-2">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            triggerFileDownload(
-                              generatedVideo.blob,
-                              `eBudiMulia-Timelapse-${studentData?.nisn || 'siswa'}.${generatedVideo.ext}`,
-                              'Video Timelapse Presensi eBudiMulia'
-                            )
-                          }
-                          style={{ backgroundColor: '#7AE582', color: '#0F172A' }}
-                          className="py-2.5 px-3 rounded-xl text-xs font-extrabold hover:opacity-90 cursor-pointer"
-                        >
-                          Download (.{generatedVideo.ext})
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            URL.revokeObjectURL(generatedVideo.url)
-                            setGeneratedVideo(null)
-                          }}
-                          className="py-2.5 px-3 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-bold cursor-pointer"
-                        >
-                          Putar Pratinjau
-                        </button>
+                      <div className="flex items-center justify-between mt-1.5 px-0.5">
+                        <span className="text-[10px] font-black truncate">
+                          {formatShortDate(currentPreviewSelfie.tanggal)}
+                        </span>
+                        <span className="text-[10px] font-extrabold opacity-75">
+                          {currentPreviewSelfie.waktu ? `${currentPreviewSelfie.waktu}` : 'Hadir'}
+                        </span>
                       </div>
+                    </div>
+
+                    {/* Kontrol cepat pratinjau */}
+                    <div className="w-full flex items-center justify-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setPlayerPlaying((p) => !p)}
+                        style={{ backgroundColor: PAL.ink, color: PAL.cream }}
+                        className="px-3 py-1 rounded-full text-[10px] font-black cursor-pointer hover:opacity-90"
+                      >
+                        {playerPlaying ? '⏸ Jeda' : '▶ Putar'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setPlayerSpeed((sp) => (sp === 260 ? 130 : 260))}
+                        style={{ backgroundColor: PAL.cream, color: PAL.ink }}
+                        className="px-3 py-1 rounded-full text-[10px] font-black cursor-pointer hover:opacity-90"
+                      >
+                        {playerSpeed === 130 ? '⚡ 2× Cepat' : '🎞️ 1× Normal'}
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  /* Mini Pratinjau Poster Kolase (jika tidak ada foto selfie / video dimatikan) */
+                  <div className="space-y-2.5 bm-wrap-pop">
+                    <div className="grid grid-cols-2 gap-2">
+                      <div style={{ backgroundColor: PAL.lime, color: PAL.ink }} className="p-3.5 rounded-2xl">
+                        <p className="text-[9px] font-black uppercase">HADIR</p>
+                        <p className="text-3xl font-black tabular-nums leading-tight">{streakStats.totalHadir}</p>
+                        <p className="text-[10px] font-extrabold">{onTimePct}% tepat waktu</p>
+                      </div>
+                      <div style={{ backgroundColor: PAL.coral, color: PAL.cream }} className="p-3.5 rounded-2xl">
+                        <p className="text-[9px] font-black uppercase">REKOR STREAK</p>
+                        <p className="text-3xl font-black tabular-nums leading-tight">🔥 {streakStats.longestStreak}</p>
+                        <p className="text-[10px] font-extrabold">hari beruntun</p>
+                      </div>
+                    </div>
+                    <div
+                      style={{ backgroundColor: persona.color, color: persona.fg }}
+                      className="p-3.5 rounded-2xl flex items-center justify-between gap-2"
+                    >
+                      <div>
+                        <p className="text-[9px] font-black uppercase opacity-80">JULUKANMU</p>
+                        <p className="text-lg font-black uppercase leading-tight">{persona.title}</p>
+                      </div>
+                      <span className="text-2xl">★</span>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Progress bar saat sedang merender Video Reel */}
+              {renderingVideo && (
+                <div
+                  style={{ backgroundColor: PAL.ink2 }}
+                  className="p-3 rounded-2xl border border-white/15 space-y-2 shrink-0"
+                >
+                  <div className="flex items-center justify-between gap-2 text-[11px] font-extrabold">
+                    <span className="text-[#7AE582] truncate">{renderStatus || 'Memproses...'}</span>
+                    <span className="tabular-nums text-white">{renderProgress}%</span>
+                  </div>
+                  <div className="h-2.5 rounded-full bg-white/15 overflow-hidden">
+                    <div
+                      style={{ width: `${renderProgress}%`, backgroundColor: PAL.lime }}
+                      className="h-full rounded-full transition-all duration-200"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleCancelRender}
+                    className="w-full py-1.5 rounded-xl bg-white/10 hover:bg-white/15 text-[11px] font-bold text-slate-200 cursor-pointer"
+                  >
+                    Batalkan Render
+                  </button>
+                </div>
+              )}
+
+              {renderError && (
+                <div
+                  style={{ backgroundColor: PAL.coral, color: PAL.cream }}
+                  className="px-3 py-2 rounded-xl text-[11px] font-bold shrink-0"
+                >
+                  {renderError}
+                </div>
+              )}
+
+              {/* Tombol Aksi Utama (Video Reel + Poster Kolase PNG) */}
+              <div className="space-y-2 shrink-0">
+                {allowVideo && !renderingVideo && (
+                  generatedVideo ? (
+                    <div className="grid grid-cols-12 gap-2">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          triggerFileDownload(
+                            generatedVideo.blob,
+                            `eBudiMulia_Wrapped_Reel_${safeSlug}.${generatedVideo.ext}`,
+                            `eBudiMulia Wrapped Reel — ${nama}`
+                          )
+                        }
+                        style={{ backgroundColor: PAL.lime, color: PAL.ink }}
+                        className="col-span-8 py-3 px-3 rounded-2xl text-xs font-black hover:opacity-90 active:scale-[0.99] transition-all cursor-pointer"
+                      >
+                        ⬇️ Simpan Video (.{generatedVideo.ext.toUpperCase()})
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleGenerateWrappedReel}
+                        style={{ backgroundColor: PAL.ink2, color: PAL.cream }}
+                        className="col-span-4 py-3 px-2 rounded-2xl text-xs font-extrabold border border-white/15 hover:opacity-90 cursor-pointer"
+                      >
+                        ↻ Ulang
+                      </button>
                     </div>
                   ) : (
-                    <div className="space-y-2.5">
-                      <div className="relative rounded-2xl overflow-hidden border border-slate-700 bg-slate-950 aspect-square max-h-[200px] mx-auto w-full max-w-[220px] flex items-center justify-center">
-                        {activeSelfie && (
-                          <img
-                            src={activeSelfie.url}
-                            alt={activeSelfie.tanggal}
-                            className="w-full h-full object-cover"
-                          />
-                        )}
-                        <div className="absolute top-2 left-2 right-2 flex items-center justify-between gap-1.5">
-                          <span className="px-2 py-0.5 rounded-lg bg-black/75 text-white text-[10px] font-bold">
-                            {formatShortDate(activeSelfie?.tanggal)}{activeSelfie?.waktu ? ` • ${activeSelfie.waktu}` : ''}
-                          </span>
-                          <span className="px-1.5 py-0.5 rounded-lg bg-black/75 text-[#7AE582] text-[10px] font-extrabold tabular-nums">
-                            {playerIdx + 1}/{selfies.length}
-                          </span>
-                        </div>
-                        <div className="absolute bottom-2 left-2 right-2 flex items-center justify-between gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => setPlayerPlaying(p => !p)}
-                            className="px-2.5 py-1 rounded-lg bg-black/75 hover:bg-black text-white text-[10px] font-bold cursor-pointer"
-                          >
-                            {playerPlaying ? '⏸ Jeda' : '▶ Putar'}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setPlayerSpeed(s => (s === 280 ? 150 : 280))}
-                            className="px-2 py-1 rounded-lg bg-black/75 hover:bg-black text-white text-[10px] font-bold cursor-pointer"
-                          >
-                            {playerSpeed === 150 ? '2×' : '1×'}
-                          </button>
-                        </div>
-                      </div>
-
-                      {renderingVideo ? (
-                        <div className="p-3 rounded-xl border border-slate-700 space-y-1.5" style={{ backgroundColor: '#16213E' }}>
-                          <div className="flex items-center justify-between text-[11px] font-bold">
-                            <span className="text-slate-200">{renderStatus}</span>
-                            <span className="text-[#7AE582] tabular-nums">{renderProgress}%</span>
-                          </div>
-                          <div className="h-2 rounded-full bg-slate-800 overflow-hidden">
-                            <div
-                              style={{ width: `${renderProgress}%`, backgroundColor: '#7AE582' }}
-                              className="h-full transition-all duration-200"
-                            />
-                          </div>
-                        </div>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={handleGenerateTimelapseVideo}
-                          style={{ backgroundColor: '#7AE582', color: '#0F172A' }}
-                          className="w-full py-2.5 px-4 rounded-xl text-xs font-extrabold hover:opacity-90 active:scale-[0.99] transition-all cursor-pointer"
-                        >
-                          🎬 Buat &amp; Download Video Timelapse ({selfies.length} Foto)
-                        </button>
-                      )}
-
-                      {renderError && (
-                        <p className="text-[11px] text-[#FF9248] font-semibold leading-relaxed">
-                          {renderError}
-                        </p>
-                      )}
-                    </div>
+                    <button
+                      type="button"
+                      onClick={handleGenerateWrappedReel}
+                      style={{ backgroundColor: PAL.lime, color: PAL.ink }}
+                      className="w-full py-3 px-4 rounded-2xl text-xs sm:text-sm font-black hover:opacity-90 active:scale-[0.99] transition-all cursor-pointer"
+                    >
+                      🎬 Buat Video Wrapped Reel {selfies.length > 0 ? `(${selfies.length} Foto)` : '(Animasi)'}
+                    </button>
                   )
                 )}
 
                 <button
                   type="button"
                   disabled={savingPoster || renderingVideo}
-                  onClick={handleDownloadPosterPng}
-                  style={{ backgroundColor: '#7CD4FD', color: '#0F172A' }}
-                  className="w-full py-2.5 px-4 rounded-xl text-xs font-extrabold hover:opacity-90 active:scale-[0.99] transition-all cursor-pointer disabled:opacity-40"
+                  onClick={handleDownloadPoster}
+                  style={{ backgroundColor: PAL.sky, color: PAL.ink }}
+                  className="w-full py-3 px-4 rounded-2xl text-xs sm:text-sm font-black hover:opacity-90 active:scale-[0.99] transition-all cursor-pointer disabled:opacity-50"
                 >
-                  {savingPoster ? 'Membuat Poster PNG...' : '📸 Simpan Poster Wrapped (Story PNG)'}
+                  {savingPoster ? 'Menyiapkan Poster Kolase...' : '📸 Simpan Poster Kolase (Story PNG)'}
                 </button>
+
+                <p className="text-[10px] font-semibold text-center text-slate-400">
+                  100% diproses di perangkatmu • siap bagikan ke Story WA &amp; IG
+                </p>
               </div>
-            )}
-          </div>
+            </div>
+          )}
         </div>
 
-        {/* Footer Slide Controls */}
-        <div className="px-5 py-3.5 border-t border-white/10 flex items-center justify-between gap-2 shrink-0">
+        {/* ── Footer Navigasi Bawah ── */}
+        <div className="relative z-20 px-4 py-3 flex items-center justify-between gap-2 shrink-0">
           <button
             type="button"
             disabled={slideIdx === 0 || renderingVideo}
-            onClick={() => setSlideIdx(i => Math.max(0, i - 1))}
-            className="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 disabled:opacity-30 text-white text-xs font-bold cursor-pointer disabled:cursor-not-allowed"
+            onClick={() => goToSlide(slideIdx - 1)}
+            style={{ backgroundColor: theme.trackBg, color: theme.fg }}
+            className="px-3.5 py-2 rounded-full text-xs font-black hover:opacity-85 cursor-pointer disabled:opacity-30"
           >
-            ← Sebelumnya
+            ← Balik
           </button>
 
-          <span className="text-[11px] font-bold text-slate-400 tabular-nums">
-            {slideIdx + 1} / {totalSlides}
+          <span className="text-[11px] font-black tabular-nums opacity-75">
+            {slideIdx + 1} / {TOTAL_SLIDES}
           </span>
 
-          {slideIdx < totalSlides - 1 ? (
+          {slideIdx < TOTAL_SLIDES - 1 ? (
             <button
               type="button"
-              disabled={renderingVideo}
-              onClick={() => setSlideIdx(i => Math.min(totalSlides - 1, i + 1))}
-              style={{ backgroundColor: '#7AE582', color: '#0F172A' }}
-              className="px-4 py-2 rounded-xl hover:opacity-90 text-xs font-extrabold cursor-pointer"
+              onClick={() => goToSlide(slideIdx + 1)}
+              style={{ backgroundColor: theme.chipBg, color: theme.chipFg }}
+              className="px-4 py-2 rounded-full text-xs font-black hover:opacity-90 cursor-pointer"
             >
               Lanjut →
             </button>
@@ -1341,7 +1292,8 @@ export default function EbudimuliaWrappedModal({
               type="button"
               disabled={renderingVideo}
               onClick={onClose}
-              className="px-4 py-2 rounded-xl bg-white text-slate-900 hover:bg-slate-100 text-xs font-extrabold cursor-pointer"
+              style={{ backgroundColor: PAL.cream, color: PAL.ink }}
+              className="px-4 py-2 rounded-full text-xs font-black hover:opacity-90 cursor-pointer disabled:opacity-40"
             >
               Selesai
             </button>
