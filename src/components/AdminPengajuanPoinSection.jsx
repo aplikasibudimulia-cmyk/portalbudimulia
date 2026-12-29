@@ -1655,17 +1655,17 @@ export default function AdminPengajuanPoinSection({ session, activeTa, readOnly 
                       </div>
 
                       {prevSameCatalog.length === 0 ? (
-                        <div className="px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] font-bold">
+                        <div className="px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-slate-700 text-[11px] font-bold">
                           ✓ Baru pertama kali mengajukan butir katalog ini.
                         </div>
                       ) : (
-                        <div className="p-3 rounded-xl bg-violet-50 border border-violet-300 space-y-2">
-                          <span className="text-[11px] font-extrabold text-violet-900 block">
+                        <div className="p-3 rounded-xl bg-white border border-slate-300 border-l-4 border-l-slate-900 space-y-2">
+                          <span className="text-[11px] font-extrabold text-slate-900 block">
                             🔁 Pernah diajukan {prevSameCatalog.length}x sebelumnya oleh murid ini
                           </span>
                           <div className="space-y-1.5 max-h-28 overflow-y-auto pr-1">
                             {prevSameCatalog.slice(0, 5).map(prev => (
-                              <div key={prev.id} className="p-2 rounded-lg bg-white border border-violet-200 flex items-start justify-between gap-2 text-[11px]">
+                              <div key={prev.id} className="p-2 rounded-lg bg-slate-50 border border-slate-200 flex items-start justify-between gap-2 text-[11px]">
                                 <div className="min-w-0">
                                   <div className="flex items-center gap-1.5 flex-wrap">
                                     <span className={`px-1.5 py-0.2 rounded text-[9px] font-bold border ${statusColor(prev.status)}`}>
@@ -1681,7 +1681,7 @@ export default function AdminPengajuanPoinSection({ session, activeTa, readOnly 
                                   <button
                                     type="button"
                                     onClick={() => openFile(prev.bukti_files[0])}
-                                    className="px-2 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 text-[10px] font-bold shrink-0 cursor-pointer"
+                                    className="px-2 py-0.5 rounded bg-white hover:bg-slate-200 border border-slate-300 text-slate-800 text-[10px] font-bold shrink-0 cursor-pointer"
                                   >
                                     Bukti
                                   </button>
@@ -1731,7 +1731,7 @@ export default function AdminPengajuanPoinSection({ session, activeTa, readOnly 
                             type="button"
                             disabled={studentModalProcessing}
                             onClick={() => handleStudentDetailAction(liveItem, 'tolak')}
-                            className="py-2 bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 font-bold rounded-xl text-xs cursor-pointer"
+                            className="py-2 bg-red-600 hover:bg-red-700 text-white font-bold rounded-xl text-xs cursor-pointer"
                           >
                             Tolak
                           </button>
@@ -1739,7 +1739,7 @@ export default function AdminPengajuanPoinSection({ session, activeTa, readOnly 
                             type="button"
                             disabled={studentModalProcessing}
                             onClick={() => handleStudentDetailAction(liveItem, 'spam')}
-                            className="py-2 bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-800 font-bold rounded-xl text-xs cursor-pointer"
+                            className="py-2 bg-amber-500 hover:bg-amber-600 text-white font-bold rounded-xl text-xs cursor-pointer"
                           >
                             Spam
                           </button>
@@ -2117,15 +2117,15 @@ export default function AdminPengajuanPoinSection({ session, activeTa, readOnly 
                         <p className="text-slate-700 leading-relaxed pt-1 border-t border-slate-200">{activeQuickItem.alasan}</p>
                       </div>
 
-                      {/* Box Cek Riwayat Katalog Sama oleh Murid Ini */}
+                      {/* Box Cek Riwayat Katalog Sama oleh Murid Ini (Flat Solid) */}
                       {prevSameCatalog.length === 0 ? (
-                        <div className="px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] font-bold">
+                        <div className="px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-slate-700 text-[11px] font-bold">
                           ✓ Baru pertama kali mengajukan butir katalog ini.
                         </div>
                       ) : (
-                        <div className="p-3 rounded-xl bg-violet-50 border border-violet-300 space-y-2">
+                        <div className="p-3 rounded-xl bg-white border border-slate-300 border-l-4 border-l-slate-900 space-y-2">
                           <div className="flex items-center justify-between gap-2">
-                            <span className="text-[11px] font-extrabold text-violet-900">
+                            <span className="text-[11px] font-extrabold text-slate-900">
                               🔁 Pernah diajukan {prevSameCatalog.length}x sebelumnya
                             </span>
                             <button
@@ -2134,14 +2134,14 @@ export default function AdminPengajuanPoinSection({ session, activeTa, readOnly 
                                 setQuickReviewOpen(false)
                                 jumpToStudentHistory(activeQuickItem.nisn)
                               }}
-                              className="text-[10px] font-bold text-violet-700 hover:underline cursor-pointer"
+                              className="text-[10px] font-bold text-slate-700 hover:underline cursor-pointer"
                             >
                               Lihat Semua →
                             </button>
                           </div>
                           <div className="space-y-1.5 max-h-28 overflow-y-auto pr-1">
                             {prevSameCatalog.slice(0, 5).map(prev => (
-                              <div key={prev.id} className="p-2 rounded-lg bg-white border border-violet-200 flex items-start justify-between gap-2 text-[11px]">
+                              <div key={prev.id} className="p-2 rounded-lg bg-slate-50 border border-slate-200 flex items-start justify-between gap-2 text-[11px]">
                                 <div className="min-w-0">
                                   <div className="flex items-center gap-1.5 flex-wrap">
                                     <span className={`px-1.5 py-0.2 rounded text-[9px] font-bold border ${statusColor(prev.status)}`}>
@@ -2157,7 +2157,7 @@ export default function AdminPengajuanPoinSection({ session, activeTa, readOnly 
                                   <button
                                     type="button"
                                     onClick={() => openFile(prev.bukti_files[0])}
-                                    className="px-2 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 text-[10px] font-bold shrink-0 cursor-pointer"
+                                    className="px-2 py-0.5 rounded bg-white hover:bg-slate-200 border border-slate-300 text-slate-800 text-[10px] font-bold shrink-0 cursor-pointer"
                                   >
                                     Bukti
                                   </button>
