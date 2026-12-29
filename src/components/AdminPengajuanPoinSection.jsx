@@ -646,21 +646,39 @@ export default function AdminPengajuanPoinSection({ session, activeTa, readOnly 
     return studentGroups.findIndex(sg => sg.nisn === studentModalNisn)
   }, [studentModalNisn, studentGroups])
 
-  const switchStudentModal = (nextIdx) => {
-    if (studentModalProcessing || studentGroups.length === 0) return
-    const wrapped = (nextIdx + studentGroups.length) % studentGroups.length
-    const nextGroup = studentGroups[wrapped]
-    if (!nextGroup) return
+  const switchStudentByNisn = (targetNisn) => {
+    if (studentModalProcessing || !targetNisn) return
     const keepDetailOpen = Boolean(studentModalDetailItem)
-    setStudentModalNisn(nextGroup.nisn)
+    setStudentModalNisn(targetNisn)
     setStudentModalSelectedIds([])
     setStudentModalBatchCatatan('')
     if (keepDetailOpen) {
-      const nextHist = studentAllHistoryMap[nextGroup.nisn] || []
+      const nextHist = studentAllHistoryMap[targetNisn] || []
       const firstPending = nextHist.find(i => i.status === 'pending')
       setStudentModalDetailItem(firstPending || nextHist[0] || null)
     }
   }
+
+  const switchStudentModal = (nextIdx) => {
+    if (studentModalProcessing || studentGroups.length === 0) return
+    const wrapped = ((nextIdx % studentGroups.length) + studentGroups.length) % studentGroups.length
+    const nextGroup = studentGroups[wrapped]
+    if (!nextGroup) return
+    switchStudentByNisn(nextGroup.nisn)
+  }
+
+  // Murid berikutnya yang masih memiliki pengajuan menunggu (selalu tersedia meski murid saat ini sudah 0 Menunggu)
+  const nextPendingStudentGroup = useMemo(() => {
+    if (!studentModalNisn || studentGroups.length === 0) return null
+    const startIdx = activeStudentModalIdx >= 0 ? activeStudentModalIdx + 1 : 0
+    for (let offset = 0; offset < studentGroups.length; offset++) {
+      const candidate = studentGroups[(startIdx + offset) % studentGroups.length]
+      if (candidate && candidate.nisn !== studentModalNisn && candidate.pendingCount > 0) {
+        return candidate
+      }
+    }
+    return null
+  }, [studentModalNisn, studentGroups, activeStudentModalIdx])
 
   const activeStudentModalGroup = useMemo(() => {
     if (!studentModalNisn) return null
@@ -1718,24 +1736,26 @@ export default function AdminPengajuanPoinSection({ session, activeTa, readOnly 
 
                   {/* Navigasi Murid & Kontrol */}
                   <div className="flex items-center gap-2 shrink-0">
-                    {studentGroups.length > 1 && activeStudentModalIdx !== -1 && (
+                    {studentGroups.length > 0 && (studentGroups.length > 1 || activeStudentModalIdx === -1) && (
                       <div className="inline-flex items-center bg-slate-50 border border-slate-200 rounded-xl p-0.5">
                         <button
                           type="button"
                           disabled={studentModalProcessing}
-                          onClick={() => switchStudentModal(activeStudentModalIdx - 1)}
+                          onClick={() => switchStudentModal(activeStudentModalIdx === -1 ? studentGroups.length - 1 : activeStudentModalIdx - 1)}
                           title="Murid Sebelumnya"
                           className="w-7 h-7 rounded-lg hover:bg-white hover:shadow-2xs text-slate-700 flex items-center justify-center cursor-pointer transition-all disabled:opacity-40"
                         >
                           <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.2"><path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" /></svg>
                         </button>
                         <span className="px-2 text-[11px] font-bold text-slate-600 tabular-nums select-none">
-                          {activeStudentModalIdx + 1} / {studentGroups.length}
+                          {activeStudentModalIdx === -1
+                            ? `Selesai · ${studentGroups.length} tersisa`
+                            : `${activeStudentModalIdx + 1} / ${studentGroups.length}`}
                         </span>
                         <button
                           type="button"
                           disabled={studentModalProcessing}
-                          onClick={() => switchStudentModal(activeStudentModalIdx + 1)}
+                          onClick={() => switchStudentModal(activeStudentModalIdx === -1 ? 0 : activeStudentModalIdx + 1)}
                           title="Murid Berikutnya"
                           className="w-7 h-7 rounded-lg hover:bg-white hover:shadow-2xs text-slate-700 flex items-center justify-center cursor-pointer transition-all disabled:opacity-40"
                         >
@@ -1827,8 +1847,33 @@ export default function AdminPengajuanPoinSection({ session, activeTa, readOnly 
                     {/* Daftar Baris Bersih (2 Baris Rapi, Tanpa Tombol Berlebihan) */}
                     <div className="flex-1 overflow-y-auto divide-y divide-slate-100">
                       {modalList.length === 0 ? (
-                        <div className="p-10 text-center text-xs text-slate-400 font-medium">
-                          Tidak ada pengajuan pada filter ini.
+                        <div className="p-8 text-center space-y-3">
+                          <div className="w-10 h-10 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-600 flex items-center justify-center mx-auto text-sm font-bold">
+                            ✓
+                          </div>
+                          <div>
+                            <p className="text-xs font-bold text-slate-700">
+                              {studentModalFilter === 'pending'
+                                ? 'Semua pengajuan menunggu murid ini selesai!'
+                                : 'Tidak ada pengajuan pada filter ini.'}
+                            </p>
+                            {studentModalFilter === 'pending' && nextPendingStudentGroup && (
+                              <p className="text-[11px] text-slate-500 mt-1">
+                                Berikutnya: <span className="font-semibold text-slate-700">{nextPendingStudentGroup.nama_siswa}</span> ({nextPendingStudentGroup.kelas}) • {nextPendingStudentGroup.pendingCount} Menunggu
+                              </p>
+                            )}
+                          </div>
+                          {studentModalFilter === 'pending' && nextPendingStudentGroup && (
+                            <button
+                              type="button"
+                              disabled={studentModalProcessing}
+                              onClick={() => switchStudentByNisn(nextPendingStudentGroup.nisn)}
+                              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer transition-colors"
+                            >
+                              <span>Lanjut ke Murid Berikutnya</span>
+                              <span>→</span>
+                            </button>
+                          )}
                         </div>
                       ) : (
                         modalList.map(item => {
@@ -1906,8 +1951,8 @@ export default function AdminPengajuanPoinSection({ session, activeTa, readOnly 
                       )}
                     </div>
 
-                    {/* Footer Kiri: Aksi Massal (Catatan Bersama + Setujui / Revisi / Tolak / Spam untuk Terpilih) */}
-                    {!readOnly && activeStudentModalGroup.pendingItems.length > 0 && (
+                    {/* Footer Kiri: Aksi Massal (atau Tombol Lanjut ke Murid Berikutnya jika 0 Menunggu) */}
+                    {!readOnly && activeStudentModalGroup.pendingItems.length > 0 ? (
                       <div className="p-3 bg-slate-50 border-t border-slate-200 space-y-2 shrink-0">
                         {hasSelected ? (
                           <>
@@ -1984,7 +2029,21 @@ export default function AdminPengajuanPoinSection({ session, activeTa, readOnly 
                           </button>
                         )}
                       </div>
-                    )}
+                    ) : nextPendingStudentGroup ? (
+                      <div className="p-3 bg-slate-50 border-t border-slate-200 shrink-0">
+                        <button
+                          type="button"
+                          disabled={studentModalProcessing}
+                          onClick={() => switchStudentByNisn(nextPendingStudentGroup.nisn)}
+                          className="w-full py-2.5 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white text-xs font-bold cursor-pointer transition-colors flex items-center justify-between gap-2"
+                        >
+                          <span className="truncate">Lanjut: {nextPendingStudentGroup.nama_siswa}</span>
+                          <span className="shrink-0 text-slate-300 font-semibold">
+                            {nextPendingStudentGroup.pendingCount} Menunggu →
+                          </span>
+                        </button>
+                      </div>
+                    ) : null}
                   </div>
 
                   {/* KOLOM 2 (TENGAH): PRATINJAU BUKTI FOTO / DOKUMEN */}
