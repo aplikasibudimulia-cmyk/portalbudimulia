@@ -165,6 +165,7 @@ export default function SiswaPengajuanPoinSection({ studentData, activeTa, initi
   const [alasan, setAlasan] = useState('')
   const [linkPendukung, setLinkPendukung] = useState('')
   const [files, setFiles] = useState([])
+  const [slotFiles, setSlotFiles] = useState({}) // { [slotIdx]: { file, preview, name, size, type } } khusus multi-jumlah (Nilai 100 > 1)
   const [fileError, setFileError] = useState('')
   const [uploading, setUploading] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -313,6 +314,50 @@ export default function SiswaPengajuanPoinSection({ studentData, activeTa, initi
 
   const removeFile = idx => setFiles(prev => prev.filter((_, i) => i !== idx))
 
+  const handleSlotFileChange = async (slotIdx, e) => {
+    const f = e.target.files?.[0]
+    e.target.value = ''
+    if (!f) return
+    setFileError('')
+    if (!ALLOWED_TYPES.includes(f.type)) {
+      setFileError(`Format tidak didukung pada Bukti #${slotIdx + 1}: ${f.name}`)
+      return
+    }
+    let processed = f.type.startsWith('image/') ? await compressImage(f, MAX_FILE_SIZE) : f
+    if (processed.size > MAX_FILE_SIZE) {
+      setFileError(`File Bukti #${slotIdx + 1} terlalu besar (maks 1 MB).`)
+      return
+    }
+    let preview = null
+    if (processed.type.startsWith('image/')) {
+      preview = await new Promise(r => { const fr = new FileReader(); fr.onload = evt => r(evt.target.result); fr.readAsDataURL(processed) })
+    }
+    setSlotFiles(prev => ({
+      ...prev,
+      [slotIdx]: { file: processed, preview, name: f.name, size: processed.size, type: processed.type }
+    }))
+  }
+
+  const removeSlotFile = (slotIdx) => {
+    setSlotFiles(prev => {
+      const next = { ...prev }
+      delete next[slotIdx]
+      return next
+    })
+  }
+
+  const updateSubmitQty = (nextQty) => {
+    const clamped = Math.max(1, Math.min(10, nextQty))
+    if (clamped > 1 && submitQty === 1 && files.length > 0 && !slotFiles[0]) {
+      const carried = {}
+      files.slice(0, clamped).forEach((f, idx) => { carried[idx] = f })
+      setSlotFiles(prev => ({ ...carried, ...prev }))
+    } else if (clamped === 1 && submitQty > 1 && files.length === 0 && slotFiles[0]) {
+      setFiles([slotFiles[0]])
+    }
+    setSubmitQty(clamped)
+  }
+
   const formatSize = b => b < 1024 ? b + ' B' : b < 1048576 ? (b / 1024).toFixed(1) + ' KB' : (b / 1048576).toFixed(1) + ' MB'
 
   const isAutoDisciplineItem = (item) => {
@@ -441,6 +486,7 @@ export default function SiswaPengajuanPoinSection({ studentData, activeTa, initi
     setAlasan('')
     setLinkPendukung('')
     setFiles([])
+    setSlotFiles({})
     setFileError('')
     setErrorMsg('')
     setSuccessMsg('')
@@ -452,11 +498,22 @@ export default function SiswaPengajuanPoinSection({ studentData, activeTa, initi
     if (!modal || !activeTa?.id) return
     if (!tanggalKegiatan) { setErrorMsg('Tanggal pelaksanaan wajib diisi.'); return }
     if (alasan.trim().length < MIN_ALASAN_LENGTH) { setErrorMsg(`Ceritakan singkat kegiatanmu (minimal ${MIN_ALASAN_LENGTH} karakter).`); return }
-    if (files.length === 0) {
+
+    const effectiveQty = supportsMultiQuantity(modal) ? Math.max(1, Math.min(10, submitQty || 1)) : 1
+    const usingMultiSlots = effectiveQty > 1
+    const filesToUpload = usingMultiSlots
+      ? Array.from({ length: effectiveQty }, (_, idx) => slotFiles[idx]).filter(Boolean)
+      : files
+
+    if (usingMultiSlots && filesToUpload.length < effectiveQty) {
+      setErrorMsg(`Wajib upload bukti untuk semua ${effectiveQty} nilai 100 (${filesToUpload.length}/${effectiveQty} terisi).`)
+      return
+    }
+    if (!usingMultiSlots && filesToUpload.length === 0) {
       setErrorMsg('Wajib upload minimal 1 foto atau dokumen bukti. Jika tidak memiliki bukti, silakan ajukan langsung ke guru terkait.')
       return
     }
-    const effectiveQty = supportsMultiQuantity(modal) ? Math.max(1, Math.min(10, submitQty || 1)) : 1
+
     const totalPoinDiajukan = (Number(modal.poin) || 0) * effectiveQty
     const finalJenis = effectiveQty > 1 ? `${modal.jenis} (${effectiveQty}x)` : modal.jenis
     const finalAlasan = effectiveQty > 1
@@ -469,12 +526,18 @@ export default function SiswaPengajuanPoinSection({ studentData, activeTa, initi
       setUploading(true)
       const pengajuanId = crypto.randomUUID()
       const buktiFiles = []
-      for (const f of files) {
+      for (let i = 0; i < filesToUpload.length; i++) {
+        const f = filesToUpload[i]
         const ext = f.name.split('.').pop()
-        const path = `pengajuan-poin/${nisn}/${pengajuanId}/${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`
+        const path = `pengajuan-poin/${nisn}/${pengajuanId}/${Date.now()}-${i + 1}-${Math.random().toString(36).slice(2)}.${ext}`
         const { error: uploadErr } = await supabase.storage.from('bukti-pengajuan').upload(path, f.file, { contentType: f.type })
         if (uploadErr) throw new Error('Gagal upload: ' + uploadErr.message)
-        buktiFiles.push({ path, name: f.name, type: f.type, size: f.size })
+        buktiFiles.push({
+          path,
+          name: usingMultiSlots ? `Bukti #${i + 1} - ${f.name}` : f.name,
+          type: f.type,
+          size: f.size
+        })
       }
       if (linkPendukung.trim()) {
         let formattedUrl = linkPendukung.trim()
@@ -557,11 +620,16 @@ export default function SiswaPengajuanPoinSection({ studentData, activeTa, initi
 
   if (banLoading) return <div className="flex justify-center py-16"><div className="w-8 h-8 border-4 border-emerald-200 border-t-emerald-600 rounded-full animate-spin" /></div>
 
+  const isMultiSlotMode = Boolean(modal && supportsMultiQuantity(modal) && submitQty > 1)
+  const filledSlotCount = isMultiSlotMode
+    ? Array.from({ length: submitQty }, (_, idx) => Boolean(slotFiles[idx])).filter(Boolean).length
+    : 0
+
   const missingSubmitReason = alasan.trim().length < MIN_ALASAN_LENGTH
     ? `Tulis keterangan minimal ${MIN_ALASAN_LENGTH} karakter`
-    : files.length === 0
-      ? 'Upload minimal 1 foto atau dokumen bukti terlebih dahulu'
-      : ''
+    : isMultiSlotMode
+      ? (filledSlotCount < submitQty ? `Upload bukti untuk semua ${submitQty} nilai 100 (${filledSlotCount}/${submitQty} terisi)` : '')
+      : (files.length === 0 ? 'Upload minimal 1 foto atau dokumen bukti terlebih dahulu' : '')
 
   return (
     <div className="space-y-4 animate-fade-in">
@@ -971,7 +1039,7 @@ export default function SiswaPengajuanPoinSection({ studentData, activeTa, initi
                   <div className="inline-flex items-center bg-white border border-slate-300 rounded-xl p-0.5 shrink-0">
                     <button
                       type="button"
-                      onClick={() => setSubmitQty(q => Math.max(1, q - 1))}
+                      onClick={() => updateSubmitQty(submitQty - 1)}
                       disabled={submitQty <= 1 || saving}
                       className="w-8 h-8 rounded-lg hover:bg-slate-100 disabled:opacity-35 text-slate-900 font-extrabold text-sm cursor-pointer"
                     >
@@ -982,7 +1050,7 @@ export default function SiswaPengajuanPoinSection({ studentData, activeTa, initi
                     </span>
                     <button
                       type="button"
-                      onClick={() => setSubmitQty(q => Math.min(10, q + 1))}
+                      onClick={() => updateSubmitQty(submitQty + 1)}
                       disabled={submitQty >= 10 || saving}
                       className="w-8 h-8 rounded-lg hover:bg-slate-100 disabled:opacity-35 text-slate-900 font-extrabold text-sm cursor-pointer"
                     >
@@ -1027,57 +1095,155 @@ export default function SiswaPengajuanPoinSection({ studentData, activeTa, initi
                 </p>
               </div>
 
-              {/* 3. Upload Bukti (Wajib) */}
+              {/* 3. Upload Bukti (Wajib — Otomatis N Kolom Terpisah Jika Jumlah > 1) */}
               <div>
-                <label className="block text-xs font-bold text-slate-800 mb-1">
-                  3. Upload Foto / Dokumen Bukti <span className="text-red-500">*</span>
-                </label>
-                <p className="text-[11px] text-slate-500 mb-2 leading-relaxed">
-                  Pastikan foto sertifikat, piala, atau lembar nilai terlihat jelas (nama kamu terbaca). Jika tidak punya bukti, silakan lapor langsung ke guru terkait.
+                <div className="flex items-center justify-between gap-2 mb-1">
+                  <label className="block text-xs font-bold text-slate-800">
+                    3. Upload Foto / Dokumen Bukti <span className="text-red-500">*</span>
+                  </label>
+                  {isMultiSlotMode && (
+                    <span className={`text-[11px] font-bold tabular-nums ${filledSlotCount === submitQty ? 'text-emerald-700' : 'text-slate-500'}`}>
+                      {filledSlotCount}/{submitQty} bukti terisi
+                    </span>
+                  )}
+                </div>
+                <p className="text-[11px] text-slate-500 mb-2.5 leading-relaxed">
+                  {isMultiSlotMode
+                    ? `Karena kamu mengajukan ${submitQty} nilai 100, wajib upload ${submitQty} foto/dokumen bukti pada masing-masing kolom di bawah ini.`
+                    : 'Pastikan foto sertifikat, piala, atau lembar nilai terlihat jelas (nama kamu terbaca). Jika tidak punya bukti, silakan lapor langsung ke guru terkait.'}
                 </p>
 
-                {files.length > 0 && (
-                  <div className="grid grid-cols-3 sm:grid-cols-4 gap-2 mb-2.5">
-                    {files.map((f, i) => (
-                      <div key={i} className="relative">
-                        {f.preview
-                          ? <img src={f.preview} alt={f.name} className="w-full aspect-square object-cover rounded-xl border border-slate-200 cursor-pointer" onClick={() => setPreviewModal({ url: f.preview, type: f.type || 'image/jpeg', name: f.name })} />
-                          : <div className="w-full aspect-square rounded-xl border border-slate-200 bg-slate-50 flex flex-col items-center justify-center gap-1 p-1.5">
-                            <span className="text-lg">📄</span>
-                            <span className="text-[9px] text-slate-500 text-center truncate w-full">{f.name}</span>
-                          </div>
-                        }
-                        <button
-                          type="button"
-                          onClick={() => removeFile(i)}
-                          className="absolute -top-1.5 -right-1.5 w-5 h-5 bg-red-600 text-white rounded-full text-[10px] font-bold flex items-center justify-center cursor-pointer"
-                          title="Hapus file"
+                {isMultiSlotMode ? (
+                  <div className="space-y-2">
+                    {Array.from({ length: submitQty }, (_, slotIdx) => {
+                      const sf = slotFiles[slotIdx]
+                      const slotInputId = `nilai-slot-file-${slotIdx}`
+                      return (
+                        <div
+                          key={slotIdx}
+                          className={`p-2.5 rounded-xl border flex items-center justify-between gap-3 transition-colors ${
+                            sf ? 'bg-white border-slate-300' : 'bg-slate-50 border-dashed border-slate-300'
+                          }`}
                         >
-                          ✕
-                        </button>
-                        <p className="text-[9px] text-slate-400 mt-0.5 text-center">{formatSize(f.size)}</p>
-                      </div>
-                    ))}
-                  </div>
-                )}
+                          <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                            {sf?.preview ? (
+                              <img
+                                src={sf.preview}
+                                alt={sf.name}
+                                onClick={() => setPreviewModal({ url: sf.preview, type: sf.type || 'image/jpeg', name: `Bukti #${slotIdx + 1} - ${sf.name}` })}
+                                className="w-10 h-10 rounded-lg object-cover border border-slate-200 shrink-0 cursor-pointer"
+                              />
+                            ) : (
+                              <span
+                                style={sf ? { backgroundColor: '#7AE582', color: '#0F172A' } : undefined}
+                                className={`w-8 h-8 rounded-lg flex items-center justify-center text-xs font-extrabold shrink-0 ${
+                                  sf ? '' : 'bg-white border border-slate-200 text-slate-500'
+                                }`}
+                              >
+                                {slotIdx + 1}
+                              </span>
+                            )}
+                            <div className="min-w-0 flex-1">
+                              <p className="text-xs font-bold text-slate-900 truncate">
+                                Bukti Nilai 100 #{slotIdx + 1} <span className="text-red-500">*</span>
+                              </p>
+                              {sf ? (
+                                <p className="text-[10px] text-slate-500 truncate mt-0.5">
+                                  {sf.name} • {formatSize(sf.size)}
+                                </p>
+                              ) : (
+                                <p className="text-[10px] text-slate-400 mt-0.5">
+                                  Belum ada foto/dokumen diupload
+                                </p>
+                              )}
+                            </div>
+                          </div>
 
-                {files.length < MAX_FILES && (
-                  <button
-                    type="button"
-                    onClick={() => fileInputRef.current?.click()}
-                    className={`w-full border-2 border-dashed rounded-xl py-4 px-3 flex flex-col items-center gap-1 transition-colors cursor-pointer ${files.length === 0
-                        ? 'border-slate-300 bg-slate-50 text-slate-800 hover:border-slate-900 hover:bg-slate-100'
-                        : 'border-slate-200 bg-slate-50 text-slate-600 hover:border-slate-400'
-                      }`}
-                  >
-                    <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.8"><path strokeLinecap="round" strokeLinejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>
-                    <span className="text-xs font-bold">
-                      {files.length === 0 ? 'Ketuk untuk Upload Foto / Dokumen Bukti' : `Tambah Bukti Lain (${files.length}/${MAX_FILES})`}
-                    </span>
-                    <span className="text-[10px] opacity-75">JPG, PNG, PDF, DOC (maks. {MAX_FILES} file, dikompres otomatis)</span>
-                  </button>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <input
+                              id={slotInputId}
+                              type="file"
+                              accept="image/*,.pdf,.doc,.docx"
+                              onChange={e => handleSlotFileChange(slotIdx, e)}
+                              className="hidden"
+                            />
+                            {sf ? (
+                              <>
+                                <label
+                                  htmlFor={slotInputId}
+                                  className="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold cursor-pointer"
+                                >
+                                  Ganti
+                                </label>
+                                <button
+                                  type="button"
+                                  onClick={() => removeSlotFile(slotIdx)}
+                                  className="w-7 h-7 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-bold flex items-center justify-center cursor-pointer"
+                                  title="Hapus bukti"
+                                >
+                                  ✕
+                                </button>
+                              </>
+                            ) : (
+                              <label
+                                htmlFor={slotInputId}
+                                style={{ backgroundColor: '#1A1A2E', color: '#F9F7F7' }}
+                                className="px-3 py-1.5 rounded-lg hover:opacity-90 text-[11px] font-bold cursor-pointer"
+                              >
+                                Upload
+                              </label>
+                            )}
+                          </div>
+                        </div>
+                      )
+                    })}
+                  </div>
+                ) : (
+                  <>
+                    {files.length > 0 && (
+                      <div className="grid grid-cols-3 sm:grid-cols-4 gap-2 mb-2.5">
+                        {files.map((f, i) => (
+                          <div key={i} className="relative">
+                            {f.preview
+                              ? <img src={f.preview} alt={f.name} className="w-full aspect-square object-cover rounded-xl border border-slate-200 cursor-pointer" onClick={() => setPreviewModal({ url: f.preview, type: f.type || 'image/jpeg', name: f.name })} />
+                              : <div className="w-full aspect-square rounded-xl border border-slate-200 bg-slate-50 flex flex-col items-center justify-center gap-1 p-1.5">
+                                <span className="text-lg">📄</span>
+                                <span className="text-[9px] text-slate-500 text-center truncate w-full">{f.name}</span>
+                              </div>
+                            }
+                            <button
+                              type="button"
+                              onClick={() => removeFile(i)}
+                              className="absolute -top-1.5 -right-1.5 w-5 h-5 bg-red-600 text-white rounded-full text-[10px] font-bold flex items-center justify-center cursor-pointer"
+                              title="Hapus file"
+                            >
+                              ✕
+                            </button>
+                            <p className="text-[9px] text-slate-400 mt-0.5 text-center">{formatSize(f.size)}</p>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    {files.length < MAX_FILES && (
+                      <button
+                        type="button"
+                        onClick={() => fileInputRef.current?.click()}
+                        className={`w-full border-2 border-dashed rounded-xl py-4 px-3 flex flex-col items-center gap-1 transition-colors cursor-pointer ${files.length === 0
+                            ? 'border-slate-300 bg-slate-50 text-slate-800 hover:border-slate-900 hover:bg-slate-100'
+                            : 'border-slate-200 bg-slate-50 text-slate-600 hover:border-slate-400'
+                          }`}
+                      >
+                        <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.8"><path strokeLinecap="round" strokeLinejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>
+                        <span className="text-xs font-bold">
+                          {files.length === 0 ? 'Ketuk untuk Upload Foto / Dokumen Bukti' : `Tambah Bukti Lain (${files.length}/${MAX_FILES})`}
+                        </span>
+                        <span className="text-[10px] opacity-75">JPG, PNG, PDF, DOC (maks. {MAX_FILES} file, dikompres otomatis)</span>
+                      </button>
+                    )}
+                    <input ref={fileInputRef} type="file" multiple accept="image/*,.pdf,.doc,.docx" onChange={handleFileChange} className="hidden" />
+                  </>
                 )}
-                <input ref={fileInputRef} type="file" multiple accept="image/*,.pdf,.doc,.docx" onChange={handleFileChange} className="hidden" />
 
                 {fileError && <p className="text-xs text-red-600 mt-1.5 font-semibold">{fileError}</p>}
               </div>
