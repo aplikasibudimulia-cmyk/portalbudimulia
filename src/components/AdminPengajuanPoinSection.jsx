@@ -53,9 +53,13 @@ export default function AdminPengajuanPoinSection({ session, activeTa, readOnly 
   const [selectedIds, setSelectedIds] = useState([])
   const [bulkProcessing, setBulkProcessing] = useState(false)
 
-  // View Mode ('daftar' | 'per_murid') & Expanded Student
+  // View Mode ('daftar' | 'per_murid') & Pop-up Modal Per Murid
   const [viewMode, setViewMode] = useState('daftar')
-  const [expandedStudentNisn, setExpandedStudentNisn] = useState(null)
+  const [studentModalNisn, setStudentModalNisn] = useState(null)
+  const [studentModalFilter, setStudentModalFilter] = useState('all') // 'all' | 'pending' | 'disetujui'
+  const [studentModalSelectedIds, setStudentModalSelectedIds] = useState([])
+  const [studentModalDetailItem, setStudentModalDetailItem] = useState(null)
+  const [studentModalProcessing, setStudentModalProcessing] = useState(false)
 
   // Mode Review Kilat (Quick Review Queue)
   const [quickReviewOpen, setQuickReviewOpen] = useState(false)
@@ -580,8 +584,51 @@ export default function AdminPengajuanPoinSection({ session, activeTa, readOnly 
 
   const jumpToStudentHistory = (nisn, e) => {
     if (e) e.stopPropagation()
-    setViewMode('per_murid')
-    setExpandedStudentNisn(String(nisn || '').trim())
+    setStudentModalNisn(String(nisn || '').trim())
+    setStudentModalFilter('all')
+    setStudentModalSelectedIds([])
+    setStudentModalDetailItem(null)
+  }
+
+  const activeStudentModalGroup = useMemo(() => {
+    if (!studentModalNisn) return null
+    const allHist = studentAllHistoryMap[studentModalNisn] || []
+    if (allHist.length === 0) return null
+    const first = allHist[0]
+    return {
+      nisn: studentModalNisn,
+      nama_siswa: first.nama_siswa,
+      kelas: first.kelas,
+      allHistory: allHist,
+      pendingItems: allHist.filter(i => i.status === 'pending'),
+      approvedCount: allHist.filter(i => i.status === 'disetujui').length
+    }
+  }, [studentModalNisn, studentAllHistoryMap])
+
+  const handleStudentModalApproveBatch = async (itemsToApprove) => {
+    const targets = (itemsToApprove || []).filter(i => i.status !== 'disetujui')
+    if (targets.length === 0) {
+      alert('Tidak ada pengajuan menunggu yang perlu disetujui.')
+      return
+    }
+    const confirmed = await requestConfirm({
+      title: `Terima ${targets.length} Pengajuan Poin?`,
+      message: `Setujui ${targets.length} pengajuan poin untuk ${activeStudentModalGroup?.nama_siswa || 'siswa ini'} sekaligus? Total poin akan langsung ditambahkan.`,
+      confirmLabel: `Ya, Terima (${targets.length})`,
+      confirmColor: 'emerald',
+      icon: 'success'
+    })
+    if (!confirmed) return
+    setStudentModalProcessing(true)
+    try {
+      for (const item of targets) {
+        await executeReviewDecision({ pengajuan: item, mode: 'setujui', catatanText: '' })
+      }
+      setStudentModalSelectedIds([])
+      await fetchPengajuan()
+    } finally {
+      setStudentModalProcessing(false)
+    }
   }
 
   const handleToggleSelectAll = () => {
@@ -1011,170 +1058,52 @@ export default function AdminPengajuanPoinSection({ session, activeTa, readOnly 
               <p className="text-slate-400 font-medium text-sm">Tidak ada pengajuan {filterStatus !== 'all' ? `dengan status "${statusLabel(filterStatus)}"` : ''}</p>
             </div>
           ) : viewMode === 'per_murid' ? (
-            /* ─── TAMPILAN KELOMPOK PER MURID (LIHAT SEMUA RIWAYAT & DUPLIKAT KATALOG) ─── */
+            /* ─── TAMPILAN RINGKAS PER MURID (KLIK BUKA POP-UP VALIDASI) ─── */
             <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
               <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-200 text-xs text-slate-500 font-semibold flex justify-between items-center flex-wrap gap-2">
                 <span>{studentGroups.length} Murid Memiliki Pengajuan</span>
-                <span className="text-[11px] text-violet-700 font-semibold">
-                  Sorotan ungu = katalog poin yang pernah diajukan lebih dari 1x oleh murid yang sama
+                <span className="text-[11px] text-slate-500">
+                  Klik nama murid untuk membuka pop-up daftar &amp; validasi poin
                 </span>
               </div>
               <div className="divide-y divide-slate-100">
-                {studentGroups.map(sg => {
-                  const isOpen = expandedStudentNisn === sg.nisn
-                  return (
-                    <div key={sg.nisn}>
-                      <button
-                        type="button"
-                        onClick={() => setExpandedStudentNisn(isOpen ? null : sg.nisn)}
-                        className={`w-full px-4 py-3 text-left flex items-center justify-between gap-3 transition-colors cursor-pointer ${
-                          isOpen ? 'bg-slate-100' : 'hover:bg-slate-50'
-                        }`}
-                      >
-                        <div className="flex items-center gap-2.5 min-w-0 flex-1 flex-wrap">
-                          <span className="font-bold text-slate-900 text-sm truncate">{sg.nama_siswa}</span>
-                          <span className="text-[10px] font-extrabold bg-slate-200 text-slate-700 px-2 py-0.5 rounded-md shrink-0">
-                            {sg.kelas}
-                          </span>
-                          <span className="text-[11px] font-mono text-slate-400 hidden sm:inline">NISN: {sg.nisn}</span>
-                          {sg.hasRepeatCatalog && (
-                            <span className="text-[10px] font-bold bg-violet-100 text-violet-800 border border-violet-200 px-2 py-0.5 rounded-full shrink-0">
-                              🔁 Ada Katalog Berulang
-                            </span>
-                          )}
-                        </div>
-                        <div className="flex items-center gap-2 shrink-0">
-                          {sg.pendingCount > 0 && (
-                            <span className="text-[10px] font-black bg-amber-100 text-amber-800 border border-amber-200 px-2 py-0.5 rounded-full">
-                              ⏳ {sg.pendingCount} Menunggu
-                            </span>
-                          )}
-                          <span className="text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.5 rounded-full hidden sm:inline">
-                            ✅ {sg.approvedCount} Disetujui
-                          </span>
-                          <span className="text-[11px] font-bold text-slate-500">
-                            Total {sg.allHistory.length}
-                          </span>
-                          <svg
-                            className={`w-4 h-4 text-slate-400 transition-transform ${isOpen ? 'rotate-180 text-slate-900' : ''}`}
-                            fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5"
-                          >
-                            <path strokeLinecap="round" strokeLinejoin="round" d="M19.5 8.25l-7.5 7.5-7.5-7.5" />
-                          </svg>
-                        </div>
-                      </button>
-
-                      {isOpen && (
-                        <div className="px-4 py-3 bg-slate-50 border-t border-slate-200 space-y-2">
-                          <div className="flex items-center justify-between text-[11px] text-slate-500 font-semibold pb-1">
-                            <span>Seluruh Riwayat Pengajuan Poin — {sg.nama_siswa} ({sg.allHistory.length} pengajuan)</span>
-                            <span>Urutan terbaru di atas</span>
-                          </div>
-                          {sg.allHistory.map(item => {
-                            const sameList = studentCatalogMap[getCatalogKey(item)] || []
-                            const isRepeat = sameList.length > 1
-                            return (
-                              <div
-                                key={item.id}
-                                className={`rounded-xl border p-3.5 space-y-2 text-xs ${
-                                  isRepeat
-                                    ? 'bg-violet-50 border-violet-200 border-l-4 border-l-violet-600'
-                                    : 'bg-white border-slate-200'
-                                }`}
-                              >
-                                <div className="flex items-start justify-between gap-2 flex-wrap">
-                                  <div className="space-y-1 min-w-0 flex-1">
-                                    <div className="flex items-center gap-1.5 flex-wrap">
-                                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${statusColor(item.status)}`}>
-                                        {statusLabel(item.status)}
-                                      </span>
-                                      <span className="text-[10px] font-black bg-emerald-600 text-white px-2 py-0.5 rounded-md">
-                                        +{item.poin_diajukan} Poin
-                                      </span>
-                                      <span className="text-[10px] font-bold bg-slate-100 text-slate-700 border border-slate-200 px-2 py-0.5 rounded-md">
-                                        {item.kategori || 'Umum'}
-                                      </span>
-                                      {isRepeat && (
-                                        <span className="text-[10px] font-extrabold bg-violet-600 text-white px-2 py-0.5 rounded-md">
-                                          🔁 Pernah diajukan ({sameList.length}x)
-                                        </span>
-                                      )}
-                                    </div>
-                                    <p className="font-extrabold text-slate-900 text-sm">{item.jenis}</p>
-                                  </div>
-                                  <div className="text-right text-[11px] text-slate-500 shrink-0">
-                                    <p className="font-semibold text-slate-700">
-                                      Tgl Kegiatan: {item.tanggal_kegiatan ? new Date(item.tanggal_kegiatan).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' }) : '-'}
-                                    </p>
-                                    <p className="text-[10px]">
-                                      Diajukan: {new Date(item.created_at).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}
-                                    </p>
-                                  </div>
-                                </div>
-
-                                <p className="text-slate-700 bg-white border border-slate-200 rounded-lg px-3 py-2 leading-relaxed">
-                                  {item.alasan}
-                                </p>
-
-                                <div className="flex items-center justify-between gap-2 flex-wrap pt-1">
-                                  <div className="flex items-center gap-1.5 flex-wrap">
-                                    {(item.bukti_files || []).map((bf, idx) => (
-                                      <button
-                                        key={idx}
-                                        type="button"
-                                        onClick={() => openFile(bf)}
-                                        className="px-2.5 py-1 bg-white hover:bg-slate-100 border border-slate-300 rounded-lg text-[11px] font-semibold text-slate-700 cursor-pointer"
-                                      >
-                                        {bf.type === 'link' ? '🔗' : bf.type?.startsWith('image/') ? '🖼️' : '📄'} {bf.name || `Bukti ${idx + 1}`}
-                                      </button>
-                                    ))}
-                                  </div>
-
-                                  {!readOnly && (
-                                    <div className="flex items-center gap-1.5 flex-wrap">
-                                      <button
-                                        type="button"
-                                        onClick={() => openReviewModal(item, 'setujui')}
-                                        className={`px-3 py-1 rounded-lg text-[11px] font-bold cursor-pointer ${
-                                          item.status === 'disetujui'
-                                            ? 'bg-emerald-100 text-emerald-800 border border-emerald-300'
-                                            : 'bg-emerald-600 hover:bg-emerald-700 text-white'
-                                        }`}
-                                      >
-                                        {item.status === 'disetujui' ? '✓ Disetujui' : 'Setujui'}
-                                      </button>
-                                      <button
-                                        type="button"
-                                        onClick={() => openReviewModal(item, 'revisi')}
-                                        className="px-3 py-1 rounded-lg text-[11px] font-bold bg-amber-500 hover:bg-amber-600 text-white cursor-pointer"
-                                      >
-                                        Revisi
-                                      </button>
-                                      <button
-                                        type="button"
-                                        onClick={() => openReviewModal(item, 'tolak')}
-                                        className="px-3 py-1 rounded-lg text-[11px] font-bold bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 cursor-pointer"
-                                      >
-                                        Tolak
-                                      </button>
-                                      <button
-                                        type="button"
-                                        onClick={() => openReviewModal(item, 'spam')}
-                                        className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-orange-50 hover:bg-orange-100 text-orange-700 border border-orange-200 cursor-pointer"
-                                      >
-                                        Spam
-                                      </button>
-                                    </div>
-                                  )}
-                                </div>
-                              </div>
-                            )
-                          })}
-                        </div>
+                {studentGroups.map(sg => (
+                  <button
+                    key={sg.nisn}
+                    type="button"
+                    onClick={() => jumpToStudentHistory(sg.nisn)}
+                    className="w-full px-4 py-3 text-left flex items-center justify-between gap-3 hover:bg-slate-50 transition-colors cursor-pointer"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0 flex-1 flex-wrap">
+                      <span className="font-bold text-slate-900 text-sm truncate">{sg.nama_siswa}</span>
+                      <span className="text-[10px] font-extrabold bg-slate-200 text-slate-700 px-2 py-0.5 rounded-md shrink-0">
+                        {sg.kelas}
+                      </span>
+                      <span className="text-[11px] font-mono text-slate-400 hidden sm:inline">NISN: {sg.nisn}</span>
+                      {sg.hasRepeatCatalog && (
+                        <span className="text-[10px] font-bold bg-violet-100 text-violet-800 border border-violet-200 px-2 py-0.5 rounded-full shrink-0">
+                          🔁 Ada Katalog Berulang
+                        </span>
                       )}
                     </div>
-                  )
-                })}
+                    <div className="flex items-center gap-2 shrink-0">
+                      {sg.pendingCount > 0 && (
+                        <span className="text-[10px] font-black bg-amber-100 text-amber-800 border border-amber-200 px-2 py-0.5 rounded-full">
+                          ⏳ {sg.pendingCount} Menunggu
+                        </span>
+                      )}
+                      <span className="text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.5 rounded-full hidden sm:inline">
+                        ✅ {sg.approvedCount} Disetujui
+                      </span>
+                      <span className="text-[11px] font-bold text-slate-500">
+                        Total {sg.allHistory.length}
+                      </span>
+                      <span className="px-2.5 py-1 rounded-lg bg-slate-900 text-white text-[11px] font-bold">
+                        Buka →
+                      </span>
+                    </div>
+                  </button>
+                ))}
               </div>
             </div>
           ) : (
@@ -1507,6 +1436,345 @@ export default function AdminPengajuanPoinSection({ session, activeTa, readOnly 
             )}
           </div>
         </div>
+      )}
+
+      {/* ─── POP-UP MODAL VALIDASI PENGAJUAN PER MURID (LIST RINGKAS + DETAIL VIEW) ─── */}
+      {activeStudentModalGroup && createPortal(
+        <div
+          onClick={() => !studentModalProcessing && setStudentModalNisn(null)}
+          className="fixed inset-0 z-[9997] bg-black/60 flex items-center justify-center p-3 sm:p-5 animate-fade-in"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-2xl max-h-[88vh] flex flex-col overflow-hidden"
+          >
+            {/* Header Pop-up */}
+            <div className="px-5 py-4 bg-slate-900 text-white flex items-center justify-between gap-3 shrink-0">
+              <div className="min-w-0">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h3 className="text-base font-extrabold truncate">{activeStudentModalGroup.nama_siswa}</h3>
+                  <span className="px-2 py-0.5 rounded-md bg-white/15 text-white text-[10px] font-extrabold">
+                    {activeStudentModalGroup.kelas}
+                  </span>
+                </div>
+                <p className="text-[11px] text-slate-300 mt-0.5">
+                  NISN: {activeStudentModalGroup.nisn} • {activeStudentModalGroup.pendingItems.length} Menunggu • {activeStudentModalGroup.approvedCount} Disetujui • Total {activeStudentModalGroup.allHistory.length}
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={studentModalProcessing}
+                onClick={() => setStudentModalNisn(null)}
+                className="w-8 h-8 rounded-lg bg-white/10 hover:bg-white/20 text-white font-bold text-sm flex items-center justify-center cursor-pointer shrink-0"
+              >
+                ✕
+              </button>
+            </div>
+
+            {studentModalDetailItem ? (() => {
+              // TAMPILAN 2: DETAIL LENGKAP 1 PENGAJUAN (BISA KEMBALI KE LIST MURID)
+              const liveItem = activeStudentModalGroup.allHistory.find(i => i.id === studentModalDetailItem.id) || studentModalDetailItem
+              const sameList = studentCatalogMap[getCatalogKey(liveItem)] || []
+              const isRepeat = sameList.length > 1
+              return (
+                <>
+                  <div className="px-5 py-3 bg-slate-100 border-b border-slate-200 flex items-center justify-between gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setStudentModalDetailItem(null)}
+                      className="px-3 py-1.5 rounded-lg bg-white hover:bg-slate-200 border border-slate-300 text-slate-800 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <span>← Kembali ke List {activeStudentModalGroup.nama_siswa.split(' ')[0]}</span>
+                    </button>
+                    <span className={`text-[10px] font-bold px-2.5 py-1 rounded-full border ${statusColor(liveItem.status)}`}>
+                      {statusLabel(liveItem.status)}
+                    </span>
+                  </div>
+
+                  <div className="p-5 overflow-y-auto flex-1 space-y-4 text-xs">
+                    <div className={`p-4 rounded-xl border space-y-2 ${isRepeat ? 'bg-violet-50 border-violet-200 border-l-4 border-l-violet-600' : 'bg-slate-50 border-slate-200'}`}>
+                      <div className="flex items-center justify-between gap-2 flex-wrap">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="px-2 py-0.5 bg-white border border-slate-200 rounded text-[10px] font-bold text-slate-700">
+                            {liveItem.kategori || 'Umum'}
+                          </span>
+                          {liveItem.kode_katalog && (
+                            <span className="px-2 py-0.5 bg-white border border-slate-200 rounded font-mono text-[10px] font-bold text-slate-600">
+                              {liveItem.kode_katalog}
+                            </span>
+                          )}
+                          {isRepeat && (
+                            <span className="px-2 py-0.5 bg-violet-600 text-white rounded text-[10px] font-extrabold">
+                              🔁 Pernah diajukan ({sameList.length}x)
+                            </span>
+                          )}
+                        </div>
+                        <span className="px-2.5 py-1 bg-emerald-600 text-white rounded-lg text-xs font-black">
+                          +{liveItem.poin_diajukan} Poin
+                        </span>
+                      </div>
+                      <p className="text-sm font-extrabold text-slate-900">{liveItem.jenis}</p>
+                      <div className="flex items-center gap-4 text-[11px] text-slate-500 pt-1">
+                        <span>Tgl Kegiatan: <strong className="text-slate-800">{liveItem.tanggal_kegiatan ? new Date(liveItem.tanggal_kegiatan).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }) : '-'}</strong></span>
+                        <span>Diajukan: <strong className="text-slate-800">{new Date(liveItem.created_at).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}</strong></span>
+                      </div>
+                    </div>
+
+                    <div>
+                      <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">Deskripsi / Alasan Pengajuan</p>
+                      <p className="p-3.5 rounded-xl bg-white border border-slate-200 text-slate-800 leading-relaxed">
+                        {liveItem.alasan}
+                      </p>
+                    </div>
+
+                    {liveItem.catatan_reviewer && (
+                      <div>
+                        <p className="text-[10px] font-bold uppercase tracking-wider text-rose-600 mb-1">Catatan Reviewer ({liveItem.reviewed_by})</p>
+                        <p className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 font-medium">
+                          {liveItem.catatan_reviewer}
+                        </p>
+                      </div>
+                    )}
+
+                    <div>
+                      <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">
+                        Bukti Pendukung ({liveItem.bukti_files?.length || 0})
+                      </p>
+                      {liveItem.bukti_files?.length > 0 ? (
+                        <div className="flex gap-2 flex-wrap">
+                          {liveItem.bukti_files.map((bf, idx) => (
+                            <button
+                              key={idx}
+                              type="button"
+                              onClick={() => openFile(bf)}
+                              className="px-3 py-2 bg-slate-50 hover:bg-slate-100 border border-slate-300 rounded-xl text-xs font-bold text-slate-800 cursor-pointer flex items-center gap-1.5"
+                            >
+                              <span>{bf.type === 'link' ? '🔗' : bf.type?.startsWith('image/') ? '🖼️' : '📄'}</span>
+                              <span>{bf.name || `Bukti ${idx + 1}`}</span>
+                            </button>
+                          ))}
+                        </div>
+                      ) : (
+                        <p className="text-slate-400 italic">Tidak ada file bukti.</p>
+                      )}
+                    </div>
+                  </div>
+
+                  {!readOnly && (
+                    <div className="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-2 flex-wrap shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => openReviewModal(liveItem, 'setujui')}
+                        className="flex-1 py-2.5 px-3 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl text-xs cursor-pointer"
+                      >
+                        ✓ Setujui (+{liveItem.poin_diajukan})
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => openReviewModal(liveItem, 'revisi')}
+                        className="py-2.5 px-3.5 bg-amber-500 hover:bg-amber-600 text-white font-bold rounded-xl text-xs cursor-pointer"
+                      >
+                        Revisi
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => openReviewModal(liveItem, 'tolak')}
+                        className="py-2.5 px-3.5 bg-red-600 hover:bg-red-700 text-white font-bold rounded-xl text-xs cursor-pointer"
+                      >
+                        Tolak
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => openReviewModal(liveItem, 'spam')}
+                        className="py-2.5 px-3 bg-orange-500 hover:bg-orange-600 text-white font-bold rounded-xl text-xs cursor-pointer"
+                      >
+                        Spam
+                      </button>
+                    </div>
+                  )}
+                </>
+              )
+            })() : (() => {
+              // TAMPILAN 1: LIST RINGKAS PENGAJUAN MURID (SEPERTI VALIDASI SETORAN TABUNGAN)
+              const modalList = activeStudentModalGroup.allHistory.filter(i => {
+                if (studentModalFilter === 'pending') return i.status === 'pending'
+                if (studentModalFilter === 'disetujui') return i.status === 'disetujui'
+                return true
+              })
+              const pendingInList = modalList.filter(i => i.status === 'pending')
+              const allPendingChecked = pendingInList.length > 0 && pendingInList.every(i => studentModalSelectedIds.includes(i.id))
+
+              return (
+                <>
+                  {/* Sub-bar Filter & Legenda Warna */}
+                  <div className="px-5 py-2.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-2 flex-wrap shrink-0 text-xs">
+                    <div className="flex items-center gap-1">
+                      {[
+                        { id: 'all', label: `Semua (${activeStudentModalGroup.allHistory.length})` },
+                        { id: 'pending', label: `Menunggu (${activeStudentModalGroup.pendingItems.length})` },
+                        { id: 'disetujui', label: `Disetujui (${activeStudentModalGroup.approvedCount})` }
+                      ].map(tab => (
+                        <button
+                          key={tab.id}
+                          type="button"
+                          onClick={() => setStudentModalFilter(tab.id)}
+                          className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
+                            studentModalFilter === tab.id
+                              ? 'bg-slate-900 text-white'
+                              : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-100'
+                          }`}
+                        >
+                          {tab.label}
+                        </button>
+                      ))}
+                    </div>
+                    <span className="text-[10px] font-bold text-violet-700">
+                      Ungu = katalog pernah diajukan &gt;1x
+                    </span>
+                  </div>
+
+                  {/* Daftar Ringkas Baris Pengajuan */}
+                  <div className="flex-1 overflow-y-auto divide-y divide-slate-100">
+                    {!readOnly && pendingInList.length > 0 && (
+                      <div className="px-5 py-2 bg-slate-100/70 flex items-center justify-between text-[11px]">
+                        <label className="flex items-center gap-2 font-bold text-slate-700 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={allPendingChecked}
+                            onChange={() => {
+                              if (allPendingChecked) setStudentModalSelectedIds([])
+                              else setStudentModalSelectedIds(pendingInList.map(i => i.id))
+                            }}
+                            className="w-4 h-4 rounded text-slate-900 cursor-pointer"
+                          />
+                          <span>Pilih Semua Menunggu ({pendingInList.length})</span>
+                        </label>
+                        {studentModalSelectedIds.length > 0 && (
+                          <span className="font-bold text-emerald-700">{studentModalSelectedIds.length} terpilih</span>
+                        )}
+                      </div>
+                    )}
+
+                    {modalList.length === 0 ? (
+                      <div className="p-10 text-center text-xs text-slate-400 font-semibold">
+                        Tidak ada pengajuan pada filter ini.
+                      </div>
+                    ) : (
+                      modalList.map(item => {
+                        const sameList = studentCatalogMap[getCatalogKey(item)] || []
+                        const isRepeat = sameList.length > 1
+                        const isPending = item.status === 'pending'
+                        const isChecked = studentModalSelectedIds.includes(item.id)
+                        return (
+                          <div
+                            key={item.id}
+                            className={`px-5 py-3 flex items-center justify-between gap-3 transition-colors ${
+                              isRepeat
+                                ? 'bg-violet-50 border-l-4 border-l-violet-600'
+                                : 'bg-white hover:bg-slate-50'
+                            }`}
+                          >
+                            <div className="flex items-center gap-3 min-w-0 flex-1">
+                              {!readOnly && (
+                                <input
+                                  type="checkbox"
+                                  disabled={!isPending || studentModalProcessing}
+                                  checked={isChecked}
+                                  onChange={() => {
+                                    setStudentModalSelectedIds(prev =>
+                                      prev.includes(item.id) ? prev.filter(id => id !== item.id) : [...prev, item.id]
+                                    )
+                                  }}
+                                  className="w-4 h-4 rounded text-slate-900 cursor-pointer disabled:opacity-25 shrink-0"
+                                />
+                              )}
+                              <div className="min-w-0 flex-1">
+                                <div className="flex items-center gap-1.5 flex-wrap">
+                                  <p className="font-bold text-slate-900 text-xs sm:text-sm truncate">
+                                    {item.jenis}
+                                  </p>
+                                  <span className="px-1.5 py-0.2 rounded bg-emerald-100 text-emerald-800 text-[10px] font-black shrink-0">
+                                    +{item.poin_diajukan}
+                                  </span>
+                                  {isRepeat && (
+                                    <span className="px-1.5 py-0.2 rounded bg-violet-600 text-white text-[9px] font-extrabold shrink-0">
+                                      🔁 {sameList.length}x
+                                    </span>
+                                  )}
+                                </div>
+                                <div className="flex items-center gap-2 mt-0.5 text-[11px] text-slate-500">
+                                  <span className={`text-[9px] font-bold px-1.5 py-0.2 rounded-full border ${statusColor(item.status)}`}>
+                                    {statusLabel(item.status)}
+                                  </span>
+                                  <span>
+                                    {item.tanggal_kegiatan
+                                      ? new Date(item.tanggal_kegiatan).toLocaleDateString('id-ID', { day: 'numeric', month: 'short' })
+                                      : new Date(item.created_at).toLocaleDateString('id-ID', { day: 'numeric', month: 'short' })}
+                                  </span>
+                                  {item.bukti_files?.length > 0 && (
+                                    <span className="text-slate-400">• 📎 {item.bukti_files.length}</span>
+                                  )}
+                                </div>
+                              </div>
+                            </div>
+
+                            {/* Tombol Kanan: Lihat Detail Lengkap */}
+                            <button
+                              type="button"
+                              onClick={() => setStudentModalDetailItem(item)}
+                              className="px-3 py-1.5 rounded-lg bg-white hover:bg-slate-100 border border-slate-300 text-slate-800 text-[11px] font-bold shrink-0 cursor-pointer transition-colors"
+                            >
+                              Detail →
+                            </button>
+                          </div>
+                        )
+                      })
+                    )}
+                  </div>
+
+                  {/* Footer Pop-up: Terima Semua / Terima Terpilih */}
+                  <div className="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-2 flex-wrap shrink-0">
+                    <button
+                      type="button"
+                      disabled={studentModalProcessing}
+                      onClick={() => setStudentModalNisn(null)}
+                      className="px-4 py-2 rounded-xl bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 text-xs font-bold cursor-pointer"
+                    >
+                      Tutup
+                    </button>
+
+                    {!readOnly && activeStudentModalGroup.pendingItems.length > 0 && (
+                      <div className="flex items-center gap-2">
+                        {studentModalSelectedIds.length > 0 && (
+                          <button
+                            type="button"
+                            disabled={studentModalProcessing}
+                            onClick={() => {
+                              const picked = activeStudentModalGroup.allHistory.filter(i => studentModalSelectedIds.includes(i.id))
+                              handleStudentModalApproveBatch(picked)
+                            }}
+                            className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white text-xs font-bold cursor-pointer"
+                          >
+                            {studentModalProcessing ? 'Memproses...' : `✓ Terima Terpilih (${studentModalSelectedIds.length})`}
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          disabled={studentModalProcessing}
+                          onClick={() => handleStudentModalApproveBatch(activeStudentModalGroup.pendingItems)}
+                          className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-extrabold cursor-pointer"
+                        >
+                          {studentModalProcessing ? 'Memproses...' : `✓ Terima Semua Menunggu (${activeStudentModalGroup.pendingItems.length})`}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </>
+              )
+            })()}
+          </div>
+        </div>,
+        document.body
       )}
 
       {/* ─── MODE REVIEW KILAT MODAL (FLAT SOLID, FOTO LANGSUNG TERBUKA + RIWAYAT KATALOG SAMA) ─── */}
