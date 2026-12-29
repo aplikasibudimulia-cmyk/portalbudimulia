@@ -61,6 +61,7 @@ export default function AdminPengajuanPoinSection({ session, activeTa, readOnly 
   const [studentModalDetailItem, setStudentModalDetailItem] = useState(null)
   const [studentModalProcessing, setStudentModalProcessing] = useState(false)
   const [studentModalPointSummary, setStudentModalPointSummary] = useState(null) // { totalPoin, poinDefault, loading }
+  const [studentModalBatchCatatan, setStudentModalBatchCatatan] = useState('')
   const [detailCatatan, setDetailCatatan] = useState('')
   const [detailEvidenceList, setDetailEvidenceList] = useState([])
   const [detailEvidenceIdx, setDetailEvidenceIdx] = useState(0)
@@ -636,6 +637,7 @@ export default function AdminPengajuanPoinSection({ session, activeTa, readOnly 
     setStudentModalNisn(String(nisn || '').trim())
     setStudentModalFilter('all')
     setStudentModalSelectedIds([])
+    setStudentModalBatchCatatan('')
     setStudentModalDetailItem(null)
   }
 
@@ -652,6 +654,7 @@ export default function AdminPengajuanPoinSection({ session, activeTa, readOnly 
     const keepDetailOpen = Boolean(studentModalDetailItem)
     setStudentModalNisn(nextGroup.nisn)
     setStudentModalSelectedIds([])
+    setStudentModalBatchCatatan('')
     if (keepDetailOpen) {
       const nextHist = studentAllHistoryMap[nextGroup.nisn] || []
       const firstPending = nextHist.find(i => i.status === 'pending')
@@ -742,27 +745,70 @@ export default function AdminPengajuanPoinSection({ session, activeTa, readOnly 
     }
   }
 
-  const handleStudentModalApproveBatch = async (itemsToApprove) => {
-    const targets = (itemsToApprove || []).filter(i => i.status !== 'disetujui')
+  const handleStudentModalBatchAction = async (itemsToProcess, mode = 'setujui', catatanText = '') => {
+    const targets = (itemsToProcess || []).filter(i => i.status !== 'disetujui')
     if (targets.length === 0) {
-      alert('Tidak ada pengajuan menunggu yang perlu disetujui.')
+      alert('Tidak ada pengajuan menunggu yang dipilih.')
       return
     }
+
+    const cleanNote = (catatanText || '').trim()
+    if ((mode === 'revisi' || mode === 'tolak' || mode === 'spam') && !cleanNote) {
+      alert(
+        mode === 'revisi'
+          ? `Isi catatan revisi untuk ${targets.length} pengajuan terpilih terlebih dahulu.`
+          : `Isi catatan/alasan ${mode === 'spam' ? 'spam' : 'penolakan'} untuk ${targets.length} pengajuan terpilih terlebih dahulu.`
+      )
+      return
+    }
+
     const totalBatchPoin = targets.reduce((sum, i) => sum + (Number(i.poin_diajukan) || 0), 0)
-    const confirmed = await requestConfirm({
-      title: `Setujui ${targets.length} Pengajuan (+${totalBatchPoin} Poin)?`,
-      message: `Setujui ${targets.length} pengajuan poin untuk ${activeStudentModalGroup?.nama_siswa || 'siswa ini'} sekaligus? Total +${totalBatchPoin} poin akan langsung ditambahkan ke skor siswa.`,
-      confirmLabel: `Ya, Setujui (+${totalBatchPoin} Poin)`,
-      confirmColor: 'emerald',
-      icon: 'success'
-    })
+    const studentName = activeStudentModalGroup?.nama_siswa || 'siswa ini'
+    const notePreview = cleanNote ? `\n\nCatatan: "${cleanNote}"` : ''
+
+    const confirmConfig =
+      mode === 'setujui'
+        ? {
+            title: `Setujui ${targets.length} Pengajuan (+${totalBatchPoin} Poin)?`,
+            message: `Setujui ${targets.length} pengajuan poin untuk ${studentName} sekaligus? Total +${totalBatchPoin} poin akan langsung ditambahkan ke skor siswa.${notePreview}`,
+            confirmLabel: `Ya, Setujui (+${totalBatchPoin} Poin)`,
+            confirmColor: 'emerald',
+            icon: 'success'
+          }
+        : mode === 'revisi'
+          ? {
+              title: `Minta Revisi untuk ${targets.length} Pengajuan?`,
+              message: `Kirim permintaan revisi dengan catatan yang sama ke ${targets.length} pengajuan milik ${studentName}?${notePreview}`,
+              confirmLabel: `Ya, Kirim Revisi (${targets.length})`,
+              confirmColor: 'amber',
+              icon: 'info'
+            }
+          : mode === 'spam'
+            ? {
+                title: `Tandai ${targets.length} Pengajuan sebagai Spam?`,
+                message: `${targets.length} pengajuan milik ${studentName} akan ditolak dan ditandai sebagai spam dengan catatan yang sama.${notePreview}`,
+                confirmLabel: `Ya, Tandai Spam (${targets.length})`,
+                confirmColor: 'red',
+                icon: 'danger'
+              }
+            : {
+                title: `Tolak ${targets.length} Pengajuan?`,
+                message: `Tolak ${targets.length} pengajuan milik ${studentName} dengan catatan yang sama?${notePreview}`,
+                confirmLabel: `Ya, Tolak (${targets.length})`,
+                confirmColor: 'red',
+                icon: 'danger'
+              }
+
+    const confirmed = await requestConfirm(confirmConfig)
     if (!confirmed) return
+
     setStudentModalProcessing(true)
     try {
       for (const item of targets) {
-        await executeReviewDecision({ pengajuan: item, mode: 'setujui', catatanText: '' })
+        await executeReviewDecision({ pengajuan: item, mode, catatanText: cleanNote })
       }
       setStudentModalSelectedIds([])
+      setStudentModalBatchCatatan('')
       await Promise.all([
         fetchPengajuan(),
         studentModalNisn ? fetchStudentModalPoints(studentModalNisn) : Promise.resolve()
@@ -1860,36 +1906,78 @@ export default function AdminPengajuanPoinSection({ session, activeTa, readOnly 
                       )}
                     </div>
 
-                    {/* Footer Kiri: Aksi Setujui Terpilih / Semua dengan Info Total Poin */}
+                    {/* Footer Kiri: Aksi Massal (Catatan Bersama + Setujui / Revisi / Tolak / Spam untuk Terpilih) */}
                     {!readOnly && activeStudentModalGroup.pendingItems.length > 0 && (
-                      <div className="p-3 bg-slate-50 border-t border-slate-200 flex items-center gap-2 shrink-0">
+                      <div className="p-3 bg-slate-50 border-t border-slate-200 space-y-2 shrink-0">
                         {hasSelected ? (
                           <>
-                            <button
-                              type="button"
-                              disabled={studentModalProcessing}
-                              onClick={() => handleStudentModalApproveBatch(selectedPendingItems)}
-                              className="flex-1 py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-bold cursor-pointer transition-colors tabular-nums"
-                            >
-                              {studentModalProcessing ? 'Memproses...' : `✓ Setujui ${selectedPendingItems.length} Terpilih (+${selectedPointsTotal} Poin)`}
-                            </button>
-                            {selectedPendingItems.length < activeStudentModalGroup.pendingItems.length && (
+                            <div className="flex items-center justify-between gap-2 text-[11px]">
+                              <span className="font-bold text-slate-700">
+                                Aksi untuk {selectedPendingItems.length} pengajuan terpilih
+                              </span>
                               <button
                                 type="button"
                                 disabled={studentModalProcessing}
-                                onClick={() => handleStudentModalApproveBatch(activeStudentModalGroup.pendingItems)}
-                                title={`Setujui semua ${activeStudentModalGroup.pendingItems.length} menunggu (+${allPendingPointsTotal} poin)`}
-                                className="py-2.5 px-3 rounded-xl bg-white hover:bg-slate-100 border border-slate-300 disabled:opacity-50 text-slate-700 text-xs font-bold cursor-pointer transition-colors shrink-0"
+                                onClick={() => {
+                                  setStudentModalSelectedIds([])
+                                  setStudentModalBatchCatatan('')
+                                }}
+                                className="text-[11px] font-semibold text-slate-500 hover:text-slate-800 cursor-pointer"
                               >
-                                Semua ({activeStudentModalGroup.pendingItems.length})
+                                Batal pilih
                               </button>
-                            )}
+                            </div>
+
+                            <textarea
+                              rows={2}
+                              value={studentModalBatchCatatan}
+                              onChange={e => setStudentModalBatchCatatan(e.target.value)}
+                              disabled={studentModalProcessing}
+                              placeholder={`Tulis catatan bersama untuk ${selectedPendingItems.length} pengajuan terpilih (wajib utk Revisi/Tolak)...`}
+                              className="w-full px-2.5 py-2 bg-white border border-slate-200 focus:border-slate-400 rounded-xl text-[11.5px] text-slate-800 outline-none resize-none transition-colors"
+                            />
+
+                            <button
+                              type="button"
+                              disabled={studentModalProcessing}
+                              onClick={() => handleStudentModalBatchAction(selectedPendingItems, 'setujui', studentModalBatchCatatan)}
+                              className="w-full py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-bold cursor-pointer transition-colors tabular-nums"
+                            >
+                              {studentModalProcessing ? 'Memproses...' : `✓ Setujui ${selectedPendingItems.length} Terpilih (+${selectedPointsTotal} Poin)`}
+                            </button>
+
+                            <div className="grid grid-cols-3 gap-1.5">
+                              <button
+                                type="button"
+                                disabled={studentModalProcessing}
+                                onClick={() => handleStudentModalBatchAction(selectedPendingItems, 'revisi', studentModalBatchCatatan)}
+                                className="py-1.5 bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 font-semibold rounded-xl text-[11px] cursor-pointer transition-colors disabled:opacity-50"
+                              >
+                                Revisi ({selectedPendingItems.length})
+                              </button>
+                              <button
+                                type="button"
+                                disabled={studentModalProcessing}
+                                onClick={() => handleStudentModalBatchAction(selectedPendingItems, 'tolak', studentModalBatchCatatan)}
+                                className="py-1.5 bg-white hover:bg-red-50 border border-red-200 text-red-700 font-semibold rounded-xl text-[11px] cursor-pointer transition-colors disabled:opacity-50"
+                              >
+                                Tolak ({selectedPendingItems.length})
+                              </button>
+                              <button
+                                type="button"
+                                disabled={studentModalProcessing}
+                                onClick={() => handleStudentModalBatchAction(selectedPendingItems, 'spam', studentModalBatchCatatan)}
+                                className="py-1.5 bg-white hover:bg-amber-50 border border-amber-200 text-amber-700 font-semibold rounded-xl text-[11px] cursor-pointer transition-colors disabled:opacity-50"
+                              >
+                                Spam ({selectedPendingItems.length})
+                              </button>
+                            </div>
                           </>
                         ) : (
                           <button
                             type="button"
                             disabled={studentModalProcessing}
-                            onClick={() => handleStudentModalApproveBatch(activeStudentModalGroup.pendingItems)}
+                            onClick={() => handleStudentModalBatchAction(activeStudentModalGroup.pendingItems, 'setujui', '')}
                             className="w-full py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-bold cursor-pointer transition-colors tabular-nums"
                           >
                             {studentModalProcessing ? 'Memproses...' : `✓ Setujui Semua Menunggu (${activeStudentModalGroup.pendingItems.length} · +${allPendingPointsTotal} Poin)`}
