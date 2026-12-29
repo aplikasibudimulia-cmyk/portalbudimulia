@@ -63,6 +63,7 @@ export default function AdminPengajuanPoinSection({ session, activeTa, readOnly 
   // View Mode ('daftar' | 'per_murid') & Pop-up Modal Per Murid
   const [viewMode, setViewMode] = useState('daftar')
   const [studentModalNisn, setStudentModalNisn] = useState(null)
+  const [studentModalOrder, setStudentModalOrder] = useState([]) // Urutan antrean murid tetap saat pop-up dibuka agar tidak loncat balik ke murid yang di-skip
   const [studentModalFilter, setStudentModalFilter] = useState('all') // 'all' | 'pending' | 'disetujui'
   const [studentModalSelectedIds, setStudentModalSelectedIds] = useState([])
   const [studentModalDetailItem, setStudentModalDetailItem] = useState(null)
@@ -760,17 +761,43 @@ export default function AdminPengajuanPoinSection({ session, activeTa, readOnly 
 
   const jumpToStudentHistory = (nisn, e) => {
     if (e) e.stopPropagation()
-    setStudentModalNisn(String(nisn || '').trim())
+    const cleanNisn = String(nisn || '').trim()
+    const snapshotOrder = studentGroups.map(sg => sg.nisn)
+    if (cleanNisn && !snapshotOrder.includes(cleanNisn)) {
+      snapshotOrder.unshift(cleanNisn)
+    }
+    setStudentModalOrder(snapshotOrder)
+    setStudentModalNisn(cleanNisn)
     setStudentModalFilter('all')
     setStudentModalSelectedIds([])
     setStudentModalBatchCatatan('')
     setStudentModalDetailItem(null)
   }
 
+  // Peta cepat studentGroups berdasarkan NISN
+  const studentGroupByNisn = useMemo(() => {
+    const map = new Map()
+    studentGroups.forEach(sg => map.set(sg.nisn, sg))
+    return map
+  }, [studentGroups])
+
+  // Urutan navigasi stabil: mempertahankan posisi saat pop-up dibuka (tidak acak ulang saat jumlah menunggu berubah)
+  const stableNavOrder = useMemo(() => {
+    const base = studentModalOrder.length > 0 ? studentModalOrder : studentGroups.map(sg => sg.nisn)
+    const filtered = base.filter(n => n === studentModalNisn || studentGroupByNisn.has(n))
+    // Tambahkan murid baru dari studentGroups yang belum masuk snapshot (jika ada refresh)
+    studentGroups.forEach(sg => {
+      if (!filtered.includes(sg.nisn)) filtered.push(sg.nisn)
+    })
+    return filtered
+  }, [studentModalOrder, studentGroups, studentModalNisn, studentGroupByNisn])
+
   const activeStudentModalIdx = useMemo(() => {
     if (!studentModalNisn) return -1
-    return studentGroups.findIndex(sg => sg.nisn === studentModalNisn)
-  }, [studentModalNisn, studentGroups])
+    return stableNavOrder.indexOf(studentModalNisn)
+  }, [studentModalNisn, stableNavOrder])
+
+  const isCurrentInFilteredGroups = Boolean(studentModalNisn && studentGroupByNisn.has(studentModalNisn))
 
   const switchStudentByNisn = (targetNisn) => {
     if (studentModalProcessing || !targetNisn) return
@@ -785,26 +812,36 @@ export default function AdminPengajuanPoinSection({ session, activeTa, readOnly 
     }
   }
 
-  const switchStudentModal = (nextIdx) => {
-    if (studentModalProcessing || studentGroups.length === 0) return
-    const wrapped = ((nextIdx % studentGroups.length) + studentGroups.length) % studentGroups.length
-    const nextGroup = studentGroups[wrapped]
-    if (!nextGroup) return
-    switchStudentByNisn(nextGroup.nisn)
+  // Pindah ke murid berikutnya / sebelumnya sesuai urutan stabil (melanjutkan dari posisi sekarang, tidak balik ke atas)
+  const stepStudentModal = (direction) => {
+    if (studentModalProcessing || stableNavOrder.length === 0) return
+    const len = stableNavOrder.length
+    const curIdx = activeStudentModalIdx >= 0 ? activeStudentModalIdx : 0
+    for (let step = 1; step <= len; step++) {
+      const candidateIdx = ((curIdx + direction * step) % len + len) % len
+      const candidateNisn = stableNavOrder[candidateIdx]
+      if (candidateNisn && candidateNisn !== studentModalNisn && studentGroupByNisn.has(candidateNisn)) {
+        switchStudentByNisn(candidateNisn)
+        return
+      }
+    }
   }
 
-  // Murid berikutnya yang masih memiliki pengajuan menunggu (selalu tersedia meski murid saat ini sudah 0 Menunggu)
+  // Murid berikutnya yang masih memiliki pengajuan menunggu (mulai dari posisi tepat setelah murid saat ini di urutan stabil)
   const nextPendingStudentGroup = useMemo(() => {
-    if (!studentModalNisn || studentGroups.length === 0) return null
+    if (!studentModalNisn || stableNavOrder.length === 0) return null
+    const len = stableNavOrder.length
     const startIdx = activeStudentModalIdx >= 0 ? activeStudentModalIdx + 1 : 0
-    for (let offset = 0; offset < studentGroups.length; offset++) {
-      const candidate = studentGroups[(startIdx + offset) % studentGroups.length]
-      if (candidate && candidate.nisn !== studentModalNisn && candidate.pendingCount > 0) {
+    for (let offset = 0; offset < len; offset++) {
+      const candidateNisn = stableNavOrder[(startIdx + offset) % len]
+      if (candidateNisn === studentModalNisn) continue
+      const candidate = studentGroupByNisn.get(candidateNisn)
+      if (candidate && candidate.pendingCount > 0) {
         return candidate
       }
     }
     return null
-  }, [studentModalNisn, studentGroups, activeStudentModalIdx])
+  }, [studentModalNisn, stableNavOrder, activeStudentModalIdx, studentGroupByNisn])
 
   const activeStudentModalGroup = useMemo(() => {
     if (!studentModalNisn) return null
@@ -1884,26 +1921,26 @@ export default function AdminPengajuanPoinSection({ session, activeTa, readOnly 
 
                   {/* Navigasi Murid & Kontrol */}
                   <div className="flex items-center gap-2 shrink-0">
-                    {studentGroups.length > 0 && (studentGroups.length > 1 || activeStudentModalIdx === -1) && (
+                    {studentGroups.length > 0 && (studentGroups.length > 1 || !isCurrentInFilteredGroups) && (
                       <div className="inline-flex items-center bg-slate-50 border border-slate-200 rounded-xl p-0.5">
                         <button
                           type="button"
                           disabled={studentModalProcessing}
-                          onClick={() => switchStudentModal(activeStudentModalIdx === -1 ? studentGroups.length - 1 : activeStudentModalIdx - 1)}
+                          onClick={() => stepStudentModal(-1)}
                           title="Murid Sebelumnya"
                           className="w-7 h-7 rounded-lg hover:bg-white hover:shadow-2xs text-slate-700 flex items-center justify-center cursor-pointer transition-all disabled:opacity-40"
                         >
                           <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.2"><path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" /></svg>
                         </button>
                         <span className="px-2 text-[11px] font-bold text-slate-600 tabular-nums select-none">
-                          {activeStudentModalIdx === -1
+                          {!isCurrentInFilteredGroups
                             ? `Selesai · ${studentGroups.length} tersisa`
-                            : `${activeStudentModalIdx + 1} / ${studentGroups.length}`}
+                            : `${activeStudentModalIdx + 1} / ${stableNavOrder.length}`}
                         </span>
                         <button
                           type="button"
                           disabled={studentModalProcessing}
-                          onClick={() => switchStudentModal(activeStudentModalIdx === -1 ? 0 : activeStudentModalIdx + 1)}
+                          onClick={() => stepStudentModal(1)}
                           title="Murid Berikutnya"
                           className="w-7 h-7 rounded-lg hover:bg-white hover:shadow-2xs text-slate-700 flex items-center justify-center cursor-pointer transition-all disabled:opacity-40"
                         >
