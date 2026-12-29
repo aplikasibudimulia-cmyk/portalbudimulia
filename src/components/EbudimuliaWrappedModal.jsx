@@ -548,13 +548,16 @@ export default function EbudimuliaWrappedModal({
   const activeSelfie = selfies[playerIdx] || null
 
   return createPortal(
-    <div className="fixed inset-0 z-[10000] bg-black/85 flex items-center justify-center p-2 sm:p-5 animate-fade-in">
+    <div
+      className="fixed inset-0 h-[100dvh] z-[10000] bg-black/80 px-4 py-5 sm:p-6 flex items-center justify-center animate-fade-in"
+      onClick={e => e.target === e.currentTarget && !renderingVideo && onClose()}
+    >
       <div
         style={{ backgroundColor: '#1A1A2E', color: '#F9F7F7' }}
-        className="w-full max-w-md h-[92vh] max-h-[780px] rounded-3xl border border-slate-700 shadow-2xl overflow-hidden flex flex-col relative"
+        className="w-[calc(100vw-2rem)] max-w-[390px] max-h-[calc(100dvh-2.5rem)] sm:max-h-[680px] rounded-3xl border border-slate-700 shadow-2xl overflow-hidden flex flex-col relative"
       >
         {/* Top Progress Bars + Close */}
-        <div className="px-4 pt-4 pb-2 shrink-0 space-y-3">
+        <div className="px-4 sm:px-5 pt-4 pb-2 shrink-0 space-y-2.5">
           <div className="grid grid-cols-5 gap-1.5">
             {Array.from({ length: totalSlides }, (_, idx) => (
               <button
@@ -590,8 +593,9 @@ export default function EbudimuliaWrappedModal({
           </div>
         </div>
 
-        {/* Slide Content */}
-        <div className="flex-1 overflow-y-auto px-6 py-4 flex flex-col justify-center">
+        {/* Slide Content (Safe scroll + auto-centered di semua ukuran HP tanpa terpotong atas/bawah) */}
+        <div className="flex-1 min-h-0 overflow-y-auto px-5 py-3 flex flex-col">
+          <div className="my-auto py-1">
           {/* SLIDE 1: COVER */}
           {slideIdx === 0 && (
             <div className="space-y-6 animate-fade-in">
@@ -857,7 +861,7 @@ export default function EbudimuliaWrappedModal({
               ) : (
                 <div className="space-y-3">
                   {/* Live Timelapse Preview Player */}
-                  <div className="relative rounded-2xl overflow-hidden border border-slate-700 bg-slate-950 aspect-[4/4] max-h-[260px] mx-auto w-full flex items-center justify-center">
+                  <div className="relative rounded-2xl overflow-hidden border border-slate-700 bg-slate-950 aspect-square max-h-[210px] mx-auto w-full max-w-[240px] flex items-center justify-center">
                     {activeSelfie && (
                       <img
                         src={activeSelfie.url}
@@ -933,10 +937,11 @@ export default function EbudimuliaWrappedModal({
               </button>
             </div>
           )}
+          </div>
         </div>
 
         {/* Footer Slide Controls */}
-        <div className="px-6 py-4 border-t border-white/10 flex items-center justify-between gap-2 shrink-0">
+        <div className="px-5 py-3.5 border-t border-white/10 flex items-center justify-between gap-2 shrink-0">
           <button
             type="button"
             disabled={slideIdx === 0 || renderingVideo}

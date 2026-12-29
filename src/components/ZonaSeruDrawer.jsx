@@ -92,10 +92,13 @@ export default function ZonaSeruDrawer({
   const [moodHistory, setMoodHistory] = useState([])
   const [moodTableMissing, setMoodTableMissing] = useState(false)
 
-  // 3. Radar Ulang Tahun Hari Ini
+  // 3. Radar Ulang Tahun Hari Ini + Privasi Ultah
   const [birthdays, setBirthdays] = useState([])
   const [myWishers, setMyWishers] = useState([])
   const [wishingNisn, setWishingNisn] = useState(null)
+  const [hideMyBirthday, setHideMyBirthday] = useState(false)
+  const [savingPrivacy, setSavingPrivacy] = useState(false)
+  const [privacyTableMissing, setPrivacyTableMissing] = useState(false)
 
   const fetchZonaData = useCallback(async () => {
     if (!nisn) return
@@ -104,7 +107,7 @@ export default function ZonaSeruDrawer({
     const currentYear = Number(todayStr.slice(0, 4))
 
     try {
-      const [presensiRes, poinRes, nilaiRes, motivasiRes, moodRes, bdayRes] = await Promise.all([
+      const [presensiRes, poinRes, nilaiRes, motivasiRes, moodRes, bdayRes, prefRes] = await Promise.all([
         (activeTaId
           ? supabase
               .from('presensi_harian')
@@ -160,7 +163,22 @@ export default function ZonaSeruDrawer({
           .rpc('fn_get_today_birthdays', { p_today: todayStr })
           .then(r => r)
           .catch(() => ({ data: [] })),
+
+        supabase
+          .from('siswa_zona_preferensi')
+          .select('hide_birthday')
+          .eq('nisn', nisn)
+          .maybeSingle()
+          .then(r => r)
+          .catch(() => ({ data: null, error: { code: '42P01' } })),
       ])
+
+      if (prefRes?.error && (prefRes.error.code === '42P01' || String(prefRes.error.message || '').includes('siswa_zona_preferensi'))) {
+        setPrivacyTableMissing(true)
+      } else {
+        setPrivacyTableMissing(false)
+        setHideMyBirthday(Boolean(prefRes?.data?.hide_birthday))
+      }
 
       const computedStreak = computePresensiStreak(presensiRes?.data || [])
       setStreakStats(computedStreak)
@@ -396,34 +414,74 @@ export default function ZonaSeruDrawer({
   const handleSelectMood = async (moodId) => {
     if (!nisn || moodSaving || moodTableMissing) return
     const prevMood = todayMood
-    setTodayMood(moodId)
+    const isCancelling = prevMood === moodId
+    const nextMood = isCancelling ? null : moodId
+    setTodayMood(nextMood)
     setMoodSaving(true)
     const todayStr = getTodayWIB()
 
     try {
+      if (isCancelling) {
+        // Batalkan check-in mood hari ini saat diklik lagi
+        const { error } = await supabase
+          .from('siswa_mood_harian')
+          .delete()
+          .eq('nisn', nisn)
+          .eq('tanggal', todayStr)
+        if (error) throw error
+        setMoodHistory(prev => prev.filter(x => x.tanggal !== todayStr))
+      } else {
+        const { error } = await supabase
+          .from('siswa_mood_harian')
+          .upsert(
+            {
+              nisn,
+              nama_siswa: namaSiswa,
+              kelas: kelasSiswa || null,
+              tanggal: todayStr,
+              mood: moodId,
+              updated_at: new Date().toISOString(),
+            },
+            { onConflict: 'nisn,tanggal' }
+          )
+        if (error) throw error
+        setMoodHistory(prev => {
+          const rest = prev.filter(x => x.tanggal !== todayStr)
+          return [{ tanggal: todayStr, mood: moodId }, ...rest]
+        })
+      }
+    } catch (err) {
+      setTodayMood(prevMood)
+      console.warn('[Budi Mulia Space] Gagal memperbarui mood:', err?.message || err)
+    } finally {
+      setMoodSaving(false)
+    }
+  }
+
+  // Toggle privasi sembunyikan ulang tahun dari teman
+  const handleToggleHideBirthday = async () => {
+    if (!nisn || savingPrivacy || privacyTableMissing) return
+    const prevVal = hideMyBirthday
+    const nextVal = !prevVal
+    setHideMyBirthday(nextVal)
+    setSavingPrivacy(true)
+    try {
       const { error } = await supabase
-        .from('siswa_mood_harian')
+        .from('siswa_zona_preferensi')
         .upsert(
           {
             nisn,
-            nama_siswa: namaSiswa,
-            kelas: kelasSiswa || null,
-            tanggal: todayStr,
-            mood: moodId,
+            hide_birthday: nextVal,
             updated_at: new Date().toISOString(),
           },
-          { onConflict: 'nisn,tanggal' }
+          { onConflict: 'nisn' }
         )
       if (error) throw error
-      setMoodHistory(prev => {
-        const rest = prev.filter(x => x.tanggal !== todayStr)
-        return [{ tanggal: todayStr, mood: moodId }, ...rest]
-      })
     } catch (err) {
-      setTodayMood(prevMood)
-      console.warn('[BM Space] Gagal menyimpan mood:', err?.message || err)
+      setHideMyBirthday(prevVal)
+      console.warn('[Budi Mulia Space] Gagal menyimpan privasi ultah:', err?.message || err)
     } finally {
-      setMoodSaving(false)
+      setSavingPrivacy(false)
     }
   }
 
@@ -609,8 +667,8 @@ export default function ZonaSeruDrawer({
         onPointerCancel={finishDrag}
         style={handleVisual.style}
         className={handleVisual.className}
-        title="Ketuk untuk buka BM Space • Tahan & geser untuk pindah posisi"
-        aria-label="Buka BM Space"
+        title="Ketuk untuk buka Budi Mulia Space • Tahan & geser untuk pindah posisi"
+        aria-label="Buka Budi Mulia Space"
       >
         <div className="relative">
           <span
@@ -633,7 +691,7 @@ export default function ZonaSeruDrawer({
           </span>
         ) : (
           <span className="text-[9px] font-extrabold uppercase tracking-wider text-slate-200 leading-none">
-            {isHorizontalEdge ? 'BM Space' : 'BM'}
+            {isHorizontalEdge ? 'Budi Mulia Space' : 'BM'}
           </span>
         )}
 
@@ -672,7 +730,7 @@ export default function ZonaSeruDrawer({
                   ✨
                 </span>
                 <div className="min-w-0">
-                  <h3 className="text-sm font-extrabold text-slate-900 leading-tight">BM Space</h3>
+                  <h3 className="text-sm font-extrabold text-slate-900 leading-tight">Budi Mulia Space</h3>
                   <p className="text-[11px] text-slate-500 truncate">
                     Streak, mood pagi, ultah &amp; rekapmu
                   </p>
@@ -682,7 +740,7 @@ export default function ZonaSeruDrawer({
                 type="button"
                 onClick={closePanelWithGenie}
                 className="w-8 h-8 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 hover:text-slate-900 font-bold text-sm flex items-center justify-center cursor-pointer shrink-0"
-                aria-label="Tutup BM Space"
+                aria-label="Tutup Budi Mulia Space"
               >
                 ✕
               </button>
@@ -751,9 +809,16 @@ export default function ZonaSeruDrawer({
                     className="p-3.5 rounded-xl space-y-2.5"
                   >
                     <div>
-                      <p className="text-xs font-extrabold text-[#7AE582]">
-                        🎉 Selamat Ulang Tahun, {namaSiswa.split(' ')[0]}!
-                      </p>
+                      <div className="flex items-center justify-between gap-2 flex-wrap">
+                        <p className="text-xs font-extrabold text-[#7AE582]">
+                          🎉 Selamat Ulang Tahun, {namaSiswa.split(' ')[0]}!
+                        </p>
+                        {hideMyBirthday && (
+                          <span className="px-2 py-0.5 rounded-md bg-white/15 text-[9px] font-bold text-slate-200">
+                            Disembunyikan dari teman
+                          </span>
+                        )}
+                      </div>
                       <p className="text-[11px] text-slate-200 mt-1 leading-relaxed">
                         Semoga sehat selalu, makin berprestasi, dan penuh kebahagiaan di usia baru!
                       </p>
@@ -821,6 +886,31 @@ export default function ZonaSeruDrawer({
                     Tidak ada teman yang berulang tahun hari ini.
                   </p>
                 ) : null}
+
+                {/* Privasi: Sembunyikan Ulang Tahun Saya dari Radar Teman */}
+                {!privacyTableMissing && (
+                  <div className="pt-2.5 border-t border-slate-100 flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-semibold text-slate-600">
+                      Sembunyikan ulang tahunku dari teman
+                    </span>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={hideMyBirthday}
+                      disabled={savingPrivacy}
+                      onClick={handleToggleHideBirthday}
+                      style={{ backgroundColor: hideMyBirthday ? '#1A1A2E' : '#CBD5E1' }}
+                      className="relative w-9 h-5 rounded-full transition-colors shrink-0 cursor-pointer disabled:opacity-50"
+                      title={hideMyBirthday ? 'Ulang tahunmu disembunyikan dari teman' : 'Ulang tahunmu tampil di radar teman'}
+                    >
+                      <span
+                        className={`block w-3.5 h-3.5 rounded-full bg-white shadow-xs transition-transform ${
+                          hideMyBirthday ? 'translate-x-[18px]' : 'translate-x-[3px]'
+                        }`}
+                      />
+                    </button>
+                  </div>
+                )}
               </div>
 
               {/* 3. CHECK-IN MOOD PAGI (RINGKAS TANPA KOMENTAR DI BAWAHNYA) */}
@@ -849,7 +939,7 @@ export default function ZonaSeruDrawer({
                 ) : (
                   <>
                     <p className="text-[11px] text-slate-500">
-                      Gimana perasaanmu berangkat sekolah hari ini?
+                      {todayMood ? 'Ketuk lagi mood yang dipilih untuk membatalkan.' : 'Gimana perasaanmu berangkat sekolah hari ini?'}
                     </p>
                     <div className="grid grid-cols-2 gap-2">
                       {MOOD_OPTIONS.map(m => {
