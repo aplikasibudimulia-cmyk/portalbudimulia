@@ -80,6 +80,33 @@ function Dashboard() {
     }
   })
 
+  // Stabilkan objek activeTa agar re-render Dashboard (misal saat kembali dari tab/app lain) tidak memicu reload di komponen anak
+  const activeTaObj = useMemo(
+    () => ({ id: studentData?.tahun_ajaran_id, nama: studentData?.tahun_ajaran }),
+    [studentData?.tahun_ajaran_id, studentData?.tahun_ajaran]
+  )
+
+  // Sinkronkan menu aktif ke URL (?menu=...) agar jika browser HP mereload tab setelah pindah app, siswa tetap berada di menu yang sama
+  useEffect(() => {
+    try {
+      const url = new URL(window.location.href)
+      if (typeof selectedType === 'string' && selectedType) {
+        if (url.searchParams.get('menu') !== selectedType) {
+          url.searchParams.set('menu', selectedType)
+          if (selectedType !== 'AJUKAN_POIN') url.searchParams.delete('tab')
+          window.history.replaceState({}, '', `${url.pathname}${url.search}`)
+        }
+      } else if (selectedType === null) {
+        if (url.searchParams.has('menu') || url.searchParams.has('tab')) {
+          url.searchParams.delete('menu')
+          url.searchParams.delete('tab')
+          const nextSearch = url.searchParams.toString()
+          window.history.replaceState({}, '', nextSearch ? `${url.pathname}?${nextSearch}` : url.pathname)
+        }
+      }
+    } catch {}
+  }, [selectedType])
+
   // Pengecekan Hak Akses CBT (Mode Rilis Publik vs Whitelist Tester)
   const [canAccessCbt, setCanAccessCbt] = useState(false)
 
@@ -2390,17 +2417,17 @@ function Dashboard() {
             ) : selectedType === 'JADWAL' ? (
               <SiswaJadwalSection 
                 kelas={studentData?.kelas}
-                activeTa={{ id: studentData?.tahun_ajaran_id }}
+                activeTa={activeTaObj}
                 semester={showFeatureConfig.jadwalSemester}
               />
             ) : selectedType === 'KALENDER' ? (
-              <ProgramSekolahSection session={null} isAdmin={false} activeTa={{ id: studentData?.tahun_ajaran_id, nama: studentData?.tahun_ajaran }} />
+              <ProgramSekolahSection session={null} isAdmin={false} activeTa={activeTaObj} />
             ) : selectedType === 'KONSULTASI_BK' ? (
               <SiswaBKKonsultasiSection studentData={studentData} />
             ) : selectedType === 'AJUKAN_POIN' ? (
               <SiswaPengajuanPoinSection 
                 studentData={studentData} 
-                activeTa={{ id: studentData?.tahun_ajaran_id, nama: studentData?.tahun_ajaran }} 
+                activeTa={activeTaObj} 
                 initialTab={targetSubTab || 'katalog'}
               />
             ) : selectedType === 'KARTU_PELAJAR' ? (

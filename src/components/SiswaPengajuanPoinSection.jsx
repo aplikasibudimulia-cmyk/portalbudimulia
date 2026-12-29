@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { supabase } from '../supabaseClient'
 import { showLocalNotif } from '../utils/pushNotif'
+import { savePengajuanDraft, loadPengajuanDraft, clearPengajuanDraft } from '../utils/pengajuanDraftStore'
 
 // ─── Helper deteksi tipe file (termasuk foto langsung dari kamera HP) ───
 function isImageFile(file) {
@@ -158,6 +159,7 @@ export default function SiswaPengajuanPoinSection({ studentData, activeTa, initi
   const [activeTab, setActiveTab] = useState(initialTab || 'katalog') // 'katalog' | 'riwayat'
   const [riwayat, setRiwayat] = useState([])
   const [riwayatLoading, setRiwayatLoading] = useState(false)
+  const [expandedRiwayatId, setExpandedRiwayatId] = useState(null)
 
   useEffect(() => {
     if (initialTab && initialTab !== activeTab) {
@@ -202,9 +204,107 @@ export default function SiswaPengajuanPoinSection({ studentData, activeTa, initi
   const [resubmitNewFiles, setResubmitNewFiles] = useState([])
   const [resubmitError, setResubmitError] = useState('')
   const [resubmitSaving, setResubmitSaving] = useState(false)
+  const [restoredDraftNotice, setRestoredDraftNotice] = useState(false)
 
   const fileInputRef = useRef()
   const cameraInputRef = useRef()
+  const hasCheckedBanRef = useRef(false)
+  const hasLoadedKatalogRef = useRef(false)
+  const draftHydratedRef = useRef(false)
+  const activeTaId = activeTa?.id
+
+  // Pulihkan draf & foto terakhir secara otomatis jika tab/browser HP sempat ter-reload saat pindah app
+  useEffect(() => {
+    if (!nisn) return
+    let cancelled = false
+    draftHydratedRef.current = false
+
+    loadPengajuanDraft(nisn).then((draft) => {
+      if (cancelled) return
+      if (draft?.meta) {
+        const m = draft.meta
+        if (m.kind === 'new' && m.modal) {
+          setModal(m.modal)
+          setSubmitQty(Math.max(1, Math.min(10, Number(m.submitQty) || 1)))
+          if (m.tanggalKegiatan) setTanggalKegiatan(m.tanggalKegiatan)
+          if (typeof m.alasan === 'string') setAlasan(m.alasan)
+          if (typeof m.linkPendukung === 'string') setLinkPendukung(m.linkPendukung)
+          if (m.slotMapels && typeof m.slotMapels === 'object') setSlotMapels(m.slotMapels)
+          if (draft.files?.length > 0) setFiles(draft.files)
+          if (draft.slotFiles && Object.keys(draft.slotFiles).length > 0) setSlotFiles(draft.slotFiles)
+          setRestoredDraftNotice(true)
+        } else if (m.kind === 'revisi' && m.resubmitItem) {
+          setResubmitItem(m.resubmitItem)
+          if (m.resubmitTanggalKegiatan) setResubmitTanggalKegiatan(m.resubmitTanggalKegiatan)
+          if (typeof m.resubmitAlasan === 'string') setResubmitAlasan(m.resubmitAlasan)
+          if (typeof m.resubmitLink === 'string') setResubmitLink(m.resubmitLink)
+          if (Array.isArray(m.resubmitExistingFiles)) setResubmitExistingFiles(m.resubmitExistingFiles)
+          if (draft.resubmitNewFiles?.length > 0) setResubmitNewFiles(draft.resubmitNewFiles)
+          setRestoredDraftNotice(true)
+        }
+      }
+      draftHydratedRef.current = true
+    }).catch(() => {
+      draftHydratedRef.current = true
+    })
+
+    return () => { cancelled = true }
+  }, [nisn])
+
+  // Simpan draf form & bukti secara otomatis setiap ada perubahan agar aman saat pindah tab/kamera/app
+  useEffect(() => {
+    if (!nisn || !draftHydratedRef.current) return
+    if (!modal && !resubmitItem) return
+
+    const timer = setTimeout(() => {
+      if (modal) {
+        savePengajuanDraft(
+          nisn,
+          {
+            kind: 'new',
+            modal,
+            submitQty,
+            tanggalKegiatan,
+            alasan,
+            linkPendukung,
+            slotMapels,
+          },
+          { files, slotFiles }
+        )
+      } else if (resubmitItem) {
+        savePengajuanDraft(
+          nisn,
+          {
+            kind: 'revisi',
+            resubmitItem,
+            resubmitTanggalKegiatan,
+            resubmitAlasan,
+            resubmitLink,
+            resubmitExistingFiles,
+          },
+          { resubmitNewFiles }
+        )
+      }
+    }, 150)
+
+    return () => clearTimeout(timer)
+  }, [
+    nisn,
+    modal,
+    submitQty,
+    tanggalKegiatan,
+    alasan,
+    linkPendukung,
+    slotMapels,
+    files,
+    slotFiles,
+    resubmitItem,
+    resubmitTanggalKegiatan,
+    resubmitAlasan,
+    resubmitLink,
+    resubmitExistingFiles,
+    resubmitNewFiles,
+  ])
 
   useEffect(() => {
     if (nisn) {
@@ -214,7 +314,7 @@ export default function SiswaPengajuanPoinSection({ studentData, activeTa, initi
       fetchRiwayat()
       fetchMapelList()
     }
-  }, [nisn, activeTa])
+  }, [nisn, activeTaId])
 
   const fetchMapelList = async () => {
     const { data } = await supabase.from('mata_pelajaran').select('id, nama, singkatan').order('nama')
@@ -227,8 +327,8 @@ export default function SiswaPengajuanPoinSection({ studentData, activeTa, initi
 
   // ─── Fetch helpers ───
   const fetchSemester = async () => {
-    if (!activeTa?.id) return
-    const { data } = await supabase.from('semester').select('*').eq('tahun_ajaran_id', activeTa.id).order('nomor')
+    if (!activeTaId) return
+    const { data } = await supabase.from('semester').select('*').eq('tahun_ajaran_id', activeTaId).order('nomor')
     const today = new Date().toISOString().slice(0, 10)
     const active =
       (data || []).find(s => s.is_aktif) ||
@@ -237,7 +337,8 @@ export default function SiswaPengajuanPoinSection({ studentData, activeTa, initi
   }
 
   const checkBan = async () => {
-    setBanLoading(true)
+    // Hanya tampilkan spinner penuh pada pemuatan pertama agar modal yang sedang diisi tidak pernah tertutup/ter-reset
+    if (!hasCheckedBanRef.current) setBanLoading(true)
     const { data } = await supabase.from('pengajuan_poin_ban').select('*').eq('nisn', nisn).eq('is_active', true).maybeSingle()
     if (data && data.banned_until && new Date(data.banned_until) < new Date()) {
       await supabase.from('pengajuan_poin_ban').update({ is_active: false }).eq('nisn', nisn)
@@ -245,11 +346,12 @@ export default function SiswaPengajuanPoinSection({ studentData, activeTa, initi
     } else {
       setBanInfo(data || null)
     }
+    hasCheckedBanRef.current = true
     setBanLoading(false)
   }
 
   const fetchKatalog = async () => {
-    setKatalogLoading(true)
+    if (!hasLoadedKatalogRef.current) setKatalogLoading(true)
     const { data } = await supabase.from('point_catalog').select('*').gt('poin', 0)
     // Sembunyikan POS-PKET-1 (Bulanan), POS-PKET-2 (1 Semester), dan POS-PKET-6 (Menolong warga sekolah) dari pengajuan mandiri siswa
     const list = (data || []).filter(k => {
@@ -288,24 +390,40 @@ export default function SiswaPengajuanPoinSection({ studentData, activeTa, initi
     setKatalog(list)
     setByKategori(sortedGrouped)
 
-    // Default: buka kategori Lomba & Prestasi (yang paling sering dipakai) atau kategori pertama
-    const keys = Object.keys(sortedGrouped)
-    const defaultOpen = {}
-    const lombaKey = keys.find(k => k.toLowerCase().includes('lomba') || k.toLowerCase().includes('prestasi'))
-    keys.forEach((k, idx) => {
-      defaultOpen[k] = lombaKey ? k === lombaKey : idx === 0
-    })
-    setOpenKategori(defaultOpen)
+    // Default: buka kategori Lomba & Prestasi (hanya pada pemuatan pertama agar tidak menutup kategori pilihan user)
+    if (!hasLoadedKatalogRef.current) {
+      const keys = Object.keys(sortedGrouped)
+      const defaultOpen = {}
+      const lombaKey = keys.find(k => k.toLowerCase().includes('lomba') || k.toLowerCase().includes('prestasi'))
+      keys.forEach((k, idx) => {
+        defaultOpen[k] = lombaKey ? k === lombaKey : idx === 0
+      })
+      setOpenKategori(defaultOpen)
+    }
+    hasLoadedKatalogRef.current = true
     setKatalogLoading(false)
   }
 
   const fetchRiwayat = async () => {
-    if (!activeTa?.id) return
+    if (!activeTaId) return
     setRiwayatLoading(true)
     const { data } = await supabase.from('pengajuan_poin_positif').select('*')
-      .eq('nisn', nisn).eq('tahun_ajaran_id', activeTa.id).order('created_at', { ascending: false })
+      .eq('nisn', nisn).eq('tahun_ajaran_id', activeTaId).order('created_at', { ascending: false })
     setRiwayat(data || [])
     setRiwayatLoading(false)
+  }
+
+  const closeModal = () => {
+    setModal(null)
+    setDuplicateMapelConfirm(null)
+    setRestoredDraftNotice(false)
+    clearPengajuanDraft(nisn)
+  }
+
+  const closeResubmitModal = () => {
+    setResubmitItem(null)
+    setRestoredDraftNotice(false)
+    clearPengajuanDraft(nisn)
   }
 
   // ─── Filter katalog berdasarkan search ───
@@ -507,7 +625,7 @@ export default function SiswaPengajuanPoinSection({ studentData, activeTa, initi
       }
 
       if (error) throw error
-      setResubmitItem(null)
+      closeResubmitModal()
       setSuccessMsg('Revisi pengajuan berhasil dikirim ulang! Menunggu verifikasi guru.')
       showLocalNotif(
         '[Siswa] Revisi Pengajuan Poin Terkirim',
@@ -537,6 +655,7 @@ export default function SiswaPengajuanPoinSection({ studentData, activeTa, initi
     setSlotFiles({})
     setSlotMapels({})
     setDuplicateMapelConfirm(null)
+    setRestoredDraftNotice(false)
     setFileError('')
     setErrorMsg('')
     setSuccessMsg('')
@@ -574,9 +693,9 @@ export default function SiswaPengajuanPoinSection({ studentData, activeTa, initi
 
     const filesToUpload = isNilai100
       ? Array.from({ length: effectiveQty }, (_, idx) => ({
-          ...slotFiles[idx],
-          mapel: String(slotMapels[idx] || '').trim()
-        }))
+        ...slotFiles[idx],
+        mapel: String(slotMapels[idx] || '').trim()
+      }))
       : files
 
     const totalPoinDiajukan = (Number(modal.poin) || 0) * effectiveQty
@@ -643,7 +762,7 @@ export default function SiswaPengajuanPoinSection({ studentData, activeTa, initi
       }
 
       if (error) throw error
-      setModal(null)
+      closeModal()
       setSuccessMsg(`Pengajuan "${finalJenis}" (+${totalPoinDiajukan} Poin) berhasil dikirim! Menunggu verifikasi guru.`)
       showLocalNotif(
         '[Siswa] Pengajuan Poin Berhasil Dikirim',
@@ -676,10 +795,10 @@ export default function SiswaPengajuanPoinSection({ studentData, activeTa, initi
   }
 
   const statusBadge = s => {
-    if (s === 'pending') return <span className="inline-flex items-center px-2.5 py-0.5 rounded-lg text-[10px] font-bold bg-amber-500 text-white">Menunggu</span>
-    if (s === 'revisi') return <span className="inline-flex items-center px-2.5 py-0.5 rounded-lg text-[10px] font-bold bg-blue-600 text-white">Perlu Revisi</span>
-    if (s === 'disetujui') return <span style={{ backgroundColor: '#7AE582', color: '#0F172A' }} className="inline-flex items-center px-2.5 py-0.5 rounded-lg text-[10px] font-extrabold">Disetujui</span>
-    if (s === 'ditolak') return <span style={{ backgroundColor: '#E94560', color: '#F9F7F7' }} className="inline-flex items-center px-2.5 py-0.5 rounded-lg text-[10px] font-bold">Ditolak</span>
+    if (s === 'pending') return <span className="inline-flex items-center px-2 py-0.5 rounded-lg text-[10px] font-bold bg-amber-500 text-white">Menunggu</span>
+    if (s === 'revisi') return <span className="inline-flex items-center px-2 py-0.5 rounded-lg text-[10px] font-bold bg-blue-600 text-white">Revisi</span>
+    if (s === 'disetujui') return <span style={{ backgroundColor: '#7AE582', color: '#0F172A' }} className="inline-flex items-center px-2 py-0.5 rounded-lg text-[10px] font-extrabold">Disetujui</span>
+    if (s === 'ditolak') return <span style={{ backgroundColor: '#E94560', color: '#F9F7F7' }} className="inline-flex items-center px-2 py-0.5 rounded-lg text-[10px] font-bold">Ditolak</span>
     return null
   }
 
@@ -698,8 +817,8 @@ export default function SiswaPengajuanPoinSection({ studentData, activeTa, initi
 
   const missingSubmitReason = isNilai100Mode
     ? (completedSlotCount < submitQty
-        ? `Pilih mapel & upload bukti untuk semua ${submitQty} nilai 100 (${completedSlotCount}/${submitQty} lengkap)`
-        : '')
+      ? `Pilih mapel & upload bukti untuk semua ${submitQty} nilai 100 (${completedSlotCount}/${submitQty} lengkap)`
+      : '')
     : alasan.trim().length < MIN_ALASAN_LENGTH
       ? `Tulis keterangan minimal ${MIN_ALASAN_LENGTH} karakter`
       : (files.length === 0 ? 'Upload minimal 1 foto atau dokumen bukti terlebih dahulu' : '')
@@ -707,12 +826,9 @@ export default function SiswaPengajuanPoinSection({ studentData, activeTa, initi
   return (
     <div className="space-y-4 animate-fade-in">
 
-      {/* Header */}
+      {/* Header Tabs */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-        <div>
-          <h2 className="text-base sm:text-lg font-bold text-slate-900 leading-tight">Pengajuan Poin Positif</h2>
-          <p className="text-slate-500 text-xs mt-0.5">{activeTa?.nama} — Pilih kegiatan yang sesuai lalu upload buktinya</p>
-        </div>
+        <p className="text-slate-500 text-xs">{activeTa?.nama} — Pilih kegiatan yang sesuai lalu upload buktinya</p>
         <div className="flex gap-1 bg-slate-100 p-1 rounded-xl self-start sm:self-auto">
           <button
             onClick={() => setActiveTab('katalog')}
@@ -795,8 +911,8 @@ export default function SiswaPengajuanPoinSection({ studentData, activeTa, initi
                 type="button"
                 onClick={() => setSelectedKategori('all')}
                 className={`px-3 py-1.5 rounded-xl text-xs font-bold shrink-0 border transition-colors cursor-pointer ${selectedKategori === 'all'
-                    ? 'bg-slate-900 text-white border-slate-900'
-                    : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                  ? 'bg-slate-900 text-white border-slate-900'
+                  : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
                   }`}
               >
                 Semua ({katalog.length})
@@ -810,8 +926,8 @@ export default function SiswaPengajuanPoinSection({ studentData, activeTa, initi
                     setOpenKategori(prev => ({ ...prev, [kat]: true }))
                   }}
                   className={`px-3 py-1.5 rounded-xl text-xs font-bold shrink-0 border transition-colors cursor-pointer ${selectedKategori === kat
-                      ? 'bg-slate-900 text-white border-slate-900'
-                      : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                    ? 'bg-slate-900 text-white border-slate-900'
+                    : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
                     }`}
                 >
                   {getCategoryChipLabel(kat)} ({byKategori[kat]?.length || 0})
@@ -947,136 +1063,167 @@ export default function SiswaPengajuanPoinSection({ studentData, activeTa, initi
             </div>
           ) : (
             <div className="divide-y divide-slate-100">
-              {riwayat.map(r => (
-                <div key={r.id} className="p-4 sm:p-5 space-y-2.5">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="font-bold text-slate-900 text-sm leading-snug">{r.jenis}</span>
-                        <span style={{ backgroundColor: '#7AE582', color: '#0F172A' }} className="text-xs font-extrabold px-2 py-0.5 rounded-lg tabular-nums">
-                          +{r.poin_diajukan}
-                        </span>
+              {riwayat.map(r => {
+                const isExpanded = expandedRiwayatId === r.id
+                return (
+                  <div key={r.id} className="transition-colors">
+                    {/* Baris Ringkas: Nama Katalog | +Poin | Status | Chevron */}
+                    <button
+                      type="button"
+                      onClick={() => setExpandedRiwayatId(prev => (prev === r.id ? null : r.id))}
+                      className="w-full px-4 py-3 text-left flex items-center justify-between gap-2.5 hover:bg-slate-50 transition-colors cursor-pointer"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <p className="font-bold text-slate-900 text-xs sm:text-sm leading-snug line-clamp-2">
+                          {r.jenis}
+                        </p>
+                        <p className="text-[11px] text-slate-400 mt-0.5">
+                          {new Date(r.created_at).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' })}
+                          {r.status === 'revisi' && (
+                            <span className="text-amber-600 font-semibold"> • Ketuk untuk kirim revisi</span>
+                          )}
+                        </p>
                       </div>
-                      <p className="text-[11px] text-slate-400 mt-0.5">
-                        {getCategoryChipLabel(r.kategori)} • {new Date(r.created_at).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' })}
-                      </p>
-                    </div>
-                    <div className="shrink-0">{statusBadge(r.status)}</div>
-                  </div>
 
-                  <p className="text-xs text-slate-600 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 leading-relaxed whitespace-pre-line">
-                    {r.alasan}
-                  </p>
-
-                  {/* Keterangan Disetujui (Flat Solid eBudiMulia) */}
-                  {r.status === 'disetujui' && (
-                    <div className="bg-white border border-slate-200 border-l-4 border-l-[#7AE582] rounded-xl p-3 text-xs space-y-1.5">
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-1.5 shrink-0">
                         <span
                           style={{ backgroundColor: '#7AE582', color: '#0F172A' }}
-                          className="w-4 h-4 rounded-md inline-flex items-center justify-center text-[10px] font-black shrink-0"
+                          className="text-[11px] font-extrabold px-2 py-0.5 rounded-lg tabular-nums"
                         >
-                          ✓
+                          +{r.poin_diajukan}
                         </span>
-                        <p className="font-bold text-slate-900">
-                          Disetujui oleh {r.reviewed_by || 'Guru / Kesiswaan'}
-                        </p>
-                      </div>
-                      {r.reviewed_at && (
-                        <p className="text-[11px] text-slate-500">
-                          {new Date(r.reviewed_at).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' })} WIB
-                        </p>
-                      )}
-                      {r.catatan_reviewer && (
-                        <p className="text-xs text-slate-800 bg-slate-50 px-2.5 py-2 rounded-lg border border-slate-200 mt-1">
-                          <span className="font-semibold text-slate-600">Catatan Guru:</span> &ldquo;{r.catatan_reviewer}&rdquo;
-                        </p>
-                      )}
-                    </div>
-                  )}
-
-                  {/* Catatan Reviewer jika Ditolak (Flat Solid eBudiMulia) */}
-                  {r.status === 'ditolak' && (
-                    <div className="bg-white border border-slate-200 border-l-4 border-l-[#E94560] rounded-xl p-3 text-xs space-y-1.5">
-                      <div className="flex items-center gap-2">
-                        <span
-                          style={{ backgroundColor: '#E94560', color: '#F9F7F7' }}
-                          className="w-4 h-4 rounded-md inline-flex items-center justify-center text-[10px] font-black shrink-0"
+                        {statusBadge(r.status)}
+                        <svg
+                          className={`w-4 h-4 text-slate-400 shrink-0 transition-transform duration-200 ${isExpanded ? 'rotate-180' : ''}`}
+                          fill="none"
+                          viewBox="0 0 24 24"
+                          stroke="currentColor"
+                          strokeWidth="2.2"
                         >
-                          ✕
-                        </span>
-                        <p className="font-bold text-slate-900">
-                          Ditolak oleh {r.reviewed_by || 'Guru / Kesiswaan'}
-                        </p>
+                          <path strokeLinecap="round" strokeLinejoin="round" d="M19.5 8.25l-7.5 7.5-7.5-7.5" />
+                        </svg>
                       </div>
-                      {r.catatan_reviewer && (
-                        <p className="text-xs text-slate-800 bg-slate-50 px-2.5 py-2 rounded-lg border border-slate-200 mt-1">
-                          <span className="font-semibold text-slate-600">Alasan:</span> &ldquo;{r.catatan_reviewer}&rdquo;
+                    </button>
+
+                    {/* Rincian Lengkap (Muncul Saat Baris Diklik) */}
+                    {isExpanded && (
+                      <div className="px-4 pb-4 pt-2.5 bg-slate-50 border-t border-slate-100 space-y-2.5 animate-fade-in">
+                        <p className="text-xs text-slate-700 bg-white border border-slate-200 rounded-xl px-3 py-2 leading-relaxed whitespace-pre-line">
+                          {r.alasan}
                         </p>
-                      )}
-                    </div>
-                  )}
 
-                  {/* Card Alert jika Perlu Revisi (Flat Solid eBudiMulia) */}
-                  {r.status === 'revisi' && (
-                    <div className="bg-white border border-slate-200 border-l-4 border-l-amber-500 rounded-xl p-3.5 text-xs space-y-2.5">
-                      <div className="flex items-center gap-2">
-                        <span className="w-4 h-4 rounded-md bg-amber-500 text-white inline-flex items-center justify-center text-[10px] font-black shrink-0">
-                          !
-                        </span>
-                        <p className="font-bold text-slate-900">
-                          Instruksi Revisi dari Guru ({r.reviewed_by || 'Reviewer'})
-                        </p>
-                      </div>
-                      <p className="text-slate-800 bg-slate-50 p-2.5 rounded-lg border border-slate-200 leading-relaxed">
-                        {r.catatan_reviewer || 'Silakan perbaiki data pengajuan sesuai instruksi guru.'}
-                      </p>
+                        {/* Keterangan Disetujui (Flat Solid eBudiMulia) */}
+                        {r.status === 'disetujui' && (
+                          <div className="bg-white border border-slate-200 border-l-4 border-l-[#7AE582] rounded-xl p-3 text-xs space-y-1.5">
+                            <div className="flex items-center gap-2">
+                              <span
+                                style={{ backgroundColor: '#7AE582', color: '#0F172A' }}
+                                className="w-4 h-4 rounded-md inline-flex items-center justify-center text-[10px] font-black shrink-0"
+                              >
+                                ✓
+                              </span>
+                              <p className="font-bold text-slate-900">
+                                Disetujui oleh {r.reviewed_by || 'Guru / Kesiswaan'}
+                              </p>
+                            </div>
+                            {r.reviewed_at && (
+                              <p className="text-[11px] text-slate-500">
+                                {new Date(r.reviewed_at).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' })} WIB
+                              </p>
+                            )}
+                            {r.catatan_reviewer && (
+                              <p className="text-xs text-slate-800 bg-slate-50 px-2.5 py-2 rounded-lg border border-slate-200 mt-1">
+                                <span className="font-semibold text-slate-600">Catatan Guru:</span> &ldquo;{r.catatan_reviewer}&rdquo;
+                              </p>
+                            )}
+                          </div>
+                        )}
 
-                      {r.reviewer_attachment && (
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span className="font-semibold text-slate-700 text-[11px]">Lampiran Guru:</span>
-                          <button
-                            type="button"
-                            onClick={() => openFile(r.reviewer_attachment)}
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white border border-slate-300 rounded-lg text-slate-800 font-bold text-[11px] hover:bg-slate-50 cursor-pointer"
-                          >
-                            {r.reviewer_attachment.name || 'File Lampiran Guru'}
-                          </button>
-                        </div>
-                      )}
+                        {/* Catatan Reviewer jika Ditolak (Flat Solid eBudiMulia) */}
+                        {r.status === 'ditolak' && (
+                          <div className="bg-white border border-slate-200 border-l-4 border-l-[#E94560] rounded-xl p-3 text-xs space-y-1.5">
+                            <div className="flex items-center gap-2">
+                              <span
+                                style={{ backgroundColor: '#E94560', color: '#F9F7F7' }}
+                                className="w-4 h-4 rounded-md inline-flex items-center justify-center text-[10px] font-black shrink-0"
+                              >
+                                ✕
+                              </span>
+                              <p className="font-bold text-slate-900">
+                                Ditolak oleh {r.reviewed_by || 'Guru / Kesiswaan'}
+                              </p>
+                            </div>
+                            {r.catatan_reviewer && (
+                              <p className="text-xs text-slate-800 bg-slate-50 px-2.5 py-2 rounded-lg border border-slate-200 mt-1">
+                                <span className="font-semibold text-slate-600">Alasan:</span> &ldquo;{r.catatan_reviewer}&rdquo;
+                              </p>
+                            )}
+                          </div>
+                        )}
 
-                      <div>
-                        {isAutoDisciplineItem(r) ? (
-                          <p className="text-[11px] font-semibold text-slate-600 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2">
-                            Butir katalog ini kini tidak lagi melalui pengajuan mandiri siswa (diproses langsung oleh sekolah/guru).
-                          </p>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => openResubmitModal(r)}
-                            style={{ backgroundColor: '#1A1A2E', color: '#F9F7F7' }}
-                            className="w-full sm:w-auto px-4 py-2 hover:opacity-90 font-bold text-xs rounded-xl transition-opacity cursor-pointer"
-                          >
-                            Edit &amp; Kirim Ulang Revisi
-                          </button>
+                        {/* Card Alert jika Perlu Revisi (Flat Solid eBudiMulia) */}
+                        {r.status === 'revisi' && (
+                          <div className="bg-white border border-slate-200 border-l-4 border-l-amber-500 rounded-xl p-3.5 text-xs space-y-2.5">
+                            <div className="flex items-center gap-2">
+                              <span className="w-4 h-4 rounded-md bg-amber-500 text-white inline-flex items-center justify-center text-[10px] font-black shrink-0">
+                                !
+                              </span>
+                              <p className="font-bold text-slate-900">
+                                Instruksi Revisi dari Guru ({r.reviewed_by || 'Reviewer'})
+                              </p>
+                            </div>
+                            <p className="text-slate-800 bg-slate-50 p-2.5 rounded-lg border border-slate-200 leading-relaxed">
+                              {r.catatan_reviewer || 'Silakan perbaiki data pengajuan sesuai instruksi guru.'}
+                            </p>
+
+                            {r.reviewer_attachment && (
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <span className="font-semibold text-slate-700 text-[11px]">Lampiran Guru:</span>
+                                <button
+                                  type="button"
+                                  onClick={() => openFile(r.reviewer_attachment)}
+                                  className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white border border-slate-300 rounded-lg text-slate-800 font-bold text-[11px] hover:bg-slate-50 cursor-pointer"
+                                >
+                                  {r.reviewer_attachment.name || 'File Lampiran Guru'}
+                                </button>
+                              </div>
+                            )}
+
+                            <div>
+                              {isAutoDisciplineItem(r) ? (
+                                <p className="text-[11px] font-semibold text-slate-600 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2">
+                                  Butir katalog ini kini tidak lagi melalui pengajuan mandiri siswa (diproses langsung oleh sekolah/guru).
+                                </p>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => openResubmitModal(r)}
+                                  style={{ backgroundColor: '#1A1A2E', color: '#F9F7F7' }}
+                                  className="w-full sm:w-auto px-4 py-2 hover:opacity-90 font-bold text-xs rounded-xl transition-opacity cursor-pointer"
+                                >
+                                  Edit &amp; Kirim Ulang Revisi
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        )}
+
+                        {r.bukti_files?.length > 0 && (
+                          <div className="flex gap-1.5 flex-wrap">
+                            {r.bukti_files.map((bf, i) => (
+                              <button key={i} type="button" onClick={() => openFile(bf)}
+                                className="flex items-center gap-1.5 px-2.5 py-1 bg-white border border-slate-200 rounded-lg text-[11px] text-slate-700 hover:bg-slate-50 font-semibold cursor-pointer">
+                                <span>{bf.type === 'link' ? '🔗' : bf.type?.startsWith('image/') ? '🖼️' : '📄'}</span>
+                                <span className="truncate max-w-[160px]">{bf.name || `Bukti ${i + 1}`}</span>
+                              </button>
+                            ))}
+                          </div>
                         )}
                       </div>
-                    </div>
-                  )}
-
-                  {r.bukti_files?.length > 0 && (
-                    <div className="flex gap-1.5 flex-wrap">
-                      {r.bukti_files.map((bf, i) => (
-                        <button key={i} type="button" onClick={() => openFile(bf)}
-                          className="flex items-center gap-1.5 px-2.5 py-1 bg-white border border-slate-200 rounded-lg text-[11px] text-slate-700 hover:bg-slate-50 font-semibold cursor-pointer">
-                          <span>{bf.type === 'link' ? '🔗' : bf.type?.startsWith('image/') ? '🖼️' : '📄'}</span>
-                          <span className="truncate max-w-[160px]">{bf.name || `Bukti ${i + 1}`}</span>
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              ))}
+                    )}
+                  </div>
+                )
+              })}
             </div>
           )}
         </div>
@@ -1086,7 +1233,7 @@ export default function SiswaPengajuanPoinSection({ studentData, activeTa, initi
       {modal && createPortal(
         <div
           className="fixed inset-0 z-[9999] bg-black/60 flex items-center justify-center p-3 sm:p-5 animate-fade-in"
-          onClick={e => e.target === e.currentTarget && !saving && setModal(null)}
+          onClick={e => e.target === e.currentTarget && !saving && closeModal()}
         >
           <div className="bg-white w-full max-w-lg rounded-2xl border border-slate-200 shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
             {/* Header Bersih Flat */}
@@ -1112,7 +1259,7 @@ export default function SiswaPengajuanPoinSection({ studentData, activeTa, initi
                 <button
                   type="button"
                   disabled={saving}
-                  onClick={() => setModal(null)}
+                  onClick={closeModal}
                   className="w-8 h-8 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 hover:text-slate-900 font-bold text-sm flex items-center justify-center cursor-pointer"
                 >
                   ✕
@@ -1122,6 +1269,18 @@ export default function SiswaPengajuanPoinSection({ studentData, activeTa, initi
 
             {/* Body Form */}
             <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-5 space-y-4">
+              {restoredDraftNotice && (
+                <div className="px-3 py-2 bg-white border border-slate-200 border-l-4 border-l-[#7AE582] rounded-xl flex items-center justify-between gap-2 text-[11px] text-slate-700 font-semibold">
+                  <span>Draf &amp; bukti terakhir dipulihkan otomatis.</span>
+                  <button
+                    type="button"
+                    onClick={() => setRestoredDraftNotice(false)}
+                    className="text-slate-400 hover:text-slate-700 font-bold cursor-pointer"
+                  >
+                    ✕
+                  </button>
+                </div>
+              )}
               {/* Stepper Jumlah (Khusus Nilai 100 Asesmen Harian) */}
               {supportsMultiQuantity(modal) && (
                 <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-xl flex items-center justify-between gap-3">
@@ -1220,16 +1379,15 @@ export default function SiswaPengajuanPoinSection({ studentData, activeTa, initi
                       const slotCamId = `nilai-slot-cam-${slotIdx}`
                       const sameMapelOtherSlots = selectedMapel
                         ? Array.from({ length: submitQty }, (_, i) => i)
-                            .filter(i => i !== slotIdx && slotMapels[i] === selectedMapel)
-                            .map(i => `#${i + 1}`)
+                          .filter(i => i !== slotIdx && slotMapels[i] === selectedMapel)
+                          .map(i => `#${i + 1}`)
                         : []
 
                       return (
                         <div
                           key={slotIdx}
-                          className={`p-3 rounded-xl border space-y-2.5 transition-colors ${
-                            isSlotComplete ? 'bg-white border-slate-300' : 'bg-slate-50 border-slate-200'
-                          }`}
+                          className={`p-3 rounded-xl border space-y-2.5 transition-colors ${isSlotComplete ? 'bg-white border-slate-300' : 'bg-slate-50 border-slate-200'
+                            }`}
                         >
                           {/* Header Slot */}
                           <div className="flex items-center justify-between gap-2">
@@ -1246,9 +1404,8 @@ export default function SiswaPengajuanPoinSection({ studentData, activeTa, initi
                             </div>
                             <span
                               style={isSlotComplete ? { backgroundColor: '#7AE582', color: '#0F172A' } : undefined}
-                              className={`text-[10px] font-bold px-2 py-0.5 rounded-md ${
-                                isSlotComplete ? '' : 'bg-slate-200 text-slate-600'
-                              }`}
+                              className={`text-[10px] font-bold px-2 py-0.5 rounded-md ${isSlotComplete ? '' : 'bg-slate-200 text-slate-600'
+                                }`}
                             >
                               {isSlotComplete ? 'Lengkap' : 'Wajib diisi'}
                             </span>
@@ -1480,7 +1637,7 @@ export default function SiswaPengajuanPoinSection({ studentData, activeTa, initi
                 <div className="flex gap-2">
                   <button
                     type="button"
-                    onClick={() => setModal(null)}
+                    onClick={closeModal}
                     disabled={saving}
                     className="px-4 py-2.5 bg-white hover:bg-slate-50 border border-slate-300 rounded-xl text-xs font-bold text-slate-700 cursor-pointer disabled:opacity-50"
                   >
@@ -1514,7 +1671,7 @@ export default function SiswaPengajuanPoinSection({ studentData, activeTa, initi
       {resubmitItem && createPortal(
         <div
           className="fixed inset-0 z-[9999] bg-black/60 flex items-center justify-center p-3 sm:p-5 animate-fade-in"
-          onClick={e => e.target === e.currentTarget && !resubmitSaving && setResubmitItem(null)}
+          onClick={e => e.target === e.currentTarget && !resubmitSaving && closeResubmitModal()}
         >
           <div className="bg-white w-full max-w-lg rounded-2xl border border-slate-200 shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
             <div className="px-5 py-4 bg-white border-b border-slate-200 flex items-start justify-between gap-3 shrink-0">
@@ -1532,7 +1689,7 @@ export default function SiswaPengajuanPoinSection({ studentData, activeTa, initi
                 <button
                   type="button"
                   disabled={resubmitSaving}
-                  onClick={() => setResubmitItem(null)}
+                  onClick={closeResubmitModal}
                   className="w-8 h-8 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 hover:text-slate-900 font-bold text-sm flex items-center justify-center cursor-pointer"
                 >
                   ✕
@@ -1541,6 +1698,18 @@ export default function SiswaPengajuanPoinSection({ studentData, activeTa, initi
             </div>
 
             <form onSubmit={handleResubmitSubmit} className="p-5 space-y-4 overflow-y-auto flex-1 text-xs">
+              {restoredDraftNotice && (
+                <div className="px-3 py-2 bg-white border border-slate-200 border-l-4 border-l-[#7AE582] rounded-xl flex items-center justify-between gap-2 text-[11px] text-slate-700 font-semibold">
+                  <span>Draf revisi &amp; bukti terakhir dipulihkan otomatis.</span>
+                  <button
+                    type="button"
+                    onClick={() => setRestoredDraftNotice(false)}
+                    className="text-slate-400 hover:text-slate-700 font-bold cursor-pointer"
+                  >
+                    ✕
+                  </button>
+                </div>
+              )}
               <div className="bg-white border border-slate-200 border-l-4 border-l-amber-500 p-3.5 rounded-xl space-y-2">
                 <div className="flex items-center gap-2">
                   <span className="w-4 h-4 rounded-md bg-amber-500 text-white inline-flex items-center justify-center text-[10px] font-black shrink-0">
@@ -1677,7 +1846,7 @@ export default function SiswaPengajuanPoinSection({ studentData, activeTa, initi
               <div className="flex gap-2 pt-2 border-t border-slate-200">
                 <button
                   type="button"
-                  onClick={() => setResubmitItem(null)}
+                  onClick={closeResubmitModal}
                   disabled={resubmitSaving}
                   className="px-4 py-2.5 border border-slate-300 text-slate-700 rounded-xl font-bold hover:bg-slate-50 cursor-pointer"
                 >
