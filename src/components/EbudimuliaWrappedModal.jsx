@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { Capacitor } from '@capacitor/core'
 import { MOOD_BY_ID } from '../utils/zonaSeruUtils'
 import { downloadFile } from '../utils/fileDownloader'
+import { trackBmSpaceEvent } from '../utils/bmSpaceAnalytics'
 import {
   PAL,
   computePersona,
@@ -114,6 +115,7 @@ export default function EbudimuliaWrappedModal({
   activeTa,
   wrappedData,
   allowVideo = true,
+  trackAnalytics = true,
 }) {
   const [slideIdx, setSlideIdx] = useState(0)
   const [isPaused, setIsPaused] = useState(false)
@@ -134,27 +136,48 @@ export default function EbudimuliaWrappedModal({
 
   const cancelRenderRef = useRef(false)
   const progressRef = useRef(0)
+  const maxSlideReachedRef = useRef(1)
+  const taAnalyticsKey = activeTa?.id || studentData?.tahun_ajaran_id || 'default'
 
   const selfies = useMemo(() => wrappedData?.streakStats?.selfieEntries || [], [wrappedData])
 
-  // Reset saat modal dibuka/ditutup
+  // Reset saat modal dibuka/ditutup + kirim pelacakan hemat egress
   useEffect(() => {
     if (open) {
       setSlideIdx(0)
       setIsPaused(false)
       setSlideProgress(0)
       progressRef.current = 0
+      maxSlideReachedRef.current = 1
       setPlayerIdx(0)
       setPlayerPlaying(true)
       setRenderError('')
+      if (trackAnalytics) {
+        trackBmSpaceEvent({ taKey: taAnalyticsKey, event: 'open_wrapped', slide: 1 })
+      }
     } else {
+      if (trackAnalytics && maxSlideReachedRef.current > 1 && maxSlideReachedRef.current < TOTAL_SLIDES) {
+        trackBmSpaceEvent({ taKey: taAnalyticsKey, event: 'view_slide', slide: maxSlideReachedRef.current })
+      }
       cancelRenderRef.current = true
       setGeneratedVideo((prev) => {
         if (prev?.url) URL.revokeObjectURL(prev.url)
         return null
       })
     }
-  }, [open])
+  }, [open, trackAnalytics, taAnalyticsKey])
+
+  // Catat progres slide tertinggi secara hemat (kirim langsung hanya saat mencapai slide terakhir / selesai)
+  useEffect(() => {
+    if (!open) return
+    const currentSlideNum = slideIdx + 1
+    if (currentSlideNum > maxSlideReachedRef.current) {
+      maxSlideReachedRef.current = currentSlideNum
+    }
+    if (trackAnalytics && currentSlideNum >= TOTAL_SLIDES) {
+      trackBmSpaceEvent({ taKey: taAnalyticsKey, event: 'view_slide', slide: TOTAL_SLIDES })
+    }
+  }, [open, slideIdx, trackAnalytics, taAnalyticsKey])
 
   // Cleanup blob URL saat unmount
   useEffect(() => {
@@ -418,6 +441,9 @@ export default function EbudimuliaWrappedModal({
       })
       setRenderProgress(100)
       setRenderStatus('Video Wrapped Reel siap dibagikan!')
+      if (trackAnalytics) {
+        trackBmSpaceEvent({ taKey: taAnalyticsKey, event: 'render_video', slide: TOTAL_SLIDES })
+      }
     } catch (err) {
       setRenderError(err?.message || 'Gagal merender Video Wrapped Reel.')
     } finally {
@@ -445,6 +471,9 @@ export default function EbudimuliaWrappedModal({
       const blob = await drawWrappedPoster({ data: artData, selfieImgs, logo })
       if (!blob) throw new Error('Gagal membuat gambar poster.')
       await triggerFileDownload(blob, `eBudiMulia_Wrapped_${safeSlug}.png`, `eBudiMulia Wrapped — ${nama}`)
+      if (trackAnalytics) {
+        trackBmSpaceEvent({ taKey: taAnalyticsKey, event: 'download_poster', slide: TOTAL_SLIDES })
+      }
     } catch (err) {
       setRenderError(err?.message || 'Gagal menyimpan poster kolase.')
     } finally {
@@ -1211,13 +1240,16 @@ export default function EbudimuliaWrappedModal({
                     <div className="grid grid-cols-12 gap-2">
                       <button
                         type="button"
-                        onClick={() =>
-                          triggerFileDownload(
+                        onClick={async () => {
+                          await triggerFileDownload(
                             generatedVideo.blob,
                             `eBudiMulia_Wrapped_Reel_${safeSlug}.${generatedVideo.ext}`,
                             `eBudiMulia Wrapped Reel — ${nama}`
                           )
-                        }
+                          if (trackAnalytics) {
+                            trackBmSpaceEvent({ taKey: taAnalyticsKey, event: 'download_video', slide: TOTAL_SLIDES })
+                          }
+                        }}
                         style={{ backgroundColor: PAL.lime, color: PAL.ink }}
                         className="col-span-8 py-3 px-3 rounded-2xl text-xs font-black hover:opacity-90 active:scale-[0.99] transition-all cursor-pointer"
                       >

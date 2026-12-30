@@ -69,6 +69,23 @@ export default function AdminBudiMuliaSpaceSection({ activeTa, students = [] }) 
   const [previewLoadingNisn, setPreviewLoadingNisn] = useState(null)
   const [previewModalState, setPreviewModalState] = useState(null) // { studentData, wrappedData }
 
+  // Progres Pengguna Budi Mulia Space & Wrapped (super hemat egress: 1 baris per siswa)
+  const [progressLoading, setProgressLoading] = useState(false)
+  const [progressRows, setProgressRows] = useState([])
+  const [progressLoaded, setProgressLoaded] = useState(false)
+  const [progressTableMissing, setProgressTableMissing] = useState(false)
+  const [progressSearch, setProgressSearch] = useState('')
+  const [progressKelasFilter, setProgressKelasFilter] = useState('ALL')
+  const [progressStatusFilter, setProgressStatusFilter] = useState('ALL')
+
+  // Daftar siswa aktif pada TA berjalan (untuk basis persentase progres)
+  const activeTaStudents = useMemo(() => {
+    const taId = activeTa?.id || null
+    if (!taId) return dedupedStudents.filter(s => s.kelas && s.kelas !== '-')
+    const exact = dedupedStudents.filter(s => s.tahun_ajaran_id === taId)
+    return exact.length > 0 ? exact : dedupedStudents.filter(s => s.kelas && s.kelas !== '-')
+  }, [dedupedStudents, activeTa?.id])
+
   const todayWib = getTodayWIB()
 
   const showToast = (type, text) => {
@@ -391,6 +408,176 @@ export default function AdminBudiMuliaSpaceSection({ activeTa, students = [] }) 
     }
   }, [activeTab, schoolStats, fetchSchoolWrapped])
 
+  // Muat Progres Siswa Budi Mulia Space & Wrapped (1 query ringan: 1 baris per siswa aktif)
+  const fetchUserProgress = useCallback(async () => {
+    setProgressLoading(true)
+    setProgressTableMissing(false)
+    try {
+      const taKey = String(activeTa?.id || 'default').trim() || 'default'
+      const { data, error } = await supabase
+        .from('bm_space_user_progress')
+        .select(
+          'nisn, ta_key, opened_space_at, space_open_count, opened_wrapped_at, wrapped_open_count, max_slide_reached, completed_wrapped_at, poster_download_count, last_poster_download_at, video_render_count, video_download_count, last_video_download_at, last_platform, last_active_at'
+        )
+        .in('ta_key', taKey === 'default' ? ['default'] : [taKey, 'default'])
+        .order('last_active_at', { ascending: false })
+        .limit(3000)
+
+      if (error) {
+        const msg = String(error.message || '').toLowerCase()
+        if (error.code === '42P01' || msg.includes('does not exist') || msg.includes('relation')) {
+          setProgressTableMissing(true)
+          setProgressRows([])
+        } else {
+          showToast('error', error.message || 'Gagal memuat progres siswa.')
+        }
+        return
+      }
+      setProgressRows(data || [])
+      setProgressLoaded(true)
+    } finally {
+      setProgressLoading(false)
+    }
+  }, [activeTa?.id])
+
+  useEffect(() => {
+    if (activeTab === 'progres' && !progressLoaded && !progressLoading) {
+      fetchUserProgress()
+    }
+  }, [activeTab, progressLoaded, progressLoading, fetchUserProgress])
+
+  // Gabungkan daftar siswa TA aktif + data progres (agar terlihat siapa yang sudah & belum membuka)
+  const mergedProgressData = useMemo(() => {
+    const progMap = new Map()
+    ;(progressRows || []).forEach(r => {
+      const key = String(r.nisn || '').trim()
+      if (!key) return
+      const existing = progMap.get(key)
+      // Prioritaskan baris dengan ta_key sesuai activeTa.id dibanding fallback 'default'
+      if (!existing || (activeTa?.id && r.ta_key === String(activeTa.id))) {
+        progMap.set(key, r)
+      }
+    })
+
+    const combined = activeTaStudents.map(st => {
+      const nisn = String(st.nisn || '').trim()
+      const p = progMap.get(nisn) || null
+      return {
+        nisn,
+        nama: st.nama_lengkap || st.nama || nisn,
+        kelas: st.kelas || '-',
+        openedSpace: Boolean(p?.opened_space_at),
+        spaceOpenCount: Number(p?.space_open_count || 0),
+        openedWrapped: Boolean(p?.opened_wrapped_at),
+        wrappedOpenCount: Number(p?.wrapped_open_count || 0),
+        maxSlide: Number(p?.max_slide_reached || 0),
+        completedWrapped: Boolean(p?.completed_wrapped_at) || Number(p?.max_slide_reached || 0) >= 6,
+        posterDownloads: Number(p?.poster_download_count || 0),
+        videoRenders: Number(p?.video_render_count || 0),
+        videoDownloads: Number(p?.video_download_count || 0),
+        platform: p?.last_platform || null,
+        lastActiveAt: p?.last_active_at || null,
+      }
+    })
+
+    // Sertakan siswa yang ada di progressRows tetapi belum terpetakan (mis. akun percobaan)
+    const seen = new Set(combined.map(x => x.nisn))
+    progMap.forEach((p, nisn) => {
+      if (seen.has(nisn)) return
+      const fallbackStudent = dedupedStudents.find(s => String(s.nisn || '').trim() === nisn)
+      combined.push({
+        nisn,
+        nama: fallbackStudent?.nama_lengkap || fallbackStudent?.nama || nisn,
+        kelas: fallbackStudent?.kelas || '-',
+        openedSpace: Boolean(p.opened_space_at),
+        spaceOpenCount: Number(p.space_open_count || 0),
+        openedWrapped: Boolean(p.opened_wrapped_at),
+        wrappedOpenCount: Number(p.wrapped_open_count || 0),
+        maxSlide: Number(p.max_slide_reached || 0),
+        completedWrapped: Boolean(p.completed_wrapped_at) || Number(p.max_slide_reached || 0) >= 6,
+        posterDownloads: Number(p.poster_download_count || 0),
+        videoRenders: Number(p.video_render_count || 0),
+        videoDownloads: Number(p.video_download_count || 0),
+        platform: p.last_platform || null,
+        lastActiveAt: p.last_active_at || null,
+      })
+    })
+
+    const total = combined.length
+    const openedSpaceCount = combined.filter(r => r.openedSpace).length
+    const openedWrappedCount = combined.filter(r => r.openedWrapped).length
+    const completedWrappedCount = combined.filter(r => r.completedWrapped).length
+    const posterCount = combined.filter(r => r.posterDownloads > 0).length
+    const videoRenderCount = combined.filter(r => r.videoRenders > 0).length
+    const videoDownloadCount = combined.filter(r => r.videoDownloads > 0).length
+
+    const kelasMap = new Map()
+    combined.forEach(r => {
+      const k = r.kelas || '-'
+      if (!kelasMap.has(k)) kelasMap.set(k, { kelas: k, total: 0, openedWrapped: 0, downloaded: 0 })
+      const entry = kelasMap.get(k)
+      entry.total += 1
+      if (r.openedWrapped) entry.openedWrapped += 1
+      if (r.posterDownloads > 0 || r.videoDownloads > 0) entry.downloaded += 1
+    })
+    const kelasList = Array.from(kelasMap.values()).sort((a, b) => a.kelas.localeCompare(b.kelas))
+
+    return {
+      rows: combined,
+      kelasList,
+      summary: {
+        total,
+        openedSpaceCount,
+        openedWrappedCount,
+        completedWrappedCount,
+        posterCount,
+        videoRenderCount,
+        videoDownloadCount,
+      },
+    }
+  }, [activeTaStudents, dedupedStudents, progressRows, activeTa?.id])
+
+  const filteredProgressRows = useMemo(() => {
+    const q = progressSearch.trim().toLowerCase()
+    return mergedProgressData.rows
+      .filter(r => {
+        if (progressKelasFilter !== 'ALL' && r.kelas !== progressKelasFilter) return false
+        if (progressStatusFilter === 'OPENED_SPACE' && !r.openedSpace) return false
+        if (progressStatusFilter === 'OPENED_WRAPPED' && !r.openedWrapped) return false
+        if (progressStatusFilter === 'COMPLETED' && !r.completedWrapped) return false
+        if (progressStatusFilter === 'DOWNLOADED' && r.posterDownloads === 0 && r.videoDownloads === 0) return false
+        if (progressStatusFilter === 'NOT_OPENED' && r.openedSpace) return false
+        if (q) {
+          const hit =
+            r.nama.toLowerCase().includes(q) ||
+            r.kelas.toLowerCase().includes(q) ||
+            r.nisn.toLowerCase().includes(q)
+          if (!hit) return false
+        }
+        return true
+      })
+      .sort((a, b) => {
+        if (a.lastActiveAt && b.lastActiveAt) return b.lastActiveAt.localeCompare(a.lastActiveAt)
+        if (a.lastActiveAt) return -1
+        if (b.lastActiveAt) return 1
+        return a.kelas.localeCompare(b.kelas) || a.nama.localeCompare(b.nama)
+      })
+  }, [mergedProgressData.rows, progressKelasFilter, progressStatusFilter, progressSearch])
+
+  const formatProgressTime = (isoStr) => {
+    if (!isoStr) return '—'
+    try {
+      return new Date(isoStr).toLocaleString('id-ID', {
+        day: '2-digit',
+        month: 'short',
+        hour: '2-digit',
+        minute: '2-digit',
+      })
+    } catch {
+      return isoStr
+    }
+  }
+
   // Buka Preview Wrapped Siswa Tertentu
   const handleOpenStudentPreview = async (student) => {
     if (!student?.nisn) return
@@ -576,9 +763,10 @@ export default function AdminBudiMuliaSpaceSection({ activeTa, students = [] }) 
         </div>
 
         {/* Sub-Nav Tabs */}
-        <div className="flex gap-1 bg-slate-100 p-1 rounded-xl self-start sm:self-auto">
+        <div className="flex flex-wrap gap-1 bg-slate-100 p-1 rounded-xl self-start sm:self-auto">
           {[
             { id: 'kontrol', label: 'Kontrol & Jadwal' },
+            { id: 'progres', label: 'Progres Siswa' },
             { id: 'school_wrapped', label: 'School Wrapped' },
             { id: 'preview', label: 'Pratinjau Siswa' },
           ].map(t => (
@@ -982,6 +1170,274 @@ export default function AdminBudiMuliaSpaceSection({ activeTa, students = [] }) 
         </div>
       )}
 
+      {/* ═══════════════ TAB 2B: PROGRES SISWA (ANALITIK HEMAT EGRESS) ═══════════════ */}
+      {activeTab === 'progres' && (
+        <div className="space-y-4">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <p className="text-xs font-semibold text-slate-500">
+              Pantau siapa saja siswa yang sudah membuka Budi Mulia Space, menonton Wrapped, dan mengunduh Poster/Video ({activeTa?.nama || 'TA Aktif'})
+            </p>
+            <button
+              type="button"
+              disabled={progressLoading}
+              onClick={fetchUserProgress}
+              className="px-3 py-1.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-xs font-bold cursor-pointer"
+            >
+              {progressLoading ? 'Memuat...' : 'Refresh Progres'}
+            </button>
+          </div>
+
+          {progressTableMissing ? (
+            <div className="bg-white border border-slate-200 border-l-4 border-l-[#FF9248] rounded-2xl p-5 space-y-1.5">
+              <p className="text-sm font-extrabold text-slate-900">Tabel Pelacakan Progres Belum Diaktifkan</p>
+              <p className="text-xs text-slate-600 leading-relaxed">
+                Jalankan file SQL <code className="px-1.5 py-0.5 rounded bg-slate-100 font-mono text-[11px]">supabase/migrations/20261230_bm_space_analytics.sql</code> di Supabase SQL Editor untuk mulai mencatat progres buka Space, slide Wrapped, serta unduhan Poster &amp; Video siswa secara super hemat egress (1 baris per siswa).
+              </p>
+            </div>
+          ) : progressLoading && !progressLoaded ? (
+            <div className="py-16 flex justify-center">
+              <div className="w-7 h-7 border-3 border-slate-200 border-t-slate-900 rounded-full animate-spin" />
+            </div>
+          ) : (
+            <>
+              {/* 6 KPI Ringkas */}
+              {(() => {
+                const s = mergedProgressData.summary
+                const pct = (n) => (s.total > 0 ? Math.round((n / s.total) * 100) : 0)
+                return (
+                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+                    <div style={{ backgroundColor: '#1A1A2E', color: '#F9F7F7' }} className="p-3.5 rounded-2xl">
+                      <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Siswa Aktif</p>
+                      <p className="text-2xl font-black text-white tabular-nums mt-1">{s.total}</p>
+                      <p className="text-[10px] text-slate-400 mt-0.5">Target TA aktif</p>
+                    </div>
+                    <div className="p-3.5 rounded-2xl bg-white border border-slate-200">
+                      <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Buka Space</p>
+                      <p className="text-2xl font-black text-slate-900 tabular-nums mt-1">{s.openedSpaceCount}</p>
+                      <p className="text-[10px] font-bold text-slate-500 mt-0.5">{pct(s.openedSpaceCount)}% siswa</p>
+                    </div>
+                    <div className="p-3.5 rounded-2xl bg-white border border-slate-200">
+                      <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Buka Wrapped</p>
+                      <p className="text-2xl font-black text-slate-900 tabular-nums mt-1">{s.openedWrappedCount}</p>
+                      <p className="text-[10px] font-bold text-emerald-700 mt-0.5">{pct(s.openedWrappedCount)}% siswa</p>
+                    </div>
+                    <div className="p-3.5 rounded-2xl bg-white border border-slate-200">
+                      <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Tonton 6/6</p>
+                      <p className="text-2xl font-black text-slate-900 tabular-nums mt-1">{s.completedWrappedCount}</p>
+                      <p className="text-[10px] font-bold text-slate-500 mt-0.5">{pct(s.completedWrappedCount)}% selesai</p>
+                    </div>
+                    <div className="p-3.5 rounded-2xl bg-white border border-slate-200">
+                      <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Simpan Poster</p>
+                      <p className="text-2xl font-black text-slate-900 tabular-nums mt-1">{s.posterCount}</p>
+                      <p className="text-[10px] font-bold text-sky-700 mt-0.5">{pct(s.posterCount)}% unduh PNG</p>
+                    </div>
+                    <div className="p-3.5 rounded-2xl bg-white border border-slate-200">
+                      <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Unduh Video</p>
+                      <p className="text-2xl font-black text-slate-900 tabular-nums mt-1">{s.videoDownloadCount}</p>
+                      <p className="text-[10px] font-bold text-amber-700 mt-0.5">{s.videoRenderCount} render reel</p>
+                    </div>
+                  </div>
+                )
+              })()}
+
+              {/* Strip Adopsi Per Kelas (klik untuk filter langsung) */}
+              {mergedProgressData.kelasList.length > 0 && (
+                <div className="bg-white border border-slate-200 rounded-2xl p-4">
+                  <div className="flex items-center justify-between gap-2 mb-2.5">
+                    <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-700">
+                      Adopsi Wrapped Per Kelas (Klik untuk Filter)
+                    </h3>
+                    {progressKelasFilter !== 'ALL' && (
+                      <button
+                        type="button"
+                        onClick={() => setProgressKelasFilter('ALL')}
+                        className="text-[11px] font-bold text-slate-600 hover:text-slate-900 underline cursor-pointer"
+                      >
+                        Tampilkan Semua Kelas
+                      </button>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {mergedProgressData.kelasList.map(k => {
+                      const active = progressKelasFilter === k.kelas
+                      const p = k.total > 0 ? Math.round((k.openedWrapped / k.total) * 100) : 0
+                      return (
+                        <button
+                          key={k.kelas}
+                          type="button"
+                          onClick={() => setProgressKelasFilter(active ? 'ALL' : k.kelas)}
+                          style={active ? { backgroundColor: '#1A1A2E', color: '#F9F7F7' } : undefined}
+                          className={`px-3 py-1.5 rounded-xl border text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+                            active
+                              ? 'border-[#1A1A2E]'
+                              : 'bg-slate-50 hover:bg-slate-100 border-slate-200 text-slate-800'
+                          }`}
+                        >
+                          <span>{k.kelas}</span>
+                          <span
+                            style={
+                              active
+                                ? { backgroundColor: '#7AE582', color: '#0F172A' }
+                                : { backgroundColor: k.openedWrapped > 0 ? '#7AE582' : '#E2E8F0', color: '#0F172A' }
+                            }
+                            className="px-1.5 py-0.5 rounded-md text-[10px] font-black tabular-nums"
+                          >
+                            {k.openedWrapped}/{k.total} ({p}%)
+                          </span>
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* Filter & Tabel Detail Siswa */}
+              <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden">
+                <div className="p-4 bg-slate-50 border-b border-slate-200 flex flex-col md:flex-row md:items-center justify-between gap-2.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    {[
+                      { id: 'ALL', label: `Semua (${mergedProgressData.rows.length})` },
+                      { id: 'OPENED_WRAPPED', label: 'Sudah Buka Wrapped' },
+                      { id: 'DOWNLOADED', label: 'Sudah Download' },
+                      { id: 'COMPLETED', label: 'Tonton 6/6' },
+                      { id: 'NOT_OPENED', label: 'Belum Buka' },
+                    ].map(f => (
+                      <button
+                        key={f.id}
+                        type="button"
+                        onClick={() => setProgressStatusFilter(f.id)}
+                        style={progressStatusFilter === f.id ? { backgroundColor: '#1A1A2E', color: '#F9F7F7' } : undefined}
+                        className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+                          progressStatusFilter === f.id
+                            ? ''
+                            : 'bg-white border border-slate-200 text-slate-600 hover:text-slate-900'
+                        }`}
+                      >
+                        {f.label}
+                      </button>
+                    ))}
+                  </div>
+                  <input
+                    type="text"
+                    value={progressSearch}
+                    onChange={e => setProgressSearch(e.target.value)}
+                    placeholder="Cari nama, kelas, atau NISN..."
+                    className="w-full md:w-60 px-3 py-1.5 bg-white border border-slate-200 focus:border-slate-900 rounded-xl text-xs text-slate-800 outline-none"
+                  />
+                </div>
+
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left border-collapse">
+                    <thead>
+                      <tr className="bg-slate-50 border-b border-slate-200 text-[10px] font-extrabold uppercase tracking-wider text-slate-500">
+                        <th className="py-2.5 px-4">Siswa</th>
+                        <th className="py-2.5 px-3 text-center">Space</th>
+                        <th className="py-2.5 px-3 text-center">Wrapped</th>
+                        <th className="py-2.5 px-3 text-center">Poster PNG</th>
+                        <th className="py-2.5 px-3 text-center">Video Reel</th>
+                        <th className="py-2.5 px-4 text-right">Terakhir Aktif</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 text-xs">
+                      {filteredProgressRows.length === 0 ? (
+                        <tr>
+                          <td colSpan={6} className="py-10 text-center text-slate-400">
+                            Tidak ada siswa yang sesuai dengan filter ini.
+                          </td>
+                        </tr>
+                      ) : (
+                        filteredProgressRows.slice(0, 200).map(r => (
+                          <tr key={r.nisn} className="hover:bg-slate-50">
+                            <td className="py-2.5 px-4">
+                              <p className="font-bold text-slate-900 leading-tight">{r.nama}</p>
+                              <div className="flex items-center gap-1.5 mt-0.5">
+                                <span className="text-[11px] text-slate-500">Kelas {r.kelas}</span>
+                                {r.platform && (
+                                  <span className="px-1.5 py-0.2 rounded bg-slate-100 text-slate-600 text-[9px] font-extrabold uppercase">
+                                    {r.platform}
+                                  </span>
+                                )}
+                              </div>
+                            </td>
+                            <td className="py-2.5 px-3 text-center">
+                              {r.openedSpace ? (
+                                <span
+                                  style={{ backgroundColor: '#7AE582', color: '#0F172A' }}
+                                  className="inline-block px-2 py-0.5 rounded-md text-[10px] font-black"
+                                >
+                                  ✓ {Math.max(1, r.spaceOpenCount)}×
+                                </span>
+                              ) : (
+                                <span className="text-slate-300 font-bold">—</span>
+                              )}
+                            </td>
+                            <td className="py-2.5 px-3 text-center">
+                              {r.openedWrapped ? (
+                                <span
+                                  style={
+                                    r.completedWrapped
+                                      ? { backgroundColor: '#1A1A2E', color: '#7AE582' }
+                                      : { backgroundColor: '#FFD84D', color: '#0F172A' }
+                                  }
+                                  className="inline-block px-2 py-0.5 rounded-md text-[10px] font-black tabular-nums"
+                                >
+                                  {r.completedWrapped ? '✓ 6/6' : `Slide ${Math.max(1, r.maxSlide)}/6`}
+                                </span>
+                              ) : (
+                                <span className="text-slate-300 font-bold">—</span>
+                              )}
+                            </td>
+                            <td className="py-2.5 px-3 text-center">
+                              {r.posterDownloads > 0 ? (
+                                <span
+                                  style={{ backgroundColor: '#7CD4FD', color: '#0F172A' }}
+                                  className="inline-block px-2 py-0.5 rounded-md text-[10px] font-black tabular-nums"
+                                >
+                                  ✓ {r.posterDownloads}×
+                                </span>
+                              ) : (
+                                <span className="text-slate-300 font-bold">—</span>
+                              )}
+                            </td>
+                            <td className="py-2.5 px-3 text-center">
+                              {r.videoDownloads > 0 ? (
+                                <span
+                                  style={{ backgroundColor: '#7AE582', color: '#0F172A' }}
+                                  className="inline-block px-2 py-0.5 rounded-md text-[10px] font-black tabular-nums"
+                                >
+                                  ✓ Unduh {r.videoDownloads}×
+                                </span>
+                              ) : r.videoRenders > 0 ? (
+                                <span
+                                  style={{ backgroundColor: '#FF9248', color: '#0F172A' }}
+                                  className="inline-block px-2 py-0.5 rounded-md text-[10px] font-black tabular-nums"
+                                >
+                                  Render {r.videoRenders}×
+                                </span>
+                              ) : (
+                                <span className="text-slate-300 font-bold">—</span>
+                              )}
+                            </td>
+                            <td className="py-2.5 px-4 text-right text-[11px] font-semibold text-slate-500 whitespace-nowrap">
+                              {formatProgressTime(r.lastActiveAt)}
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+                {filteredProgressRows.length > 200 && (
+                  <p className="px-4 py-2.5 text-[11px] text-slate-500 bg-slate-50 border-t border-slate-200 text-center">
+                    Menampilkan 200 dari {filteredProgressRows.length} siswa. Gunakan filter kelas atau pencarian untuk mempersempit daftar.
+                  </p>
+                )}
+              </div>
+            </>
+          )}
+        </div>
+      )}
+
       {/* ═══════════════ TAB 3: PRATINJAU WRAPPED SISWA ═══════════════ */}
       {activeTab === 'preview' && (
         <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden">
@@ -1040,6 +1496,7 @@ export default function AdminBudiMuliaSpaceSection({ activeTa, students = [] }) 
           activeTa={activeTa}
           wrappedData={previewModalState.wrappedData}
           allowVideo={config.wrappedVideo}
+          trackAnalytics={false}
         />
       )}
     </div>

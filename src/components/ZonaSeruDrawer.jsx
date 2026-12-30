@@ -8,6 +8,7 @@ import {
   computeStudentBadges,
 } from '../utils/zonaSeruUtils'
 import EbudimuliaWrappedModal from './EbudimuliaWrappedModal'
+import { trackBmSpaceEvent } from '../utils/bmSpaceAnalytics'
 
 const HANDLE_POS_STORAGE_KEY = 'ebm_bm_space_handle_pos_v1'
 
@@ -276,6 +277,7 @@ export default function ZonaSeruDrawer({
     setGenieVector(computeGenieOrigin())
     setPanelPhase('opening')
     fetchZonaData()
+    trackBmSpaceEvent({ taKey: activeTaId, event: 'open_space' })
     // 2x window.requestAnimationFrame memastikan browser merender posisi collapsed dulu sebelum transisi keluar
     window.requestAnimationFrame(() => {
       window.requestAnimationFrame(() => {
@@ -1161,6 +1163,7 @@ export default function ZonaSeruDrawer({
         activeTa={activeTa}
         wrappedData={wrappedData}
         allowVideo={cfg.wrappedVideo}
+        trackAnalytics={true}
       />
     </>
   )

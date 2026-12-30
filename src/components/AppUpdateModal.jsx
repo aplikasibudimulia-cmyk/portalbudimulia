@@ -209,13 +209,11 @@ export default function AppUpdateModal() {
             }
           }
 
-          // --- iOS: Auto-detect versi terbaru langsung dari Apple App Store ---
+          // --- iOS: Auto-detect versi terbaru dari Apple App Store ---
+          // PENTING: Jika Apple lookup mengembalikan UPDATE_NOT_AVAILABLE (sering terjadi 4–24 jam
+          // karena cache server iTunes), JANGAN langsung return — biarkan lanjut ke Fallback DB
+          // di bawah agar pengaturan versi/wajib dari Admin tetap langsung berlaku!
           if (isIos) {
-            if (storeInfo.updateAvailability === AppUpdateAvailability.UPDATE_NOT_AVAILABLE) {
-              setIsOpen(false)
-              return
-            }
-
             if (storeInfo.updateAvailability === AppUpdateAvailability.UPDATE_AVAILABLE) {
               const storeLatestVer = storeInfo.availableVersionName || settings.app_ios_latest_version || 'Terbaru'
               if (!isForcePolicy) {
@@ -246,26 +244,26 @@ export default function AppUpdateModal() {
       }
 
       // =========================================================================
-      // 2. FALLBACK DATABASE (Untuk APK instalasi manual / ?test_update=1)
+      // 2. FALLBACK DATABASE (Untuk APK instalasi manual, cache lookup iOS, atau ?test_update=1)
       // =========================================================================
       if (!data) return
 
-      // Di iOS, jangan blokir build dev jika link App Store belum diisi
-      if (isIos && !appStoreUrl && !isTestMode) {
+      // Di iOS, jangan blokir jika belum ada link App Store DAN belum ada target versi iOS dari Admin
+      if (isIos && !appStoreUrl && !settings.app_ios_latest_version && !minVersion && !isTestMode) {
         setIsOpen(false)
         return
       }
 
       const latestVersion = isIos
-        ? (settings.app_ios_latest_version || curVersion)
-        : (settings.app_latest_version || curVersion)
+        ? (settings.app_ios_latest_version || minVersion || curVersion)
+        : (settings.app_latest_version || minVersion || curVersion)
       const latestBuild = isIos
-        ? (settings.app_ios_latest_build || curBuild)
-        : (settings.app_latest_build || curBuild)
+        ? (settings.app_ios_latest_build || minBuild || curBuild)
+        : (settings.app_latest_build || minBuild || curBuild)
 
       const isVersionLower = compareVersions(curVersion, latestVersion) < 0
-      const isBuildLower = latestBuild && curBuild && (parseInt(curBuild, 10) < parseInt(latestBuild, 10))
-      const hasUpdate = isVersionLower || isBuildLower || (isTestMode && curVersion !== latestVersion)
+      const isBuildLower = Boolean(latestBuild && curBuild) && (parseInt(curBuild, 10) < parseInt(latestBuild, 10))
+      const hasUpdate = isVersionLower || isBuildLower || isBelowMin || isBelowMinBuild || (isTestMode && curVersion !== latestVersion)
 
       if (!hasUpdate) {
         setIsOpen(false)

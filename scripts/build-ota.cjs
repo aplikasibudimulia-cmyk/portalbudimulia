@@ -2,9 +2,13 @@
 /**
  * scripts/build-ota.cjs
  *
- * Membuat paket OTA Live Update (zip + manifest.json) siap upload ke Hostinger:
- *   public_html/ota/manifest.json
- *   public_html/ota/ebudimulia-ota-<version>.zip
+ * 1x Build langsung jadi Web (`dist/`) + paket OTA (`dist/ota/` & `ota-release/`)!
+ * Cukup upload isi folder `dist/` ke Hostinger (`public_html/edu/`):
+ *   - Web eBudiMulia langsung terupdate (`index.html`, `assets/`, `.htaccess`, ...)
+ *   - Aplikasi HP Android (v2.0.4+) & iOS (v2.0.6+) otomatis menerima OTA dari `edu/ota/`
+ *
+ * Catatan: `npm run build` (yang dipakai `build:android` & `build:ios`) tetap murni
+ * tanpa `dist/ota/` agar file `.zip` tidak pernah ikut membengkakkan ukuran AAB / IPA.
  *
  * Penggunaan:
  *   npm run build:ota
@@ -18,6 +22,7 @@ const { execSync } = require('child_process')
 
 const rootDir = path.resolve(__dirname, '..')
 const distDir = path.join(rootDir, 'dist')
+const distOtaDir = path.join(distDir, 'ota')
 const outDir = path.join(rootDir, 'ota-release')
 const pkg = JSON.parse(fs.readFileSync(path.join(rootDir, 'package.json'), 'utf8'))
 
@@ -36,9 +41,9 @@ const minNativeVersion = getArg('min-native') || pkg.version
 const mandatory = args.includes('--mandatory')
 const baseUrl = (getArg('base-url') || 'https://edu.smpbudimuliajakarta.sch.id/ota').replace(/\/+$/, '')
 
-console.log(`\n🚀 [OTA Builder] Memulai build OTA eBudiMulia versi ${version}...`)
+console.log(`\n🚀 [Unified Web + OTA Builder] Memulai build eBudiMulia versi ${version}...`)
 
-// 1. Build production bundle (otomatis menjalankan npm run validate lewat prebuild)
+// 1. Build production bundle (otomatis menjalankan npm run validate lewat prebuild & mengosongkan dist/)
 execSync('npm run build', { cwd: rootDir, stdio: 'inherit' })
 
 if (!fs.existsSync(path.join(distDir, 'index.html'))) {
@@ -46,13 +51,13 @@ if (!fs.existsSync(path.join(distDir, 'index.html'))) {
   process.exit(1)
 }
 
-// 2. Siapkan folder output ota-release/
+// 2. Bersihkan folder output ota-release/ agar tidak ada zip versi lama yang ikut tercopy
+fs.rmSync(outDir, { recursive: true, force: true })
 fs.mkdirSync(outDir, { recursive: true })
 const zipName = `ebudimulia-ota-${version}.zip`
 const zipPath = path.join(outDir, zipName)
-if (fs.existsSync(zipPath)) fs.unlinkSync(zipPath)
 
-// 3. Zip isi dist/ (index.html berada di root zip sesuai spesifikasi @capgo/capacitor-updater)
+// 3. Zip isi dist/ (index.html di root zip, mengecualikan folder ota/ agar tidak pernah rekursif)
 console.log(`📦 [OTA Builder] Mengemas ${zipName}...`)
 if (process.platform === 'win32') {
   execSync(
@@ -60,10 +65,10 @@ if (process.platform === 'win32') {
     { stdio: 'inherit' }
   )
 } else {
-  execSync(`zip -r -q "${zipPath}" .`, { cwd: distDir, stdio: 'inherit' })
+  execSync(`zip -r -q "${zipPath}" . -x "ota/*"`, { cwd: distDir, stdio: 'inherit' })
 }
 
-// 4. Buat manifest.json
+// 4. Buat manifest.json + .htaccess khusus folder ota/ (CORS + no-cache untuk WebView Android/iOS)
 const manifest = {
   version,
   url: `${baseUrl}/${zipName}`,
@@ -74,9 +79,33 @@ const manifest = {
 const manifestPath = path.join(outDir, 'manifest.json')
 fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + '\n', 'utf8')
 
+const otaHtaccess = `# Pastikan OTA manifest & bundle bisa diakses langsung oleh Capacitor Android/iOS
+<IfModule mod_rewrite.c>
+  RewriteEngine Off
+</IfModule>
+
+<IfModule mod_headers.c>
+  Header set Access-Control-Allow-Origin "*"
+  Header set Access-Control-Allow-Methods "GET, HEAD, OPTIONS"
+  <FilesMatch "^manifest\\.json$">
+    Header set Cache-Control "no-cache, no-store, must-revalidate"
+    Header set Pragma "no-cache"
+    Header set Expires "0"
+  </FilesMatch>
+</IfModule>
+`
+fs.writeFileSync(path.join(outDir, '.htaccess'), otaHtaccess, 'utf8')
+
+// 5. Salin otomatis ke dist/ota/ sehingga 1x upload dist/ ke Hostinger (public_html/edu/) langsung mencakup Web + OTA!
+fs.rmSync(distOtaDir, { recursive: true, force: true })
+fs.mkdirSync(distOtaDir, { recursive: true })
+fs.copyFileSync(zipPath, path.join(distOtaDir, zipName))
+fs.copyFileSync(manifestPath, path.join(distOtaDir, 'manifest.json'))
+fs.copyFileSync(path.join(outDir, '.htaccess'), path.join(distOtaDir, '.htaccess'))
+
 const sizeMb = (fs.statSync(zipPath).size / (1024 * 1024)).toFixed(2)
-console.log('\n✅ [OTA Builder] Paket OTA berhasil dibuat!')
-console.log(`   • Zip      : ota-release/${zipName} (${sizeMb} MB)`)
-console.log(`   • Manifest : ota-release/manifest.json`)
-console.log(`   • Mode     : ${mandatory ? 'WAJIB (langsung reload)' : 'OPSIONAL (aktif saat buka ulang / klik Mulai Ulang)'}`)
-console.log('\n📤 Upload kedua file di folder ota-release/ ke Hostinger: public_html/ota/\n')
+console.log('\n✅ [Unified Web + OTA Builder] Selesai! Web & OTA siap dalam 1 folder dist/!')
+console.log(`   • Web + OTA : dist/ (termasuk dist/ota/${zipName} — ${sizeMb} MB)`)
+console.log(`   • Salinan   : ota-release/ (jika sewaktu-waktu hanya ingin upload folder ota/)`)
+console.log(`   • Mode OTA  : ${mandatory ? 'WAJIB (langsung reload)' : 'OPSIONAL (aktif saat buka ulang / klik Mulai Ulang)'}`)
+console.log('\n📤 Cukup upload isi folder dist/ ke Hostinger: public_html/edu/ — Web & HP langsung terupdate!\n')
