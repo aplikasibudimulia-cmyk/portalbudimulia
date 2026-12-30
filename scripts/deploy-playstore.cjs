@@ -8,8 +8,9 @@
  *
  * Penggunaan:
  *   npm run deploy:playstore
+ *   npm run deploy:playstore -- --draft
  *   npm run deploy:playstore -- --track=production --status=completed
- *   npm run deploy:playstore -- --track=internal --status=draft
+ *   npm run deploy:playstore -- --track=internal --draft
  *   npm run deploy:playstore -- --aab=eBudiMulia-v2.0.5-b31.aab --notes="Pembaruan fitur baru"
  */
 const fs = require('fs')
@@ -156,7 +157,7 @@ async function main() {
   }
 
   const track = getArg('track') || 'production'
-  const status = getArg('status') || 'completed'
+  const status = args.includes('--draft') ? 'draft' : (getArg('status') || 'completed')
   const notesArg = getArg('notes')
   const defaultNotesId =
     'Pembaruan eBudiMulia:\n' +

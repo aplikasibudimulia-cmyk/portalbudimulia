@@ -15,6 +15,7 @@
  *
  * Penggunaan:
  *   npm run deploy:ios                             (Upload + Otomatis Submit Review!)
+ *   npm run deploy:ios -- --draft                  (Upload + pasang build + isi What's New, TANPA Submit)
  *   npm run deploy:ios -- --upload-only            (Hanya upload ke App Store Connect / TestFlight)
  *   npm run deploy:ios -- --submit-only            (Skip upload, langsung submit build terbaru)
  *   npm run deploy:ios -- --notes="Catatan rilis"  (Custom What's New)
@@ -37,6 +38,7 @@ const getArg = (name) => {
 }
 const uploadOnly = args.includes('--upload-only')
 const submitOnly = args.includes('--submit-only')
+const draftOnly = args.includes('--draft')
 
 function base64Url(input) {
   const buf = Buffer.isBuffer(input) ? input : Buffer.from(String(input), 'utf8')
@@ -183,7 +185,7 @@ async function main() {
     console.log(`\n🍎 [Deploy App Store Connect] Mengunggah ${path.basename(ipaPath)} (${sizeMb} MB)...`)
     console.log(`   • Bundle ID : ${bundleId}`)
     console.log(`   • Versi     : ${versionString || '-'} (build ${buildNumber || '-'})`)
-    console.log(`   • Mode      : ${uploadOnly ? 'UPLOAD ONLY' : 'UPLOAD + AUTO SUBMIT REVIEW'}\n`)
+    console.log(`   • Mode      : ${uploadOnly ? 'UPLOAD ONLY' : draftOnly ? 'DRAFT (TANPA SUBMIT REVIEW)' : 'UPLOAD + AUTO SUBMIT REVIEW'}\n`)
 
     execFileSync(
       'xcrun',
@@ -348,6 +350,13 @@ async function main() {
     })
   }
   console.log(`    ✓ Build terpasang & catatan rilis diperbarui (${(locRes.data || []).length} bahasa)`)
+
+  if (draftOnly) {
+    console.log(`\n✅ [Deploy App Store Connect] Mode --draft selesai!`)
+    console.log(`   • Versi ${versionString} (${buildNumber}) sudah terpasang beserta What's New di App Store Connect.`)
+    console.log('   • Belum dikirim ke review — silakan cek What\'s New lalu klik "Submit for Review" secara manual, atau jalankan `npm run deploy:ios -- --submit-only`.\n')
+    return
+  }
 
   // ── TAHAP 5: SUBMIT FOR APP REVIEW (Review Submissions API v1) ──
   console.log('5/5 Mengirim versi ke Apple App Review (Submit for Review)...')
