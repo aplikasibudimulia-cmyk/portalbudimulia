@@ -60,11 +60,18 @@ try {
   // fallback ke pkg.version jika pbxproj tidak ada
 }
 
+// Versi native minimum yang sudah memiliki mesin OTA (@capgo/capacitor-updater) & plugin native kompatibel.
+// Naikkan angka ini HANYA jika suatu saat menambah plugin native Capacitor baru.
+const OTA_COMPATIBLE_MIN_NATIVE = '2.0.3'
+
 const highestNativeVer = compareSemver(iosMarketingVersion, pkg.version) >= 0 ? iosMarketingVersion : pkg.version
 const lowestNativeVer = compareSemver(iosMarketingVersion, pkg.version) <= 0 ? iosMarketingVersion : pkg.version
+const defaultMinNative = compareSemver(OTA_COMPATIBLE_MIN_NATIVE, lowestNativeVer) <= 0
+  ? OTA_COMPATIBLE_MIN_NATIVE
+  : lowestNativeVer
 
 const version = getArg('version') || `${highestNativeVer}-ota.${timestampTag}`
-const minNativeVersion = getArg('min-native') || lowestNativeVer
+const minNativeVersion = getArg('min-native') || defaultMinNative
 const mandatory = args.includes('--mandatory')
 const baseUrl = (getArg('base-url') || 'https://edu.smpbudimuliajakarta.sch.id/ota').replace(/\/+$/, '')
 
