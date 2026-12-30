@@ -7,6 +7,7 @@ import { trackBmSpaceEvent } from '../utils/bmSpaceAnalytics'
 import {
   PAL,
   computePersona,
+  drawCover,
   drawWrappedPoster,
   loadImage,
   loadSelfieFrames,
@@ -16,6 +17,15 @@ import {
 
 const SLIDE_DURATION_MS = 5800
 const TOTAL_SLIDES = 6
+const TIMELAPSE_BASE_MS = 260
+const TIMELAPSE_SPEED_OPTIONS = [
+  { mult: 0.5, label: '0,5×' },
+  { mult: 0.75, label: '0,75×' },
+  { mult: 1, label: '1×' },
+  { mult: 1.25, label: '1,25×' },
+  { mult: 1.5, label: '1,5×' },
+  { mult: 2, label: '2×' },
+]
 const STICKER_BG_CYCLE = [PAL.cream, PAL.yellow, PAL.sky, PAL.orange, PAL.violet, PAL.lime]
 const MONTH_BG_CYCLE = [PAL.lime, PAL.sky, PAL.orange, PAL.violet, PAL.yellow, PAL.coral]
 
@@ -121,10 +131,12 @@ export default function EbudimuliaWrappedModal({
   const [isPaused, setIsPaused] = useState(false)
   const [slideProgress, setSlideProgress] = useState(0)
 
-  // Live Polaroid Timelapse Preview (Slide 5)
+  // Live Polaroid Timelapse Preview (Slide 5) dengan preloader pintar & variasi kecepatan
   const [playerPlaying, setPlayerPlaying] = useState(true)
   const [playerIdx, setPlayerIdx] = useState(0)
-  const [playerSpeed, setPlayerSpeed] = useState(260)
+  const [speedMult, setSpeedMult] = useState(1)
+  const [preloadedCount, setPreloadedCount] = useState(0)
+  const [bufferingPreview, setBufferingPreview] = useState(false)
 
   // Client-side Animated Reel & Poster Export State
   const [renderingVideo, setRenderingVideo] = useState(false)
@@ -137,9 +149,14 @@ export default function EbudimuliaWrappedModal({
   const cancelRenderRef = useRef(false)
   const progressRef = useRef(0)
   const maxSlideReachedRef = useRef(1)
+  const preloadedMapRef = useRef(new Map())
+  const failedUrlsRef = useRef(new Set())
+  const previewCanvasRef = useRef(null)
   const taAnalyticsKey = activeTa?.id || studentData?.tahun_ajaran_id || 'default'
 
   const selfies = useMemo(() => wrappedData?.streakStats?.selfieEntries || [], [wrappedData])
+  const playerIntervalMs = Math.round(TIMELAPSE_BASE_MS / speedMult)
+  const initialBufferTarget = Math.min(6, selfies.length)
 
   // Reset saat modal dibuka/ditutup + kirim pelacakan hemat egress
   useEffect(() => {
@@ -151,7 +168,11 @@ export default function EbudimuliaWrappedModal({
       maxSlideReachedRef.current = 1
       setPlayerIdx(0)
       setPlayerPlaying(true)
+      setBufferingPreview(false)
       setRenderError('')
+      // Hitung foto yang mungkin sudah ada di cache memori untuk siswa ini
+      const alreadyCached = selfies.filter((s) => preloadedMapRef.current.has(s.url)).length
+      setPreloadedCount(alreadyCached)
       if (trackAnalytics) {
         trackBmSpaceEvent({ taKey: taAnalyticsKey, event: 'open_wrapped', slide: 1 })
       }
@@ -160,6 +181,9 @@ export default function EbudimuliaWrappedModal({
         trackBmSpaceEvent({ taKey: taAnalyticsKey, event: 'view_slide', slide: maxSlideReachedRef.current })
       }
       cancelRenderRef.current = true
+      preloadedMapRef.current.clear()
+      failedUrlsRef.current.clear()
+      setPreloadedCount(0)
       setGeneratedVideo((prev) => {
         if (prev?.url) URL.revokeObjectURL(prev.url)
         return null
@@ -223,14 +247,89 @@ export default function EbudimuliaWrappedModal({
     setSlideIdx(bounded)
   }
 
-  // Siklus mini polaroid timelapse di Slide 5
+  // Preload & decode foto selfie secara paralel di background sejak Slide 1 dibuka
+  // (Jadi tidak perlu menunggu semua foto selesai: cukup buffer 6 foto pertama, sisanya mengalir di belakang layar!)
   useEffect(() => {
-    if (!open || slideIdx !== TOTAL_SLIDES - 1 || !playerPlaying || generatedVideo || selfies.length <= 1) return
-    const id = window.setInterval(() => {
-      setPlayerIdx((prev) => (prev + 1) % selfies.length)
-    }, playerSpeed)
-    return () => window.clearInterval(id)
-  }, [open, slideIdx, playerPlaying, generatedVideo, selfies.length, playerSpeed])
+    if (!open || !allowVideo || selfies.length === 0) return
+    let cancelled = false
+    const uniqueUrls = selfies.map((s) => s.url).filter(Boolean)
+    const pending = uniqueUrls.filter(
+      (u) => !preloadedMapRef.current.has(u) && !failedUrlsRef.current.has(u)
+    )
+    setPreloadedCount(uniqueUrls.length - pending.length)
+    if (pending.length === 0) return
+
+    let cursor = 0
+    const concurrency = 5
+    const workers = Array.from({ length: Math.min(concurrency, pending.length) }, async () => {
+      while (cursor < pending.length && !cancelled) {
+        const url = pending[cursor++]
+        if (preloadedMapRef.current.has(url) || failedUrlsRef.current.has(url)) continue
+        const img = await loadImage(url)
+        if (cancelled) return
+        if (img) {
+          preloadedMapRef.current.set(url, img)
+        } else {
+          failedUrlsRef.current.add(url)
+        }
+        const ready = uniqueUrls.filter(
+          (u) => preloadedMapRef.current.has(u) || failedUrlsRef.current.has(u)
+        ).length
+        setPreloadedCount(ready)
+      }
+    })
+
+    Promise.all(workers).catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [open, allowVideo, selfies])
+
+  // Lukis frame aktif langsung ke <canvas> dari Image yang sudah ter-decode di RAM (ZERO kedip / ZERO lag)
+  useEffect(() => {
+    if (!open || slideIdx !== TOTAL_SLIDES - 1 || generatedVideo || selfies.length === 0) return
+    const canvas = previewCanvasRef.current
+    if (!canvas) return
+    const current = selfies[playerIdx % selfies.length]
+    const img = current?.url ? preloadedMapRef.current.get(current.url) : null
+    if (!img) return
+    const ctx = canvas.getContext('2d')
+    if (!ctx) return
+    ctx.clearRect(0, 0, canvas.width, canvas.height)
+    drawCover(ctx, img, 0, 0, canvas.width, canvas.height)
+  }, [open, slideIdx, generatedVideo, selfies, playerIdx, preloadedCount])
+
+  // Siklus mini polaroid timelapse buffer-aware di Slide 5:
+  // Mulai otomatis begitu 6 foto awal siap (tidak menunggu semua 79 foto!), dan tidak melompat ke frame yang belum ter-decode
+  useEffect(() => {
+    if (!open || slideIdx !== TOTAL_SLIDES - 1 || !playerPlaying || generatedVideo || selfies.length <= 1) {
+      setBufferingPreview(false)
+      return
+    }
+
+    const nextIdx = (playerIdx + 1) % selfies.length
+    const nextUrl = selfies[nextIdx]?.url
+    const isNextReady = !nextUrl || preloadedMapRef.current.has(nextUrl) || failedUrlsRef.current.has(nextUrl)
+    const isInitialReady = preloadedCount >= initialBufferTarget
+
+    if (!isInitialReady || !isNextReady) {
+      setBufferingPreview(true)
+      // Fallback pengaman agar tidak pernah macet permanen jika koneksi sangat lambat
+      const retryId = window.setTimeout(() => {
+        if (nextUrl && (preloadedMapRef.current.has(nextUrl) || failedUrlsRef.current.has(nextUrl))) {
+          setBufferingPreview(false)
+          setPlayerIdx(nextIdx)
+        }
+      }, 450)
+      return () => window.clearTimeout(retryId)
+    }
+
+    setBufferingPreview(false)
+    const timerId = window.setTimeout(() => {
+      setPlayerIdx(nextIdx)
+    }, playerIntervalMs)
+    return () => window.clearTimeout(timerId)
+  }, [open, slideIdx, playerPlaying, generatedVideo, selfies, playerIdx, playerIntervalMs, preloadedCount, initialBufferTarget])
 
   // Navigasi keyboard (Desktop)
   useEffect(() => {
@@ -405,10 +504,12 @@ export default function EbudimuliaWrappedModal({
         selfies.length > 0
           ? loadSelfieFrames(selfies, {
               max: 80,
+              concurrency: 6,
+              preloadedMap: preloadedMapRef.current,
               shouldCancel: () => cancelRenderRef.current,
               onProgress: (done, total) => {
                 setRenderProgress(Math.round(4 + (done / Math.max(1, total)) * 34))
-                setRenderStatus(`Memuat momen selfie (${done}/${total})...`)
+                setRenderStatus(`Menyiapkan momen selfie (${done}/${total})...`)
               },
             })
           : Promise.resolve([]),
@@ -422,6 +523,7 @@ export default function EbudimuliaWrappedModal({
         frames,
         logo,
         mimeType,
+        timelapseSpeed: speedMult,
         shouldCancel: () => cancelRenderRef.current,
         onProgress: (p) => {
           const pct = Math.round(38 + p * 60)
@@ -1132,12 +1234,28 @@ export default function EbudimuliaWrappedModal({
                         playerIdx % 2 === 0 ? '-rotate-2' : 'rotate-2'
                       }`}
                     >
-                      <div className="aspect-square rounded-xl overflow-hidden bg-slate-900">
-                        <img
-                          src={currentPreviewSelfie.url}
-                          alt={`Selfie ${currentPreviewSelfie.tanggal}`}
-                          className="w-full h-full object-cover"
+                      <div className="relative aspect-square rounded-xl overflow-hidden bg-slate-900">
+                        <canvas
+                          ref={previewCanvasRef}
+                          width={360}
+                          height={360}
+                          className="w-full h-full object-cover block"
                         />
+                        {!preloadedMapRef.current.has(currentPreviewSelfie.url) && (
+                          <img
+                            src={currentPreviewSelfie.url}
+                            alt={`Selfie ${currentPreviewSelfie.tanggal}`}
+                            className="absolute inset-0 w-full h-full object-cover"
+                          />
+                        )}
+                        {bufferingPreview && (
+                          <div
+                            style={{ backgroundColor: 'rgba(13,19,38,0.78)', color: PAL.cream }}
+                            className="absolute bottom-1.5 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-full text-[9px] font-black whitespace-nowrap"
+                          >
+                            Menyiapkan {Math.min(preloadedCount, selfies.length)}/{selfies.length}...
+                          </div>
+                        )}
                       </div>
                       <div className="flex items-center justify-between mt-1.5 px-0.5">
                         <span className="text-[10px] font-black truncate">
@@ -1149,24 +1267,47 @@ export default function EbudimuliaWrappedModal({
                       </div>
                     </div>
 
-                    {/* Kontrol cepat pratinjau */}
-                    <div className="w-full flex items-center justify-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setPlayerPlaying((p) => !p)}
-                        style={{ backgroundColor: PAL.ink, color: PAL.cream }}
-                        className="px-3 py-1 rounded-full text-[10px] font-black cursor-pointer hover:opacity-90"
-                      >
-                        {playerPlaying ? '⏸ Jeda' : '▶ Putar'}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setPlayerSpeed((sp) => (sp === 260 ? 130 : 260))}
-                        style={{ backgroundColor: PAL.cream, color: PAL.ink }}
-                        className="px-3 py-1 rounded-full text-[10px] font-black cursor-pointer hover:opacity-90"
-                      >
-                        {playerSpeed === 130 ? '⚡ 2× Cepat' : '🎞️ 1× Normal'}
-                      </button>
+                    {/* Kontrol Putar/Jeda + 6 Variasi Kecepatan (0,5× sampai 2×) */}
+                    <div className="w-full flex flex-col items-center gap-1.5">
+                      <div className="flex items-center justify-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setPlayerPlaying((p) => !p)}
+                          style={{ backgroundColor: PAL.ink, color: PAL.cream }}
+                          className="px-3 py-1 rounded-full text-[10px] font-black cursor-pointer hover:opacity-90"
+                        >
+                          {playerPlaying ? '⏸ Jeda' : '▶ Putar'}
+                        </button>
+                        {preloadedCount < selfies.length && (
+                          <span
+                            style={{ backgroundColor: PAL.cream, color: PAL.ink }}
+                            className="px-2.5 py-1 rounded-full text-[9.5px] font-extrabold tabular-nums"
+                          >
+                            Buffer {preloadedCount}/{selfies.length}
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-center gap-1">
+                        {TIMELAPSE_SPEED_OPTIONS.map((opt) => {
+                          const isActive = speedMult === opt.mult
+                          return (
+                            <button
+                              key={opt.mult}
+                              type="button"
+                              onClick={() => setSpeedMult(opt.mult)}
+                              style={
+                                isActive
+                                  ? { backgroundColor: PAL.ink, color: PAL.lime }
+                                  : { backgroundColor: PAL.cream, color: PAL.ink }
+                              }
+                              className="px-2 py-0.5 rounded-full text-[10px] font-black cursor-pointer transition-colors hover:opacity-90 tabular-nums"
+                            >
+                              {opt.label}
+                            </button>
+                          )
+                        })}
+                      </div>
                     </div>
                   </div>
                 ) : (
