@@ -65,9 +65,17 @@ export const detectDeviceInfo = () => {
     const m = ua.match(/(Redmi[^\s;]+|POCO[^\s;]+|Xiaomi[^\s;]+)/i)
     model = m ? m[0] : 'Xiaomi'
   } else if (/OPPO|CPH[0-9]+/i.test(ua)) {
-    model = 'OPPO'
+    const m = ua.match(/(CPH[0-9]+|OPPO[^\s;)]*)/i)
+    model = m ? m[0] : 'OPPO'
   } else if (/vivo/i.test(ua)) {
-    model = 'Vivo'
+    const m = ua.match(/(V[0-9]{4}[A-Z]?|vivo[^\s;)]*)/i)
+    model = m ? m[0] : 'Vivo'
+  } else if (isAndroid) {
+    // Fallback umum untuk semua model HP Android (Infinix X6853, TECNO, Realme RMX, Asus, Pixel, dll.)
+    const buildMatch = ua.match(/;\s*([^;)]+)\s+Build\//i)
+    if (buildMatch && buildMatch[1] && buildMatch[1].trim().length <= 40) {
+      model = buildMatch[1].trim()
+    }
   }
 
   if (platform === 'ios') {

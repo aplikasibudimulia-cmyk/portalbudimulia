@@ -104,6 +104,11 @@ export default function AdminActivityLogSection() {
   // Modal Komunikasi & Detail Forensik
   const [selectedTarget, setSelectedTarget] = useState(null)
   const [forensicTarget, setForensicTarget] = useState(null)
+  const [forensicLookupLoading, setForensicLookupLoading] = useState(false)
+  const [forensicLookupData, setForensicLookupData] = useState(null)
+  const [forensicLookupError, setForensicLookupError] = useState('')
+  const [loginLocks, setLoginLocks] = useState([])
+  const [unlockingRateKey, setUnlockingRateKey] = useState(null)
   const [messagePrompt, setMessagePrompt] = useState('')
   const [lockOnSend, setLockOnSend] = useState(false)
   const [sendingMsg, setSendingMsg] = useState(false)
@@ -159,10 +164,15 @@ export default function AdminActivityLogSection() {
   useEffect(() => {
     fetchLogsAndSiswa()
     fetchAccessLogs()
+    fetchLoginLocks()
 
     const intervalId = setInterval(() => {
       fetchAccessLogs()
     }, 4000)
+
+    const lockIntervalId = window.setInterval(() => {
+      fetchLoginLocks()
+    }, 15000)
 
     const channel = supabase.channel('realtime-admin-access-logs')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'admin_access_logs' }, () => {
@@ -204,10 +214,253 @@ export default function AdminActivityLogSection() {
 
     return () => {
       clearInterval(intervalId)
+      window.clearInterval(lockIntervalId)
       supabase.removeChannel(channel)
       supabase.removeChannel(bcChannel)
     }
   }, [])
+
+  const fetchLoginLocks = async () => {
+    try {
+      const { data, error } = await supabase.rpc('fn_admin_list_login_locks')
+      if (!error && Array.isArray(data)) {
+        setLoginLocks(data)
+      }
+    } catch {
+      // Abaikan diam-diam jika migrasi anti brute-force belum dijalankan
+    }
+  }
+
+  const handleUnlockLoginRateLimit = async (rateKey = null) => {
+    if (unlockingRateKey) return
+    setUnlockingRateKey(rateKey || '__all__')
+    try {
+      const { data, error } = await supabase.rpc('fn_admin_unlock_login', {
+        p_rate_key: rateKey
+      })
+      if (error) throw error
+      await fetchLoginLocks()
+      setAlertNotification({
+        type: 'success',
+        text: rateKey
+          ? `🔓 Kunci anti brute-force untuk "${rateKey}" berhasil dibuka.`
+          : `🔓 ${data?.unlocked_count || 0} kunci anti brute-force berhasil dibuka.`
+      })
+    } catch (err) {
+      setAlertNotification({
+        type: 'error',
+        text: `Gagal membuka kunci login: ${err?.message || 'Terjadi kesalahan'}`
+      })
+    } finally {
+      setUnlockingRateKey(null)
+    }
+  }
+
+  const extractDeviceModelKeyword = (deviceStr) => {
+    if (!deviceStr) return ''
+    let clean = String(deviceStr).replace(/\s*\([^)]*\)\s*$/, '').trim()
+    clean = clean.replace(/^HP\s+/i, '').trim()
+    const ignored = ['', 'smartphone', 'desktop / pc', 'tablet / ipad', 'android', 'iphone', 'ipad']
+    return ignored.includes(clean.toLowerCase()) ? '' : clean
+  }
+
+  const extractRealGpsAreaKeyword = (cityStr) => {
+    if (!cityStr || !String(cityStr).includes('🎯')) return ''
+    let clean = String(cityStr).replace(/^[^A-Za-z0-9]+/, '').trim()
+    clean = clean.replace(/\s*\([^)]*\)\s*$/, '').trim()
+    if (clean.includes(',')) {
+      const parts = clean.split(',').map(s => s.trim()).filter(Boolean)
+      clean = parts[parts.length - 1] || ''
+    }
+    return clean.length >= 4 ? clean : ''
+  }
+
+  const runForensicDeviceLookup = async (target) => {
+    if (!target) return
+    setForensicLookupLoading(true)
+    setForensicLookupError('')
+    setForensicLookupData(null)
+
+    try {
+      const { data, error } = await supabase.rpc('fn_forensic_lookup_device', {
+        p_device: target.device || null,
+        p_os: target.os || null,
+        p_ip: target.ip_address || null,
+        p_session_id: target.session_id || null,
+        p_city: target.city || null
+      })
+
+      if (!error && data && typeof data === 'object') {
+        setForensicLookupData(data)
+        return
+      }
+
+      // Fallback otomatis jika RPC migrasi belum dijalankan di Supabase SQL Editor
+      const modelKw = extractDeviceModelKeyword(target.device)
+      const osKw = (target.os && String(target.os).toLowerCase() !== 'unknown os') ? String(target.os).trim() : ''
+      const gpsKw = extractRealGpsAreaKeyword(target.city)
+      const isRealGps = Boolean(target.city && String(target.city).includes('🎯'))
+
+      const [taRes, pushRes, cbtRes, sessRes] = await Promise.all([
+        supabase.from('tahun_ajaran').select('id').eq('is_aktif', true).order('created_at', { ascending: false }).limit(1).maybeSingle(),
+        modelKw
+          ? supabase
+              .from('push_device_tokens')
+              .select('token, nisn, role, platform, device_info, updated_at')
+              .ilike('device_info', `%${modelKw}%`)
+              .order('updated_at', { ascending: false })
+              .limit(35)
+          : Promise.resolve({ data: [] }),
+        modelKw
+          ? supabase
+              .from('cbt_peserta_ujian')
+              .select('siswa_nisn, kelas, device_info, created_at')
+              .ilike('device_info', `%${modelKw}%`)
+              .order('created_at', { ascending: false })
+              .limit(40)
+          : Promise.resolve({ data: [] }),
+        (target.session_id || target.ip_address)
+          ? supabase
+              .from('admin_access_logs')
+              .select('created_at, session_id, email, ip_address, device, city, device_identity')
+              .or([
+                target.session_id ? `session_id.eq.${target.session_id}` : null,
+                (target.ip_address && !['Unknown IP', 'Lokasi Lokal / Sekolah'].includes(target.ip_address)) ? `ip_address.eq.${target.ip_address}` : null
+              ].filter(Boolean).join(','))
+              .order('created_at', { ascending: false })
+              .limit(20)
+          : Promise.resolve({ data: [] })
+      ])
+
+      const activeTaId = taRes?.data?.id || null
+      const pushRows = Array.isArray(pushRes?.data) ? pushRes.data : []
+      const cbtRowsRaw = Array.isArray(cbtRes?.data) ? cbtRes.data : []
+      const tokens = Array.from(new Set(pushRows.map(r => r.token).filter(Boolean)))
+
+      let coTokenRows = []
+      if (tokens.length > 0) {
+        const { data: allByToken } = await supabase
+          .from('push_device_tokens')
+          .select('token, nisn, role, updated_at')
+          .in('token', tokens)
+        coTokenRows = Array.isArray(allByToken) ? allByToken : []
+      }
+
+      const allIds = Array.from(new Set([
+        ...pushRows.map(r => r.nisn),
+        ...coTokenRows.map(r => r.nisn),
+        ...cbtRowsRaw.map(r => r.siswa_nisn)
+      ].filter(Boolean)))
+
+      const [siswaRes, enrolRes, fotoRes, guruRes] = allIds.length > 0
+        ? await Promise.all([
+            supabase.from('siswa_permanent').select('nisn, nama_lengkap, alamat, kelurahan, kecamatan').in('nisn', allIds),
+            activeTaId
+              ? supabase.from('enrollment').select('nisn, kelas').eq('tahun_ajaran_id', activeTaId).in('nisn', allIds)
+              : Promise.resolve({ data: [] }),
+            supabase.from('foto').select('nisn, cloudinary_url, tahun_ajaran_id').in('nisn', allIds),
+            supabase.from('guru').select('id, nama_guru, user_name, kode, foto_url')
+          ])
+        : [{ data: [] }, { data: [] }, { data: [] }, { data: [] }]
+
+      const siswaByNisn = {}
+      ;(siswaRes?.data || []).forEach(s => { siswaByNisn[s.nisn] = s })
+      const kelasByNisn = {}
+      ;(enrolRes?.data || []).forEach(e => { kelasByNisn[e.nisn] = e.kelas })
+      const fotoByNisn = {}
+      ;(fotoRes?.data || []).forEach(f => {
+        if (f.cloudinary_url && !fotoByNisn[f.nisn]) fotoByNisn[f.nisn] = f.cloudinary_url
+      })
+      const guruList = guruRes?.data || []
+      const findGuru = (key) => guruList.find(g =>
+        String(g.id) === String(key) ||
+        (g.user_name && String(g.user_name).toLowerCase() === String(key).toLowerCase()) ||
+        (g.kode && String(g.kode) === String(key))
+      )
+
+      const norm = (str) => String(str || '').toLowerCase().replace(/\s+/g, '')
+      const gpsNorm = norm(gpsKw)
+
+      const pushMatches = pushRows.map(p => {
+        const sp = siswaByNisn[p.nisn]
+        const gr = findGuru(p.nisn)
+        const alamat = [sp?.alamat, sp?.kelurahan, sp?.kecamatan].map(x => String(x || '').trim()).filter(Boolean).join(', ') || null
+        const sameOs = Boolean(osKw && String(p.device_info || '').toLowerCase().includes(osKw.toLowerCase()))
+        const gpsMatch = Boolean(isRealGps && gpsNorm && norm(alamat).includes(gpsNorm))
+        const shared = coTokenRows
+          .filter(c => c.token === p.token && (c.nisn !== p.nisn || c.role !== p.role))
+          .map(c => {
+            const sp2 = siswaByNisn[c.nisn]
+            const gr2 = findGuru(c.nisn)
+            return {
+              role: c.role,
+              nisn: c.nisn,
+              nama: sp2?.nama_lengkap || gr2?.nama_guru || c.nisn,
+              updated_at: c.updated_at
+            }
+          })
+        const score = (sameOs ? 40 : 0) + (gpsMatch ? 50 : 0) + (shared.length > 0 ? 15 : 0)
+        return {
+          _score: score,
+          nisn: p.nisn,
+          role: p.role,
+          platform: p.platform,
+          nama: sp?.nama_lengkap || gr?.nama_guru || p.nisn,
+          kelas: kelasByNisn[p.nisn] || (gr ? 'Guru/Staff' : '-'),
+          alamat,
+          foto_url: fotoByNisn[p.nisn] || gr?.foto_url || null,
+          device_info: p.device_info,
+          updated_at: p.updated_at,
+          same_os: sameOs,
+          gps_area_match: gpsMatch,
+          token_fingerprint: p.token ? String(p.token).slice(0, 14) : '',
+          shared_fcm_accounts: shared
+        }
+      }).sort((a, b) => (b._score - a._score) || (new Date(b.updated_at) - new Date(a.updated_at)))
+
+      const seenCbt = new Set()
+      const cbtMatches = []
+      for (const c of cbtRowsRaw) {
+        if (!c.siswa_nisn || seenCbt.has(c.siswa_nisn)) continue
+        seenCbt.add(c.siswa_nisn)
+        const sp = siswaByNisn[c.siswa_nisn]
+        const alamat = [sp?.alamat, sp?.kelurahan, sp?.kecamatan].map(x => String(x || '').trim()).filter(Boolean).join(', ') || null
+        cbtMatches.push({
+          nisn: c.siswa_nisn,
+          nama: sp?.nama_lengkap || c.siswa_nisn,
+          kelas: c.kelas || kelasByNisn[c.siswa_nisn] || '-',
+          alamat,
+          foto_url: fotoByNisn[c.siswa_nisn] || null,
+          device_info: c.device_info,
+          created_at: c.created_at
+        })
+        if (cbtMatches.length >= 20) break
+      }
+
+      setForensicLookupData({
+        model_keyword: modelKw,
+        os_keyword: osKw,
+        gps_keyword: gpsKw,
+        is_real_gps: isRealGps,
+        push_matches: pushMatches,
+        cbt_matches: cbtMatches,
+        session_ip_history: Array.isArray(sessRes?.data) ? sessRes.data : []
+      })
+    } catch (err) {
+      setForensicLookupError(err?.message || 'Gagal melacak kandidat pemilik perangkat.')
+    } finally {
+      setForensicLookupLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    if (forensicTarget) {
+      runForensicDeviceLookup(forensicTarget)
+    } else {
+      setForensicLookupData(null)
+      setForensicLookupError('')
+    }
+  }, [forensicTarget?.id])
 
   const fetchAccessLogs = async () => {
     try {
@@ -993,7 +1246,78 @@ export default function AdminActivityLogSection() {
       {/* TAB 1: PELACAK LOKASI & HONEYPOT INTERAKTIF */}
       {activeTab === 'honeypot' && (
         <div className="space-y-4">
-          
+
+          {/* Panel Kunci Anti Brute-Force Login Aktif (muncul otomatis jika ada akun/IP yang sedang dikunci server) */}
+          {loginLocks.length > 0 && (
+            <div className="bg-white border-2 border-red-600 rounded-2xl p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2.5">
+                  <span
+                    style={{ backgroundColor: '#DC2626', color: '#FFFFFF' }}
+                    className="px-2.5 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider"
+                  >
+                    🛡️ ANTI BRUTE-FORCE AKTIF ({loginLocks.length})
+                  </span>
+                  <span className="text-xs font-extrabold text-slate-900">
+                    Akun / IP Berikut Sedang Dikunci Sementara (15 Menit) Karena Gagal Login Berulang
+                  </span>
+                </div>
+                {loginLocks.length > 1 && (
+                  <button
+                    type="button"
+                    disabled={Boolean(unlockingRateKey)}
+                    onClick={() => handleUnlockLoginRateLimit(null)}
+                    style={{ backgroundColor: '#1A1A2E', color: '#FFFFFF' }}
+                    className="px-3 py-1.5 rounded-lg text-[11px] font-bold hover:opacity-90 transition cursor-pointer disabled:opacity-60"
+                  >
+                    {unlockingRateKey === '__all__' ? 'Membuka...' : '🔓 Buka Semua Kunci'}
+                  </button>
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                {loginLocks.map((lk) => {
+                  const isStaffIp = String(lk.rate_key || '').startsWith('staff_ip:')
+                  const cleanTarget = String(lk.rate_key || '').replace(/^(user:|staff_ip:)/, '')
+                  const remMin = Math.max(1, Math.ceil((lk.remaining_seconds || 0) / 60))
+                  return (
+                    <div
+                      key={lk.rate_key}
+                      className="flex items-center justify-between gap-3 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5"
+                    >
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span
+                            style={{ backgroundColor: isStaffIp ? '#D97706' : '#DC2626', color: '#FFFFFF' }}
+                            className="px-1.5 py-0.5 rounded text-[9.5px] font-black uppercase"
+                          >
+                            {isStaffIp ? 'IP STAFF' : 'USERNAME'}
+                          </span>
+                          <span className="font-mono text-xs font-bold text-slate-900 truncate">
+                            {cleanTarget}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-slate-600 mt-0.5">
+                          Gagal <strong>{lk.fail_count}x</strong> • Sisa ±<strong>{remMin} menit</strong>
+                          {lk.last_username && isStaffIp ? ` • Terakhir coba: ${lk.last_username}` : ''}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={Boolean(unlockingRateKey)}
+                        onClick={() => handleUnlockLoginRateLimit(lk.rate_key)}
+                        style={{ backgroundColor: '#16A34A', color: '#FFFFFF' }}
+                        className="px-2.5 py-1.5 rounded-lg text-[10.5px] font-bold shrink-0 hover:opacity-90 transition cursor-pointer disabled:opacity-60"
+                      >
+                        {unlockingRateKey === lk.rate_key ? '...' : '🔓 Buka'}
+                      </button>
+                    </div>
+                  )
+                })}
+              </div>
+            </div>
+          )}
+
           {/* Toolbar Pencarian, Filter Ancaman, & Pembersih Duplikat */}
           <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-2xs space-y-3">
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
@@ -1435,14 +1759,14 @@ export default function AdminActivityLogSection() {
         </div>
       )}
 
-      {/* MODAL DOSSIER FORENSIK LENGKAP + PETA LOKASI (Full-Screen Blur via Portal) */}
+      {/* MODAL DOSSIER FORENSIK LENGKAP + LACAK KANDIDAT PEMILIK HP + PETA LOKASI */}
       {forensicTarget && createPortal(
         <div
-          className="fixed inset-0 z-[99999] bg-slate-950/65 backdrop-blur-md flex items-center justify-center p-4 sm:p-6 animate-fade-in font-sans"
+          className="fixed inset-0 z-[99999] bg-slate-950/75 flex items-center justify-center p-4 sm:p-6 animate-fade-in font-sans"
           onClick={() => setForensicTarget(null)}
         >
           <div
-            className="bg-white rounded-3xl border border-slate-200/80 shadow-[0_25px_70px_-15px_rgba(15,23,42,0.45)] max-w-2xl w-full max-h-[90vh] overflow-y-auto animate-scale-up"
+            className="bg-white rounded-3xl border border-slate-200 max-w-3xl w-full max-h-[90vh] overflow-y-auto animate-scale-up"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Header Forensik Elegan */}
@@ -1536,6 +1860,255 @@ export default function AdminActivityLogSection() {
                   <p className="font-mono font-bold text-slate-800 break-all text-[11px]">IP: {forensicTarget.ip_address || '-'}</p>
                   <p className="text-slate-600 break-words text-[11px]">ISP: <strong className="text-slate-800">{forensicTarget.isp || '-'}</strong></p>
                   <p className="text-slate-600 break-words text-[11px]">Perangkat: <strong className="text-slate-800">{forensicTarget.device || '-'}</strong> ({forensicTarget.browser} • {forensicTarget.os})</p>
+                </div>
+              </div>
+
+              {/* Panel Otomatis: Lacak Kandidat Pemilik Perangkat */}
+              <div className="rounded-2xl border border-slate-200 bg-white overflow-hidden">
+                <div
+                  style={{ backgroundColor: '#1A1A2E', color: '#F9F7F7' }}
+                  className="px-4 py-3 flex flex-wrap items-center justify-between gap-2"
+                >
+                  <div>
+                    <h4 className="text-xs font-extrabold tracking-wide flex items-center gap-1.5">
+                      <span>🔍</span>
+                      <span>Lacak Kandidat Pemilik Perangkat</span>
+                    </h4>
+                    <p className="text-[10.5px] text-slate-300 mt-0.5">
+                      Silang otomatis model HP, OS, area GPS presisi, token Multi-Akun, dan riwayat CBT
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={forensicLookupLoading}
+                    onClick={() => runForensicDeviceLookup(forensicTarget)}
+                    style={{ backgroundColor: '#2E2E4D', color: '#FFFFFF' }}
+                    className="px-3 py-1.5 rounded-lg text-[11px] font-bold hover:opacity-90 transition cursor-pointer disabled:opacity-60"
+                  >
+                    {forensicLookupLoading ? 'Melacak...' : '↻ Lacak Ulang'}
+                  </button>
+                </div>
+
+                <div className="p-4 space-y-3.5">
+                  {forensicLookupData && (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="px-2.5 py-1 rounded-lg text-[10.5px] font-bold bg-slate-100 text-slate-800 border border-slate-200">
+                        HP: {forensicLookupData.model_keyword || 'Tidak terdeteksi spesifik'}
+                      </span>
+                      {forensicLookupData.os_keyword && (
+                        <span className="px-2.5 py-1 rounded-lg text-[10.5px] font-bold bg-slate-100 text-slate-800 border border-slate-200">
+                          OS: {forensicLookupData.os_keyword}
+                        </span>
+                      )}
+                      {forensicLookupData.is_real_gps && forensicLookupData.gps_keyword ? (
+                        <span
+                          style={{ backgroundColor: '#16A34A', color: '#FFFFFF' }}
+                          className="px-2.5 py-1 rounded-lg text-[10.5px] font-bold"
+                        >
+                          🎯 Filter GPS Asli: {forensicLookupData.gps_keyword}
+                        </span>
+                      ) : (
+                        <span className="px-2.5 py-1 rounded-lg text-[10.5px] font-semibold bg-slate-100 text-slate-500 border border-slate-200">
+                          Lokasi estimasi IP (tidak dijadikan filter alamat)
+                        </span>
+                      )}
+                    </div>
+                  )}
+
+                  {forensicLookupLoading && (
+                    <div className="py-6 text-center text-slate-500 font-semibold text-xs">
+                      Menyisir data perangkat aplikasi, CBT, dan riwayat sesi...
+                    </div>
+                  )}
+
+                  {!forensicLookupLoading && forensicLookupError && (
+                    <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 font-semibold text-xs">
+                      {forensicLookupError}
+                    </div>
+                  )}
+
+                  {!forensicLookupLoading && forensicLookupData && (
+                    <div className="space-y-4">
+                      {/* 1. Kecocokan dari Aplikasi Android/iOS (push_device_tokens) */}
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between">
+                          <span className="text-[10.5px] font-black uppercase tracking-wider text-slate-500">
+                            📱 Pengguna Aplikasi dengan Model HP Sama ({(forensicLookupData.push_matches || []).length})
+                          </span>
+                        </div>
+
+                        {(forensicLookupData.push_matches || []).length === 0 ? (
+                          <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-slate-500 text-[11px]">
+                            {forensicLookupData.model_keyword
+                              ? `Belum ada pengguna aplikasi Android/iOS yang tercatat memakai model "${forensicLookupData.model_keyword}".`
+                              : 'Model HP terlalu umum (Desktop/iPhone/Smartphone generik), tidak bisa difilter berdasarkan seri perangkat.'}
+                          </div>
+                        ) : (
+                          <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
+                            {(forensicLookupData.push_matches || []).map((cand, idx) => {
+                              const sharedList = Array.isArray(cand.shared_fcm_accounts) ? cand.shared_fcm_accounts : []
+                              const hasStaffShared = sharedList.some(s => String(s.role || '').toLowerCase() === 'guru' || String(s.role || '').toLowerCase() === 'admin')
+                              return (
+                                <div
+                                  key={`${cand.nisn}_${cand.role}_${idx}`}
+                                  className={`p-3 rounded-xl border ${
+                                    hasStaffShared
+                                      ? 'bg-red-50 border-red-400'
+                                      : cand.gps_area_match
+                                        ? 'bg-emerald-50 border-emerald-400'
+                                        : 'bg-slate-50 border-slate-200'
+                                  }`}
+                                >
+                                  <div className="flex items-start gap-3">
+                                    {cand.foto_url ? (
+                                      <img
+                                        src={cand.foto_url}
+                                        alt={cand.nama}
+                                        onClick={() => setSelectedPhoto(cand.foto_url)}
+                                        className="w-12 h-12 rounded-xl object-cover border border-slate-300 shrink-0 cursor-pointer"
+                                        title="Klik untuk memperbesar foto profil"
+                                      />
+                                    ) : (
+                                      <div
+                                        style={{ backgroundColor: '#1A1A2E', color: '#FFFFFF' }}
+                                        className="w-12 h-12 rounded-xl flex items-center justify-center font-black text-sm shrink-0"
+                                      >
+                                        {String(cand.nama || '?').slice(0, 1).toUpperCase()}
+                                      </div>
+                                    )}
+
+                                    <div className="flex-1 min-w-0 space-y-1">
+                                      <div className="flex flex-wrap items-center gap-1.5">
+                                        <span className="font-extrabold text-slate-900 text-xs">{cand.nama}</span>
+                                        <span
+                                          style={{ backgroundColor: '#1A1A2E', color: '#FFFFFF' }}
+                                          className="px-1.5 py-0.5 rounded text-[9.5px] font-bold"
+                                        >
+                                          {cand.kelas}
+                                        </span>
+                                        <span className="px-1.5 py-0.5 rounded text-[9.5px] font-bold bg-white border border-slate-300 text-slate-700">
+                                          {cand.role}
+                                        </span>
+                                        {cand.gps_area_match && (
+                                          <span
+                                            style={{ backgroundColor: '#16A34A', color: '#FFFFFF' }}
+                                            className="px-1.5 py-0.5 rounded text-[9.5px] font-black"
+                                          >
+                                            🎯 GPS COCOK
+                                          </span>
+                                        )}
+                                        {cand.same_os && (
+                                          <span
+                                            style={{ backgroundColor: '#2563EB', color: '#FFFFFF' }}
+                                            className="px-1.5 py-0.5 rounded text-[9.5px] font-black"
+                                          >
+                                            ✓ OS SAMA
+                                          </span>
+                                        )}
+                                        {sharedList.length > 0 && (
+                                          <span
+                                            style={{ backgroundColor: hasStaffShared ? '#DC2626' : '#D97706', color: '#FFFFFF' }}
+                                            className="px-1.5 py-0.5 rounded text-[9.5px] font-black"
+                                          >
+                                            {hasStaffShared ? '🚨 1 HP ADA AKUN GURU' : `🔗 +${sharedList.length} Akun di HP Ini`}
+                                          </span>
+                                        )}
+                                      </div>
+
+                                      <div className="text-[10.5px] text-slate-600 flex flex-wrap gap-x-3 gap-y-0.5">
+                                        <span className="font-mono">ID: {cand.nisn}</span>
+                                        <span>Aktif: <strong>{formatTime(cand.updated_at)}</strong></span>
+                                      </div>
+
+                                      {cand.alamat && (
+                                        <p className="text-[10.5px] text-slate-600 break-words">
+                                          🏠 {cand.alamat}
+                                        </p>
+                                      )}
+
+                                      {sharedList.length > 0 && (
+                                        <div className="mt-1.5 p-2 rounded-lg bg-white border border-red-200 text-[10.5px] text-slate-800">
+                                          <span className="font-extrabold text-red-700 block mb-0.5">
+                                            Akun lain di 1 HP fisik yang sama (FCM token identik):
+                                          </span>
+                                          <div className="space-y-0.5">
+                                            {sharedList.map((sh, sIdx) => (
+                                              <div key={`${sh.nisn}_${sIdx}`} className="flex flex-wrap items-center gap-1.5">
+                                                <span className="font-bold">• [{sh.role}] {sh.nama}</span>
+                                                <span className="font-mono text-slate-500">({sh.nisn})</span>
+                                              </div>
+                                            ))}
+                                          </div>
+                                        </div>
+                                      )}
+                                    </div>
+                                  </div>
+                                </div>
+                              )
+                            })}
+                          </div>
+                        )}
+                      </div>
+
+                      {/* 2. Kecocokan dari Riwayat Ujian CBT (untuk yang hanya pakai browser Chrome) */}
+                      {(forensicLookupData.cbt_matches || []).length > 0 && (
+                        <div className="space-y-2 pt-2 border-t border-slate-100">
+                          <span className="text-[10.5px] font-black uppercase tracking-wider text-slate-500 block">
+                            📝 Riwayat CBT dengan Model HP Sama ({forensicLookupData.cbt_matches.length})
+                          </span>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                            {forensicLookupData.cbt_matches.map((cbt, idx) => (
+                              <div key={`${cbt.nisn}_${idx}`} className="flex items-center gap-2.5 p-2.5 rounded-xl bg-slate-50 border border-slate-200">
+                                {cbt.foto_url ? (
+                                  <img
+                                    src={cbt.foto_url}
+                                    alt={cbt.nama}
+                                    onClick={() => setSelectedPhoto(cbt.foto_url)}
+                                    className="w-9 h-9 rounded-lg object-cover border border-slate-300 shrink-0 cursor-pointer"
+                                  />
+                                ) : (
+                                  <div
+                                    style={{ backgroundColor: '#334155', color: '#FFFFFF' }}
+                                    className="w-9 h-9 rounded-lg flex items-center justify-center font-bold text-xs shrink-0"
+                                  >
+                                    {String(cbt.nama || '?').slice(0, 1).toUpperCase()}
+                                  </div>
+                                )}
+                                <div className="min-w-0">
+                                  <p className="font-bold text-slate-900 text-[11px] truncate">
+                                    {cbt.nama} <span className="text-slate-500">({cbt.kelas})</span>
+                                  </p>
+                                  <p className="text-[10px] text-slate-500 truncate">{cbt.device_info}</p>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      {/* 3. Jejak Identitas Sesi / IP Sebelumnya */}
+                      {((forensicLookupData.session_ip_history || []).some(h => h.device_identity)) && (
+                        <div className="space-y-1.5 pt-2 border-t border-slate-100">
+                          <span className="text-[10.5px] font-black uppercase tracking-wider text-rose-700 block">
+                            🔑 Jejak Identitas Tersimpan dari Sesi / IP yang Sama
+                          </span>
+                          {(forensicLookupData.session_ip_history || [])
+                            .filter(h => h.device_identity)
+                            .slice(0, 5)
+                            .map((h, i) => (
+                              <div key={i} className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-[11px] text-rose-900">
+                                <span className="font-mono text-[10px] text-rose-700 block">{formatTime(h.created_at)} • {h.ip_address}</span>
+                                <span className="font-bold break-words">{h.device_identity}</span>
+                              </div>
+                            ))}
+                        </div>
+                      )}
+
+                      <p className="text-[10.5px] text-slate-500 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2">
+                        <strong>Catatan Forensik:</strong> Model HP yang sama bisa dimiliki lebih dari 1 siswa. Gunakan daftar di atas sebagai kandidat awal lalu cocokkan dengan foto kamera, lokasi GPS asli (🎯), dan waktu aktivitas.
+                      </p>
+                    </div>
+                  )}
                 </div>
               </div>
 
