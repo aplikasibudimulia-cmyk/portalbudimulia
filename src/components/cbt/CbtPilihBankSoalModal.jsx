@@ -254,20 +254,20 @@ export default function CbtPilihBankSoalModal({
   if (!isOpen) return null
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 md:p-6 bg-slate-900/60 backdrop-blur-xs animate-fadeIn">
-      <div className="bg-white rounded-3xl w-full max-w-4xl max-h-[90vh] shadow-2xl border border-slate-200 flex flex-col overflow-hidden">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 md:p-6 bg-slate-950/70 animate-fadeIn">
+      <div className="bg-white rounded-2xl w-full max-w-4xl max-h-[90vh] border border-slate-200 flex flex-col overflow-hidden">
         {/* HEADER MODAL */}
-        <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/50">
+        <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between bg-white">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-emerald-600 text-white flex items-center justify-center shadow-xs">
+            <div className="w-10 h-10 rounded-xl bg-[#1A1A2E] text-white flex items-center justify-center shrink-0">
               <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8 14v3m4-3v3m4-3v3M3 21h18M3 10h18M3 7l9-4 9 4M4 10h16v11H4V10z" />
               </svg>
             </div>
             <div>
-              <h2 className="text-base font-bold text-slate-800 flex items-center gap-2">
+              <h2 className="text-base font-bold text-[#1A1A2E] flex items-center gap-2 flex-wrap">
                 <span>Pilih Soal dari Bank Soal</span>
-                <span className="text-[11px] font-extrabold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                <span className="text-[11px] font-extrabold px-2.5 py-0.5 rounded-full bg-[#7AE582] text-[#0f172a]">
                   {step === 1 ? 'Langkah 1: Pilih Bank Soal' : 'Langkah 2: Pilih Butir Soal'}
                 </span>
               </h2>
@@ -292,7 +292,7 @@ export default function CbtPilihBankSoalModal({
 
         {/* BODY CONTENT: STEP 1 (PILIH BANK SOAL) */}
         {step === 1 && (
-          <div className="flex-1 overflow-y-auto p-6 space-y-4">
+          <div className="flex-1 overflow-y-auto p-6 space-y-4 bg-[#F9F7F7]">
             {/* Filter Bar */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               {/* Search */}
@@ -302,7 +302,7 @@ export default function CbtPilihBankSoalModal({
                   placeholder="Cari judul bank soal..."
                   value={searchBank}
                   onChange={(e) => setSearchBank(e.target.value)}
-                  className="w-full text-xs pl-9 pr-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:bg-white text-slate-800"
+                  className="w-full text-xs pl-9 pr-3.5 py-2.5 bg-white border border-slate-200 rounded-xl focus:outline-none focus:border-[#1A1A2E] text-slate-800"
                 />
                 <svg className="w-4 h-4 text-slate-400 absolute left-3 top-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
@@ -314,7 +314,7 @@ export default function CbtPilihBankSoalModal({
                 <select
                   value={filterMapel}
                   onChange={(e) => setFilterMapel(e.target.value)}
-                  className="w-full text-xs px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 text-slate-700 font-medium"
+                  className="w-full text-xs px-3 py-2.5 bg-white border border-slate-200 rounded-xl focus:outline-none focus:border-[#1A1A2E] text-slate-700 font-medium"
                 >
                   <option value="all">Semua Mata Pelajaran</option>
                   <option value="Matematika">Matematika</option>
@@ -335,7 +335,7 @@ export default function CbtPilihBankSoalModal({
                 <select
                   value={filterTingkat}
                   onChange={(e) => setFilterTingkat(e.target.value)}
-                  className="w-full text-xs px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 text-slate-700 font-medium"
+                  className="w-full text-xs px-3 py-2.5 bg-white border border-slate-200 rounded-xl focus:outline-none focus:border-[#1A1A2E] text-slate-700 font-medium"
                 >
                   <option value="all">Semua Tingkat / Jenjang</option>
                   <option value="7">Kelas 7</option>
@@ -348,18 +348,18 @@ export default function CbtPilihBankSoalModal({
             {/* List Bank Soal */}
             {loadingBanks ? (
               <div className="py-16 text-center text-slate-400 space-y-2">
-                <div className="w-8 h-8 border-3 border-emerald-500 border-t-transparent rounded-full animate-spin mx-auto" />
+                <div className="w-8 h-8 border-3 border-[#1A1A2E] border-t-transparent rounded-full animate-spin mx-auto" />
                 <p className="text-xs">Memuat daftar bank soal...</p>
               </div>
             ) : filteredBanks.length === 0 ? (
-              <div className="py-16 text-center border-2 border-dashed border-slate-200 rounded-2xl p-6 space-y-2">
+              <div className="py-16 text-center bg-white border-2 border-dashed border-slate-200 rounded-2xl p-6 space-y-2">
                 <div className="w-12 h-12 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto">
                   <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
                   </svg>
                 </div>
-                <h4 className="text-sm font-bold text-slate-700">Bank Soal Tidak Ditemukan</h4>
-                <p className="text-xs text-slate-400 max-w-sm mx-auto">
+                <h4 className="text-sm font-bold text-[#1A1A2E]">Bank Soal Tidak Ditemukan</h4>
+                <p className="text-xs text-slate-500 max-w-sm mx-auto">
                   {searchBank || filterMapel !== 'all' || filterTingkat !== 'all'
                     ? 'Tidak ada bank soal yang cocok dengan filter pencarian Anda.'
                     : 'Anda belum memiliki bank soal. Anda dapat mengunggah template Word atau mengetik manual terlebih dahulu.'}
@@ -371,32 +371,32 @@ export default function CbtPilihBankSoalModal({
                   <div
                     key={bank.id}
                     onClick={() => handleSelectBank(bank)}
-                    className="p-4 rounded-2xl border border-slate-200 hover:border-emerald-400 hover:bg-emerald-50/40 transition-all cursor-pointer shadow-2xs space-y-3 group"
+                    className="p-4 rounded-2xl bg-white border border-slate-200 hover:border-[#1A1A2E] transition-colors cursor-pointer space-y-3 group"
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="flex-1 min-w-0">
-                        <h4 className="text-sm font-bold text-slate-800 group-hover:text-emerald-700 transition-colors truncate">
+                        <h4 className="text-sm font-bold text-[#1A1A2E] group-hover:text-[#0F3460] transition-colors truncate">
                           {bank.judul}
                         </h4>
-                        <p className="text-[11px] text-slate-400 line-clamp-1 mt-0.5">
+                        <p className="text-[11px] text-slate-500 line-clamp-1 mt-0.5">
                           {bank.deskripsi || `Bank soal ${bank.mapel} kelas ${bank.tingkat || 7}`}
                         </p>
                       </div>
-                      <span className="px-2.5 py-1 rounded-xl bg-emerald-50 text-emerald-800 border border-emerald-200 text-xs font-black shrink-0">
+                      <span className="px-2.5 py-1 rounded-xl bg-[#1A1A2E] text-white text-xs font-black shrink-0">
                         {bank.total_soal || 0} Soal
                       </span>
                     </div>
 
                     <div className="flex items-center justify-between pt-2 border-t border-slate-100 text-[11px] text-slate-500">
                       <div className="flex items-center gap-1.5">
-                        <span className="px-2 py-0.5 rounded-md bg-slate-100 font-semibold text-slate-600">
+                        <span className="px-2 py-0.5 rounded-md bg-slate-100 font-semibold text-slate-700">
                           {bank.mapel}
                         </span>
-                        <span className="px-2 py-0.5 rounded-md bg-slate-100 font-semibold text-slate-600">
+                        <span className="px-2 py-0.5 rounded-md bg-slate-100 font-semibold text-slate-700">
                           Kelas {bank.tingkat || 7}
                         </span>
                       </div>
-                      <span className="text-emerald-600 font-bold group-hover:translate-x-0.5 transition-transform flex items-center gap-0.5">
+                      <span className="text-[#0F3460] font-bold group-hover:translate-x-0.5 transition-transform flex items-center gap-0.5">
                         Pilih Soal →
                       </span>
                     </div>
@@ -409,14 +409,14 @@ export default function CbtPilihBankSoalModal({
 
         {/* BODY CONTENT: STEP 2 (PILIH BUTIR SOAL DARI BANK) */}
         {step === 2 && (
-          <div className="flex-1 overflow-y-auto p-6 space-y-4 flex flex-col">
+          <div className="flex-1 overflow-y-auto p-6 space-y-4 flex flex-col bg-[#F9F7F7]">
             {/* Header info & Filter */}
-            <div className="p-4 bg-emerald-50/70 border border-emerald-200/80 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="p-4 bg-white border border-slate-200 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="flex items-center gap-2.5">
                 <button
                   type="button"
                   onClick={() => setStep(1)}
-                  className="px-2.5 py-1.5 rounded-xl bg-white border border-emerald-200 text-emerald-700 text-xs font-bold hover:bg-emerald-100 transition-colors flex items-center gap-1 cursor-pointer"
+                  className="px-3 py-1.5 rounded-xl bg-white border border-slate-300 text-[#1A1A2E] text-xs font-bold hover:bg-slate-100 transition-colors flex items-center gap-1 cursor-pointer"
                   title="Kembali ke daftar bank soal"
                 >
                   <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -425,10 +425,10 @@ export default function CbtPilihBankSoalModal({
                   <span>Ganti Bank</span>
                 </button>
                 <div>
-                  <h3 className="text-sm font-bold text-emerald-900">
+                  <h3 className="text-sm font-bold text-[#1A1A2E]">
                     {selectedBank?.judul}
                   </h3>
-                  <span className="text-[11px] text-emerald-700">
+                  <span className="text-[11px] text-slate-500">
                     {selectedBank?.mapel} • Kelas {selectedBank?.tingkat || 7} • Total {bankQuestions.length} Butir Soal
                   </span>
                 </div>
@@ -438,13 +438,13 @@ export default function CbtPilihBankSoalModal({
                 <button
                   type="button"
                   onClick={handleToggleSelectAll}
-                  className="px-3 py-1.5 rounded-xl bg-white border border-emerald-200 text-xs font-bold text-emerald-800 hover:bg-emerald-100 transition-colors cursor-pointer shadow-2xs"
+                  className="px-3 py-1.5 rounded-xl bg-white border border-slate-300 text-xs font-bold text-[#1A1A2E] hover:bg-slate-100 transition-colors cursor-pointer"
                 >
                   {filteredQuestions.every(q => selectedQIds.has(q.id)) && filteredQuestions.length > 0
                     ? 'Batalkan Semua'
                     : 'Pilih Semua'}
                 </button>
-                <span className="px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-black shadow-xs">
+                <span className="px-3 py-1.5 rounded-xl bg-[#7AE582] text-[#0f172a] text-xs font-black">
                   {selectedQIds.size} Dipilih
                 </span>
               </div>
@@ -458,7 +458,7 @@ export default function CbtPilihBankSoalModal({
                   placeholder="Cari pertanyaan soal..."
                   value={searchQuestion}
                   onChange={(e) => setSearchQuestion(e.target.value)}
-                  className="w-full text-xs pl-9 pr-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:bg-white text-slate-800"
+                  className="w-full text-xs pl-9 pr-3.5 py-2.5 bg-white border border-slate-200 rounded-xl focus:outline-none focus:border-[#1A1A2E] text-slate-800"
                 />
                 <svg className="w-4 h-4 text-slate-400 absolute left-3 top-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
@@ -469,7 +469,7 @@ export default function CbtPilihBankSoalModal({
                 <select
                   value={filterTipeSoal}
                   onChange={(e) => setFilterTipeSoal(e.target.value)}
-                  className="w-full text-xs px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 text-slate-700 font-medium"
+                  className="w-full text-xs px-3 py-2.5 bg-white border border-slate-200 rounded-xl focus:outline-none focus:border-[#1A1A2E] text-slate-700 font-medium"
                 >
                   <option value="all">Semua Tipe Soal</option>
                   <option value="pg">Pilihan Ganda (PG)</option>
@@ -484,11 +484,11 @@ export default function CbtPilihBankSoalModal({
             {/* List Soal dengan Checkbox */}
             {loadingQuestions ? (
               <div className="py-16 text-center text-slate-400 space-y-2">
-                <div className="w-8 h-8 border-3 border-emerald-500 border-t-transparent rounded-full animate-spin mx-auto" />
+                <div className="w-8 h-8 border-3 border-[#1A1A2E] border-t-transparent rounded-full animate-spin mx-auto" />
                 <p className="text-xs">Memuat butir soal...</p>
               </div>
             ) : filteredQuestions.length === 0 ? (
-              <div className="py-12 text-center border border-dashed border-slate-200 rounded-2xl p-6 text-slate-400 text-xs">
+              <div className="py-12 text-center bg-white border border-dashed border-slate-200 rounded-2xl p-6 text-slate-500 text-xs">
                 Tidak ada butir soal yang sesuai dengan pencarian atau filter.
               </div>
             ) : (
@@ -506,10 +506,10 @@ export default function CbtPilihBankSoalModal({
                     <div
                       key={q.id}
                       onClick={() => handleToggleQuestion(q.id)}
-                      className={`p-4 rounded-2xl border transition-all cursor-pointer flex items-start gap-3.5 ${
+                      className={`p-4 rounded-2xl transition-colors cursor-pointer flex items-start gap-3.5 bg-white ${
                         isChecked
-                          ? 'bg-emerald-50/60 border-emerald-400 ring-2 ring-emerald-500/20 shadow-xs'
-                          : 'bg-white border-slate-200/90 hover:border-slate-300 hover:bg-slate-50/70 shadow-2xs'
+                          ? 'border-2 border-[#1A1A2E]'
+                          : 'border border-slate-200 hover:border-slate-300'
                       }`}
                     >
                       {/* Checkbox */}
@@ -517,12 +517,12 @@ export default function CbtPilihBankSoalModal({
                         type="checkbox"
                         checked={isChecked}
                         onChange={() => {}} // handled by parent onClick
-                        className="w-4 h-4 mt-1 rounded text-emerald-600 focus:ring-emerald-500 cursor-pointer shrink-0"
+                        className="w-4 h-4 mt-1 rounded accent-[#1A1A2E] cursor-pointer shrink-0"
                       />
 
                       {/* Nomor Soal Pill */}
                       <span className={`w-7 h-7 rounded-xl text-xs font-black flex items-center justify-center shrink-0 ${
-                        isChecked ? 'bg-emerald-600 text-white shadow-xs' : 'bg-slate-100 text-slate-700'
+                        isChecked ? 'bg-[#1A1A2E] text-white' : 'bg-slate-100 text-slate-700'
                       }`}>
                         {idx + 1}
                       </span>
@@ -530,11 +530,11 @@ export default function CbtPilihBankSoalModal({
                       {/* Content Soal */}
                       <div className="flex-1 min-w-0 space-y-1.5">
                         <div className="flex items-center justify-between gap-2">
-                          <span className="px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-slate-100 text-slate-700 border border-slate-200/60">
+                          <span className="px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-slate-100 text-slate-700 border border-slate-200">
                             {badgeTipe}
                           </span>
                           {q.kunci_jawaban && (
-                            <span className="text-[11px] text-emerald-700 font-bold bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200/60 flex items-center gap-1">
+                            <span className="text-[11px] text-[#0f172a] font-bold bg-[#7AE582] px-2 py-0.5 rounded-md flex items-center gap-1">
                               ✓ Kunci: <span className="font-extrabold truncate max-w-[120px]">{q.kunci_jawaban}</span>
                             </span>
                           )}
@@ -554,14 +554,14 @@ export default function CbtPilihBankSoalModal({
                               return (
                                 <div
                                   key={oIdx}
-                                  className={`px-3 py-2 rounded-xl text-xs border flex items-center gap-2.5 transition-all ${
+                                  className={`px-3 py-2 rounded-xl text-xs flex items-center gap-2.5 bg-white ${
                                     isKey
-                                      ? 'bg-emerald-100/80 border-emerald-400 text-emerald-950 font-bold ring-1 ring-emerald-500/20'
-                                      : 'bg-white border-slate-200 text-slate-700'
+                                      ? 'border-2 border-emerald-600 text-slate-900 font-bold'
+                                      : 'border border-slate-200 text-slate-700'
                                   }`}
                                 >
                                   <span className={`w-6 h-6 rounded-lg text-xs font-black flex items-center justify-center shrink-0 ${
-                                    isKey ? 'bg-emerald-600 text-white shadow-2xs' : 'bg-slate-100 text-slate-700'
+                                    isKey ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-700'
                                   }`}>
                                     {op.key}
                                   </span>
@@ -570,7 +570,7 @@ export default function CbtPilihBankSoalModal({
                                     dangerouslySetInnerHTML={{ __html: renderFormattedMath(op.text || op.content || '') }}
                                   />
                                   {isKey && (
-                                    <span className="text-[10px] font-extrabold text-emerald-700 shrink-0 bg-emerald-200/60 px-1.5 py-0.5 rounded">
+                                    <span className="text-[10px] font-extrabold text-[#0f172a] shrink-0 bg-[#7AE582] px-1.5 py-0.5 rounded">
                                       Kunci
                                     </span>
                                   )}
@@ -589,11 +589,11 @@ export default function CbtPilihBankSoalModal({
         )}
 
         {/* FOOTER MODAL */}
-        <div className="px-6 py-4 border-t border-slate-100 flex items-center justify-between bg-slate-50/50">
+        <div className="px-6 py-4 border-t border-slate-200 flex items-center justify-between bg-white">
           <button
             type="button"
             onClick={step === 2 ? () => setStep(1) : onClose}
-            className="px-4 py-2.5 rounded-xl text-xs font-semibold text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors cursor-pointer"
+            className="px-4 py-2.5 rounded-xl text-xs font-bold border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
           >
             {step === 2 ? '← Ganti Bank Soal' : 'Batal'}
           </button>
@@ -603,7 +603,7 @@ export default function CbtPilihBankSoalModal({
               type="button"
               disabled={selectedQIds.size === 0}
               onClick={handleConfirmInsert}
-              className="px-6 py-2.5 bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-xl text-xs font-bold transition-all shadow-sm flex items-center gap-2 cursor-pointer"
+              className="px-6 py-2.5 bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer"
             >
               <svg className="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 4v16m8-8H4" />

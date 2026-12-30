@@ -100,6 +100,15 @@ public class CbtLockTaskPlugin: CAPPlugin, CAPBridgedPlugin, AEAssessmentSession
                     return
                 }
 
+                // Jika sesi sudah tidak aktif (mis. gagal mulai atau sudah berakhir), resolve segera agar tidak menggantung
+                if !session.isActive && !CbtLockTaskPlugin.isAssessmentActive {
+                    CbtLockTaskPlugin.activeSession = nil
+                    CbtLockTaskPlugin.shouldCancelPendingStart = false
+                    call.resolve(["success": true, "message": "Session already inactive"])
+                    self.notifyListeners("cbtLockStateChange", data: ["locked": false])
+                    return
+                }
+
                 CbtLockTaskPlugin.pendingEndCalls.append(call)
 
                 // Selalu panggil end pada session yang tersimpan

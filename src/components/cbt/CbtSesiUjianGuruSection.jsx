@@ -5,6 +5,7 @@ import CbtBuatPenilaianModal from './CbtBuatPenilaianModal'
 import CbtDaftarPengumpulanSection from './CbtDaftarPengumpulanSection'
 import CbtDetailPengerjaanSiswaModal from './CbtDetailPengerjaanSiswaModal'
 import CbtLiveProctorModal from './CbtLiveProctorModal'
+import CbtSimulasiSiswaModal from './CbtSimulasiSiswaModal'
 import { fetchActiveTahunAjaranClasses, DEFAULT_KELAS_LIST } from '../../utils/cbt/cbtKelasHelper'
 import { useConfirm } from '../../utils/useConfirm'
 import { useToast } from '../../utils/useToast'
@@ -136,6 +137,27 @@ const isOptionMatchKey = (opt, kunci, tipeSoal) => {
 }
 
 
+// Shell monitoring: saat layar penuh dirender via portal ke <body> supaya benar-benar menutupi seluruh layar
+// (tidak terkurung transform/overflow parent, sidebar ikut tertutup).
+function MonitoringShell({ fullscreen, children }) {
+  useEffect(() => {
+    if (!fullscreen) return undefined
+    const prev = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => { document.body.style.overflow = prev }
+  }, [fullscreen])
+
+  if (fullscreen) {
+    return createPortal(
+      <div className="fixed inset-0 z-[120] bg-[#F9F7F7] flex flex-col overflow-hidden">
+        {children}
+      </div>,
+      document.body
+    )
+  }
+  return <div className="lg:col-span-8 space-y-4">{children}</div>
+}
+
 export default function CbtSesiUjianGuruSection({ session, onNavigate }) {
   const { requestConfirm, requestAlert, ConfirmModalComponent } = useConfirm()
   const { showToast, ToastComponent } = useToast()
@@ -216,6 +238,9 @@ export default function CbtSesiUjianGuruSection({ session, onNavigate }) {
   const [activeStudentMenuNisn, setActiveStudentMenuNisn] = useState(null)
   const [menuTarget, setMenuTarget] = useState(null) // { student, peserta, rect }
   const [isMonitoringFullscreen, setIsMonitoringFullscreen] = useState(false)
+  const [showFlaggedOnly, setShowFlaggedOnly] = useState(false)
+  const [showSimulasi, setShowSimulasi] = useState(false)
+  const [regrading, setRegrading] = useState(false)
   const roomChannelRef = useRef(null)
 
   // ESC, Click Outside, Scroll, & Resize Listener untuk Modal / Dropdown / Fullscreen
@@ -1395,7 +1420,7 @@ export default function CbtSesiUjianGuruSection({ session, onNavigate }) {
       title: isActivating ? 'Mulai Ujian Sekarang?' : 'Tutup Sesi Ujian?',
       message: isActivating
         ? 'Mulai dan buka ujian sekarang untuk seluruh siswa peserta?'
-        : 'Tutup sesi ujian ini sekarang? Siswa tidak akan dapat masuk kembali.',
+        : 'Tutup sesi ujian ini sekarang? Siswa yang masih mengerjakan akan otomatis dikumpulkan & dinilai, dan tidak dapat masuk kembali.',
       confirmLabel: isActivating ? 'Buka Ujian' : 'Tutup Ujian',
       confirmColor: isActivating ? 'emerald' : 'red',
       icon: isActivating ? 'info' : 'warning',
@@ -1409,10 +1434,45 @@ export default function CbtSesiUjianGuruSection({ session, onNavigate }) {
         .eq('id', sesiId)
 
       if (error) throw error
-      showToast(`Status penilaian berhasil diubah menjadi "${nextStatus}".`, 'success')
+
+      let autoSubmitMsg = ''
+      if (nextStatus === 'selesai') {
+        const { data: cnt, error: rpcErr } = await supabase.rpc('cbt_force_submit_all', { p_sesi_id: sesiId })
+        if (rpcErr) {
+          showToast('Sesi ditutup, tetapi auto-kumpul siswa gagal: ' + rpcErr.message, 'error')
+        } else if (Number(cnt) > 0) {
+          autoSubmitMsg = ` ${cnt} siswa yang masih mengerjakan otomatis dikumpulkan & dinilai.`
+        }
+      }
+      showToast(`Status penilaian berhasil diubah menjadi "${nextStatus}".${autoSubmitMsg}`, 'success')
       fetchSesiList()
+      if (selectedSesiId === sesiId) fetchPesertaDataOnly(sesiId)
     } catch (err) {
       showToast('Gagal memperbarui status: ' + err.message, 'error')
+    }
+  }
+
+  const handleRegradeSesi = async () => {
+    if (!selectedSesi?.id) return
+    const confirmed = await requestConfirm({
+      title: 'Hitung Ulang Semua Nilai?',
+      message: 'Nilai semua siswa yang sudah mengumpulkan pada sesi ini akan dihitung ulang sesuai kunci jawaban dan bobot soal terbaru. Nilai esai/uraian yang sudah dikoreksi manual oleh guru tetap dipertahankan.',
+      confirmLabel: 'Hitung Ulang Sekarang',
+      confirmColor: 'emerald',
+      icon: 'info',
+    })
+    if (!confirmed) return
+
+    setRegrading(true)
+    try {
+      const { data: cnt, error } = await supabase.rpc('cbt_regrade_sesi', { p_sesi_id: selectedSesi.id })
+      if (error) throw error
+      showToast(`Berhasil menghitung ulang nilai ${cnt ?? 0} peserta.`, 'success')
+      fetchPesertaDataOnly(selectedSesi.id)
+    } catch (err) {
+      showToast('Gagal menghitung ulang nilai: ' + err.message, 'error')
+    } finally {
+      setRegrading(false)
     }
   }
 
@@ -1527,6 +1587,23 @@ export default function CbtSesiUjianGuruSection({ session, onNavigate }) {
     activeTabStudents = listSedangMengerjakan
   } else if (monitoringFilterTab === 'sudah_dikumpulkan') {
     activeTabStudents = listSelesai
+  }
+
+  // Ringkasan KPI monitoring
+  const getStrikes = (p) => p?.pelanggaran_count || p?.strikes || 0
+  const flaggedCount = filteredStudents.filter(s => getStrikes(pesertaMap[s.nisn]) > 0).length
+  const nilaiSelesai = listSelesai
+    .map(s => s.peserta?.nilai_akhir)
+    .filter(v => v !== null && v !== undefined && !Number.isNaN(Number(v)))
+    .map(Number)
+  const rataNilai = nilaiSelesai.length
+    ? (nilaiSelesai.reduce((a, b) => a + b, 0) / nilaiSelesai.length).toFixed(1)
+    : '-'
+  const partisipasiPct = filteredStudents.length
+    ? Math.round(((listSedangMengerjakan.length + listSelesai.length) / filteredStudents.length) * 100)
+    : 0
+  if (showFlaggedOnly) {
+    activeTabStudents = activeTabStudents.filter(s => getStrikes(s.peserta) > 0)
   }
 
   // Sub-view: Lembar Daftar Pengumpulan Murid (Screenshot 1)
@@ -1848,12 +1925,7 @@ export default function CbtSesiUjianGuruSection({ session, onNavigate }) {
         {/* ======================================================================= */}
         {/* SECTION 2: KANAN (MONITORING SISWA TARGET - 4 TAB STATUS)               */}
         {/* ======================================================================= */}
-        <div className={
-          isMonitoringFullscreen
-            ? "fixed inset-0 z-50 bg-slate-950/75 p-2 sm:p-4 md:p-6 overflow-hidden flex flex-col items-center justify-center animate-in fade-in duration-200"
-            : "lg:col-span-8 space-y-4"
-        }>
-          
+        <MonitoringShell fullscreen={isMonitoringFullscreen && Boolean(selectedSesi)}>
           {!selectedSesi ? (
             <div className="bg-white rounded-2xl p-12 border border-slate-200 text-center text-slate-400 space-y-3 w-full">
               <div className="w-12 h-12 rounded-xl bg-[#1A1A2E] text-white flex items-center justify-center mx-auto">
@@ -1867,14 +1939,14 @@ export default function CbtSesiUjianGuruSection({ session, onNavigate }) {
               </p>
             </div>
           ) : (
-            <div className={`bg-white rounded-2xl border border-slate-200 ${
+            <div className={`bg-white border border-slate-200 ${
               isMonitoringFullscreen
-                ? "w-full max-w-[1700px] h-full p-4 sm:p-6 flex flex-col overflow-hidden"
-                : "p-5 sm:p-6 space-y-4"
+                ? "flex-1 min-h-0 w-full m-0 p-4 sm:p-6 flex flex-col gap-4 overflow-hidden rounded-none border-0"
+                : "rounded-2xl p-5 sm:p-6 space-y-4"
             }`}>
               
               {/* Header Informasi Penilaian Terpilih */}
-              <div className="border-b border-slate-200 pb-4 space-y-3.5">
+              <div className="border-b border-slate-200 pb-4 space-y-3.5 shrink-0">
                 {/* Baris 1: Judul Penilaian & Info Pokok (Full-Width, Tanpa Terpotong) */}
                 <div className="space-y-2">
                   <div className="flex items-center gap-2 flex-wrap">
@@ -1930,6 +2002,36 @@ export default function CbtSesiUjianGuruSection({ session, onNavigate }) {
                     </svg>
                     <span>Edit Soal</span>
                   </button>
+
+                  {/* Tombol Simulasi / Pratinjau sebagai Siswa */}
+                  <button
+                    type="button"
+                    onClick={() => setShowSimulasi(true)}
+                    className="px-3 py-2 bg-[#0F3460] hover:bg-[#16213E] active:scale-[0.99] text-white rounded-xl text-xs font-bold transition-colors flex items-center gap-1.5 cursor-pointer"
+                    title="Uji coba tampilan soal sebagai siswa tanpa menyimpan data"
+                  >
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z" />
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                    </svg>
+                    <span>Simulasi Siswa</span>
+                  </button>
+
+                  {/* Tombol Hitung Ulang Nilai Massal (Muncul jika ada peserta yang sudah selesai) */}
+                  {listSelesai.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={handleRegradeSesi}
+                      disabled={regrading}
+                      className="px-3 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 active:scale-[0.99] text-white rounded-xl text-xs font-bold transition-colors flex items-center gap-1.5 cursor-pointer"
+                      title="Hitung ulang nilai semua peserta selesai sesuai kunci & bobot terbaru"
+                    >
+                      <svg className={`w-4 h-4 ${regrading ? 'animate-spin' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                      </svg>
+                      <span>{regrading ? 'Menghitung...' : 'Hitung Ulang Nilai'}</span>
+                    </button>
+                  )}
 
                   {/* Tombol Lihat Informasi Ujian */}
                   <button
@@ -2010,19 +2112,76 @@ export default function CbtSesiUjianGuruSection({ session, onNavigate }) {
                   )}
                 </div>
 
-                {/* Baris 3: Strip Akses Langsung Siswa (Tanpa Token) */}
+                {/* Baris 3: Strip Akses Siswa (Token Wajib atau Akses Langsung) */}
                 <div className="px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl flex flex-col sm:flex-row sm:items-center gap-2">
-                  <span className="px-2.5 py-1 rounded-lg bg-[#7AE582] text-[#0f172a] text-[11px] font-black shrink-0 inline-flex items-center gap-1 w-fit">
-                    ✓ Akses Langsung Tanpa Token
-                  </span>
-                  <span className="text-slate-600 text-[11.5px] font-medium">
-                    Siswa kelas <strong className="text-slate-900 font-bold">{selectedSesi.kelas_ids?.join(', ') || selectedSesi.target_rombel || '-'}</strong> dapat langsung klik "Mulai Mengerjakan" tanpa mengetik token.
-                  </span>
+                  {selectedSesi.token_wajib ? (
+                    <>
+                      <span className="px-2.5 py-1 rounded-lg bg-[#0F3460] text-white text-[11px] font-black shrink-0 inline-flex items-center gap-1.5 w-fit">
+                        🔒 Wajib Token Ruang:
+                        <span className="font-mono tracking-widest text-[#7AE582]">{selectedSesi.token_ruang || '------'}</span>
+                      </span>
+                      {selectedSesi.token_ruang && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            navigator.clipboard?.writeText(selectedSesi.token_ruang)
+                            showToast(`Token ${selectedSesi.token_ruang} disalin.`, 'success')
+                          }}
+                          className="px-2.5 py-1 rounded-lg bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 text-[11px] font-bold cursor-pointer w-fit"
+                        >
+                          Salin Token
+                        </button>
+                      )}
+                      <span className="text-slate-600 text-[11.5px] font-medium">
+                        Siswa kelas <strong className="text-slate-900 font-bold">{selectedSesi.kelas_ids?.join(', ') || selectedSesi.target_rombel || '-'}</strong> wajib memasukkan token di atas untuk memulai ujian.
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <span className="px-2.5 py-1 rounded-lg bg-[#7AE582] text-[#0f172a] text-[11px] font-black shrink-0 inline-flex items-center gap-1 w-fit">
+                        ✓ Akses Langsung Tanpa Token
+                      </span>
+                      <span className="text-slate-600 text-[11.5px] font-medium">
+                        Siswa kelas <strong className="text-slate-900 font-bold">{selectedSesi.kelas_ids?.join(', ') || selectedSesi.target_rombel || '-'}</strong> dapat langsung klik "Mulai Mengerjakan" tanpa mengetik token.
+                      </span>
+                    </>
+                  )}
                 </div>
               </div>
 
+              {/* KPI RINGKAS MONITORING */}
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 shrink-0">
+                <div className="rounded-xl border border-slate-200 bg-white px-3.5 py-2.5">
+                  <div className="text-[10.5px] font-bold uppercase tracking-wider text-slate-500">Partisipasi</div>
+                  <div className="text-lg font-black text-slate-900">{partisipasiPct}%</div>
+                  <div className="text-[11px] text-slate-500">{listSedangMengerjakan.length + listSelesai.length} dari {filteredStudents.length} siswa</div>
+                </div>
+                <div className="rounded-xl border border-slate-200 bg-white px-3.5 py-2.5">
+                  <div className="text-[10.5px] font-bold uppercase tracking-wider text-slate-500">Sudah Selesai</div>
+                  <div className="text-lg font-black text-emerald-700">{listSelesai.length}</div>
+                  <div className="text-[11px] text-slate-500">{listSedangMengerjakan.length} sedang mengerjakan</div>
+                </div>
+                <div className="rounded-xl border border-slate-200 bg-white px-3.5 py-2.5">
+                  <div className="text-[10.5px] font-bold uppercase tracking-wider text-slate-500">Rata-rata Nilai</div>
+                  <div className="text-lg font-black text-[#0F3460]">{rataNilai}</div>
+                  <div className="text-[11px] text-slate-500">dari {nilaiSelesai.length} nilai</div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowFlaggedOnly(v => !v)}
+                  className={`text-left rounded-xl border px-3.5 py-2.5 transition-colors cursor-pointer ${
+                    showFlaggedOnly ? 'bg-rose-600 border-rose-600 text-white' : 'bg-white border-slate-200 hover:border-rose-300'
+                  }`}
+                  title="Klik untuk menampilkan hanya siswa yang terindikasi pindah tab"
+                >
+                  <div className={`text-[10.5px] font-bold uppercase tracking-wider ${showFlaggedOnly ? 'text-rose-100' : 'text-slate-500'}`}>Indikasi Pindah Tab</div>
+                  <div className={`text-lg font-black ${showFlaggedOnly ? 'text-white' : 'text-rose-600'}`}>{flaggedCount}</div>
+                  <div className={`text-[11px] ${showFlaggedOnly ? 'text-rose-100' : 'text-slate-500'}`}>{showFlaggedOnly ? 'Filter aktif (klik untuk matikan)' : 'Klik untuk filter'}</div>
+                </button>
+              </div>
+
               {/* 4 TAB MONITORING RESMI */}
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 shrink-0">
                 <div className="flex items-center gap-1.5 flex-wrap text-xs">
                   <button
                     type="button"
@@ -2686,7 +2845,7 @@ export default function CbtSesiUjianGuruSection({ session, onNavigate }) {
               </div>
             </div>
           )}
-        </div>
+        </MonitoringShell>
       </div>
 
       {/* ========================================================================= */}
@@ -3615,6 +3774,14 @@ export default function CbtSesiUjianGuruSection({ session, onNavigate }) {
           )
         })(),
         document.body
+      )}
+
+      {/* Modal Simulasi / Pratinjau sebagai Siswa (Dry Run) */}
+      {showSimulasi && selectedSesi && (
+        <CbtSimulasiSiswaModal
+          sesi={selectedSesi}
+          onClose={() => setShowSimulasi(false)}
+        />
       )}
 
       {/* Live Selfie Camera Proctor Modal */}

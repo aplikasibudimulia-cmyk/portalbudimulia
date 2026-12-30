@@ -16,6 +16,13 @@ const DEFAULT_INSTRUCTION = `1. Berdoalah sebelum mulai mengerjakan soal ujian.
 4. Dilarang keras keluar dari aplikasi, membuka tab lain, atau bekerja sama.
 5. Periksa kembali seluruh pekerjaan Anda sebelum menekan tombol Selesai & Kumpulkan.`
 
+const ROOM_TOKEN_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+const generateRoomToken = () => {
+  let t = ''
+  for (let i = 0; i < 6; i++) t += ROOM_TOKEN_CHARS.charAt(Math.floor(Math.random() * ROOM_TOKEN_CHARS.length))
+  return t
+}
+
 const parseDateString = (isoStr) => {
   if (!isoStr) return new Date().toISOString().split('T')[0]
   try {
@@ -63,7 +70,9 @@ const buildFormDataFromInitial = (initialData) => {
       acak_opsi: false,
       tampilkan_nilai: 'manual',
       tampilkan_kunci: false,
-      instruksi: DEFAULT_INSTRUCTION
+      instruksi: DEFAULT_INSTRUCTION,
+      token_wajib: false,
+      token_ruang: ''
     }
   }
 
@@ -108,7 +117,9 @@ const buildFormDataFromInitial = (initialData) => {
     tampilkan_nilai: initialData.tampilkan_nilai || 'manual',
     tampilkan_kunci: Boolean(initialData.tampilkan_kunci),
     instruksi: initialData.instruksi || DEFAULT_INSTRUCTION,
-    status: initialData.status || 'draft'
+    status: initialData.status || 'draft',
+    token_wajib: Boolean(initialData.token_wajib),
+    token_ruang: initialData.token_ruang || ''
   }
 }
 
@@ -149,6 +160,7 @@ export default function CbtBuatPenilaianModal({
   const [formData, setFormData] = useState(() => buildFormDataFromInitial(initialData))
   const [questions, setQuestions] = useState(() => initialData?.questions || [])
   const [questionsDirty, setQuestionsDirty] = useState(() => !initialData?.id)
+  const [hasActiveParticipants, setHasActiveParticipants] = useState(false)
 
   const wasOpenRef = useRef(false)
   const prevDataIdRef = useRef(null)
@@ -170,6 +182,31 @@ export default function CbtBuatPenilaianModal({
     }
     wasOpenRef.current = isOpen
   }, [isOpen, initialData])
+
+  // Cek apakah sesi yang sedang diedit sudah memiliki peserta yang mulai mengerjakan
+  useEffect(() => {
+    let isMounted = true
+    const checkParticipants = async () => {
+      if (!isOpen || !formData.id) {
+        if (isMounted) setHasActiveParticipants(false)
+        return
+      }
+      try {
+        const { count } = await supabase
+          .from('cbt_peserta_ujian')
+          .select('id', { count: 'exact', head: true })
+          .eq('sesi_id', formData.id)
+          .neq('status', 'belum_mulai')
+        if (isMounted) setHasActiveParticipants((count || 0) > 0)
+      } catch {
+        if (isMounted) setHasActiveParticipants(false)
+      }
+    }
+    checkParticipants()
+    return () => {
+      isMounted = false
+    }
+  }, [isOpen, formData.id])
 
   useEffect(() => {
     let isMounted = true
@@ -262,6 +299,12 @@ export default function CbtBuatPenilaianModal({
     const file = e.target.files?.[0]
     if (!file) return
 
+    if (hasActiveParticipants) {
+      showToast('Ujian sudah dikerjakan siswa: tidak boleh menambah atau mengganti daftar soal. Edit soal langsung di Fase 3.', 'error')
+      e.target.value = ''
+      return
+    }
+
     setDocxLoading(true)
     setDocxError(null)
     try {
@@ -322,6 +365,10 @@ export default function CbtBuatPenilaianModal({
 
   // FASE 2B: Tambah Soal Manual (Mulai dari Kosong)
   const handleStartManual = () => {
+    if (hasActiveParticipants) {
+      showToast('Ujian sudah dikerjakan siswa: tidak boleh mengganti daftar soal. Buka Editor Soal untuk mengedit in-place.', 'error')
+      return
+    }
     setQuestions([
       {
         id: `soal_${Date.now()}`,
@@ -346,6 +393,10 @@ export default function CbtBuatPenilaianModal({
   // FASE 2C: Ambil & Pilih Butir Soal dari Bank Soal
   const handleSelectQuestionsFromBank = async (selectedQuestions, bank) => {
     if (!selectedQuestions || selectedQuestions.length === 0) return
+    if (hasActiveParticipants) {
+      showToast('Ujian sudah dikerjakan siswa: tidak boleh menambah atau mengganti daftar soal.', 'error')
+      return
+    }
 
     // Cek apakah draf saat ini sudah memiliki butir soal yang bermakna
     const hasExistingValidQuestions = questions.length > 0 && questions.some(q => q.pertanyaan && q.pertanyaan.trim() !== '')
@@ -483,86 +534,179 @@ export default function CbtBuatPenilaianModal({
         !formData.id
       )
 
+      let kunciBobotChanged = false
+      let questionsSavedOk = false
+      let hasSubmittedParticipants = false
       if (shouldUpdateQuestions && activeQuestions.length > 0) {
-        // Hapus butir soal lama bank ini jika ada (cbt_soal_kunci terhapus otomatis via foreign key CASCADE)
-        const { error: errDel } = await supabase.from('cbt_soal').delete().eq('bank_soal_id', bankId)
-        if (errDel) console.warn('[CBT] Buat penilaian notice bersihkan soal lama:', errDel.message)
+        // Muat soal yang sudah ada di bank ini (id, bobot, kunci) untuk update in-place.
+        // JANGAN hapus massal: cbt_jawaban_siswa.soal_id ON DELETE CASCADE akan menghapus jawaban/nilai siswa.
+        const { data: existingRows, error: errExisting } = await supabase
+          .from('cbt_soal')
+          .select('id, nomor_urut, bobot, cbt_soal_kunci(kunci_jawaban)')
+          .eq('bank_soal_id', bankId)
+          .order('nomor_urut', { ascending: true })
+        if (errExisting) throw errExisting
 
-        // Siapkan batch data cbt_soal
-        const soalBatch = activeQuestions.map((q, i) => {
-          const preparedOpsi = (q.opsi || []).map(opt => {
-            const optKey = String(opt?.key || '').trim().toUpperCase()
-            const kStr = String(q.kunci_jawaban || '').trim().toUpperCase()
-            let isKunci = false
-            if (q.tipe_soal === 'pg_kompleks') {
-              try {
-                const keys = Array.isArray(q.kunci_jawaban) ? q.kunci_jawaban : JSON.parse(q.kunci_jawaban)
-                isKunci = keys.map(k => String(k).toUpperCase()).includes(optKey)
-              } catch {
-                isKunci = String(q.kunci_jawaban || '').includes(optKey)
-              }
-            } else {
-              isKunci = optKey === kStr || (opt?.text && String(opt.text).trim().toLowerCase() === String(q.kunci_jawaban || '').trim().toLowerCase())
-            }
-            return {
-              key: opt.key,
-              text: opt.text !== undefined ? opt.text : (opt.teks !== undefined ? opt.teks : (opt.content || '')),
-              is_kunci: isKunci
-            }
-          })
+        const existingList = existingRows || []
+        const existingMap = new Map(existingList.map(r => [String(r.id), r]))
+        const activeIds = new Set(activeQuestions.map(q => String(q.id)))
+        const removedIds = existingList.filter(r => !activeIds.has(String(r.id))).map(r => r.id)
+        const addedCount = activeQuestions.filter(q => !existingMap.has(String(q.id))).length
 
+        // Cek apakah sesi sudah memiliki peserta yang mulai mengerjakan atau sudah ada jawaban siswa
+        let hasParticipants = false
+        if (formData.id) {
+          const { data: pesertaRows } = await supabase
+            .from('cbt_peserta_ujian')
+            .select('id, status')
+            .eq('sesi_id', formData.id)
+            .neq('status', 'belum_mulai')
+          const activePeserta = pesertaRows || []
+          hasParticipants = activePeserta.length > 0
+          hasSubmittedParticipants = activePeserta.some(p => String(p.status || '').toLowerCase() === 'selesai')
+
+          if (!hasParticipants && existingList.length > 0) {
+            const { count: jawabanCount } = await supabase
+              .from('cbt_jawaban_siswa')
+              .select('id', { count: 'exact', head: true })
+              .in('soal_id', existingList.map(r => r.id))
+            if ((jawabanCount || 0) > 0) {
+              hasParticipants = true
+            }
+          }
+        }
+
+        if (hasParticipants) {
+          const existingOrder = existingList.map(r => String(r.id))
+          const keptOrder = activeQuestions.map(q => String(q.id)).filter(id => existingMap.has(id))
+          const reordered = keptOrder.join('|') !== existingOrder.join('|')
+          if (removedIds.length > 0 || addedCount > 0 || reordered) {
+            showToast(
+              'Ujian sudah dikerjakan siswa: tidak boleh menambah, menghapus, atau mengurutkan ulang soal. Hanya teks, opsi, kunci, dan bobot soal yang ada yang boleh diubah.',
+              'error'
+            )
+            setSaving(false)
+            return
+          }
+        }
+
+        const normKunci = (v) => {
+          if (v === null || v === undefined) return ''
+          if (Array.isArray(v)) return JSON.stringify([...v].map(x => String(x).trim().toUpperCase()).sort())
+          const s = String(v).trim()
+          if (s.startsWith('[')) {
+            try {
+              const arr = JSON.parse(s)
+              if (Array.isArray(arr)) return JSON.stringify(arr.map(x => String(x).trim().toUpperCase()).sort())
+            } catch { /* abaikan */ }
+          }
+          return s.toUpperCase()
+        }
+        const kunciToText = (v) => (typeof v === 'object' && v !== null ? JSON.stringify(v) : String(v ?? ''))
+
+        const buildOpsi = (q) => (q.opsi || []).map(opt => {
+          const optKey = String(opt?.key || '').trim().toUpperCase()
+          const kStr = String(q.kunci_jawaban || '').trim().toUpperCase()
+          let isKunci = false
+          if (q.tipe_soal === 'pg_kompleks') {
+            try {
+              const keys = Array.isArray(q.kunci_jawaban) ? q.kunci_jawaban : JSON.parse(q.kunci_jawaban)
+              isKunci = keys.map(k => String(k).toUpperCase()).includes(optKey)
+            } catch {
+              isKunci = String(q.kunci_jawaban || '').includes(optKey)
+            }
+          } else {
+            isKunci = optKey === kStr || (opt?.text && String(opt.text).trim().toLowerCase() === String(q.kunci_jawaban || '').trim().toLowerCase())
+          }
           return {
-            bank_soal_id: bankId,
-            nomor_urut: i + 1,
-            tipe_soal: q.tipe_soal || 'pg',
-            pertanyaan: q.pertanyaan,
-            opsi: preparedOpsi,
-            bobot: q.bobot || 1.0
+            key: opt.key,
+            text: opt.text !== undefined ? opt.text : (opt.teks !== undefined ? opt.teks : (opt.content || '')),
+            is_kunci: isKunci
           }
         })
 
-        // Batch insert cbt_soal dalam chunk 50 butir (menggantikan ratusan request beruntun)
+        const buildRow = (q, i) => ({
+          bank_soal_id: bankId,
+          nomor_urut: i + 1,
+          tipe_soal: q.tipe_soal || 'pg',
+          pertanyaan: q.pertanyaan,
+          opsi: buildOpsi(q),
+          bobot: q.bobot || 1.0
+        })
+
+        // a. Hapus HANYA soal yang dibuang guru
+        if (removedIds.length > 0) {
+          const { error: errDel } = await supabase.from('cbt_soal').delete().in('id', removedIds)
+          if (errDel) throw errDel
+        }
+
+        // b. Update in-place soal yang sudah ada (id dipertahankan) & c. kumpulkan soal baru
+        const toInsert = []
+        const savedPairs = [] // { id, q }
         const CHUNK_SIZE = 50
-        const insertedSoalList = []
+        const updates = []
+        activeQuestions.forEach((q, i) => {
+          const old = existingMap.get(String(q.id))
+          if (old) {
+            const row = buildRow(q, i)
+            delete row.bank_soal_id
+            updates.push({ id: old.id, row, q, old })
+          } else {
+            toInsert.push({ q, row: buildRow(q, i) })
+          }
+        })
 
-        for (let c = 0; c < soalBatch.length; c += CHUNK_SIZE) {
-          const chunk = soalBatch.slice(c, c + CHUNK_SIZE)
-          const { data: chunkInserted, error: errQ } = await supabase
+        for (let c = 0; c < updates.length; c += 10) {
+          const results = await Promise.all(
+            updates.slice(c, c + 10).map(u => supabase.from('cbt_soal').update(u.row).eq('id', u.id))
+          )
+          const failed = results.find(r => r.error)
+          if (failed) throw failed.error
+        }
+        for (const u of updates) {
+          savedPairs.push({ id: u.id, q: u.q })
+          const oldKunci = Array.isArray(u.old.cbt_soal_kunci) ? u.old.cbt_soal_kunci[0]?.kunci_jawaban : u.old.cbt_soal_kunci?.kunci_jawaban
+          if (normKunci(oldKunci) !== normKunci(u.q.kunci_jawaban) || Number(u.old.bobot) !== Number(u.q.bobot || 1.0)) {
+            kunciBobotChanged = true
+          }
+        }
+
+        // c. Insert soal baru
+        for (let c = 0; c < toInsert.length; c += CHUNK_SIZE) {
+          const chunk = toInsert.slice(c, c + CHUNK_SIZE)
+          const { data: inserted, error: errQ } = await supabase
             .from('cbt_soal')
-            .insert(chunk)
+            .insert(chunk.map(x => x.row))
             .select('id, nomor_urut')
-
           if (errQ) throw errQ
-          if (chunkInserted) insertedSoalList.push(...chunkInserted)
-        }
-
-        // Siapkan batch cbt_soal_kunci dari ID soal yang berhasil diinsert
-        if (insertedSoalList.length > 0) {
-          const kunciBatch = []
-          for (const s of insertedSoalList) {
-            const orig = activeQuestions[s.nomor_urut - 1]
-            if (orig && (orig.kunci_jawaban || orig.pembahasan)) {
-              kunciBatch.push({
-                soal_id: s.id,
-                kunci_jawaban: typeof orig.kunci_jawaban === 'object' ? JSON.stringify(orig.kunci_jawaban) : String(orig.kunci_jawaban || ''),
-                pembahasan: orig.pembahasan || ''
-              })
-            }
-          }
-
-          if (kunciBatch.length > 0) {
-            for (let c = 0; c < kunciBatch.length; c += CHUNK_SIZE) {
-              const chunkKunci = kunciBatch.slice(c, c + CHUNK_SIZE)
-              const { error: errKunci } = await supabase
-                .from('cbt_soal_kunci')
-                .insert(chunkKunci)
-
-              if (errKunci) console.warn('[CBT] Buat penilaian kunci batch notice:', errKunci.message)
-            }
+          for (const s of inserted || []) {
+            const match = chunk.find(x => x.row.nomor_urut === s.nomor_urut)
+            if (match) savedPairs.push({ id: s.id, q: match.q })
           }
         }
 
-        // Tandai soal sudah tersimpan / tidak dirty lagi
+        // d. Upsert kunci. Trigger DB memakai ON CONFLICT DO NOTHING sehingga kunci lama tidak ter-update oleh UPDATE soal;
+        // upsert eksplisit memastikan cbt_soal_kunci selalu sinkron dengan editor.
+        const kunciBatch = savedPairs
+          .filter(({ q }) => q.kunci_jawaban || q.pembahasan)
+          .map(({ id, q }) => ({
+            soal_id: id,
+            kunci_jawaban: kunciToText(q.kunci_jawaban),
+            pembahasan: q.pembahasan || '',
+            updated_at: new Date().toISOString()
+          }))
+        for (let c = 0; c < kunciBatch.length; c += CHUNK_SIZE) {
+          const { error: errKunci } = await supabase
+            .from('cbt_soal_kunci')
+            .upsert(kunciBatch.slice(c, c + CHUNK_SIZE), { onConflict: 'soal_id' })
+          if (errKunci) throw errKunci
+        }
+
+        // Sinkronkan id soal di state editor (soal baru mendapat id database)
+        const idByOrder = new Map(savedPairs.map(p => [p.q, p.id]))
+        setQuestions(activeQuestions.map(q => (idByOrder.has(q) ? { ...q, id: idByOrder.get(q) } : q)))
+
+        questionsSavedOk = true
         setQuestionsDirty(false)
       }
 
@@ -597,7 +741,9 @@ export default function CbtBuatPenilaianModal({
         tampilkan_nilai: formData.tampilkan_nilai,
         tampilkan_kunci: formData.tampilkan_kunci,
         instruksi: formData.instruksi,
-        scoped_tokens: scopedTokens
+        scoped_tokens: scopedTokens,
+        token_wajib: Boolean(formData.token_wajib),
+        token_ruang: formData.token_wajib ? (formData.token_ruang || generateRoomToken()) : null
       }
 
       if (formData.id) {
@@ -613,25 +759,29 @@ export default function CbtBuatPenilaianModal({
         if (errInsertSesi) throw errInsertSesi
       }
 
-      showToast(
-        formData.id
-          ? (finalStatus === 'draft'
-              ? 'Draf penilaian berhasil diperbarui.'
-              : finalStatus === 'berlangsung'
-                ? 'Penilaian berhasil diperbarui dan SEDANG BERLANGSUNG!'
-                : 'Penilaian berhasil diperbarui (Status: MENDATANG).')
-          : (finalStatus === 'draft'
-              ? 'Penilaian berhasil disimpan sebagai Draft.'
-              : finalStatus === 'berlangsung'
-                ? 'Penilaian berhasil diterbitkan dan sekarang SEDANG BERLANGSUNG!'
-                : 'Penilaian berhasil diterbitkan dengan status MENDATANG.'),
-        'success'
-      )
+      if (kunciBobotChanged && questionsSavedOk && hasSubmittedParticipants) {
+        showToast("Perubahan disimpan. Karena kunci/bobot diubah, jalankan tombol 'Hitung Ulang Nilai' di halaman Monitoring.", 'info')
+      } else {
+        showToast(
+          formData.id
+            ? (finalStatus === 'draft'
+                ? 'Draf penilaian berhasil diperbarui.'
+                : finalStatus === 'berlangsung'
+                  ? 'Penilaian berhasil diperbarui dan SEDANG BERLANGSUNG!'
+                  : 'Penilaian berhasil diperbarui (Status: MENDATANG).')
+            : (finalStatus === 'draft'
+                ? 'Penilaian berhasil disimpan sebagai Draft.'
+                : finalStatus === 'berlangsung'
+                  ? 'Penilaian berhasil diterbitkan dan sekarang SEDANG BERLANGSUNG!'
+                  : 'Penilaian berhasil diterbitkan dengan status MENDATANG.'),
+          'success'
+        )
+      }
 
       onSuccess && onSuccess()
       setTimeout(() => {
         onClose()
-      }, 800)
+      }, kunciBobotChanged && questionsSavedOk && hasSubmittedParticipants ? 2200 : 800)
     } catch (err) {
       console.error('Gagal menyimpan penilaian:', err)
       showToast('Gagal menyimpan penilaian: ' + err.message, 'error')
@@ -642,27 +792,27 @@ export default function CbtBuatPenilaianModal({
 
   // RENDER MODAL WIZARD LENGKAP: FASE 1, FASE 2, DAN FASE 3
   return createPortal(
-    <div className="fixed inset-0 z-[9999] bg-slate-100 flex flex-col overflow-hidden animate-fade-in font-sans">
+    <div className="fixed inset-0 z-[9999] bg-[#F9F7F7] flex flex-col overflow-hidden animate-fade-in font-sans">
       {/* ============================================================ */}
       {/* TOP PINNED WIZARD HEADER & PHASE STEPPER (ALWAYS VISIBLE)     */}
       {/* ============================================================ */}
-      <header className="sticky top-0 z-40 bg-white border-b border-slate-200 px-4 md:px-8 py-3 shadow-xs flex items-center justify-between gap-4 shrink-0">
+      <header className="sticky top-0 z-40 bg-white border-b border-slate-200 px-4 md:px-8 py-3 flex items-center justify-between gap-4 shrink-0">
         {/* Sisi Kiri: Tombol Kembali & Info Penilaian */}
         <div className="flex items-center gap-3 min-w-[200px]">
-          <div className="w-9 h-9 rounded-xl bg-indigo-600 text-white font-black text-xs flex items-center justify-center shrink-0 shadow-xs">
+          <div className="w-9 h-9 rounded-xl bg-[#1A1A2E] text-white font-black text-xs flex items-center justify-center shrink-0">
             CBT
           </div>
 
           <div className="truncate">
             <div className="flex items-center gap-2">
-              <span className="text-[10px] font-bold text-indigo-600 uppercase tracking-wider">
+              <span className="text-[10px] font-bold text-[#0F3460] uppercase tracking-wider">
                 {formData.mapel}
               </span>
-              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 uppercase">
+              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200 uppercase">
                 {formData.id ? 'Edit Draf' : 'Penilaian Baru'}
               </span>
             </div>
-            <h1 className="text-xs md:text-sm font-bold text-slate-800 truncate">
+            <h1 className="text-xs md:text-sm font-bold text-[#1A1A2E] truncate">
               {formData.judul || 'Penilaian Baru'}
             </h1>
           </div>
@@ -674,17 +824,17 @@ export default function CbtBuatPenilaianModal({
           <button
             type="button"
             onClick={() => setStep(1)}
-            className={`flex items-center gap-2 px-3 py-1.5 rounded-xl transition-all text-xs font-bold cursor-pointer ${
+            className={`flex items-center gap-2 px-3 py-1.5 rounded-xl transition-colors text-xs font-bold cursor-pointer ${
               step === 1
-                ? 'bg-indigo-50 text-indigo-700 ring-1 ring-indigo-300/80 shadow-2xs'
-                : 'text-slate-500 hover:text-slate-800 hover:bg-slate-100'
+                ? 'bg-[#1A1A2E] text-white'
+                : 'bg-white border border-slate-200 text-slate-600 hover:text-[#1A1A2E] hover:bg-slate-100'
             }`}
           >
             <span className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-extrabold ${
               step === 1
-                ? 'bg-indigo-600 text-white'
+                ? 'bg-[#7AE582] text-[#0f172a]'
                 : step > 1
-                  ? 'bg-emerald-500 text-white'
+                  ? 'bg-emerald-600 text-white'
                   : 'bg-slate-200 text-slate-600'
             }`}>
               {step > 1 ? '✓' : '1'}
@@ -692,7 +842,7 @@ export default function CbtBuatPenilaianModal({
             <span>Fase 1: Informasi</span>
           </button>
 
-          <svg className={`w-4 h-4 shrink-0 ${step > 1 ? 'text-emerald-500' : 'text-slate-300'}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <svg className={`w-4 h-4 shrink-0 ${step > 1 ? 'text-emerald-600' : 'text-slate-300'}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5l7 7-7 7" />
           </svg>
 
@@ -706,17 +856,17 @@ export default function CbtBuatPenilaianModal({
                 handleNextToQuestions()
               }
             }}
-            className={`flex items-center gap-2 px-3 py-1.5 rounded-xl transition-all text-xs font-bold cursor-pointer ${
+            className={`flex items-center gap-2 px-3 py-1.5 rounded-xl transition-colors text-xs font-bold cursor-pointer ${
               step === 2
-                ? 'bg-indigo-50 text-indigo-700 ring-1 ring-indigo-300/80 shadow-2xs'
-                : 'text-slate-500 hover:text-slate-800 hover:bg-slate-100'
+                ? 'bg-[#1A1A2E] text-white'
+                : 'bg-white border border-slate-200 text-slate-600 hover:text-[#1A1A2E] hover:bg-slate-100'
             }`}
           >
             <span className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-extrabold ${
               step === 2
-                ? 'bg-indigo-600 text-white'
+                ? 'bg-[#7AE582] text-[#0f172a]'
                 : step > 2
-                  ? 'bg-emerald-500 text-white'
+                  ? 'bg-emerald-600 text-white'
                   : 'bg-slate-200 text-slate-600'
             }`}>
               {step > 2 ? '✓' : '2'}
@@ -724,7 +874,7 @@ export default function CbtBuatPenilaianModal({
             <span>Fase 2: Metode Input</span>
           </button>
 
-          <svg className={`w-4 h-4 shrink-0 ${step > 2 ? 'text-emerald-500' : 'text-slate-300'}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <svg className={`w-4 h-4 shrink-0 ${step > 2 ? 'text-emerald-600' : 'text-slate-300'}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5l7 7-7 7" />
           </svg>
 
@@ -738,15 +888,15 @@ export default function CbtBuatPenilaianModal({
                 handleStartManual()
               }
             }}
-            className={`flex items-center gap-2 px-3 py-1.5 rounded-xl transition-all text-xs font-bold cursor-pointer ${
+            className={`flex items-center gap-2 px-3 py-1.5 rounded-xl transition-colors text-xs font-bold cursor-pointer ${
               step === 3
-                ? 'bg-indigo-50 text-indigo-700 ring-1 ring-indigo-300/80 shadow-2xs'
-                : 'text-slate-500 hover:text-slate-800 hover:bg-slate-100'
+                ? 'bg-[#1A1A2E] text-white'
+                : 'bg-white border border-slate-200 text-slate-600 hover:text-[#1A1A2E] hover:bg-slate-100'
             }`}
           >
             <span className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-extrabold ${
               step === 3
-                ? 'bg-indigo-600 text-white'
+                ? 'bg-[#7AE582] text-[#0f172a]'
                 : 'bg-slate-200 text-slate-600'
             }`}>
               3
@@ -769,10 +919,10 @@ export default function CbtBuatPenilaianModal({
                     const currentStatus = initialData?.status || formData.status || 'draft'
                     handlePersistAssessment(currentStatus, null, { skipQuestionsUpdate: !questionsDirty })
                   }}
-                  className="px-3.5 py-1.5 rounded-xl text-xs font-bold border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 active:scale-98 transition-all disabled:opacity-50 flex items-center gap-1.5 shadow-2xs cursor-pointer"
+                  className="px-3.5 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white active:scale-98 transition-colors disabled:opacity-50 flex items-center gap-1.5 cursor-pointer"
                   title="Simpan langsung dari fase ini tanpa harus ke Fase 3"
                 >
-                  <svg className="w-3.5 h-3.5 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <svg className="w-3.5 h-3.5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4" />
                   </svg>
                   <span>{saving ? 'Menyimpan...' : 'Simpan'}</span>
@@ -788,7 +938,7 @@ export default function CbtBuatPenilaianModal({
                     if (!validateFormInfo()) return
                     handlePersistAssessment('mendatang', null, { skipQuestionsUpdate: !questionsDirty })
                   }}
-                  className="px-3.5 py-1.5 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white active:scale-98 transition-all disabled:opacity-50 shadow-xs flex items-center gap-1.5 cursor-pointer"
+                  className="px-3.5 py-2 rounded-xl text-xs font-bold bg-[#1A1A2E] hover:bg-[#0F3460] text-white active:scale-98 transition-colors disabled:opacity-50 flex items-center gap-1.5 cursor-pointer"
                   title="Terbitkan penilaian langsung"
                 >
                   <svg className="w-3.5 h-3.5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -806,9 +956,9 @@ export default function CbtBuatPenilaianModal({
               <button
                 type="button"
                 onClick={() => setPreviewModalOpen(true)}
-                className="px-3.5 py-2 rounded-xl text-xs font-bold border border-slate-200 text-slate-700 bg-white hover:bg-slate-50 active:scale-98 transition-all flex items-center gap-1.5 shadow-2xs cursor-pointer"
+                className="px-3.5 py-2 rounded-xl text-xs font-bold border border-slate-300 text-[#1A1A2E] bg-white hover:bg-slate-100 active:scale-98 transition-colors flex items-center gap-1.5 cursor-pointer"
               >
-                <svg className="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <svg className="w-4 h-4 text-[#1A1A2E]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
                 </svg>
@@ -819,9 +969,9 @@ export default function CbtBuatPenilaianModal({
                 type="button"
                 onClick={() => handlePersistAssessment('draft')}
                 disabled={saving}
-                className="px-3.5 py-2 rounded-xl text-xs font-bold border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 active:scale-98 transition-all disabled:opacity-50 flex items-center gap-1.5 shadow-2xs cursor-pointer"
+                className="px-3.5 py-2 rounded-xl text-xs font-bold bg-[#0F3460] hover:bg-[#1A1A2E] text-white active:scale-98 transition-colors disabled:opacity-50 flex items-center gap-1.5 cursor-pointer"
               >
-                <svg className="w-4 h-4 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <svg className="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4" />
                 </svg>
                 <span className="hidden sm:inline">Simpan Draft</span>
@@ -831,10 +981,10 @@ export default function CbtBuatPenilaianModal({
                 type="button"
                 onClick={() => handlePersistAssessment('mendatang')}
                 disabled={saving}
-                className="px-4 py-2 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white active:scale-98 transition-all disabled:opacity-50 shadow-xs flex items-center gap-1.5 cursor-pointer"
+                className="px-4 py-2 rounded-xl text-xs font-bold bg-[#1A1A2E] hover:bg-[#0F3460] text-white active:scale-98 transition-colors disabled:opacity-50 flex items-center gap-1.5 cursor-pointer"
               >
-                <svg className="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7" />
+                <svg className="w-4 h-4 text-[#7AE582]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M5 13l4 4L19 7" />
                 </svg>
                 <span>{formData.id && initialData?.status !== 'draft' ? 'Perbarui & Terbitkan' : 'Terbitkan'}</span>
               </button>
@@ -861,7 +1011,7 @@ export default function CbtBuatPenilaianModal({
                 onClose()
               }
             }}
-            className="w-9 h-9 rounded-xl border border-slate-200 bg-white text-slate-400 hover:text-slate-700 hover:bg-slate-100 flex items-center justify-center transition-colors shrink-0 ml-1 shadow-2xs cursor-pointer"
+            className="w-9 h-9 rounded-xl border border-slate-300 bg-white text-slate-600 hover:text-[#1A1A2E] hover:bg-slate-100 flex items-center justify-center transition-colors shrink-0 ml-1 cursor-pointer"
             title="Tutup Wizard"
           >
             <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -880,17 +1030,17 @@ export default function CbtBuatPenilaianModal({
         {/* ============================================================ */}
         {step === 1 && (
           <div className="max-w-4xl mx-auto my-6 px-4 pb-12 animate-fade-in">
-            <div className="bg-white rounded-3xl p-6 sm:p-8 shadow-sm border border-slate-200/80 space-y-6">
-              <div className="border-b border-slate-100 pb-4 flex items-center justify-between">
+            <div className="bg-white rounded-2xl p-6 sm:p-8 border border-slate-200 space-y-6">
+              <div className="border-b border-slate-200 pb-4 flex items-center justify-between">
                 <div>
-                  <span className="text-[11px] font-bold text-indigo-600 uppercase tracking-wider">
+                  <span className="text-[11px] font-bold text-[#0F3460] uppercase tracking-wider">
                     FASE 1: IDENTITAS & ATURAN PENILAIAN
                   </span>
-                  <h2 className="text-base md:text-lg font-bold text-slate-800 mt-0.5">
+                  <h2 className="text-base md:text-lg font-bold text-[#1A1A2E] mt-0.5">
                     {formData.id ? 'Edit Informasi Penilaian' : 'Buat Penilaian Baru'}
                   </h2>
                 </div>
-                <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-100">
+                <span className="text-xs font-extrabold px-3 py-1 rounded-full bg-[#1A1A2E] text-white">
                   Langkah 1 dari 3
                 </span>
               </div>
@@ -912,7 +1062,7 @@ export default function CbtBuatPenilaianModal({
                     value={formData.judul}
                     onChange={(e) => setFormData(prev => ({ ...prev, judul: e.target.value }))}
                     placeholder="Contoh: Asesmen Sumatif Bab 1: Bilangan Bulat"
-                    className="w-full text-xs px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 font-bold text-slate-800"
+                    className="w-full text-xs px-3.5 py-2.5 bg-[#F9F7F7] border border-slate-200 rounded-xl focus:outline-none focus:border-[#1A1A2E] focus:bg-white font-bold text-[#1A1A2E]"
                   />
                 </div>
 
@@ -923,7 +1073,7 @@ export default function CbtBuatPenilaianModal({
                   <select
                     value={formData.mapel}
                     onChange={(e) => setFormData(prev => ({ ...prev, mapel: e.target.value }))}
-                    className="w-full text-xs px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 font-semibold text-slate-700"
+                    className="w-full text-xs px-3.5 py-2.5 bg-[#F9F7F7] border border-slate-200 rounded-xl focus:outline-none focus:border-[#1A1A2E] focus:bg-white font-semibold text-slate-800"
                   >
                     <option value="Matematika">Matematika</option>
                     <option value="Bahasa Indonesia">Bahasa Indonesia</option>
@@ -950,7 +1100,7 @@ export default function CbtBuatPenilaianModal({
                   <select
                     value={formData.kategori}
                     onChange={(e) => setFormData(prev => ({ ...prev, kategori: e.target.value }))}
-                    className="w-full text-xs px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 font-semibold text-slate-700"
+                    className="w-full text-xs px-3.5 py-2.5 bg-[#F9F7F7] border border-slate-200 rounded-xl focus:outline-none focus:border-[#1A1A2E] focus:bg-white font-semibold text-slate-800"
                   >
                     <option value="formatif">Formatif (Ulangan Harian / Kuis)</option>
                     <option value="sumatif_materi">Sumatif Lingkup Materi (TP/Bab)</option>
@@ -969,12 +1119,12 @@ export default function CbtBuatPenilaianModal({
                       Target Kelas / Rombel:
                     </label>
                     {activeTahunAjaran && (
-                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 border border-indigo-100">
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-[#0F3460] text-white">
                         T.A. {activeTahunAjaran.nama}
                       </span>
                     )}
                   </div>
-                  <span className="text-[10px] text-slate-400">
+                  <span className="text-[10px] text-slate-500">
                     Pilih satu atau lebih rombel peserta
                   </span>
                 </div>
@@ -988,10 +1138,10 @@ export default function CbtBuatPenilaianModal({
                         key={cls}
                         type="button"
                         onClick={() => handleToggleKelas(cls)}
-                        className={`py-1.5 px-4 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                        className={`py-1.5 px-4 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
                           selected
-                            ? 'bg-indigo-600 text-white shadow-xs scale-[1.02]'
-                            : 'bg-slate-50 text-slate-600 hover:bg-slate-100 border border-slate-200'
+                            ? 'bg-[#1A1A2E] text-white'
+                            : 'bg-white text-slate-700 hover:bg-slate-100 border border-slate-200'
                         }`}
                       >
                         {cls.toLowerCase().startsWith('kelas') ? cls : `Kelas ${cls}`}
@@ -999,7 +1149,7 @@ export default function CbtBuatPenilaianModal({
                     )
                   })}
                 </div>
-                <p className="text-[10px] text-slate-400 mt-1">
+                <p className="text-[10px] text-slate-500 mt-1">
                   Catatan: Guru hanya menentukan rombel target belajar. Penempatan ruang fisik diatur terpisah oleh Admin.
                 </p>
               </div>
@@ -1015,7 +1165,7 @@ export default function CbtBuatPenilaianModal({
                     required
                     value={formData.tanggal}
                     onChange={(e) => setFormData(prev => ({ ...prev, tanggal: e.target.value }))}
-                    className="w-full text-xs px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 font-semibold text-slate-700"
+                    className="w-full text-xs px-3 py-2 bg-[#F9F7F7] border border-slate-200 rounded-xl focus:outline-none focus:border-[#1A1A2E] focus:bg-white font-semibold text-slate-800"
                   />
                 </div>
 
@@ -1028,7 +1178,7 @@ export default function CbtBuatPenilaianModal({
                     required
                     value={formData.jam_buka}
                     onChange={(e) => setFormData(prev => ({ ...prev, jam_buka: e.target.value }))}
-                    className="w-full text-xs px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 font-semibold text-slate-700"
+                    className="w-full text-xs px-3 py-2 bg-[#F9F7F7] border border-slate-200 rounded-xl focus:outline-none focus:border-[#1A1A2E] focus:bg-white font-semibold text-slate-800"
                   />
                 </div>
 
@@ -1041,7 +1191,7 @@ export default function CbtBuatPenilaianModal({
                     required
                     value={formData.jam_tutup}
                     onChange={(e) => setFormData(prev => ({ ...prev, jam_tutup: e.target.value }))}
-                    className="w-full text-xs px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 font-semibold text-slate-700"
+                    className="w-full text-xs px-3 py-2 bg-[#F9F7F7] border border-slate-200 rounded-xl focus:outline-none focus:border-[#1A1A2E] focus:bg-white font-semibold text-slate-800"
                   />
                 </div>
               </div>
@@ -1058,7 +1208,7 @@ export default function CbtBuatPenilaianModal({
                     required
                     value={formData.durasi_menit}
                     onChange={(e) => setFormData(prev => ({ ...prev, durasi_menit: e.target.value }))}
-                    className="w-full text-xs px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 font-semibold text-slate-700"
+                    className="w-full text-xs px-3 py-2 bg-[#F9F7F7] border border-slate-200 rounded-xl focus:outline-none focus:border-[#1A1A2E] focus:bg-white font-semibold text-slate-800"
                   />
                 </div>
 
@@ -1074,18 +1224,18 @@ export default function CbtBuatPenilaianModal({
                     required
                     value={formData.kkm}
                     onChange={(e) => setFormData(prev => ({ ...prev, kkm: e.target.value }))}
-                    className="w-full text-xs px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 font-semibold text-slate-700"
+                    className="w-full text-xs px-3 py-2 bg-[#F9F7F7] border border-slate-200 rounded-xl focus:outline-none focus:border-[#1A1A2E] focus:bg-white font-semibold text-slate-800"
                   />
                 </div>
               </div>
 
               {/* 4. Instruksi Penilaian (Kop Sekolah & Petunjuk Bernomor) */}
-              <div className="border border-slate-200/80 rounded-2xl p-4 bg-slate-50/50 space-y-3">
+              <div className="border border-slate-200 rounded-2xl p-4 bg-[#F9F7F7] space-y-3">
                 <div className="flex items-center justify-between">
-                  <label className="block text-xs font-bold text-slate-800">
+                  <label className="block text-xs font-bold text-[#1A1A2E]">
                     Instruksi & Petunjuk Ujian (Tampil ke Siswa):
                   </label>
-                  <span className="text-[10px] text-indigo-600 font-bold">
+                  <span className="text-[10px] text-[#0F3460] font-bold">
                     Format Kop Resmi Sekolah
                   </span>
                 </div>
@@ -1093,9 +1243,9 @@ export default function CbtBuatPenilaianModal({
                 {/* Preview Kop Sekolah Mini */}
                 <div className="bg-white p-3.5 rounded-xl border border-slate-200 text-center space-y-0.5 text-xs text-slate-800">
                   <div className="font-bold tracking-wide uppercase text-[11px] text-slate-500">YAYASAN BUDI MULIA JAKARTA</div>
-                  <div className="font-extrabold text-sm text-indigo-900 uppercase">SMP BUDI MULIA</div>
+                  <div className="font-extrabold text-sm text-[#1A1A2E] uppercase">SMP BUDI MULIA</div>
                   <div className="font-bold text-[11px] text-slate-700 uppercase">{formData.judul || 'PENILAIAN DIGITAL'}</div>
-                  <div className="text-[10px] text-slate-400 pt-1 border-t border-slate-100 flex justify-center gap-4">
+                  <div className="text-[10px] text-slate-500 pt-1 border-t border-slate-200 flex justify-center gap-4 flex-wrap">
                     <span>Mapel: <strong>{formData.mapel}</strong></span>
                     <span>Guru: <strong>{guruNama}</strong></span>
                     <span>Kelas: <strong>{formData.kelas_ids.join(', ')}</strong></span>
@@ -1110,23 +1260,55 @@ export default function CbtBuatPenilaianModal({
                     rows={4}
                     value={formData.instruksi}
                     onChange={(e) => setFormData(prev => ({ ...prev, instruksi: e.target.value }))}
-                    className="w-full text-xs p-3 bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 text-slate-700 leading-relaxed font-sans"
+                    className="w-full text-xs p-3 bg-white border border-slate-200 rounded-xl focus:outline-none focus:border-[#1A1A2E] text-slate-700 leading-relaxed font-sans"
                   />
                 </div>
+              </div>
+
+              {/* Token Ruang (opsional) */}
+              <div className="p-3.5 bg-[#F9F7F7] rounded-xl border border-slate-200 flex flex-wrap items-center gap-3">
+                <label className="flex items-start gap-2.5 cursor-pointer flex-1 min-w-[200px]">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(formData.token_wajib)}
+                    onChange={(e) => setFormData(prev => ({
+                      ...prev,
+                      token_wajib: e.target.checked,
+                      token_ruang: e.target.checked ? (prev.token_ruang || generateRoomToken()) : prev.token_ruang
+                    }))}
+                    className="mt-0.5 w-4 h-4 rounded accent-[#1A1A2E]"
+                  />
+                  <div>
+                    <span className="text-xs font-bold text-[#1A1A2E] block">Wajib Token Ruang</span>
+                    <span className="text-[10px] text-slate-500 leading-tight block">Siswa harus memasukkan token ruang sebelum memulai ujian.</span>
+                  </div>
+                </label>
+                {formData.token_wajib && (
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono text-sm font-black tracking-[0.25em] px-3 py-1.5 rounded-lg bg-[#1A1A2E] text-[#7AE582]">{formData.token_ruang}</span>
+                    <button
+                      type="button"
+                      onClick={() => setFormData(prev => ({ ...prev, token_ruang: generateRoomToken() }))}
+                      className="text-[11px] font-bold px-3 py-1.5 rounded-lg bg-white border border-slate-300 text-[#1A1A2E] hover:bg-slate-100 cursor-pointer"
+                    >
+                      Acak Ulang
+                    </button>
+                  </div>
+                )}
               </div>
 
               {/* 5. Saklar Anti-Curang & Skema Penskoran */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {/* Anti-Curang */}
-                <label className="p-3 bg-slate-50 rounded-xl border border-slate-200 flex items-start gap-2.5 cursor-pointer hover:bg-slate-100/60 transition-colors">
+                <label className="p-3.5 bg-[#F9F7F7] rounded-xl border border-slate-200 flex items-start gap-2.5 cursor-pointer hover:bg-slate-100 transition-colors">
                   <input
                     type="checkbox"
                     checked={formData.anti_curang}
                     onChange={(e) => setFormData(prev => ({ ...prev, anti_curang: e.target.checked }))}
-                    className="mt-0.5 w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500"
+                    className="mt-0.5 w-4 h-4 rounded accent-[#1A1A2E]"
                   />
                   <div>
-                    <span className="text-xs font-bold text-slate-800 block">
+                    <span className="text-xs font-bold text-[#1A1A2E] block">
                       Aktifkan Fitur Anti-Curang
                     </span>
                     <span className="text-[10px] text-slate-500 leading-tight block">
@@ -1136,14 +1318,14 @@ export default function CbtBuatPenilaianModal({
                 </label>
 
                 {/* Penskoran PG Kompleks */}
-                <div className="p-3 bg-slate-50 rounded-xl border border-slate-200">
-                  <label className="block text-xs font-bold text-slate-800 mb-1">
+                <div className="p-3.5 bg-[#F9F7F7] rounded-xl border border-slate-200">
+                  <label className="block text-xs font-bold text-[#1A1A2E] mb-1">
                     Skema Nilai PG Kompleks:
                   </label>
                   <select
                     value={formData.skema_pg_kompleks}
                     onChange={(e) => setFormData(prev => ({ ...prev, skema_pg_kompleks: e.target.value }))}
-                    className="w-full text-xs px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg focus:outline-none text-slate-700 font-semibold"
+                    className="w-full text-xs px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-[#1A1A2E] text-slate-800 font-semibold"
                   >
                     <option value="parsial">Parsial (Nilai proporsional benar)</option>
                     <option value="all_or_nothing">All-or-Nothing (Wajib semua benar)</option>
@@ -1153,53 +1335,53 @@ export default function CbtBuatPenilaianModal({
 
               {/* 6. Opsi Tambahan: Acak Soal, Acak Opsi, Tampilkan Nilai/Kunci */}
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1 text-xs">
-                <label className="flex items-center gap-2 p-2 rounded-lg bg-slate-50 border border-slate-200 cursor-pointer">
+                <label className="flex items-center gap-2 p-2.5 rounded-xl bg-[#F9F7F7] border border-slate-200 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={formData.acak_soal}
                     onChange={(e) => setFormData(prev => ({ ...prev, acak_soal: e.target.checked }))}
-                    className="w-3.5 h-3.5 text-indigo-600 rounded"
+                    className="w-3.5 h-3.5 accent-[#1A1A2E] rounded"
                   />
-                  <span className="text-[11px] text-slate-700 font-medium">Acak Soal</span>
+                  <span className="text-[11px] text-slate-700 font-semibold">Acak Soal</span>
                 </label>
 
-                <label className="flex items-center gap-2 p-2 rounded-lg bg-slate-50 border border-slate-200 cursor-pointer">
+                <label className="flex items-center gap-2 p-2.5 rounded-xl bg-[#F9F7F7] border border-slate-200 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={formData.acak_opsi}
                     onChange={(e) => setFormData(prev => ({ ...prev, acak_opsi: e.target.checked }))}
-                    className="w-3.5 h-3.5 text-indigo-600 rounded"
+                    className="w-3.5 h-3.5 accent-[#1A1A2E] rounded"
                   />
-                  <span className="text-[11px] text-slate-700 font-medium">Acak Pilihan</span>
+                  <span className="text-[11px] text-slate-700 font-semibold">Acak Pilihan</span>
                 </label>
 
-                <label className="flex items-center gap-2 p-2 rounded-lg bg-slate-50 border border-slate-200 cursor-pointer">
+                <label className="flex items-center gap-2 p-2.5 rounded-xl bg-[#F9F7F7] border border-slate-200 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={formData.tampilkan_kunci}
                     onChange={(e) => setFormData(prev => ({ ...prev, tampilkan_kunci: e.target.checked }))}
-                    className="w-3.5 h-3.5 text-indigo-600 rounded"
+                    className="w-3.5 h-3.5 accent-[#1A1A2E] rounded"
                   />
-                  <span className="text-[11px] text-slate-700 font-medium">Rilis Kunci</span>
+                  <span className="text-[11px] text-slate-700 font-semibold">Rilis Kunci</span>
                 </label>
 
-                <label className="flex items-center gap-2 p-2 rounded-lg bg-slate-50 border border-slate-200 cursor-pointer">
+                <label className="flex items-center gap-2 p-2.5 rounded-xl bg-[#F9F7F7] border border-slate-200 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={formData.tampilkan_nilai === 'instan'}
                     onChange={(e) => setFormData(prev => ({ ...prev, tampilkan_nilai: e.target.checked ? 'instan' : 'manual' }))}
-                    className="w-3.5 h-3.5 text-indigo-600 rounded"
+                    className="w-3.5 h-3.5 accent-[#1A1A2E] rounded"
                   />
-                  <span className="text-[11px] text-slate-700 font-medium">Nilai Instan</span>
+                  <span className="text-[11px] text-slate-700 font-semibold">Nilai Instan</span>
                 </label>
               </div>
 
                 {/* Footer Tombol Aksi Step 1 */}
-                <div className="pt-6 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-3">
+                <div className="pt-6 border-t border-slate-200 flex flex-col sm:flex-row items-center justify-between gap-3">
                   <button
                     type="button"
                     onClick={onClose}
-                    className="w-full sm:w-auto px-4 py-2.5 rounded-xl text-xs font-semibold text-slate-500 hover:text-slate-700 hover:bg-slate-100 transition-colors"
+                    className="w-full sm:w-auto px-4 py-2.5 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
                   >
                     Batal
                   </button>
@@ -1215,7 +1397,7 @@ export default function CbtBuatPenilaianModal({
                           const currentStatus = initialData?.status || formData.status || 'draft'
                           handlePersistAssessment(currentStatus, null, { skipQuestionsUpdate: !questionsDirty })
                         }}
-                        className="w-full sm:w-auto px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] text-white rounded-xl text-xs font-bold transition-all shadow-xs flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                        className="w-full sm:w-auto px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] text-white rounded-xl text-xs font-bold transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
                       >
                         <svg className="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4" />
@@ -1233,7 +1415,7 @@ export default function CbtBuatPenilaianModal({
                           if (!validateFormInfo()) return
                           handlePersistAssessment('mendatang', null, { skipQuestionsUpdate: !questionsDirty })
                         }}
-                        className="w-full sm:w-auto px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 active:scale-[0.98] text-white rounded-xl text-xs font-bold transition-all shadow-xs flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                        className="w-full sm:w-auto px-5 py-2.5 bg-[#0F3460] hover:bg-[#1A1A2E] active:scale-[0.98] text-white rounded-xl text-xs font-bold transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
                       >
                         <svg className="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7" />
@@ -1245,7 +1427,7 @@ export default function CbtBuatPenilaianModal({
                     <button
                       type="button"
                       onClick={handleNextToQuestions}
-                      className="w-full sm:w-auto px-6 py-2.5 bg-slate-800 hover:bg-slate-900 active:scale-[0.98] text-white rounded-xl text-xs font-bold transition-all shadow-xs flex items-center justify-center gap-2 cursor-pointer"
+                      className="w-full sm:w-auto px-6 py-2.5 bg-[#1A1A2E] hover:bg-[#0F3460] active:scale-[0.98] text-white rounded-xl text-xs font-bold transition-colors flex items-center justify-center gap-2 cursor-pointer"
                     >
                       <span>Lanjut ke Fase 2: Metode Input Soal →</span>
                     </button>
@@ -1261,41 +1443,43 @@ export default function CbtBuatPenilaianModal({
         {/* ============================================================ */}
         {step === 2 && (
           <div className="max-w-4xl mx-auto my-6 px-4 pb-12 animate-fade-in">
-            <div className="bg-white rounded-3xl p-6 sm:p-8 shadow-sm border border-slate-200/80 space-y-6">
-              <div className="border-b border-slate-100 pb-4 flex items-center justify-between">
+            <div className="bg-white rounded-2xl p-6 sm:p-8 border border-slate-200 space-y-6">
+              <div className="border-b border-slate-200 pb-4 flex items-center justify-between">
                 <div>
-                  <span className="text-[11px] font-bold text-indigo-600 uppercase tracking-wider">
+                  <span className="text-[11px] font-bold text-[#0F3460] uppercase tracking-wider">
                     FASE 2: METODE INPUT SOAL
                   </span>
-                  <h2 className="text-base md:text-lg font-bold text-slate-800 mt-0.5">
+                  <h2 className="text-base md:text-lg font-bold text-[#1A1A2E] mt-0.5">
                     Pilih Cara Memasukkan Naskah Soal
                   </h2>
                 </div>
-                <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-100">
+                <span className="text-xs font-extrabold px-3 py-1 rounded-full bg-[#1A1A2E] text-white">
                   Langkah 2 dari 3
                 </span>
               </div>
 
               {/* Status Soal Tersimpan jika mode edit draft */}
               {questions && questions.length > 0 && (
-                <div className="p-4 bg-indigo-50/80 border border-indigo-200/80 rounded-2xl flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-indigo-900">
+                <div className="p-4 bg-white border-2 border-[#1A1A2E] rounded-2xl flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-800">
                   <div className="flex items-center gap-2.5">
-                    <span className="w-7 h-7 rounded-xl bg-indigo-600 text-white font-bold text-xs flex items-center justify-center shrink-0 shadow-2xs">
+                    <span className="w-8 h-8 rounded-xl bg-[#7AE582] text-[#0f172a] font-black text-xs flex items-center justify-center shrink-0">
                       {questions.length}
                     </span>
                     <div>
-                      <span className="font-bold block">
+                      <span className="font-bold text-[#1A1A2E] block">
                         Tersimpan {questions.length} Butir Soal
                       </span>
-                      <span className="text-[11px] text-indigo-700">
-                        Naskah soal sudah ada di draf penilaian ini dan siap diedit.
+                      <span className="text-[11px] text-slate-500">
+                        {hasActiveParticipants
+                          ? 'Ujian sudah dikerjakan siswa. Gunakan Editor Soal untuk mengubah teks/opsi/kunci/bobot secara in-place.'
+                          : 'Naskah soal sudah ada di draf penilaian ini dan siap diedit.'}
                       </span>
                     </div>
                   </div>
                   <button
                     type="button"
                     onClick={() => setStep(3)}
-                    className="w-full sm:w-auto px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl text-xs shrink-0 shadow-xs transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
+                    className="w-full sm:w-auto px-4 py-2 bg-[#1A1A2E] hover:bg-[#0F3460] text-white font-bold rounded-xl text-xs shrink-0 transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
                   >
                     <span>Buka Editor Soal →</span>
                   </button>
@@ -1304,14 +1488,14 @@ export default function CbtBuatPenilaianModal({
 
               <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
                 {/* OPSI A: UPLOAD TEMPLATE DOCX */}
-                <div className="p-5 md:p-6 rounded-2xl border-2 border-indigo-200 bg-indigo-50/40 hover:bg-indigo-50/70 transition-all space-y-4 flex flex-col justify-between shadow-2xs">
+                <div className="p-5 md:p-6 rounded-2xl border border-slate-200 bg-white hover:border-[#1A1A2E] transition-colors space-y-4 flex flex-col justify-between">
                   <div className="space-y-2.5">
-                    <div className="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-xs">
+                    <div className="w-10 h-10 rounded-xl bg-[#0F3460] text-white flex items-center justify-center">
                       <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
                       </svg>
                     </div>
-                    <h3 className="text-sm font-bold text-slate-800">
+                    <h3 className="text-sm font-bold text-[#1A1A2E]">
                       A. Upload Template (.docx)
                     </h3>
                     <p className="text-xs text-slate-500 leading-relaxed">
@@ -1323,15 +1507,15 @@ export default function CbtBuatPenilaianModal({
                     <button
                       type="button"
                       onClick={downloadSampleDocxTemplate}
-                      className="w-full py-2.5 px-3 bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 rounded-xl text-xs font-bold transition-colors flex items-center justify-center gap-1.5 shadow-2xs"
+                      className="w-full py-2.5 px-3 bg-white hover:bg-slate-100 border border-slate-300 text-[#1A1A2E] rounded-xl text-xs font-bold transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
                     >
-                      <svg className="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <svg className="w-4 h-4 text-slate-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
                       </svg>
                       <span>Unduh Format Template (.docx)</span>
                     </button>
 
-                    <label className="w-full py-2.5 px-3 bg-indigo-600 hover:bg-indigo-700 active:scale-[0.98] text-white rounded-xl text-xs font-bold transition-colors flex items-center justify-center gap-2 cursor-pointer shadow-xs text-center">
+                    <label className="w-full py-2.5 px-3 bg-[#0F3460] hover:bg-[#1A1A2E] active:scale-[0.98] text-white rounded-xl text-xs font-bold transition-colors flex items-center justify-center gap-2 cursor-pointer text-center">
                       {docxLoading ? (
                         <span>Memproses Dokumen...</span>
                       ) : (
@@ -1353,21 +1537,21 @@ export default function CbtBuatPenilaianModal({
                   </div>
 
                   {docxError && (
-                    <div className="p-2.5 bg-rose-50 border border-rose-200 rounded-xl text-rose-700 text-[11px]">
+                    <div className="p-2.5 bg-white border-2 border-rose-600 rounded-xl text-rose-700 text-[11px] font-medium">
                       {docxError}
                     </div>
                   )}
                 </div>
 
                 {/* OPSI B: TAMBAH SOAL MANUAL / EDITOR SOAL */}
-                <div className="p-5 md:p-6 rounded-2xl border-2 border-slate-200 bg-white hover:border-indigo-300 transition-all space-y-4 flex flex-col justify-between shadow-2xs">
+                <div className="p-5 md:p-6 rounded-2xl border border-slate-200 bg-white hover:border-[#1A1A2E] transition-colors space-y-4 flex flex-col justify-between">
                   <div className="space-y-2.5">
-                    <div className="w-10 h-10 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center shadow-xs">
+                    <div className="w-10 h-10 rounded-xl bg-[#1A1A2E] text-white flex items-center justify-center">
                       <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
                       </svg>
                     </div>
-                    <h3 className="text-sm font-bold text-slate-800">
+                    <h3 className="text-sm font-bold text-[#1A1A2E]">
                       B. {questions && questions.length > 0 ? 'Buka Editor Soal' : 'Tambah Soal Manual'}
                     </h3>
                     <p className="text-xs text-slate-500 leading-relaxed">
@@ -1383,34 +1567,36 @@ export default function CbtBuatPenilaianModal({
                         <button
                           type="button"
                           onClick={() => setStep(3)}
-                          className="w-full py-2.5 px-3 bg-indigo-600 hover:bg-indigo-700 active:scale-[0.98] text-white rounded-xl text-xs font-bold transition-colors flex items-center justify-center gap-2 shadow-xs cursor-pointer"
+                          className="w-full py-2.5 px-3 bg-[#1A1A2E] hover:bg-[#0F3460] active:scale-[0.98] text-white rounded-xl text-xs font-bold transition-colors flex items-center justify-center gap-2 cursor-pointer"
                         >
                           <span>Lanjut ke Editor ({questions.length} Soal) →</span>
                         </button>
-                        <button
-                          type="button"
-                          onClick={async () => {
-                            const confirmed = await requestConfirm({
-                              title: 'Mulai Ulang Soal Kosong?',
-                              message: 'Seluruh butir soal yang saat ini ada di draf akan diganti dengan 1 butir soal kosong baru.',
-                              confirmLabel: 'Ya, Mulai Ulang',
-                              confirmColor: 'amber',
-                              icon: 'warning',
-                            })
-                            if (confirmed) {
-                              handleStartManual()
-                            }
-                          }}
-                          className="w-full py-1.5 px-3 text-[11px] font-semibold text-slate-400 hover:text-rose-600 transition-colors cursor-pointer"
-                        >
-                          Mulai Ulang dari Soal Kosong
-                        </button>
+                        {!hasActiveParticipants && (
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              const confirmed = await requestConfirm({
+                                title: 'Mulai Ulang Soal Kosong?',
+                                message: 'Seluruh butir soal yang saat ini ada di draf akan diganti dengan 1 butir soal kosong baru.',
+                                confirmLabel: 'Ya, Mulai Ulang',
+                                confirmColor: 'amber',
+                                icon: 'warning',
+                              })
+                              if (confirmed) {
+                                handleStartManual()
+                              }
+                            }}
+                            className="w-full py-1.5 px-3 text-[11px] font-semibold text-slate-500 hover:text-rose-600 transition-colors cursor-pointer"
+                          >
+                            Mulai Ulang dari Soal Kosong
+                          </button>
+                        )}
                       </>
                     ) : (
                       <button
                         type="button"
                         onClick={handleStartManual}
-                        className="w-full py-2.5 px-3 bg-slate-800 hover:bg-slate-900 active:scale-[0.98] text-white rounded-xl text-xs font-bold transition-colors flex items-center justify-center gap-2 shadow-xs cursor-pointer"
+                        className="w-full py-2.5 px-3 bg-[#1A1A2E] hover:bg-[#0F3460] active:scale-[0.98] text-white rounded-xl text-xs font-bold transition-colors flex items-center justify-center gap-2 cursor-pointer"
                       >
                         <span>Mulai Ketik Soal Manual →</span>
                       </button>
@@ -1419,14 +1605,14 @@ export default function CbtBuatPenilaianModal({
                 </div>
 
                 {/* OPSI C: PILIH DARI BANK SOAL */}
-                <div className="p-5 md:p-6 rounded-2xl border-2 border-emerald-200 bg-emerald-50/40 hover:bg-emerald-50/70 transition-all space-y-4 flex flex-col justify-between shadow-2xs">
+                <div className="p-5 md:p-6 rounded-2xl border border-slate-200 bg-white hover:border-emerald-600 transition-colors space-y-4 flex flex-col justify-between">
                   <div className="space-y-2.5">
-                    <div className="w-10 h-10 rounded-xl bg-emerald-600 text-white flex items-center justify-center shadow-xs">
+                    <div className="w-10 h-10 rounded-xl bg-emerald-600 text-white flex items-center justify-center">
                       <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8 14v3m4-3v3m4-3v3M3 21h18M3 10h18M3 7l9-4 9 4M4 10h16v11H4V10z" />
                       </svg>
                     </div>
-                    <h3 className="text-sm font-bold text-slate-800">
+                    <h3 className="text-sm font-bold text-[#1A1A2E]">
                       C. Pilih dari Bank Soal
                     </h3>
                     <p className="text-xs text-slate-500 leading-relaxed">
@@ -1437,8 +1623,14 @@ export default function CbtBuatPenilaianModal({
                   <div className="pt-2">
                     <button
                       type="button"
-                      onClick={() => setBankSoalModalOpen(true)}
-                      className="w-full py-2.5 px-3 bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] text-white rounded-xl text-xs font-bold transition-colors flex items-center justify-center gap-2 shadow-xs cursor-pointer"
+                      onClick={() => {
+                        if (hasActiveParticipants) {
+                          showToast('Ujian sudah dikerjakan siswa: tidak boleh menambah atau mengganti soal dari Bank Soal.', 'error')
+                          return
+                        }
+                        setBankSoalModalOpen(true)
+                      }}
+                      className="w-full py-2.5 px-3 bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] text-white rounded-xl text-xs font-bold transition-colors flex items-center justify-center gap-2 cursor-pointer"
                     >
                       <svg className="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
@@ -1450,11 +1642,11 @@ export default function CbtBuatPenilaianModal({
               </div>
 
               {/* Pinned Footer Step 2 */}
-              <div className="pt-6 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-3">
+              <div className="pt-6 border-t border-slate-200 flex flex-col sm:flex-row items-center justify-between gap-3">
                 <button
                   type="button"
                   onClick={() => setStep(1)}
-                  className="w-full sm:w-auto px-4 py-2.5 text-xs font-semibold text-slate-600 hover:text-slate-900 transition-colors flex items-center justify-center sm:justify-start gap-1.5 cursor-pointer"
+                  className="w-full sm:w-auto px-4 py-2.5 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-700 hover:bg-slate-100 transition-colors flex items-center justify-center sm:justify-start gap-1.5 cursor-pointer"
                 >
                   <span>← Kembali ke Form Informasi</span>
                 </button>
@@ -1473,7 +1665,7 @@ export default function CbtBuatPenilaianModal({
                         const currentStatus = initialData?.status || formData.status || 'draft'
                         handlePersistAssessment(currentStatus, null, { skipQuestionsUpdate: !questionsDirty })
                       }}
-                      className="w-full sm:w-auto px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] text-white rounded-xl text-xs font-bold transition-all shadow-xs flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                      className="w-full sm:w-auto px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] text-white rounded-xl text-xs font-bold transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
                     >
                       <svg className="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4" />
@@ -1486,7 +1678,7 @@ export default function CbtBuatPenilaianModal({
                     <button
                       type="button"
                       onClick={() => setStep(3)}
-                      className="w-full sm:w-auto px-6 py-2.5 bg-indigo-600 hover:bg-indigo-700 active:scale-[0.98] text-white rounded-xl text-xs font-bold transition-all shadow-sm flex items-center justify-center gap-2 cursor-pointer"
+                      className="w-full sm:w-auto px-6 py-2.5 bg-[#1A1A2E] hover:bg-[#0F3460] active:scale-[0.98] text-white rounded-xl text-xs font-bold transition-colors flex items-center justify-center gap-2 cursor-pointer"
                     >
                       <span>Lanjut ke Fase 3: Editor Soal ({questions.length} Soal) →</span>
                     </button>
@@ -1506,6 +1698,7 @@ export default function CbtBuatPenilaianModal({
               isEmbedded={true}
               sesiInfo={formData}
               questions={questions}
+              hasActiveParticipants={hasActiveParticipants}
               onUpdateQuestions={(updatedQ) => {
                 setQuestionsDirty(true)
                 setQuestions(updatedQ)
@@ -1514,7 +1707,13 @@ export default function CbtBuatPenilaianModal({
               onPublish={(updatedQ) => handlePersistAssessment('mendatang', updatedQ)}
               onBackToInfo={() => setStep(1)}
               onBackToMenuInput={() => setStep(2)}
-              onOpenBankSoalPicker={() => setBankSoalModalOpen(true)}
+              onOpenBankSoalPicker={() => {
+                if (hasActiveParticipants) {
+                  showToast('Ujian sudah dikerjakan siswa: tidak boleh menambah atau mengganti soal dari Bank Soal.', 'error')
+                  return
+                }
+                setBankSoalModalOpen(true)
+              }}
               previewModalOpen={previewModalOpen}
               setPreviewModalOpen={setPreviewModalOpen}
               saving={saving}

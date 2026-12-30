@@ -1951,10 +1951,11 @@ export default function NilaiGuruSection({ session, activeTa }) {
         if (upsertErr) throw upsertErr
       }
 
-      await logActivity(supabase, {
-        guru_id: session.id,
+      await logActivity({
+        userId: session?.id || null,
+        userRole: session?.nama_guru ? `Guru (${session.nama_guru})` : 'Guru',
         action: 'TARIK_NILAI_CBT',
-        detail: `Menarik ${rowsToUpsert.length} nilai dari CBT ke TP ${targetKomponen?.nama || ''} kelas ${activeTabKelas}`
+        details: `Menarik ${rowsToUpsert.length} nilai dari CBT ke TP ${targetKomponen?.nama || ''} kelas ${activeTabKelas}`
       })
 
       await fetchNilai()

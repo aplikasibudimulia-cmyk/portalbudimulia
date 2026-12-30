@@ -171,6 +171,79 @@ export default function SiswaCbtPembahasanModal({
   const isUraian = currentItem?.tipe_soal === 'uraian' || currentItem?.tipe_soal === 'essay'
   const isMenjodohkan = currentItem?.tipe_soal === 'menjodohkan'
 
+  // Parser array kunci/jawaban untuk PG Kompleks (JSON array atau comma-separated)
+  const parseMultiKeys = (raw) => {
+    if (raw === null || raw === undefined || raw === '') return []
+    if (Array.isArray(raw)) {
+      return raw.map(v => String(v || '').trim().toUpperCase()).filter(Boolean)
+    }
+    const str = String(raw).trim()
+    if (!str) return []
+    if (str.startsWith('[')) {
+      try {
+        const parsed = JSON.parse(str)
+        if (Array.isArray(parsed)) {
+          return parsed.map(v => String(v || '').trim().toUpperCase()).filter(Boolean)
+        }
+      } catch (_) {}
+    }
+    return str.split(',').map(v => v.trim().toUpperCase()).filter(Boolean)
+  }
+
+  // Parser pasangan key-value untuk Benar/Salah multi-pernyataan & Menjodohkan
+  // Mendukung: JSON object {"A":"Benar"}, array [{left,right}] / [["A","1"]], atau string "A=Benar, B=Salah"
+  const parsePairMap = (raw) => {
+    if (raw === null || raw === undefined || raw === '') return {}
+    if (typeof raw === 'object' && !Array.isArray(raw)) {
+      const out = {}
+      Object.entries(raw).forEach(([k, v]) => {
+        out[String(k).trim().toUpperCase()] = String(v ?? '').trim()
+      })
+      return out
+    }
+    if (Array.isArray(raw)) {
+      const out = {}
+      raw.forEach((entry, idx) => {
+        if (Array.isArray(entry) && entry.length >= 2) {
+          out[String(entry[0]).trim().toUpperCase()] = String(entry[1] ?? '').trim()
+        } else if (entry && typeof entry === 'object') {
+          const k = entry.key || entry.left || entry.premis || entry.id || String.fromCharCode(65 + idx)
+          const v = entry.value ?? entry.right ?? entry.respon ?? entry.jawaban ?? entry.answer ?? ''
+          out[String(k).trim().toUpperCase()] = String(v).trim()
+        }
+      })
+      return out
+    }
+    const str = String(raw).trim()
+    if (!str) return {}
+    if (str.startsWith('{') || str.startsWith('[')) {
+      try {
+        return parsePairMap(JSON.parse(str))
+      } catch (_) {}
+    }
+    if (str.includes('=')) {
+      const out = {}
+      str.split(',').forEach(part => {
+        const eqIdx = part.indexOf('=')
+        if (eqIdx > 0) {
+          const k = part.slice(0, eqIdx).trim().toUpperCase()
+          const v = part.slice(eqIdx + 1).trim()
+          if (k) out[k] = v
+        }
+      })
+      return out
+    }
+    return {}
+  }
+
+  const pgkStudentArr = isPGK ? parseMultiKeys(currentItem?.jawaban_siswa) : []
+  const pgkKeyArr = isPGK ? parseMultiKeys(currentItem?.kunci_jawaban) : []
+  const bsStudentMap = isBenarSalah ? parsePairMap(currentItem?.jawaban_siswa) : {}
+  const bsKeyMap = isBenarSalah ? parsePairMap(currentItem?.kunci_jawaban) : {}
+  const isMultiStatementBS = isBenarSalah && (parsedOptions.length > 0 || Object.keys(bsKeyMap).length > 0 || Object.keys(bsStudentMap).length > 0)
+  const matchStudentMap = isMenjodohkan ? parsePairMap(currentItem?.jawaban_siswa) : {}
+  const matchKeyMap = isMenjodohkan ? parsePairMap(currentItem?.kunci_jawaban) : {}
+
   return createPortal(
     <div className="fixed inset-0 z-[200] flex items-center justify-center p-0 md:p-4 bg-black/70">
       <div className="bg-white md:rounded-3xl w-full max-w-4xl h-[100dvh] md:h-[94vh] flex flex-col shadow-2xl border-0 md:border border-slate-200 overflow-hidden">
@@ -323,7 +396,7 @@ export default function SiswaCbtPembahasanModal({
                   </div>
 
                   {/* KONTEN TEKS PERTANYAAN (Besar, Jelas, & Math Rendered) */}
-                  <div className="bg-white rounded-2xl p-4 md:p-6 border border-slate-200/80 shadow-2xs">
+                  <div className="bg-white rounded-2xl p-4 md:p-6 border border-slate-200">
                     <div 
                       className="text-sm md:text-base text-slate-900 leading-relaxed font-normal"
                       dangerouslySetInnerHTML={{ __html: renderFormattedMath(currentItem.pertanyaan) }}
@@ -351,17 +424,17 @@ export default function SiswaCbtPembahasanModal({
                         let badgeClass = ''
 
                         if (isStudentPick && (isKeyAnswer || currentItem.is_correct === true)) {
-                          cardClass = 'bg-emerald-50/90 border-2 border-emerald-500 text-emerald-950 shadow-xs'
+                          cardClass = 'bg-white border-2 border-[#7AE582] text-slate-900'
                           badgeLabel = '✓ Jawaban Anda (Benar)'
-                          badgeClass = 'bg-emerald-600 text-white'
+                          badgeClass = 'bg-[#7AE582] text-[#0f172a]'
                         } else if (isStudentPick && !isKeyAnswer) {
-                          cardClass = 'bg-rose-50/90 border-2 border-rose-500 text-rose-950 shadow-xs'
+                          cardClass = 'bg-white border-2 border-rose-600 text-slate-900'
                           badgeLabel = '✗ Pilihan Anda (Salah)'
                           badgeClass = 'bg-rose-600 text-white'
                         } else if (!isStudentPick && isKeyAnswer) {
-                          cardClass = 'bg-emerald-50/50 border-2 border-emerald-400 border-dashed text-emerald-900'
+                          cardClass = 'bg-slate-50 border-2 border-[#7AE582] border-dashed text-slate-900'
                           badgeLabel = '✓ Kunci Jawaban Benar'
-                          badgeClass = 'bg-emerald-100 text-emerald-800'
+                          badgeClass = 'bg-[#7AE582] text-[#0f172a]'
                         }
 
                         return (
@@ -370,10 +443,10 @@ export default function SiswaCbtPembahasanModal({
                             className={`p-3.5 md:p-4 rounded-2xl border flex items-center justify-between gap-3 text-xs md:text-sm transition-all ${cardClass}`}
                           >
                             <div className="flex items-center gap-3 flex-1 min-w-0">
-                              <span className={`w-7 h-7 rounded-xl font-bold flex items-center justify-center text-xs shrink-0 transition-all ${
+                              <span className={`w-7 h-7 rounded-xl font-extrabold flex items-center justify-center text-xs shrink-0 transition-all ${
                                 isStudentPick 
-                                  ? (isKeyAnswer || currentItem.is_correct ? 'bg-emerald-600 text-white' : 'bg-rose-600 text-white')
-                                  : (isKeyAnswer ? 'bg-emerald-500 text-white' : 'bg-slate-100 text-slate-600')
+                                  ? (isKeyAnswer || currentItem.is_correct ? 'bg-[#7AE582] text-[#0f172a]' : 'bg-rose-600 text-white')
+                                  : (isKeyAnswer ? 'bg-[#7AE582] text-[#0f172a]' : 'bg-slate-100 text-slate-600')
                               }`}>
                                 {optKey}
                               </span>
@@ -384,7 +457,7 @@ export default function SiswaCbtPembahasanModal({
                             </div>
 
                             {badgeLabel && (
-                              <span className={`px-2.5 py-1 rounded-lg text-[10px] md:text-xs font-black shrink-0 ${badgeClass}`}>
+                              <span className={`px-2.5 py-1 rounded-lg text-[10px] md:text-xs font-extrabold shrink-0 ${badgeClass}`}>
                                 {badgeLabel}
                               </span>
                             )}
@@ -394,23 +467,290 @@ export default function SiswaCbtPembahasanModal({
                     </div>
                   )}
 
+                  {/* PILIHAN GANDA KOMPLEKS (MULTI-SELECT) */}
+                  {isPGK && (
+                    <div className="space-y-2.5">
+                      <div className="text-xs font-bold text-slate-700 flex items-center justify-between flex-wrap gap-2">
+                        <span>Pilihan Ganda Kompleks (Multi-Jawaban):</span>
+                        <div className="flex items-center gap-1.5 text-[11px]">
+                          <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 font-bold">
+                            Pilihan Anda: {pgkStudentArr.length > 0 ? pgkStudentArr.join(', ') : 'Tidak dijawab'}
+                          </span>
+                          {pgkKeyArr.length > 0 && (
+                            <span className="px-2 py-0.5 rounded-md bg-[#7AE582] text-[#0f172a] font-extrabold">
+                              Kunci: {pgkKeyArr.join(', ')}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      {parsedOptions.length > 0 ? (
+                        parsedOptions.map((opt, oIdx) => {
+                          const optKey = (opt.key || String.fromCharCode(65 + oIdx)).toUpperCase()
+                          const isStudentPick = pgkStudentArr.includes(optKey)
+                          const isKeyAnswer = pgkKeyArr.includes(optKey)
+
+                          let cardClass = 'bg-white border-slate-200 text-slate-700'
+                          let boxClass = 'bg-slate-100 text-slate-500 border-slate-300'
+                          let badgeLabel = null
+                          let badgeClass = ''
+
+                          if (isStudentPick && isKeyAnswer) {
+                            cardClass = 'bg-white border-2 border-[#7AE582] text-slate-900'
+                            boxClass = 'bg-[#7AE582] text-[#0f172a] border-[#7AE582]'
+                            badgeLabel = '✓ Benar Dipilih'
+                            badgeClass = 'bg-[#7AE582] text-[#0f172a]'
+                          } else if (isStudentPick && !isKeyAnswer) {
+                            cardClass = 'bg-white border-2 border-rose-600 text-slate-900'
+                            boxClass = 'bg-rose-600 text-white border-rose-600'
+                            badgeLabel = '✗ Pilihan Salah'
+                            badgeClass = 'bg-rose-600 text-white'
+                          } else if (!isStudentPick && isKeyAnswer) {
+                            cardClass = 'bg-slate-50 border-2 border-[#7AE582] border-dashed text-slate-900'
+                            boxClass = 'bg-white text-[#0f172a] border-[#7AE582]'
+                            badgeLabel = '✓ Kunci (Terlewat)'
+                            badgeClass = 'bg-[#7AE582] text-[#0f172a]'
+                          }
+
+                          return (
+                            <div
+                              key={optKey}
+                              className={`p-3.5 md:p-4 rounded-2xl border flex items-center justify-between gap-3 text-xs md:text-sm ${cardClass}`}
+                            >
+                              <div className="flex items-center gap-3 flex-1 min-w-0">
+                                <span className={`w-6 h-6 rounded-lg border-2 font-extrabold flex items-center justify-center text-xs shrink-0 ${boxClass}`}>
+                                  {isStudentPick ? '✓' : ''}
+                                </span>
+                                <span className="font-extrabold text-slate-700 shrink-0">{optKey}.</span>
+                                <div
+                                  className="leading-relaxed flex-1 break-words font-medium"
+                                  dangerouslySetInnerHTML={{ __html: renderFormattedMath(opt.text || opt.teks || opt) }}
+                                />
+                              </div>
+
+                              {badgeLabel && (
+                                <span className={`px-2.5 py-1 rounded-lg text-[10px] md:text-xs font-extrabold shrink-0 ${badgeClass}`}>
+                                  {badgeLabel}
+                                </span>
+                              )}
+                            </div>
+                          )
+                        })
+                      ) : (
+                        <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 text-xs text-slate-600">
+                          Jawaban Anda: <strong className="text-slate-900">{pgkStudentArr.join(', ') || '(Tidak dijawab)'}</strong>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {/* BENAR / SALAH (TUNGGAL MAUPUN PER-PERNYATAAN) */}
+                  {isBenarSalah && (
+                    <div className="space-y-3">
+                      <div className="text-xs font-bold text-slate-700 flex items-center justify-between">
+                        <span>Evaluasi Benar / Salah:</span>
+                        <span className="text-[11px] font-normal text-slate-400">Perbandingan jawaban Anda &amp; kunci</span>
+                      </div>
+
+                      {isMultiStatementBS ? (
+                        <div className="space-y-2.5">
+                          {(parsedOptions.length > 0
+                            ? parsedOptions
+                            : Array.from(new Set([...Object.keys(bsKeyMap), ...Object.keys(bsStudentMap)])).map(k => ({ key: k, text: `Pernyataan ${k}` }))
+                          ).map((opt, idx) => {
+                            const key = String(opt.key || String.fromCharCode(65 + idx)).trim().toUpperCase()
+                            const studentVal = bsStudentMap[key] || ''
+                            const keyVal = bsKeyMap[key] || ''
+                            const hasKey = keyVal !== ''
+                            const hasStudent = studentVal !== ''
+                            const isMatch = hasKey && hasStudent && studentVal.toUpperCase() === keyVal.toUpperCase()
+
+                            let cardBorder = 'border-slate-200 bg-white'
+                            let statusBadge = { text: 'Belum Dinilai', cls: 'bg-amber-500 text-slate-950' }
+                            if (hasKey && !hasStudent) {
+                              cardBorder = 'border-2 border-rose-600 bg-white'
+                              statusBadge = { text: 'Tidak Dijawab', cls: 'bg-rose-600 text-white' }
+                            } else if (hasKey && isMatch) {
+                              cardBorder = 'border-2 border-[#7AE582] bg-white'
+                              statusBadge = { text: '✓ Benar', cls: 'bg-[#7AE582] text-[#0f172a]' }
+                            } else if (hasKey && !isMatch) {
+                              cardBorder = 'border-2 border-rose-600 bg-white'
+                              statusBadge = { text: '✗ Salah', cls: 'bg-rose-600 text-white' }
+                            }
+
+                            return (
+                              <div key={key} className={`p-3.5 md:p-4 rounded-2xl border space-y-2.5 text-xs md:text-sm ${cardBorder}`}>
+                                <div className="flex items-start justify-between gap-3">
+                                  <div className="flex items-start gap-2.5 flex-1 min-w-0">
+                                    <span className="w-6 h-6 rounded-lg bg-slate-100 text-slate-800 font-extrabold text-xs flex items-center justify-center shrink-0">
+                                      {key}
+                                    </span>
+                                    <div
+                                      className="leading-relaxed text-slate-900 font-medium flex-1 break-words"
+                                      dangerouslySetInnerHTML={{ __html: renderFormattedMath(opt.text || opt.teks || '') }}
+                                    />
+                                  </div>
+                                  <span className={`px-2.5 py-1 rounded-lg text-[10px] md:text-xs font-extrabold shrink-0 ${statusBadge.cls}`}>
+                                    {statusBadge.text}
+                                  </span>
+                                </div>
+                                <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100 text-[11px]">
+                                  <span className={`px-2.5 py-1 rounded-lg font-extrabold ${
+                                    !hasStudent ? 'bg-slate-200 text-slate-700' : (isMatch ? 'bg-[#7AE582] text-[#0f172a]' : 'bg-rose-600 text-white')
+                                  }`}>
+                                    Jawaban Anda: {studentVal || 'Kosong'}
+                                  </span>
+                                  {hasKey && (
+                                    <span className="px-2.5 py-1 rounded-lg font-extrabold bg-[#0F3460] text-white">
+                                      Kunci: {keyVal}
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+                            )
+                          })}
+                        </div>
+                      ) : (
+                        <div className="grid grid-cols-2 gap-3 max-w-md">
+                          {['Benar', 'Salah'].map((choice) => {
+                            const studentPick = String(currentItem.jawaban_siswa || '').trim().toUpperCase()
+                            const keyAnswer = String(currentItem.kunci_jawaban || '').trim().toUpperCase()
+                            const normChoice = choice.toUpperCase()
+                            const isStudentPick = studentPick === normChoice
+                            const isKeyAnswer = keyAnswer ? keyAnswer === normChoice : (currentItem.is_correct === true && isStudentPick)
+
+                            let boxClass = 'bg-white border-slate-200 text-slate-700'
+                            let badge = null
+                            if (isStudentPick && (isKeyAnswer || currentItem.is_correct === true)) {
+                              boxClass = 'bg-[#7AE582] border-2 border-[#7AE582] text-[#0f172a]'
+                              badge = '✓ Jawaban Anda (Benar)'
+                            } else if (isStudentPick && !isKeyAnswer) {
+                              boxClass = 'bg-rose-600 border-2 border-rose-600 text-white'
+                              badge = '✗ Pilihan Anda (Salah)'
+                            } else if (!isStudentPick && isKeyAnswer) {
+                              boxClass = 'bg-white border-2 border-dashed border-[#7AE582] text-slate-900'
+                              badge = '✓ Kunci Jawaban'
+                            }
+
+                            return (
+                              <div key={choice} className={`p-4 rounded-2xl border text-center space-y-1.5 ${boxClass}`}>
+                                <div className="text-sm font-black uppercase tracking-wide">{choice}</div>
+                                {badge && <div className="text-[10px] font-extrabold">{badge}</div>}
+                              </div>
+                            )
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {/* MENJODOHKAN (PASANGAN PREMIS -> RESPON) */}
+                  {isMenjodohkan && (
+                    <div className="space-y-3">
+                      <div className="text-xs font-bold text-slate-700 flex items-center justify-between">
+                        <span>Pasangan Menjodohkan:</span>
+                        <span className="text-[11px] font-normal text-slate-400">Pasangan Anda vs Kunci Jawaban</span>
+                      </div>
+
+                      {(() => {
+                        const premisTextMap = {}
+                        parsedOptions.forEach((opt, idx) => {
+                          const k = String(opt.key || String.fromCharCode(65 + idx)).trim().toUpperCase()
+                          premisTextMap[k] = opt.text || opt.teks || k
+                        })
+                        const allKeys = Array.from(new Set([
+                          ...parsedOptions.map((o, idx) => String(o.key || String.fromCharCode(65 + idx)).trim().toUpperCase()),
+                          ...Object.keys(matchKeyMap),
+                          ...Object.keys(matchStudentMap)
+                        ]))
+
+                        if (allKeys.length === 0) {
+                          return (
+                            <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 text-xs text-slate-600 space-y-1.5">
+                              <div><strong>Jawaban Anda:</strong> {currentItem.jawaban_siswa ? String(currentItem.jawaban_siswa) : '(Tidak dijawab)'}</div>
+                              {currentItem.kunci_jawaban && (
+                                <div><strong>Kunci Jawaban:</strong> {String(currentItem.kunci_jawaban)}</div>
+                              )}
+                            </div>
+                          )
+                        }
+
+                        return (
+                          <div className="space-y-2.5">
+                            {allKeys.map((k) => {
+                              const studentVal = matchStudentMap[k] || ''
+                              const keyVal = matchKeyMap[k] || ''
+                              const hasKey = keyVal !== ''
+                              const hasStudent = studentVal !== ''
+                              const isMatch = hasKey && hasStudent && studentVal.toLowerCase() === keyVal.toLowerCase()
+
+                              let borderClass = 'border-slate-200 bg-white'
+                              let statusBadge = { text: 'Belum Dinilai', cls: 'bg-amber-500 text-slate-950' }
+                              if (hasKey && !hasStudent) {
+                                borderClass = 'border-2 border-rose-600 bg-white'
+                                statusBadge = { text: 'Tidak Dijawab', cls: 'bg-rose-600 text-white' }
+                              } else if (hasKey && isMatch) {
+                                borderClass = 'border-2 border-[#7AE582] bg-white'
+                                statusBadge = { text: '✓ Cocok', cls: 'bg-[#7AE582] text-[#0f172a]' }
+                              } else if (hasKey && !isMatch) {
+                                borderClass = 'border-2 border-rose-600 bg-white'
+                                statusBadge = { text: '✗ Salah', cls: 'bg-rose-600 text-white' }
+                              }
+
+                              return (
+                                <div key={k} className={`p-3.5 md:p-4 rounded-2xl border space-y-2 text-xs md:text-sm ${borderClass}`}>
+                                  <div className="flex items-start justify-between gap-3">
+                                    <div className="flex items-start gap-2.5 flex-1 min-w-0">
+                                      <span className="w-6 h-6 rounded-lg bg-[#0F3460] text-white font-extrabold text-xs flex items-center justify-center shrink-0">
+                                        {k}
+                                      </span>
+                                      <div
+                                        className="font-semibold text-slate-900 leading-relaxed flex-1 break-words"
+                                        dangerouslySetInnerHTML={{ __html: renderFormattedMath(premisTextMap[k] || `Premis ${k}`) }}
+                                      />
+                                    </div>
+                                    <span className={`px-2.5 py-1 rounded-lg text-[10px] md:text-xs font-extrabold shrink-0 ${statusBadge.cls}`}>
+                                      {statusBadge.text}
+                                    </span>
+                                  </div>
+                                  <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100 text-[11px]">
+                                    <span className={`px-2.5 py-1 rounded-lg font-extrabold ${
+                                      !hasStudent ? 'bg-slate-200 text-slate-700' : (isMatch ? 'bg-[#7AE582] text-[#0f172a]' : 'bg-rose-600 text-white')
+                                    }`}>
+                                      Pasangan Anda: {studentVal || 'Kosong'}
+                                    </span>
+                                    {hasKey && (
+                                      <span className="px-2.5 py-1 rounded-lg font-extrabold bg-[#7AE582] text-[#0f172a]">
+                                        Kunci: {keyVal}
+                                      </span>
+                                    )}
+                                  </div>
+                                </div>
+                              )
+                            })}
+                          </div>
+                        )
+                      })()}
+                    </div>
+                  )}
+
                   {/* JAWABAN ISIAN SINGKAT / URAIAN */}
                   {(isIsian || isUraian) && (
                     <div className="space-y-3">
                       <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-1.5 text-xs">
-                        <span className="text-slate-500 font-bold block">Jawaban yang Anda Tulis:</span>
+                        <span className="text-slate-600 font-bold block">Jawaban yang Anda Tulis:</span>
                         <div className="font-mono text-sm md:text-base text-slate-900 bg-white p-3 rounded-xl border border-slate-200">
                           {currentItem.jawaban_siswa || <span className="text-slate-400 italic font-sans">(Tidak dijawab)</span>}
                         </div>
                       </div>
 
                       {currentItem.kunci_jawaban && (
-                        <div className="bg-emerald-50/60 border border-emerald-300 rounded-2xl p-4 space-y-1.5 text-xs text-emerald-900">
-                          <span className="font-bold flex items-center gap-1.5 text-emerald-800">
+                        <div className="bg-white border-2 border-[#7AE582] rounded-2xl p-4 space-y-1.5 text-xs text-slate-900">
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-[#7AE582] text-[#0f172a] font-extrabold">
                             <span>✓</span>
-                            <span>Kunci Jawaban yang Diharapkan:</span>
+                            <span>Kunci Jawaban yang Diharapkan</span>
                           </span>
-                          <div className="font-mono font-bold text-sm text-emerald-950 bg-white p-3 rounded-xl border border-emerald-200">
+                          <div className="font-mono font-bold text-sm text-slate-900 bg-slate-50 p-3 rounded-xl border border-slate-200">
                             {currentItem.kunci_jawaban}
                           </div>
                         </div>
@@ -451,7 +791,7 @@ export default function SiswaCbtPembahasanModal({
 
         {/* FOOTER BAR NAVIGASI (Sticky di Bawah) */}
         {!loading && reviewItems.length > 0 && (
-          <div className="px-4 py-3 md:px-6 md:py-3.5 bg-white border-t border-slate-200/80 flex items-center justify-between gap-3 shrink-0">
+          <div className="px-4 py-3 md:px-6 md:py-3.5 bg-white border-t border-slate-200 flex items-center justify-between gap-3 shrink-0">
             <button
               onClick={() => setSelectedNumber(prev => Math.max(0, prev - 1))}
               disabled={selectedNumber === 0}
@@ -510,9 +850,9 @@ export default function SiswaCbtPembahasanModal({
                   {reviewItems.map((item, idx) => {
                     let badge = 'bg-slate-200 text-slate-700'
                     if (item.is_correct === true) {
-                      badge = 'bg-emerald-500 text-white'
+                      badge = 'bg-[#7AE582] text-[#0f172a]'
                     } else if (item.is_correct === false) {
-                      badge = 'bg-rose-500 text-white'
+                      badge = 'bg-rose-600 text-white'
                     }
 
                     const isActive = selectedNumber === idx
@@ -524,8 +864,8 @@ export default function SiswaCbtPembahasanModal({
                           setSelectedNumber(idx)
                           setShowMobileGridModal(false)
                         }}
-                        className={`h-11 rounded-xl text-xs font-bold transition-all ${badge} ${
-                          isActive ? 'ring-2 ring-indigo-600 ring-offset-2 scale-105 font-black shadow-sm' : ''
+                        className={`h-11 rounded-xl text-xs font-extrabold transition-all ${badge} ${
+                          isActive ? 'ring-2 ring-slate-900 ring-offset-2 scale-105' : ''
                         }`}
                       >
                         {idx + 1}
@@ -534,12 +874,12 @@ export default function SiswaCbtPembahasanModal({
                   })}
                 </div>
 
-                <div className="mt-4 pt-3 border-t border-slate-200 flex items-center justify-around text-xs text-slate-600 font-medium">
+                <div className="mt-4 pt-3 border-t border-slate-200 flex items-center justify-around text-xs text-slate-600 font-bold">
                   <div className="flex items-center gap-1.5">
-                    <span className="w-3 h-3 rounded-full bg-emerald-500"></span> Benar ({countBenar})
+                    <span className="w-3 h-3 rounded-full bg-[#7AE582]"></span> Benar ({countBenar})
                   </div>
                   <div className="flex items-center gap-1.5">
-                    <span className="w-3 h-3 rounded-full bg-rose-500"></span> Salah ({countSalah})
+                    <span className="w-3 h-3 rounded-full bg-rose-600"></span> Salah ({countSalah})
                   </div>
                 </div>
               </div>

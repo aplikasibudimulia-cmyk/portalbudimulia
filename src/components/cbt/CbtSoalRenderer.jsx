@@ -211,7 +211,7 @@ export function renderFormattedMath(text) {
   // 8. Pastikan semua <img> tag memiliki styling responsif yang konsisten dan interaktif untuk di-zoom
   processed = processed.replace(/<img\s+([^>]*?)>/gi, (match, attrs) => {
     if (!attrs.includes('class=')) {
-      return `<img class="cbt-soal-image cursor-pointer hover:opacity-95 active:scale-[0.99] transition-transform rounded-xl border border-slate-200/90 shadow-2xs max-w-full my-2 inline-block" title="Tahan atau ketuk untuk memperbesar gambar" ${attrs} />`
+      return `<img class="cbt-soal-image cursor-pointer hover:opacity-95 active:scale-[0.99] transition-transform rounded-xl border border-slate-200 max-w-full my-2 inline-block" title="Tahan atau ketuk untuk memperbesar gambar" ${attrs} />`
     }
     return match
   })
@@ -422,19 +422,19 @@ export default function CbtSoalRenderer({
     >
       <div className="space-y-5">
         {/* Header Butir Soal & Kontrol Ukuran Font */}
-        <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200">
           <div className="flex items-center gap-2">
-            <span className="px-3 py-1 bg-indigo-50 text-indigo-700 rounded-lg text-xs font-bold">
+            <span className="px-3 py-1 bg-[#0F3460] text-white rounded-lg text-xs font-extrabold">
               SOAL NO. {currentIndex + 1}
             </span>
-            <span className="text-xs text-slate-400">
+            <span className="text-xs text-slate-500">
               dari {totalSoal} Soal
             </span>
             {/* Indikator Gesture Geser */}
-            <span className="hidden sm:inline-flex items-center gap-1 text-[11px] text-slate-400 bg-slate-50 border border-slate-200/60 px-2 py-0.5 rounded-md">
+            <span className="hidden sm:inline-flex items-center gap-1 text-[11px] text-slate-500 bg-slate-100 border border-slate-200 px-2 py-0.5 rounded-md">
               <span>↔ Geser layar ganti soal</span>
             </span>
-            <span className="sm:hidden text-[10px] text-slate-400 bg-slate-50 border border-slate-200/60 px-1.5 py-0.5 rounded-md">
+            <span className="sm:hidden text-[10px] text-slate-500 bg-slate-100 border border-slate-200 px-1.5 py-0.5 rounded-md">
               ↔ Geser
             </span>
           </div>
@@ -514,13 +514,13 @@ export default function CbtSoalRenderer({
                     onClick={() => handleSelectSingle(optKey)}
                     className={`w-full text-left p-3.5 rounded-xl border text-sm transition-all duration-150 flex items-start gap-3 ${
                       isSelected
-                        ? 'bg-indigo-50/90 border-indigo-500 text-indigo-950 ring-1 ring-indigo-500 shadow-xs'
+                        ? 'bg-slate-50 border-2 border-[#0F3460] text-slate-900'
                         : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
                     }`}
                   >
-                    <span className={`w-7 h-7 rounded-lg flex items-center justify-center font-bold text-xs shrink-0 transition-colors ${
+                    <span className={`w-7 h-7 rounded-lg flex items-center justify-center font-extrabold text-xs shrink-0 transition-colors ${
                       isSelected
-                        ? 'bg-indigo-600 text-white'
+                        ? 'bg-[#0F3460] text-white'
                         : 'bg-slate-100 text-slate-600'
                     }`}>
                       {displayLabel}
@@ -538,9 +538,9 @@ export default function CbtSoalRenderer({
           {/* TIPE 2: Pilihan Ganda Kompleks */}
           {soal.tipe_soal === 'pg_kompleks' && (
             <div className="space-y-2.5">
-              <div className="p-2.5 bg-blue-50 rounded-xl text-blue-700 text-xs font-medium mb-3 flex items-center gap-2 border border-blue-100">
-                <svg className="w-4 h-4 text-blue-500 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+              <div className="p-2.5 bg-[#7CD4FD] rounded-xl text-[#0f172a] text-xs font-extrabold mb-3 flex items-center gap-2">
+                <svg className="w-4 h-4 text-[#0f172a] shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
                 </svg>
                 <span>Petunjuk: Centang semua jawaban yang benar (bisa lebih dari satu).</span>
               </div>
@@ -556,13 +556,13 @@ export default function CbtSoalRenderer({
                     onClick={() => handleTogglePgKompleks(optKey)}
                     className={`w-full text-left p-3.5 rounded-xl border text-sm transition-all duration-150 flex items-start gap-3 ${
                       isSelected
-                        ? 'bg-indigo-50/90 border-indigo-500 text-indigo-950 ring-1 ring-indigo-500 shadow-xs'
+                        ? 'bg-slate-50 border-2 border-[#0F3460] text-slate-900'
                         : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
                     }`}
                   >
-                    <div className={`w-6 h-6 rounded-md flex items-center justify-center font-bold text-xs shrink-0 transition-colors border ${
+                    <div className={`w-6 h-6 rounded-md flex items-center justify-center font-extrabold text-xs shrink-0 transition-colors border-2 ${
                       isSelected
-                        ? 'bg-indigo-600 text-white border-indigo-600'
+                        ? 'bg-[#0F3460] text-white border-[#0F3460]'
                         : 'bg-white text-slate-400 border-slate-300'
                     }`}>
                       {isSelected ? '✓' : ''}
@@ -584,9 +584,9 @@ export default function CbtSoalRenderer({
               <button
                 type="button"
                 onClick={() => handleSelectSingle('Benar')}
-                className={`p-4 rounded-xl border text-center font-bold text-sm transition-all ${
+                className={`p-4 rounded-xl border-2 text-center font-extrabold text-sm transition-all cursor-pointer ${
                   currentJawaban === 'Benar'
-                    ? 'bg-emerald-500 text-white border-emerald-600 ring-2 ring-emerald-400 shadow-sm'
+                    ? 'bg-[#7AE582] text-[#0f172a] border-[#7AE582]'
                     : 'bg-white border-slate-200 hover:bg-slate-50 text-slate-700'
                 }`}
               >
@@ -595,9 +595,9 @@ export default function CbtSoalRenderer({
               <button
                 type="button"
                 onClick={() => handleSelectSingle('Salah')}
-                className={`p-4 rounded-xl border text-center font-bold text-sm transition-all ${
+                className={`p-4 rounded-xl border-2 text-center font-extrabold text-sm transition-all cursor-pointer ${
                   currentJawaban === 'Salah'
-                    ? 'bg-rose-500 text-white border-rose-600 ring-2 ring-rose-400 shadow-sm'
+                    ? 'bg-rose-600 text-white border-rose-600'
                     : 'bg-white border-slate-200 hover:bg-slate-50 text-slate-700'
                 }`}
               >
@@ -641,14 +641,14 @@ export default function CbtSoalRenderer({
       </div>
 
       {/* Kontrol Navigasi & Checkbox Ragu-Ragu */}
-      <div className="pt-5 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-4">
+      <div className="pt-5 border-t border-slate-200 flex flex-col sm:flex-row items-center justify-between gap-4">
         {/* Tombol Checkbox Ragu-Ragu */}
-        <label className="flex items-center gap-2 cursor-pointer select-none bg-amber-50 border border-amber-200 px-3.5 py-2 rounded-xl text-amber-900 text-xs font-semibold hover:bg-amber-100/70 transition-colors">
+        <label className="flex items-center gap-2 cursor-pointer select-none bg-[#FFD166] px-3.5 py-2 rounded-xl text-[#0f172a] text-xs font-extrabold hover:opacity-90 transition-opacity">
           <input
             type="checkbox"
             checked={!!isRagu}
             onChange={(e) => onToggleRagu(e.target.checked)}
-            className="w-4 h-4 rounded text-amber-500 focus:ring-amber-400"
+            className="w-4 h-4 rounded text-[#0F3460] focus:ring-[#0F3460]"
           />
           <span>Ragu-Ragu</span>
         </label>

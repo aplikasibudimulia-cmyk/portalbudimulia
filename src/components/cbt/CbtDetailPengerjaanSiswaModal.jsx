@@ -473,7 +473,7 @@ export default function CbtDetailPengerjaanSiswaModal({
   }
 
   const renderContent = (
-    <div className={isFullPage ? "bg-white w-full rounded-2xl shadow-xs border border-slate-200/80 flex flex-col" : "bg-slate-50 w-full max-w-7xl rounded-2xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col my-auto max-h-[96vh]"}>
+    <div className={isFullPage ? "bg-white w-full rounded-2xl border border-slate-200 flex flex-col" : "bg-[#F9F7F7] w-full max-w-7xl rounded-2xl border border-slate-200 overflow-hidden flex flex-col my-auto max-h-[96vh]"}>
       
       {/* TOP BAR / BREADCRUMB HEADER */}
       <div className="bg-white border-b border-slate-200 px-4 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-4 shrink-0">
@@ -481,10 +481,10 @@ export default function CbtDetailPengerjaanSiswaModal({
           <button
             type="button"
             onClick={onBack || onClose}
-            className="inline-flex items-center gap-2 px-3.5 py-2 sm:px-4 sm:py-2.5 bg-slate-100 hover:bg-slate-200 active:scale-95 text-slate-700 hover:text-slate-900 font-bold text-xs rounded-xl border border-slate-200/80 shadow-2xs transition-all cursor-pointer group"
+            className="inline-flex items-center gap-2 px-3.5 py-2 sm:px-4 sm:py-2.5 bg-slate-100 hover:bg-slate-200 active:scale-95 text-slate-800 font-extrabold text-xs rounded-xl border border-slate-200 transition-colors cursor-pointer group"
             title="Kembali"
           >
-            <svg className="w-4 h-4 text-slate-600 group-hover:-translate-x-1 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <svg className="w-4 h-4 text-slate-700 group-hover:-translate-x-1 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M10 19l-7-7m0 0l7-7m-7 7h18" />
             </svg>
             <span>Kembali</span>
@@ -497,16 +497,16 @@ export default function CbtDetailPengerjaanSiswaModal({
               <button
                 type="button"
                 onClick={onBack || onClose}
-                className="hover:text-indigo-600 hover:underline transition-colors cursor-pointer"
+                className="hover:text-slate-900 hover:underline transition-colors cursor-pointer"
               >
                 Daftar Pengumpulan
               </button>
               <span>/</span>
-              <span className="text-indigo-600 font-bold truncate max-w-[180px] sm:max-w-xs">{peserta?.siswa_nama || 'Detail Pengerjaan'}</span>
+              <span className="text-slate-900 font-extrabold truncate max-w-[180px] sm:max-w-xs">{peserta?.siswa_nama || 'Detail Pengerjaan'}</span>
             </div>
-            <div className="flex items-center gap-2.5">
-              <h2 className="text-lg sm:text-xl font-extrabold text-slate-800 tracking-tight">{sesi?.judul || 'Sesi Ujian'}</h2>
-              <span className="px-2.5 py-0.5 bg-blue-50 text-blue-700 border border-blue-200 rounded-full text-xs font-bold shadow-2xs">
+            <div className="flex items-center gap-2.5 flex-wrap">
+              <h2 className="text-lg sm:text-xl font-extrabold text-slate-900 tracking-tight">{sesi?.judul || 'Sesi Ujian'}</h2>
+              <span className="px-2.5 py-0.5 bg-[#0F3460] text-white rounded-lg text-xs font-extrabold">
                 {peserta?.status === 'selesai' ? 'Selesai' : (peserta?.status || 'Aktif')}
               </span>
             </div>
@@ -517,12 +517,12 @@ export default function CbtDetailPengerjaanSiswaModal({
         <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
           {/* 1. Filter Kelas */}
           {availableClasses.length > 1 && (
-            <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-300 rounded-xl px-2.5 py-1.5 shadow-2xs">
-              <span className="text-[11px] font-bold text-slate-400">Kelas:</span>
+            <div className="flex items-center gap-1.5 bg-[#F9F7F7] border border-slate-200 rounded-xl px-2.5 py-1.5">
+              <span className="text-[11px] font-bold text-slate-500">Kelas:</span>
               <select
                 value={filterKelas}
                 onChange={(e) => setFilterKelas(e.target.value)}
-                className="bg-transparent text-xs font-bold text-slate-700 outline-none cursor-pointer"
+                className="bg-transparent text-xs font-extrabold text-slate-800 outline-none cursor-pointer"
               >
                 <option value="all">Semua Kelas</option>
                 {availableClasses.map(k => (
@@ -539,7 +539,7 @@ export default function CbtDetailPengerjaanSiswaModal({
               value={searchStudentQuery}
               onChange={(e) => setSearchStudentQuery(e.target.value)}
               placeholder="Cari nama murid..."
-              className="w-28 sm:w-36 md:w-44 px-2.5 py-1.5 pl-7 text-xs font-medium rounded-xl border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition-all shadow-2xs"
+              className="w-28 sm:w-36 md:w-44 px-2.5 py-1.5 pl-7 text-xs font-semibold rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-slate-900 transition-colors"
             />
             <svg className="w-3.5 h-3.5 text-slate-400 absolute left-2 pointer-events-none" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
@@ -548,7 +548,7 @@ export default function CbtDetailPengerjaanSiswaModal({
               <button
                 type="button"
                 onClick={() => setSearchStudentQuery('')}
-                className="absolute right-1.5 text-slate-400 hover:text-slate-600 p-0.5"
+                className="absolute right-1.5 text-slate-400 hover:text-slate-700 p-0.5 cursor-pointer"
               >
                 <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M6 18L18 6M6 6l12 12" />
@@ -564,7 +564,7 @@ export default function CbtDetailPengerjaanSiswaModal({
                 type="button"
                 disabled={currentStudentIndex <= 0}
                 onClick={handlePrevStudent}
-                className="p-1.5 text-slate-600 hover:text-slate-900 hover:bg-white rounded-lg transition-all disabled:opacity-30 disabled:pointer-events-none cursor-pointer"
+                className="p-1.5 text-slate-700 hover:text-slate-950 hover:bg-white rounded-lg transition-colors disabled:opacity-30 disabled:pointer-events-none cursor-pointer"
                 title="Siswa Sebelumnya (Sesuai Absen)"
               >
                 <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M15 19l-7-7 7-7" /></svg>
@@ -573,7 +573,7 @@ export default function CbtDetailPengerjaanSiswaModal({
                 type="button"
                 disabled={currentStudentIndex < 0 || currentStudentIndex >= filteredPeserta.length - 1}
                 onClick={handleNextStudent}
-                className="p-1.5 text-slate-600 hover:text-slate-900 hover:bg-white rounded-lg transition-all disabled:opacity-30 disabled:pointer-events-none cursor-pointer"
+                className="p-1.5 text-slate-700 hover:text-slate-950 hover:bg-white rounded-lg transition-colors disabled:opacity-30 disabled:pointer-events-none cursor-pointer"
                 title="Siswa Berikutnya (Sesuai Absen)"
               >
                 <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M9 5l7 7-7 7" /></svg>
@@ -582,7 +582,7 @@ export default function CbtDetailPengerjaanSiswaModal({
           )}
 
           {/* 4. Dropdown Pilih Siswa (Nama Sesuai Absen) */}
-          <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-300 rounded-xl px-2.5 py-1.5 shadow-2xs">
+          <div className="flex items-center gap-1.5 bg-[#F9F7F7] border border-slate-200 rounded-xl px-2.5 py-1.5">
             <span className="text-xs font-bold text-slate-500 flex items-center gap-1">
               <span>👤</span>
             </span>
@@ -592,7 +592,7 @@ export default function CbtDetailPengerjaanSiswaModal({
                 setCurrentPesertaId(e.target.value)
                 onStudentChange?.(e.target.value)
               }}
-              className="bg-transparent text-xs font-extrabold text-slate-800 outline-none cursor-pointer max-w-[140px] sm:max-w-[200px] md:max-w-xs truncate"
+              className="bg-transparent text-xs font-extrabold text-slate-900 outline-none cursor-pointer max-w-[140px] sm:max-w-[200px] md:max-w-xs truncate"
             >
               {filteredPeserta.length === 0 ? (
                 <option value="">Tidak ada siswa</option>
@@ -610,7 +610,7 @@ export default function CbtDetailPengerjaanSiswaModal({
             <button
               type="button"
               onClick={onClose}
-              className="p-2 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-xl transition-all cursor-pointer"
+              className="p-2 text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer"
             >
               <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" /></svg>
             </button>
@@ -619,31 +619,31 @@ export default function CbtDetailPengerjaanSiswaModal({
       </div>
 
       {/* INFO STRIP */}
-      <div className="bg-indigo-50/70 border-b border-indigo-100 px-4 sm:px-6 py-2.5 flex flex-wrap items-center gap-4 sm:gap-8 text-xs font-semibold text-slate-600 shrink-0">
+      <div className="bg-[#F9F7F7] border-b border-slate-200 px-4 sm:px-6 py-2.5 flex flex-wrap items-center gap-4 sm:gap-8 text-xs font-semibold text-slate-600 shrink-0">
         <div className="flex items-center gap-1.5">
-          <span className="text-slate-400">📅 Dikumpulkan:</span>
-          <strong className="text-slate-800">{dikumpulkanFormatted}</strong>
+          <span className="text-slate-500">📅 Dikumpulkan:</span>
+          <strong className="text-slate-900">{dikumpulkanFormatted}</strong>
         </div>
         <div className="flex items-center gap-1.5">
-          <span className="text-slate-400">⏱️ Durasi:</span>
-          <strong className="text-slate-800">{durasiFormatted}</strong>
+          <span className="text-slate-500">⏱️ Durasi:</span>
+          <strong className="text-slate-900">{durasiFormatted}</strong>
         </div>
         <div className="flex items-center gap-1.5">
-          <span className="text-slate-400">📝 Dijawab:</span>
-          <strong className="text-slate-800">{stats.dijawabCount} / {stats.totalSoal}</strong>
+          <span className="text-slate-500">📝 Dijawab:</span>
+          <strong className="text-slate-900">{stats.dijawabCount} / {stats.totalSoal}</strong>
         </div>
         <div className="flex items-center gap-1.5">
-          <span className="text-slate-400">📱 Perangkat:</span>
-          <span className="text-slate-700">{peserta?.device_info || 'Web Browser'}</span>
+          <span className="text-slate-500">📱 Perangkat:</span>
+          <span className="text-slate-800 font-semibold">{peserta?.device_info || 'Web Browser'}</span>
         </div>
       </div>
 
       {/* CONTENT AREA (2 COLUMNS) */}
-      <div className={isFullPage ? "p-4 sm:p-6 bg-slate-50/50" : "flex-1 overflow-y-auto p-4 sm:p-6"}>
+      <div className={isFullPage ? "p-4 sm:p-6 bg-[#F9F7F7]" : "flex-1 overflow-y-auto p-4 sm:p-6 bg-[#F9F7F7]"}>
           {loading ? (
-            <div className="flex flex-col items-center justify-center py-20 text-slate-400 gap-3">
-              <div className="w-10 h-10 border-4 border-indigo-200 border-t-indigo-600 rounded-full animate-spin"></div>
-              <p className="text-sm font-semibold">Memuat lembar pengerjaan siswa...</p>
+            <div className="flex flex-col items-center justify-center py-20 text-slate-500 gap-3">
+              <div className="w-10 h-10 border-4 border-slate-200 border-t-[#1A1A2E] rounded-full animate-spin"></div>
+              <p className="text-sm font-bold">Memuat lembar pengerjaan siswa...</p>
             </div>
           ) : (
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
@@ -672,37 +672,37 @@ export default function CbtDetailPengerjaanSiswaModal({
                     <div
                       key={soal.id}
                       id={`soal-card-${idx}`}
-                      className="bg-white rounded-2xl border border-slate-200 shadow-xs p-5 sm:p-6 transition-all hover:border-indigo-200"
+                      className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 transition-colors hover:border-slate-400"
                     >
                       {/* Soal Header */}
                       <div className="flex items-center justify-between border-b border-slate-100 pb-3 mb-4">
                         <div className="flex items-center gap-2">
-                          <span className="w-7 h-7 rounded-lg bg-indigo-50 text-indigo-700 font-extrabold text-xs flex items-center justify-center border border-indigo-100">
+                          <span className="w-7 h-7 rounded-lg bg-[#1A1A2E] text-white font-extrabold text-xs flex items-center justify-center">
                             {idx + 1}
                           </span>
-                          <span className="text-sm font-extrabold text-slate-800">
+                          <span className="text-sm font-extrabold text-slate-900">
                             Soal {idx + 1}.
                           </span>
-                          <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
+                          <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
                             ({soal.tipe_soal?.replace('_', ' ')})
                           </span>
                         </div>
                         <div className="flex items-center gap-2">
                           {!hasAnswer ? (
-                            <span className="px-2.5 py-1 rounded-lg text-xs font-bold border bg-slate-100 text-slate-500 border-slate-200">
+                            <span className="px-2.5 py-1 rounded-lg text-xs font-extrabold bg-slate-200 text-slate-700">
                               Belum Dikerjakan • Poin: 0 / {soal.bobot || 1}
                             </span>
                           ) : isUraian ? (
-                            <span className="px-2.5 py-1 bg-purple-50 text-purple-700 border border-purple-200 rounded-lg text-xs font-bold">
+                            <span className="px-2.5 py-1 bg-[#0F3460] text-white rounded-lg text-xs font-extrabold">
                               Poin: {pen?.skor ?? 0} / {soal.bobot || 1}
                             </span>
                           ) : (
-                            <span className={`px-2.5 py-1 rounded-lg text-xs font-bold border ${
+                            <span className={`px-2.5 py-1 rounded-lg text-xs font-extrabold ${
                               isCorrect 
-                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200' 
+                                ? 'bg-emerald-600 text-white' 
                                 : isPartial 
-                                ? 'bg-amber-50 text-amber-700 border-amber-200'
-                                : 'bg-rose-50 text-rose-700 border-rose-200'
+                                ? 'bg-amber-500 text-slate-950'
+                                : 'bg-rose-600 text-white'
                             }`}>
                               Poin: {pen?.skor ?? 0} / {soal.bobot || 1}
                             </span>
@@ -712,7 +712,7 @@ export default function CbtDetailPengerjaanSiswaModal({
 
                       {/* Pertanyaan */}
                       <div
-                        className="text-sm text-slate-800 leading-relaxed mb-5 cbt-math-content"
+                        className="text-sm text-slate-900 leading-relaxed mb-5 cbt-math-content"
                         dangerouslySetInnerHTML={{ __html: renderFormattedMath(soal.pertanyaan) }}
                       />
 
@@ -724,28 +724,28 @@ export default function CbtDetailPengerjaanSiswaModal({
                             const isStudentPick = String(studentAnswer).trim().toUpperCase() === optKey.toUpperCase()
                             const isKeyAnswer = String(kunciObj.kunci_jawaban || '').trim().toUpperCase() === optKey.toUpperCase()
 
-                            let cardClass = 'bg-white border-slate-200 text-slate-700'
+                            let cardClass = 'bg-[#F9F7F7] border-slate-200 text-slate-800'
                             let badgeLabel = null
 
                             if (isStudentPick && isKeyAnswer) {
-                              cardClass = 'bg-emerald-50/70 border-emerald-500 text-emerald-900 ring-1 ring-emerald-500'
+                              cardClass = 'bg-white border-2 border-emerald-600 text-slate-900'
                               badgeLabel = '✓ Jawaban Benar'
                             } else if (isStudentPick && !isKeyAnswer) {
-                              cardClass = 'bg-rose-50/70 border-rose-500 text-rose-900 ring-1 ring-rose-500'
+                              cardClass = 'bg-white border-2 border-rose-600 text-slate-900'
                               badgeLabel = '✗ Jawaban Siswa (Salah)'
                             } else if (!isStudentPick && isKeyAnswer) {
-                              cardClass = 'bg-emerald-50/30 border-emerald-400 text-emerald-800'
+                              cardClass = 'bg-white border-2 border-emerald-600 text-slate-900'
                               badgeLabel = '✓ Kunci Jawaban'
                             }
 
                             return (
                               <div
                                 key={optKey}
-                                className={`p-3 rounded-xl border flex items-center justify-between gap-3 text-xs transition-all ${cardClass}`}
+                                className={`p-3 rounded-xl border flex items-center justify-between gap-3 text-xs ${cardClass}`}
                               >
                                 <div className="flex items-center gap-2.5">
-                                  <span className={`w-6 h-6 rounded-md font-bold flex items-center justify-center shrink-0 ${
-                                    isStudentPick ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-600'
+                                  <span className={`w-6 h-6 rounded-md font-extrabold flex items-center justify-center shrink-0 ${
+                                    isStudentPick ? 'bg-[#1A1A2E] text-white' : 'bg-white border border-slate-200 text-slate-700'
                                   }`}>
                                     {optKey}
                                   </span>
@@ -757,8 +757,8 @@ export default function CbtDetailPengerjaanSiswaModal({
                                 {badgeLabel && (
                                   <span className={`px-2 py-0.5 rounded-md text-[10px] font-extrabold shrink-0 ${
                                     badgeLabel.includes('Benar') || badgeLabel.includes('Kunci')
-                                      ? 'bg-emerald-100 text-emerald-800'
-                                      : 'bg-rose-100 text-rose-800'
+                                      ? 'bg-emerald-600 text-white'
+                                      : 'bg-rose-600 text-white'
                                   }`}>
                                     {badgeLabel}
                                   </span>
@@ -789,32 +789,32 @@ export default function CbtDetailPengerjaanSiswaModal({
                             }
                             const isKeyAnswer = keyArr.map(x => String(x).toUpperCase()).includes(optKey.toUpperCase())
 
-                            let cardClass = 'bg-white border-slate-200 text-slate-700'
+                            let cardClass = 'bg-[#F9F7F7] border-slate-200 text-slate-800'
                             let badgeLabel = null
 
                             if (isStudentPick && isKeyAnswer) {
-                              cardClass = 'bg-emerald-50/70 border-emerald-500 text-emerald-900 ring-1 ring-emerald-500'
+                              cardClass = 'bg-white border-2 border-emerald-600 text-slate-900'
                               badgeLabel = '✓ Benar'
                             } else if (isStudentPick && !isKeyAnswer) {
-                              cardClass = 'bg-rose-50/70 border-rose-500 text-rose-900 ring-1 ring-rose-500'
+                              cardClass = 'bg-white border-2 border-rose-600 text-slate-900'
                               badgeLabel = '✗ Siswa Pilih (Salah)'
                             } else if (!isStudentPick && isKeyAnswer) {
-                              cardClass = 'bg-emerald-50/30 border-emerald-400 text-emerald-800'
+                              cardClass = 'bg-white border-2 border-emerald-600 text-slate-900'
                               badgeLabel = '✓ Kunci Jawaban'
                             }
 
                             return (
                               <div
                                 key={optKey}
-                                className={`p-3 rounded-xl border flex items-center justify-between gap-3 text-xs transition-all ${cardClass}`}
+                                className={`p-3 rounded-xl border flex items-center justify-between gap-3 text-xs ${cardClass}`}
                               >
                                 <div className="flex items-center gap-2.5">
-                                  <span className={`w-5 h-5 rounded font-bold flex items-center justify-center text-[10px] shrink-0 ${
-                                    isStudentPick ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-600'
+                                  <span className={`w-5 h-5 rounded font-extrabold flex items-center justify-center text-[10px] shrink-0 ${
+                                    isStudentPick ? 'bg-[#1A1A2E] text-white' : 'bg-white border border-slate-200 text-slate-600'
                                   }`}>
                                     {isStudentPick ? '✓' : ''}
                                   </span>
-                                  <span className="font-bold text-slate-600">{optKey}.</span>
+                                  <span className="font-extrabold text-slate-700">{optKey}.</span>
                                   <span
                                     className="leading-relaxed"
                                     dangerouslySetInnerHTML={{ __html: renderFormattedMath(opt.text || opt.teks || opt) }}
@@ -823,8 +823,8 @@ export default function CbtDetailPengerjaanSiswaModal({
                                 {badgeLabel && (
                                   <span className={`px-2 py-0.5 rounded-md text-[10px] font-extrabold shrink-0 ${
                                     badgeLabel.includes('Benar') || badgeLabel.includes('Kunci')
-                                      ? 'bg-emerald-100 text-emerald-800'
-                                      : 'bg-rose-100 text-rose-800'
+                                      ? 'bg-emerald-600 text-white'
+                                      : 'bg-rose-600 text-white'
                                   }`}>
                                     {badgeLabel}
                                   </span>
@@ -837,16 +837,16 @@ export default function CbtDetailPengerjaanSiswaModal({
 
                       {/* JAWABAN UNTUK ISIAN SINGKAT */}
                       {isIsian && (
-                        <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 mb-5 space-y-2 text-xs">
+                        <div className="bg-[#F9F7F7] border border-slate-200 rounded-xl p-4 mb-5 space-y-2 text-xs">
                           <div>
-                            <span className="text-slate-500 font-semibold block mb-1">Jawaban Siswa:</span>
-                            <div className="font-mono font-bold text-sm text-slate-800 bg-white px-3 py-2 rounded-lg border border-slate-300">
+                            <span className="text-slate-600 font-bold block mb-1">Jawaban Siswa:</span>
+                            <div className="font-mono font-extrabold text-sm text-slate-900 bg-white px-3 py-2 rounded-lg border border-slate-200">
                               {studentAnswer || <span className="text-slate-400 italic">Tidak dijawab</span>}
                             </div>
                           </div>
                           <div>
-                            <span className="text-slate-500 font-semibold block mb-1">Kunci Jawaban yang Diharapkan:</span>
-                            <div className="font-mono font-bold text-sm text-emerald-700 bg-emerald-50 px-3 py-2 rounded-lg border border-emerald-200">
+                            <span className="text-slate-600 font-bold block mb-1">Kunci Jawaban yang Diharapkan:</span>
+                            <div className="font-mono font-extrabold text-sm text-slate-900 bg-white px-3 py-2 rounded-lg border border-slate-200 border-l-4 border-l-emerald-600">
                               {kunciObj.kunci_jawaban || '-'}
                             </div>
                           </div>
@@ -855,18 +855,18 @@ export default function CbtDetailPengerjaanSiswaModal({
 
                       {/* JAWABAN UNTUK SOAL URAIAN (ESSAY) & FORM KOREKSI MANUAL */}
                       {isUraian && (
-                        <div className="bg-amber-50/40 border border-amber-200 rounded-xl p-4 mb-5 space-y-3 text-xs">
+                        <div className="bg-[#F9F7F7] border border-slate-200 border-l-4 border-l-amber-500 rounded-xl p-4 mb-5 space-y-3 text-xs">
                           <div>
-                            <span className="text-amber-900 font-bold block mb-1">Jawaban Uraian Siswa:</span>
-                            <div className="text-slate-800 bg-white p-3 rounded-lg border border-slate-300 whitespace-pre-wrap leading-relaxed text-sm min-h-[70px]">
+                            <span className="text-slate-900 font-extrabold block mb-1">Jawaban Uraian Siswa:</span>
+                            <div className="text-slate-900 bg-white p-3 rounded-lg border border-slate-200 whitespace-pre-wrap leading-relaxed text-sm min-h-[70px]">
                               {studentAnswer || <span className="text-slate-400 italic">Siswa tidak menuliskan jawaban uraian.</span>}
                             </div>
                           </div>
 
                           {/* KOREKSI SKOR MANUAL OLEH GURU */}
-                          <div className="bg-white border border-amber-300 p-3.5 rounded-xl flex flex-wrap items-center justify-between gap-3 shadow-2xs">
+                          <div className="bg-white border border-slate-200 p-3.5 rounded-xl flex flex-wrap items-center justify-between gap-3">
                             <div className="flex items-center gap-2">
-                              <span className="text-xs font-bold text-slate-700">Skor Butir Ini:</span>
+                              <span className="text-xs font-extrabold text-slate-800">Skor Butir Ini:</span>
                               <input
                                 type="number"
                                 step="0.1"
@@ -874,7 +874,7 @@ export default function CbtDetailPengerjaanSiswaModal({
                                 max={soal.bobot || 1}
                                 value={essayScores[soal.id] ?? 0}
                                 onChange={(e) => setEssayScores(prev => ({ ...prev, [soal.id]: e.target.value }))}
-                                className="w-20 px-2.5 py-1.5 border border-slate-300 rounded-lg text-sm font-extrabold text-center text-slate-800 outline-hidden focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500"
+                                className="w-20 px-2.5 py-1.5 border border-slate-300 rounded-lg text-sm font-extrabold text-center text-slate-900 focus:outline-none focus:border-slate-900"
                               />
                               <span className="text-xs font-bold text-slate-500">/ {soal.bobot || 1}</span>
                             </div>
@@ -882,7 +882,7 @@ export default function CbtDetailPengerjaanSiswaModal({
                               type="button"
                               onClick={() => handleSaveEssayScore(soal)}
                               disabled={savingEssayId === soal.id}
-                              className="px-4 py-1.5 bg-amber-600 hover:bg-amber-700 text-white font-bold rounded-lg text-xs shadow-2xs transition-all flex items-center gap-1.5 disabled:opacity-50"
+                              className="px-4 py-1.5 bg-amber-500 hover:bg-amber-600 text-slate-950 font-extrabold rounded-lg text-xs transition-colors flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
                             >
                               {savingEssayId === soal.id ? (
                                 <span>Menyimpan...</span>
@@ -899,8 +899,8 @@ export default function CbtDetailPengerjaanSiswaModal({
 
                       {/* JAWABAN MENJODOHKAN */}
                       {isMenjodohkan && (
-                        <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 mb-5 text-xs">
-                          <span className="text-slate-500 font-semibold block mb-1">Pasangan Jawaban Siswa:</span>
+                        <div className="bg-[#F9F7F7] border border-slate-200 rounded-xl p-4 mb-5 text-xs">
+                          <span className="text-slate-600 font-bold block mb-1">Pasangan Jawaban Siswa:</span>
                           <pre className="font-mono bg-white p-2.5 rounded border border-slate-200 overflow-x-auto text-[11px]">
                             {JSON.stringify(studentAnswer, null, 2) || 'Tidak dijawab'}
                           </pre>
@@ -908,12 +908,12 @@ export default function CbtDetailPengerjaanSiswaModal({
                       )}
 
                       {/* KOTAK PEMBAHASAN */}
-                      <div className="bg-slate-50 rounded-xl p-3.5 border border-slate-100 text-xs">
-                        <span className="font-bold text-slate-500 block mb-1 text-[11px] uppercase tracking-wider">
+                      <div className="bg-[#F9F7F7] rounded-xl p-3.5 border border-slate-200 text-xs">
+                        <span className="font-extrabold text-slate-600 block mb-1 text-[11px] uppercase tracking-wider">
                           Pembahasan:
                         </span>
                         <div
-                          className="text-slate-600 leading-relaxed italic"
+                          className="text-slate-700 leading-relaxed italic"
                           dangerouslySetInnerHTML={{
                             __html: kunciObj.pembahasan && kunciObj.pembahasan.trim() !== ''
                               ? renderFormattedMath(kunciObj.pembahasan)
@@ -930,25 +930,25 @@ export default function CbtDetailPengerjaanSiswaModal({
               <div className="lg:col-span-4 space-y-4 lg:sticky lg:top-4 lg:max-h-[calc(100vh-2rem)] lg:overflow-y-auto pr-1 scrollbar-thin">
                 
                 {/* 1. KARTU SKOR & SIMPAN NILAI OVERRIDE */}
-                <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs">
+                <div className="bg-white rounded-2xl border border-slate-200 p-5">
                   <div className="flex items-center justify-between border-b border-slate-100 pb-3 mb-3">
                     <span className="text-xs font-bold text-slate-500">Poin Diperoleh:</span>
-                    <span className="text-xs font-extrabold text-slate-800">
+                    <span className="text-xs font-extrabold text-slate-900">
                       {stats.totalPoinDiperoleh} / {stats.totalBobot}
                     </span>
                   </div>
 
                   {/* Nilai Akhir Besar */}
                   <div className="flex items-center justify-between mb-4">
-                    <span className="text-xs font-bold text-slate-600">Nilai Akhir:</span>
-                    <span className="text-3xl font-black text-indigo-600 tracking-tight">
+                    <span className="text-xs font-extrabold text-slate-700">Nilai Akhir:</span>
+                    <span className="text-3xl font-black text-[#1A1A2E] tracking-tight">
                       {peserta?.nilai_akhir !== null && peserta?.nilai_akhir !== undefined ? peserta.nilai_akhir : '-'}
                     </span>
                   </div>
 
                   {/* Input Simpan Nilai Override */}
-                  <div className="bg-slate-50 p-3 rounded-xl border border-slate-200">
-                    <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">
+                  <div className="bg-[#F9F7F7] p-3 rounded-xl border border-slate-200">
+                    <label className="block text-[10px] font-extrabold text-slate-600 uppercase tracking-wider mb-1.5">
                       Simpan / Ubah Nilai:
                     </label>
                     <div className="flex gap-2">
@@ -960,13 +960,13 @@ export default function CbtDetailPengerjaanSiswaModal({
                         value={overrideScoreInput}
                         onChange={(e) => setOverrideScoreInput(e.target.value)}
                         placeholder="0-100"
-                        className="flex-1 px-3 py-1.5 bg-white border border-slate-300 rounded-lg text-sm font-extrabold text-slate-800 outline-hidden focus:border-indigo-500"
+                        className="flex-1 px-3 py-1.5 bg-white border border-slate-300 rounded-lg text-sm font-extrabold text-slate-900 focus:outline-none focus:border-slate-900"
                       />
                       <button
                         type="button"
                         onClick={handleSaveOverrideNilai}
                         disabled={savingScore}
-                        className="px-4 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-lg text-xs shadow-2xs transition-all disabled:opacity-50 flex items-center gap-1 shrink-0"
+                        className="px-4 py-1.5 bg-[#1A1A2E] hover:bg-[#0F3460] text-white font-extrabold rounded-lg text-xs transition-colors disabled:opacity-50 flex items-center gap-1 shrink-0 cursor-pointer"
                       >
                         {savingScore ? '...' : '💾 Simpan'}
                       </button>
@@ -976,35 +976,35 @@ export default function CbtDetailPengerjaanSiswaModal({
 
                 {/* 2. RINGKASAN BENAR / SALAH / KOSONG */}
                 <div className="grid grid-cols-3 gap-2">
-                  <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3 text-center">
-                    <span className="block text-xl font-black text-emerald-700 tracking-tight">
+                  <div className="bg-emerald-600 rounded-xl p-3 text-center text-white">
+                    <span className="block text-xl font-black tracking-tight">
                       {stats.benarCount}
                     </span>
-                    <span className="text-[10px] font-bold text-emerald-800">Dijawab benar</span>
+                    <span className="text-[10px] font-extrabold">Dijawab benar</span>
                   </div>
-                  <div className="bg-rose-50 border border-rose-200 rounded-xl p-3 text-center">
-                    <span className="block text-xl font-black text-rose-700 tracking-tight">
+                  <div className="bg-rose-600 rounded-xl p-3 text-center text-white">
+                    <span className="block text-xl font-black tracking-tight">
                       {stats.salahCount}
                     </span>
-                    <span className="text-[10px] font-bold text-rose-800">Dijawab salah</span>
+                    <span className="text-[10px] font-extrabold">Dijawab salah</span>
                   </div>
-                  <div className="bg-slate-100 border border-slate-200 rounded-xl p-3 text-center">
-                    <span className="block text-xl font-black text-slate-700 tracking-tight">
+                  <div className="bg-slate-200 rounded-xl p-3 text-center text-slate-800">
+                    <span className="block text-xl font-black tracking-tight">
                       {stats.belumCount}
                     </span>
-                    <span className="text-[10px] font-bold text-slate-600">Belum dikerjakan</span>
+                    <span className="text-[10px] font-extrabold">Belum dikerjakan</span>
                   </div>
                 </div>
 
                 {/* 3. PALET NOMOR SOAL (INTERAKTIF) */}
-                <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs">
+                <div className="bg-white rounded-2xl border border-slate-200 p-5">
                   <div className="flex items-center justify-between mb-3 border-b border-slate-100 pb-2">
-                    <span className="text-xs font-bold text-slate-700">Jumlah Soal</span>
-                    <span className="px-2 py-0.5 bg-slate-100 text-slate-600 rounded-full text-[11px] font-extrabold">
+                    <span className="text-xs font-extrabold text-slate-800">Jumlah Soal</span>
+                    <span className="px-2 py-0.5 bg-[#1A1A2E] text-white rounded-md text-[11px] font-extrabold">
                       {stats.totalSoal}
                     </span>
                   </div>
-                  <div className="grid grid-cols-5 sm:grid-cols-6 gap-2 max-h-52 overflow-y-auto p-1 border border-slate-100 rounded-xl bg-slate-50/50">
+                  <div className="grid grid-cols-5 sm:grid-cols-6 gap-2 max-h-52 overflow-y-auto p-1.5 border border-slate-200 rounded-xl bg-[#F9F7F7]">
                     {soalList.map((soal, idx) => {
                       const j = jawabanMap[soal.id]
                       const pen = j ? penilaianMap[j.id] : null
@@ -1018,24 +1018,19 @@ export default function CbtDetailPengerjaanSiswaModal({
                       let statusText = ''
 
                       if (!hasAnswer) {
-                        // Belum dikerjakan -> ABU-ABU
-                        btnClass = 'bg-slate-100 text-slate-500 border-slate-200 hover:bg-slate-200'
+                        btnClass = 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
                         statusText = 'Belum Dikerjakan'
                       } else if (isCorrect) {
-                        // Benar -> HIJAU
-                        btnClass = 'bg-emerald-50 text-emerald-700 border-emerald-300 hover:bg-emerald-100'
+                        btnClass = 'bg-emerald-600 text-white border-emerald-700 hover:bg-emerald-700'
                         statusText = 'Benar'
                       } else if (isPartial) {
-                        // Parsial -> AMBER
-                        btnClass = 'bg-amber-50 text-amber-700 border-amber-300 hover:bg-amber-100'
+                        btnClass = 'bg-amber-500 text-slate-950 border-amber-600 hover:bg-amber-600'
                         statusText = 'Benar Sebagian'
                       } else if (isUraian && (!pen || pen.skor === 0)) {
-                        // Uraian belum dinilai -> UNGU
-                        btnClass = 'bg-purple-50 text-purple-700 border-purple-200 hover:bg-purple-100'
+                        btnClass = 'bg-[#0F3460] text-white border-[#0F3460] hover:bg-[#1A1A2E]'
                         statusText = 'Uraian'
                       } else {
-                        // Dijawab salah -> MERAH
-                        btnClass = 'bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100'
+                        btnClass = 'bg-rose-600 text-white border-rose-700 hover:bg-rose-700'
                         statusText = 'Salah'
                       }
 
@@ -1044,7 +1039,7 @@ export default function CbtDetailPengerjaanSiswaModal({
                           key={soal.id}
                           type="button"
                           onClick={() => scrollToSoal(idx)}
-                          className={`h-9 rounded-xl font-extrabold text-xs border transition-all active:scale-95 shadow-2xs flex items-center justify-center ${btnClass}`}
+                          className={`h-9 rounded-xl font-extrabold text-xs border transition-colors active:scale-95 flex items-center justify-center cursor-pointer ${btnClass}`}
                           title={`Lompat ke Soal ${idx + 1} (${statusText})`}
                         >
                           {idx + 1}
@@ -1052,31 +1047,31 @@ export default function CbtDetailPengerjaanSiswaModal({
                       )
                     })}
                   </div>
-                  <div className="mt-3 pt-3 border-t border-slate-100 flex flex-wrap items-center gap-3 text-[10px] font-bold text-slate-500">
-                    <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-emerald-500"></span> Benar</span>
-                    <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-rose-500"></span> Salah</span>
-                    <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-slate-300"></span> Belum Dikerjakan</span>
-                    <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-purple-500"></span> Uraian</span>
+                  <div className="mt-3 pt-3 border-t border-slate-100 flex flex-wrap items-center gap-3 text-[10px] font-bold text-slate-600">
+                    <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-sm bg-emerald-600"></span> Benar</span>
+                    <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-sm bg-rose-600"></span> Salah</span>
+                    <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-sm bg-white border border-slate-300"></span> Belum Dikerjakan</span>
+                    <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-sm bg-[#0F3460]"></span> Uraian</span>
                   </div>
                 </div>
 
                 {/* 4. RINCIAN AKSI KECURANGAN */}
-                <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs">
+                <div className="bg-white rounded-2xl border border-slate-200 p-5">
                   <div className="flex items-center justify-between border-b border-slate-100 pb-2 mb-3">
-                    <span className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
-                      <span className="text-rose-500">⚠️</span> Rincian Aksi Kecurangan
+                    <span className="text-xs font-extrabold text-slate-800 flex items-center gap-1.5">
+                      <span>⚠️</span> Rincian Aksi Kecurangan
                     </span>
-                    <span className={`px-2 py-0.5 rounded-full text-[11px] font-extrabold ${
-                      (peserta?.strike_count || 0) > 0 ? 'bg-rose-100 text-rose-700' : 'bg-slate-100 text-slate-600'
+                    <span className={`px-2 py-0.5 rounded-md text-[11px] font-extrabold ${
+                      (peserta?.strike_count || 0) > 0 ? 'bg-rose-600 text-white' : 'bg-slate-200 text-slate-700'
                     }`}>
                       {peserta?.strike_count || 0}
                     </span>
                   </div>
-                  <div className="bg-slate-50 p-3 rounded-xl border border-slate-200 text-xs">
-                    <p className="font-bold text-slate-700 mb-1">
+                  <div className="bg-[#F9F7F7] p-3 rounded-xl border border-slate-200 text-xs">
+                    <p className="font-extrabold text-slate-800 mb-1">
                       Jumlah aksi kecurangan: <span className="text-rose-600">{peserta?.strike_count || 0}</span>
                     </p>
-                    <p className="text-slate-500 text-[11px] leading-relaxed">
+                    <p className="text-slate-600 text-[11px] leading-relaxed">
                       {(peserta?.strike_count || 0) === 0
                         ? 'Tidak ada aksi kecurangan / keluar aplikasi terdeteksi.'
                         : `Siswa terdeteksi keluar dari aplikasi ujian sebanyak ${peserta?.strike_count} kali.`}
@@ -1085,25 +1080,25 @@ export default function CbtDetailPengerjaanSiswaModal({
                 </div>
 
                 {/* 5. RINCIAN PENGUMPULAN */}
-                <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs">
+                <div className="bg-white rounded-2xl border border-slate-200 p-5">
                   <div className="flex items-center justify-between border-b border-slate-100 pb-2 mb-3">
-                    <span className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
+                    <span className="text-xs font-extrabold text-slate-800 flex items-center gap-1.5">
                       <span>🕒</span> Rincian Pengumpulan
                     </span>
-                    <span className="px-2 py-0.5 bg-slate-100 text-slate-600 rounded-full text-[11px] font-extrabold">
+                    <span className="px-2 py-0.5 bg-slate-200 text-slate-800 rounded-md text-[11px] font-extrabold">
                       1
                     </span>
                   </div>
-                  <div className="border border-slate-200 rounded-xl p-3 bg-slate-50 text-xs space-y-1.5">
+                  <div className="border border-slate-200 rounded-xl p-3 bg-[#F9F7F7] text-xs space-y-1.5">
                     <div className="flex items-center justify-between">
-                      <span className="font-bold text-indigo-700">Pengumpulan 1</span>
-                      <span className="text-[10px] bg-blue-100 text-blue-800 font-bold px-1.5 py-0.5 rounded">Terbaru</span>
+                      <span className="font-extrabold text-slate-900">Pengumpulan 1</span>
+                      <span className="text-[10px] bg-[#0F3460] text-white font-extrabold px-2 py-0.5 rounded-md">Terbaru</span>
                     </div>
-                    <div className="text-slate-500 text-[11px]">
-                      Dikumpulkan: <strong className="text-slate-700">{dikumpulkanFormatted}</strong>
+                    <div className="text-slate-600 text-[11px]">
+                      Dikumpulkan: <strong className="text-slate-900">{dikumpulkanFormatted}</strong>
                     </div>
-                    <div className="text-slate-500 text-[11px]">
-                      Nilai: <strong className="text-indigo-600 font-extrabold">{peserta?.nilai_akhir ?? '-'}</strong>
+                    <div className="text-slate-600 text-[11px]">
+                      Nilai: <strong className="text-[#1A1A2E] font-black">{peserta?.nilai_akhir ?? '-'}</strong>
                     </div>
                   </div>
                 </div>
@@ -1128,7 +1123,7 @@ export default function CbtDetailPengerjaanSiswaModal({
   }
 
   return (
-    <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex flex-col justify-start items-center p-2 sm:p-4 md:p-6 animate-fadeIn">
+    <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-950/70 flex flex-col justify-start items-center p-2 sm:p-4 md:p-6 animate-fadeIn">
       {ToastComponent}
       {ConfirmModalComponent}
       {renderContent}

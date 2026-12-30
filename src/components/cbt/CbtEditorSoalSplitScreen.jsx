@@ -242,6 +242,7 @@ export default function CbtEditorSoalSplitScreen({
   onOpenBankSoalPicker,
   previewModalOpen: propPreviewModalOpen,
   setPreviewModalOpen: propSetPreviewModalOpen,
+  hasActiveParticipants = false,
   isEmbedded = false,
   saving = false
 }) {
@@ -741,6 +742,10 @@ export default function CbtEditorSoalSplitScreen({
 
   // Tambah Soal Baru Kosong
   const handleAddNewQuestion = () => {
+    if (hasActiveParticipants) {
+      showToast('Ujian sudah dikerjakan siswa: tidak boleh menambah soal baru. Anda tetap dapat mengedit teks, opsi, kunci, dan bobot soal yang ada.', 'error')
+      return
+    }
     const flushedList = [...questions]
     if (flushedList[currentIndex]) {
       flushedList[currentIndex] = {
@@ -778,6 +783,12 @@ export default function CbtEditorSoalSplitScreen({
   const handleImportDocx = async (e) => {
     const file = e.target.files?.[0]
     if (!file) return
+
+    if (hasActiveParticipants) {
+      showToast('Ujian sudah dikerjakan siswa: tidak boleh mengimpor/menambah soal baru.', 'error')
+      if (docxImportInputRef.current) docxImportInputRef.current.value = ''
+      return
+    }
 
     if (!file.name.endsWith('.docx') && !file.name.endsWith('.doc')) {
       showToast('Hanya berkas Word (.docx) yang didukung. Simpan file Word Anda sebagai .docx lalu coba lagi.', 'error')
@@ -925,6 +936,10 @@ export default function CbtEditorSoalSplitScreen({
 
   // Hapus Soal Aktif
   const handleDeleteActiveQuestion = async () => {
+    if (hasActiveParticipants) {
+      showToast('Ujian sudah dikerjakan siswa: tidak boleh menghapus soal agar jawaban siswa tidak hilang.', 'error')
+      return
+    }
     if (questions.length <= 1) {
       showToast('Penilaian harus memiliki minimal 1 butir soal.', 'info')
       return
@@ -981,10 +996,10 @@ export default function CbtEditorSoalSplitScreen({
     // Tambahkan badge indikator jika ada gambar atau tabel
     let badges = ''
     if (hasImg) {
-      badges += ' <span class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200 text-[10px] font-bold shrink-0 align-middle">🖼️ Gambar</span>'
+      badges += ' <span class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-amber-500 text-white text-[10px] font-bold shrink-0 align-middle">🖼️ Gambar</span>'
     }
     if (hasTable) {
-      badges += ' <span class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200 text-[10px] font-bold shrink-0 align-middle">📊 Tabel</span>'
+      badges += ' <span class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-[#0F3460] text-white text-[10px] font-bold shrink-0 align-middle">📊 Tabel</span>'
     }
 
     if (!mathRendered && !badges) {
@@ -995,19 +1010,19 @@ export default function CbtEditorSoalSplitScreen({
   }
 
   return (
-    <div className={isEmbedded ? "h-full flex flex-col overflow-y-auto pb-12 bg-slate-50" : "bg-slate-50 min-h-screen pb-12"}>
+    <div className={isEmbedded ? "h-full flex flex-col overflow-y-auto pb-12 bg-[#F9F7F7]" : "bg-[#F9F7F7] min-h-screen pb-12"}>
       {/* HEADER ATAS (HANYA DITAMPILKAN JIKA MODE STANDALONE) */}
       {!isEmbedded && (
-        <header className="sticky top-0 z-30 bg-white border-b border-slate-200/80 px-4 md:px-8 py-3.5 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <header className="sticky top-0 z-30 bg-white border-b border-slate-200 px-4 md:px-8 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center gap-2 sm:gap-3">
             {onBackToMenuInput ? (
               <button
                 type="button"
                 onClick={onBackToMenuInput}
-                className="h-9 px-3 rounded-xl border border-slate-200 flex items-center gap-1.5 text-xs font-bold text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors shrink-0"
+                className="h-9 px-3 rounded-xl border border-slate-300 bg-white flex items-center gap-1.5 text-xs font-bold text-[#1A1A2E] hover:bg-slate-100 transition-colors shrink-0 cursor-pointer"
                 title="Kembali ke Menu Pilihan Input Soal"
               >
-                <svg className="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <svg className="w-4 h-4 text-slate-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M10 19l-7-7m0 0l7-7m-7 7h18" />
                 </svg>
                 <span className="hidden sm:inline">Menu Input Soal</span>
@@ -1016,11 +1031,11 @@ export default function CbtEditorSoalSplitScreen({
             <button
               type="button"
               onClick={onBackToInfo}
-              className="h-9 px-2.5 sm:px-3 rounded-xl border border-slate-200 flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-slate-800 hover:bg-slate-100 transition-colors shrink-0"
+              className="h-9 px-2.5 sm:px-3 rounded-xl border border-slate-300 bg-white flex items-center gap-1.5 text-xs font-bold text-slate-700 hover:bg-slate-100 transition-colors shrink-0 cursor-pointer"
               title="Kembali ke Form Informasi Penilaian"
             >
               {!onBackToMenuInput && (
-                <svg className="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <svg className="w-4 h-4 text-slate-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M10 19l-7-7m0 0l7-7m-7 7h18" />
                 </svg>
               )}
@@ -1028,14 +1043,14 @@ export default function CbtEditorSoalSplitScreen({
             </button>
             <div>
               <div className="flex items-center gap-2">
-                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200">
+                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-500 text-white">
                   STATUS: DRAFT
                 </span>
-                <span className="text-xs font-semibold text-indigo-600">
+                <span className="text-xs font-bold text-[#0F3460]">
                   {sesiInfo.mapel}
                 </span>
               </div>
-              <h1 className="text-sm md:text-base font-bold text-slate-800 line-clamp-1">
+              <h1 className="text-sm md:text-base font-bold text-[#1A1A2E] line-clamp-1">
                 {sesiInfo.judul || 'Penilaian Baru'}
               </h1>
             </div>
@@ -1046,9 +1061,9 @@ export default function CbtEditorSoalSplitScreen({
             <button
               type="button"
               onClick={() => setPreviewModalOpen(true)}
-              className="px-3.5 py-2 rounded-xl text-xs font-bold border border-slate-200 text-slate-700 bg-white hover:bg-slate-50 active:scale-[0.98] transition-all flex items-center gap-1.5 shadow-xs"
+              className="px-3.5 py-2 rounded-xl text-xs font-bold border border-slate-300 text-[#1A1A2E] bg-white hover:bg-slate-100 active:scale-[0.98] transition-colors flex items-center gap-1.5 cursor-pointer"
             >
-              <svg className="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <svg className="w-4 h-4 text-[#1A1A2E]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
               </svg>
@@ -1064,9 +1079,9 @@ export default function CbtEditorSoalSplitScreen({
                 if (onSaveDraft) onSaveDraft(updated)
               }}
               disabled={saving}
-              className="px-4 py-2 rounded-xl text-xs font-bold border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 active:scale-[0.98] transition-all disabled:opacity-50 flex items-center gap-1.5"
+              className="px-4 py-2 rounded-xl text-xs font-bold bg-[#0F3460] hover:bg-[#1A1A2E] text-white active:scale-[0.98] transition-colors disabled:opacity-50 flex items-center gap-1.5 cursor-pointer"
             >
-              <svg className="w-4 h-4 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <svg className="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4" />
               </svg>
               <span>Simpan Draft</span>
@@ -1081,10 +1096,10 @@ export default function CbtEditorSoalSplitScreen({
                 if (onPublish) onPublish(updated)
               }}
               disabled={saving}
-              className="px-4 py-2 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white active:scale-[0.98] transition-all disabled:opacity-50 shadow-sm flex items-center gap-1.5"
+              className="px-4 py-2 rounded-xl text-xs font-bold bg-[#1A1A2E] hover:bg-[#0F3460] text-white active:scale-[0.98] transition-colors disabled:opacity-50 flex items-center gap-1.5 cursor-pointer"
             >
-              <svg className="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7" />
+              <svg className="w-4 h-4 text-[#7AE582]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M5 13l4 4L19 7" />
               </svg>
               <span>Terbitkan</span>
             </button>
@@ -1095,18 +1110,18 @@ export default function CbtEditorSoalSplitScreen({
       {/* BODY UTAMA (SPLIT-SCREEN) */}
       <main className="max-w-7xl mx-auto w-full px-4 md:px-8 pt-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* KOLOM KIRI (AREA BESAR): DETAIL SOAL AKTIF */}
-        <section className="lg:col-span-8 bg-white rounded-2xl border border-slate-200/80 shadow-xs p-5 md:p-7 space-y-5">
+        <section className="lg:col-span-8 bg-white rounded-2xl border border-slate-200 p-5 md:p-7 space-y-5">
           {/* Header Soal Aktif & Tipe Soal + Mode Switcher & Equation Builder */}
-          <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-100">
+          <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-200">
             <div className="flex items-center gap-2.5">
-              <span className="w-8 h-8 rounded-xl bg-indigo-600 text-white font-bold text-sm flex items-center justify-center shadow-xs">
+              <span className="w-8 h-8 rounded-xl bg-[#1A1A2E] text-white font-black text-sm flex items-center justify-center">
                 {currentIndex + 1}
               </span>
               <div>
-                <h2 className="text-sm font-bold text-slate-800">
+                <h2 className="text-sm font-bold text-[#1A1A2E]">
                   Detail Soal Nomor {currentIndex + 1}
                 </h2>
-                <span className="text-[11px] text-slate-400">
+                <span className="text-[11px] text-slate-500">
                   Total {questions.length} Butir Soal Terdaftar
                 </span>
               </div>
@@ -1115,14 +1130,14 @@ export default function CbtEditorSoalSplitScreen({
             {/* Actions: Mode Switcher, Buat Equation, & Dropdown Tipe Soal */}
             <div className="flex items-center gap-2 flex-wrap">
               {/* Pill Switcher: Tampilan Rapi vs Mode Edit */}
-              <div className="flex items-center bg-slate-100 p-0.5 rounded-xl border border-slate-200">
+              <div className="flex items-center bg-[#F9F7F7] p-0.5 rounded-xl border border-slate-200">
                 <button
                   type="button"
                   onClick={() => setViewMode('render')}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 ${
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors flex items-center gap-1.5 cursor-pointer ${
                     viewMode === 'render'
-                      ? 'bg-white text-indigo-700 shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900'
+                      ? 'bg-[#1A1A2E] text-white'
+                      : 'text-slate-600 hover:text-[#1A1A2E]'
                   }`}
                   title="Lihat hasil akhir soal dalam format rapi"
                 >
@@ -1132,10 +1147,10 @@ export default function CbtEditorSoalSplitScreen({
                 <button
                   type="button"
                   onClick={() => setViewMode('edit')}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 ${
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors flex items-center gap-1.5 cursor-pointer ${
                     viewMode === 'edit'
-                      ? 'bg-white text-indigo-700 shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900'
+                      ? 'bg-[#1A1A2E] text-white'
+                      : 'text-slate-600 hover:text-[#1A1A2E]'
                   }`}
                   title="Ubah teks pertanyaan dan pilihan jawaban"
                 >
@@ -1148,7 +1163,7 @@ export default function CbtEditorSoalSplitScreen({
               <button
                 type="button"
                 onClick={() => openEquationStudio('pertanyaan', null)}
-                className="px-3 py-1.5 rounded-xl bg-violet-50 hover:bg-violet-100 text-violet-700 border border-violet-200 text-xs font-bold transition-all flex items-center gap-1.5 shadow-2xs"
+                className="px-3 py-1.5 rounded-xl bg-[#0F3460] hover:bg-[#1A1A2E] text-white text-xs font-bold transition-colors flex items-center gap-1.5 cursor-pointer"
                 title="Buka pembuat & pengedit rumus matematika visual seperti MS Word"
               >
                 <span className="text-sm font-black">∑</span>
@@ -1182,7 +1197,7 @@ export default function CbtEditorSoalSplitScreen({
                       kunci_jawaban: defaultKunci
                     }))
                   }}
-                  className="text-xs font-bold px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 text-slate-700"
+                  className="text-xs font-bold px-2.5 py-1.5 bg-[#F9F7F7] border border-slate-200 rounded-xl focus:outline-none focus:border-[#1A1A2E] text-[#1A1A2E]"
                 >
                   <option value="pg">PG Tunggal</option>
                   <option value="pg_kompleks">PG Kompleks</option>
@@ -1209,7 +1224,7 @@ export default function CbtEditorSoalSplitScreen({
                     <button
                       type="button"
                       onClick={() => openEquationStudio('pertanyaan', null)}
-                      className="text-xs font-bold text-violet-700 hover:text-violet-900 flex items-center gap-1 bg-violet-50 hover:bg-violet-100 px-2.5 py-1 rounded-lg border border-violet-200/70 transition-colors"
+                      className="text-xs font-bold text-white bg-[#0F3460] hover:bg-[#1A1A2E] flex items-center gap-1 px-2.5 py-1 rounded-lg transition-colors cursor-pointer"
                       title="Sisipkan rumus baru ke pertanyaan"
                     >
                       <span className="font-black">∑</span>
@@ -1218,7 +1233,7 @@ export default function CbtEditorSoalSplitScreen({
                     <button
                       type="button"
                       onClick={() => setViewMode('edit')}
-                      className="text-xs font-bold text-indigo-600 hover:text-indigo-800 flex items-center gap-1 bg-indigo-50 hover:bg-indigo-100 px-2.5 py-1 rounded-lg transition-colors"
+                      className="text-xs font-bold text-[#1A1A2E] bg-white hover:bg-slate-100 border border-slate-300 flex items-center gap-1 px-2.5 py-1 rounded-lg transition-colors cursor-pointer"
                     >
                       <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/></svg>
                       <span>Edit Pertanyaan</span>
@@ -1227,14 +1242,14 @@ export default function CbtEditorSoalSplitScreen({
                 </div>
                 <div
                   onClick={(e) => handleRenderedContainerClick(e, 'pertanyaan')}
-                  className="w-full text-sm md:text-base p-5 bg-white border border-slate-200/90 rounded-2xl shadow-2xs leading-relaxed text-slate-800 cursor-pointer hover:border-indigo-300 hover:shadow-sm transition-all group relative"
+                  className="w-full text-sm md:text-base p-5 bg-white border border-slate-200 rounded-2xl leading-relaxed text-slate-800 cursor-pointer hover:border-[#1A1A2E] transition-colors group relative"
                   title="Klik rumus untuk edit visual (seperti MS Word), atau klik teks untuk edit kalimat"
                 >
                   <div
                     className="cbt-rendered-content"
                     dangerouslySetInnerHTML={{ __html: renderMathContent(formSoal.pertanyaan || '<span class="text-slate-400 italic">Pertanyaan belum diisi. Klik untuk mulai menulis.</span>') }}
                   />
-                  <div className="absolute top-2.5 right-2.5 opacity-0 group-hover:opacity-100 transition-opacity bg-indigo-50 text-indigo-600 text-[10px] font-bold px-2 py-0.5 rounded-md border border-indigo-200">
+                  <div className="absolute top-2.5 right-2.5 opacity-0 group-hover:opacity-100 transition-opacity bg-[#1A1A2E] text-white text-[10px] font-bold px-2.5 py-0.5 rounded-md">
                     Klik rumus / teks untuk edit
                   </div>
                 </div>
@@ -1244,8 +1259,8 @@ export default function CbtEditorSoalSplitScreen({
                   const eqList = extractEquationsFromField(formSoal.pertanyaan)
                   if (eqList.length === 0) return null
                   return (
-                    <div className="mt-2.5 p-2.5 bg-violet-50/70 border border-violet-200/80 rounded-xl flex items-center gap-2 flex-wrap">
-                      <span className="text-[11px] font-extrabold text-violet-800 flex items-center gap-1 shrink-0">
+                    <div className="mt-2.5 p-2.5 bg-[#F9F7F7] border border-slate-200 rounded-xl flex items-center gap-2 flex-wrap">
+                      <span className="text-[11px] font-extrabold text-[#1A1A2E] flex items-center gap-1 shrink-0">
                         <span>∑ Edit Rumus Visual (Klik):</span>
                       </span>
                       {eqList.map((eqItem) => (
@@ -1253,15 +1268,15 @@ export default function CbtEditorSoalSplitScreen({
                           key={eqItem.index}
                           type="button"
                           onClick={() => openEquationStudio('pertanyaan', eqItem)}
-                          className="px-2.5 py-1 rounded-lg bg-white hover:bg-violet-100 text-slate-800 border border-violet-300 shadow-2xs text-xs font-medium flex items-center gap-1.5 transition-all hover:scale-[1.02] cursor-pointer"
+                          className="px-2.5 py-1 rounded-lg bg-white hover:border-[#1A1A2E] text-slate-800 border border-slate-300 text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer"
                           title="Klik untuk mengedit rumus ini secara visual tanpa kode LaTeX"
                         >
                           <span
                             className="pointer-events-none"
                             dangerouslySetInnerHTML={{ __html: renderMathContent(`$${eqItem.innerFormula}$`) }}
                           />
-                          <span className="text-[10px] font-bold text-violet-600 bg-violet-50 px-1.5 py-0.5 rounded border border-violet-200">
-                            ✏️ Edit
+                          <span className="text-[10px] font-bold text-white bg-[#0F3460] px-1.5 py-0.5 rounded">
+                            Edit
                           </span>
                         </button>
                       ))}
@@ -1277,8 +1292,8 @@ export default function CbtEditorSoalSplitScreen({
                     <label className="block text-xs font-bold text-slate-700">
                       Pilihan Jawaban & Kunci Benar:
                     </label>
-                    <span className="text-[11px] text-slate-400 font-medium">
-                      Klik tombol huruf untuk kunci • Klik <strong className="text-violet-600">∑ Rumus</strong> untuk edit equation visual
+                    <span className="text-[11px] text-slate-500 font-medium">
+                      Klik tombol huruf untuk kunci • Klik <strong className="text-[#0F3460]">∑ Rumus</strong> untuk edit equation visual
                     </span>
                   </div>
                   <div className="space-y-2.5">
@@ -1292,10 +1307,10 @@ export default function CbtEditorSoalSplitScreen({
                       return (
                         <div
                           key={optKey}
-                          className={`min-h-[62px] px-4 py-3 rounded-2xl border transition-all flex items-center justify-between gap-4 ${
+                          className={`min-h-[62px] px-4 py-3 rounded-2xl transition-colors flex items-center justify-between gap-4 bg-white ${
                             isPgChecked
-                              ? 'bg-emerald-50/80 border-emerald-400 ring-2 ring-emerald-500/20 shadow-xs'
-                              : 'bg-white border-slate-200/90 hover:border-slate-300 hover:bg-slate-50/70 shadow-2xs'
+                              ? 'border-2 border-emerald-600'
+                              : 'border border-slate-200 hover:border-slate-300'
                           }`}
                         >
                           <div className="flex items-center gap-3.5 flex-1 min-w-0">
@@ -1322,10 +1337,10 @@ export default function CbtEditorSoalSplitScreen({
                                   updateFormAndSync(prev => ({ ...prev, kunci_jawaban: JSON.stringify(currentKeys.sort()) }))
                                 }
                               }}
-                              className={`w-9 h-9 rounded-xl font-black text-xs shrink-0 flex items-center justify-center transition-all ${
+                              className={`w-9 h-9 rounded-xl font-black text-xs shrink-0 flex items-center justify-center transition-colors cursor-pointer ${
                                 isPgChecked
-                                  ? 'bg-emerald-600 text-white shadow-xs scale-105 ring-2 ring-emerald-400/30'
-                                  : 'bg-slate-100 text-slate-700 hover:bg-slate-200 border border-slate-200/80'
+                                  ? 'bg-emerald-600 text-white'
+                                  : 'bg-slate-100 text-slate-700 hover:bg-slate-200 border border-slate-200'
                               }`}
                               title={isPgChecked ? 'Kunci Jawaban Benar (Klik untuk ubah)' : 'Klik untuk jadikan kunci jawaban'}
                             >
@@ -1343,8 +1358,8 @@ export default function CbtEditorSoalSplitScreen({
 
                           <div className="flex items-center gap-1.5 shrink-0">
                             {isPgChecked && (
-                              <span className="px-3 py-1 rounded-xl bg-emerald-100 text-emerald-800 text-xs font-extrabold flex items-center gap-1.5 border border-emerald-200">
-                                <svg className="w-3.5 h-3.5 text-emerald-700" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M5 13l4 4L19 7"/></svg>
+                              <span className="px-3 py-1 rounded-xl bg-[#7AE582] text-[#0f172a] text-xs font-extrabold flex items-center gap-1.5">
+                                <svg className="w-3.5 h-3.5 text-[#0f172a]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M5 13l4 4L19 7"/></svg>
                                 <span>Kunci Benar</span>
                               </span>
                             )}
@@ -1352,10 +1367,10 @@ export default function CbtEditorSoalSplitScreen({
                             <button
                               type="button"
                               onClick={() => openEquationStudio(`opsi_${optKey}`, optEquations[0] || null)}
-                              className={`px-2.5 py-1.5 rounded-xl text-[11px] font-bold transition-colors flex items-center gap-1 border cursor-pointer ${
+                              className={`px-2.5 py-1.5 rounded-xl text-[11px] font-bold transition-colors flex items-center gap-1 cursor-pointer ${
                                 optEquations.length > 0
-                                  ? 'bg-violet-50 hover:bg-violet-100 text-violet-700 border-violet-200'
-                                  : 'bg-slate-50 hover:bg-violet-50 text-slate-500 hover:text-violet-700 border-slate-200'
+                                  ? 'bg-[#0F3460] hover:bg-[#1A1A2E] text-white'
+                                  : 'bg-white hover:bg-slate-100 text-slate-700 border border-slate-300'
                               }`}
                               title={optEquations.length > 0 ? `Edit rumus visual di Opsi ${optKey} (seperti MS Word)` : `Sisipkan rumus ke Opsi ${optKey}`}
                             >
@@ -1365,7 +1380,7 @@ export default function CbtEditorSoalSplitScreen({
                             <button
                               type="button"
                               onClick={() => setViewMode('edit')}
-                              className="p-2 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-xl transition-colors"
+                              className="p-2 text-slate-500 hover:text-[#1A1A2E] hover:bg-slate-100 rounded-xl transition-colors cursor-pointer"
                               title="Edit teks pilihan jawaban ini"
                             >
                               <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/></svg>
@@ -1384,9 +1399,9 @@ export default function CbtEditorSoalSplitScreen({
                   <label className="block text-xs font-bold text-slate-700">Pernyataan & Kunci (Benar / Salah):</label>
                   <div className="space-y-2">
                     {(formSoal.opsi || []).map((opt, idx) => (
-                      <div key={idx} className="p-3 bg-slate-50 rounded-xl border border-slate-200 text-xs flex items-center justify-between">
+                      <div key={idx} className="p-3 bg-[#F9F7F7] rounded-xl border border-slate-200 text-xs flex items-center justify-between">
                         <div dangerouslySetInnerHTML={{ __html: renderMathContent(opt.text) }} />
-                        <span className="font-mono text-indigo-700 font-bold">Kunci: {formSoal.kunci_jawaban || '-'}</span>
+                        <span className="font-mono text-[#0F3460] font-bold">Kunci: {formSoal.kunci_jawaban || '-'}</span>
                       </div>
                     ))}
                   </div>
@@ -1395,31 +1410,31 @@ export default function CbtEditorSoalSplitScreen({
 
               {/* Menjodohkan Ter-render */}
               {formSoal.tipe_soal === 'menjodohkan' && (
-                <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl space-y-2 text-xs">
+                <div className="p-4 bg-[#F9F7F7] border border-slate-200 rounded-xl space-y-2 text-xs">
                   <span className="font-bold text-slate-700">Pasangan Menjodohkan:</span>
-                  <div className="font-mono text-indigo-700 font-bold">{formSoal.kunci_jawaban || 'Belum diisi'}</div>
+                  <div className="font-mono text-[#0F3460] font-bold">{formSoal.kunci_jawaban || 'Belum diisi'}</div>
                 </div>
               )}
 
               {/* Isian Ter-render */}
               {formSoal.tipe_soal === 'isian' && (
-                <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl space-y-2 text-xs">
+                <div className="p-4 bg-[#F9F7F7] border border-slate-200 rounded-xl space-y-2 text-xs">
                   <span className="font-bold text-slate-700">Kunci Jawaban Isian:</span>
-                  <div className="font-semibold text-slate-800">{formSoal.kunci_jawaban || 'Belum diisi'}</div>
+                  <div className="font-semibold text-[#1A1A2E]">{formSoal.kunci_jawaban || 'Belum diisi'}</div>
                 </div>
               )}
 
               {/* Bobot & Pembahasan Ter-render */}
-              <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-4 text-xs">
+              <div className="pt-3 border-t border-slate-200 flex flex-wrap items-center justify-between gap-4 text-xs">
                 <div className="flex items-center gap-2">
-                  <span className="text-slate-500 font-semibold">Bobot Nilai:</span>
-                  <span className="px-2.5 py-1 bg-indigo-50 text-indigo-700 rounded-lg font-bold border border-indigo-100">
+                  <span className="text-slate-600 font-semibold">Bobot Nilai:</span>
+                  <span className="px-2.5 py-1 bg-[#1A1A2E] text-white rounded-lg font-bold">
                     {formSoal.bobot || 1.0} Poin
                   </span>
                 </div>
                 {formSoal.pembahasan && (
-                  <div className="flex-1 min-w-[200px] p-3 bg-slate-50 border border-slate-200 rounded-xl">
-                    <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block mb-1">
+                  <div className="flex-1 min-w-[200px] p-3 bg-[#F9F7F7] border border-slate-200 rounded-xl">
+                    <span className="text-[10px] font-bold text-slate-600 uppercase tracking-wider block mb-1">
                       Pembahasan / Solusi:
                     </span>
                     <div
@@ -1445,7 +1460,7 @@ export default function CbtEditorSoalSplitScreen({
                     <button
                       type="button"
                       onClick={handleSimplifyQuestionMath}
-                      className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-[10px] font-bold transition-colors"
+                      className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-[10px] font-bold transition-colors cursor-pointer"
                       title="Ubah kode LaTeX seperti \sqrt{12} menjadi simbol ramah guru seperti √12, 8^(x+2), ×, ÷"
                     >
                       <span>🪄 Ubah Kode ke Simbol Mudah (√, ^, ×)</span>
@@ -1454,7 +1469,7 @@ export default function CbtEditorSoalSplitScreen({
                     <button
                       type="button"
                       onClick={() => imageFileInputRef.current?.click()}
-                      className="flex items-center gap-1 px-2 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-[10px] font-bold transition-colors"
+                      className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#0F3460] hover:bg-[#1A1A2E] text-white text-[10px] font-bold transition-colors cursor-pointer"
                       title="Sisipkan gambar dari berkas"
                     >
                       <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -1473,12 +1488,12 @@ export default function CbtEditorSoalSplitScreen({
                 </div>
 
                 {/* Bilah Rumus Cepat (Quick Math Toolbar) */}
-                <div className="flex items-center gap-1.5 flex-wrap p-2 bg-slate-50 rounded-xl border border-slate-200 mb-2">
-                  <span className="text-[10px] font-bold text-slate-500 px-1 uppercase tracking-wider">Sisip Cepat:</span>
+                <div className="flex items-center gap-1.5 flex-wrap p-2 bg-[#F9F7F7] rounded-xl border border-slate-200 mb-2">
+                  <span className="text-[10px] font-bold text-slate-600 px-1 uppercase tracking-wider">Sisip Cepat:</span>
                   <button
                     type="button"
                     onClick={() => openEquationStudio('pertanyaan', null, 'akar')}
-                    className="px-2 py-1 rounded-lg bg-white border border-slate-200 text-xs font-bold text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 transition-colors shadow-2xs"
+                    className="px-2 py-1 rounded-lg bg-white border border-slate-200 text-xs font-bold text-slate-800 hover:border-[#1A1A2E] transition-colors cursor-pointer"
                     title="Buat bentuk akar (√x, a√b, ∛x)"
                   >
                     √x
@@ -1486,7 +1501,7 @@ export default function CbtEditorSoalSplitScreen({
                   <button
                     type="button"
                     onClick={() => openEquationStudio('pertanyaan', null, 'pecahan')}
-                    className="px-2 py-1 rounded-lg bg-white border border-slate-200 text-xs font-bold text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 transition-colors shadow-2xs"
+                    className="px-2 py-1 rounded-lg bg-white border border-slate-200 text-xs font-bold text-slate-800 hover:border-[#1A1A2E] transition-colors cursor-pointer"
                     title="Buat pecahan (a/b)"
                   >
                     a/b
@@ -1494,7 +1509,7 @@ export default function CbtEditorSoalSplitScreen({
                   <button
                     type="button"
                     onClick={() => openEquationStudio('pertanyaan', null, 'pangkat')}
-                    className="px-2 py-1 rounded-lg bg-white border border-slate-200 text-xs font-bold text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 transition-colors shadow-2xs"
+                    className="px-2 py-1 rounded-lg bg-white border border-slate-200 text-xs font-bold text-slate-800 hover:border-[#1A1A2E] transition-colors cursor-pointer"
                     title="Buat bilangan berpangkat (xⁿ)"
                   >
                     xⁿ
@@ -1502,7 +1517,7 @@ export default function CbtEditorSoalSplitScreen({
                   <button
                     type="button"
                     onClick={() => openEquationStudio('pertanyaan', null, 'subskrip')}
-                    className="px-2 py-1 rounded-lg bg-white border border-slate-200 text-xs font-bold text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 transition-colors shadow-2xs"
+                    className="px-2 py-1 rounded-lg bg-white border border-slate-200 text-xs font-bold text-slate-800 hover:border-[#1A1A2E] transition-colors cursor-pointer"
                     title="Buat indeks bawah (x₁)"
                   >
                     x₁
@@ -1510,7 +1525,7 @@ export default function CbtEditorSoalSplitScreen({
                   <button
                     type="button"
                     onClick={() => handleInsertQuickMath('\\times')}
-                    className="px-2 py-1 rounded-lg bg-white border border-slate-200 text-xs font-bold text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 transition-colors shadow-2xs"
+                    className="px-2 py-1 rounded-lg bg-white border border-slate-200 text-xs font-bold text-slate-800 hover:border-[#1A1A2E] transition-colors cursor-pointer"
                     title="Simbol kali"
                   >
                     ×
@@ -1518,7 +1533,7 @@ export default function CbtEditorSoalSplitScreen({
                   <button
                     type="button"
                     onClick={() => handleInsertQuickMath('\\div')}
-                    className="px-2 py-1 rounded-lg bg-white border border-slate-200 text-xs font-bold text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 transition-colors shadow-2xs"
+                    className="px-2 py-1 rounded-lg bg-white border border-slate-200 text-xs font-bold text-slate-800 hover:border-[#1A1A2E] transition-colors cursor-pointer"
                     title="Simbol bagi"
                   >
                     ÷
@@ -1526,7 +1541,7 @@ export default function CbtEditorSoalSplitScreen({
                   <button
                     type="button"
                     onClick={() => handleInsertQuickMath('\\pm')}
-                    className="px-2 py-1 rounded-lg bg-white border border-slate-200 text-xs font-bold text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 transition-colors shadow-2xs"
+                    className="px-2 py-1 rounded-lg bg-white border border-slate-200 text-xs font-bold text-slate-800 hover:border-[#1A1A2E] transition-colors cursor-pointer"
                     title="Plus minus"
                   >
                     ±
@@ -1534,7 +1549,7 @@ export default function CbtEditorSoalSplitScreen({
                   <button
                     type="button"
                     onClick={() => handleInsertQuickMath('\\pi')}
-                    className="px-2 py-1 rounded-lg bg-white border border-slate-200 text-xs font-bold text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 transition-colors shadow-2xs"
+                    className="px-2 py-1 rounded-lg bg-white border border-slate-200 text-xs font-bold text-slate-800 hover:border-[#1A1A2E] transition-colors cursor-pointer"
                     title="Simbol pi"
                   >
                     π
@@ -1542,7 +1557,7 @@ export default function CbtEditorSoalSplitScreen({
                   <button
                     type="button"
                     onClick={() => handleInsertQuickMath('^\\circ')}
-                    className="px-2 py-1 rounded-lg bg-white border border-slate-200 text-xs font-bold text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 transition-colors shadow-2xs"
+                    className="px-2 py-1 rounded-lg bg-white border border-slate-200 text-xs font-bold text-slate-800 hover:border-[#1A1A2E] transition-colors cursor-pointer"
                     title="Simbol derajat"
                   >
                     °
@@ -1550,7 +1565,7 @@ export default function CbtEditorSoalSplitScreen({
                   <button
                     type="button"
                     onClick={() => openEquationStudio('pertanyaan', null)}
-                    className="ml-auto px-2.5 py-1 rounded-lg bg-violet-600 text-white text-xs font-bold hover:bg-violet-700 transition-colors flex items-center gap-1 shadow-2xs"
+                    className="ml-auto px-2.5 py-1 rounded-lg bg-[#1A1A2E] text-white text-xs font-bold hover:bg-[#0F3460] transition-colors flex items-center gap-1 cursor-pointer"
                   >
                     <span>∑ Studio Equation (Gaya Word)</span>
                   </button>
@@ -1561,8 +1576,8 @@ export default function CbtEditorSoalSplitScreen({
                   const eqList = extractEquationsFromField(formSoal.pertanyaan)
                   if (eqList.length === 0) return null
                   return (
-                    <div className="mb-2 p-2.5 bg-violet-50/80 border border-violet-200 rounded-xl flex items-center gap-2 flex-wrap">
-                      <span className="text-[11px] font-extrabold text-violet-800 shrink-0">
+                    <div className="mb-2 p-2.5 bg-[#F9F7F7] border border-slate-200 rounded-xl flex items-center gap-2 flex-wrap">
+                      <span className="text-[11px] font-extrabold text-[#1A1A2E] shrink-0">
                         ✏️ Klik Rumus untuk Edit Visual (Tanpa Kode LaTeX):
                       </span>
                       {eqList.map((eqItem) => (
@@ -1570,13 +1585,13 @@ export default function CbtEditorSoalSplitScreen({
                           key={eqItem.index}
                           type="button"
                           onClick={() => openEquationStudio('pertanyaan', eqItem)}
-                          className="px-2.5 py-1 rounded-lg bg-white hover:bg-violet-100 text-slate-800 border border-violet-300 shadow-2xs text-xs font-medium flex items-center gap-1.5 transition-all cursor-pointer"
+                          className="px-2.5 py-1 rounded-lg bg-white hover:border-[#1A1A2E] text-slate-800 border border-slate-300 text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer"
                         >
                           <span
                             className="pointer-events-none"
                             dangerouslySetInnerHTML={{ __html: renderMathContent(`$${eqItem.innerFormula}$`) }}
                           />
-                          <span className="text-[10px] font-bold text-violet-600">Edit</span>
+                          <span className="text-[10px] font-bold text-white bg-[#0F3460] px-1.5 py-0.5 rounded">Edit</span>
                         </button>
                       ))}
                     </div>
@@ -1590,18 +1605,18 @@ export default function CbtEditorSoalSplitScreen({
                   onInput={syncEditorContent}
                   onPaste={handleEditorPaste}
                   data-placeholder="Ketikkan teks pertanyaan soal di sini... (Bisa langsung ketik √12, 9√3, x², atau klik Studio Equation)"
-                  className="cbt-rich-editor w-full text-xs md:text-sm p-3.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white text-slate-800 leading-relaxed font-sans"
+                  className="cbt-rich-editor w-full text-xs md:text-sm p-3.5 bg-[#F9F7F7] border border-slate-200 rounded-xl focus:outline-none focus:border-[#1A1A2E] focus:bg-white text-slate-800 leading-relaxed font-sans"
                 />
 
                 {/* Live KaTeX / Math / Table Preview if equation / rich content exists */}
                 {Boolean(formSoal.pertanyaan && (formSoal.pertanyaan.includes('$') || formSoal.pertanyaan.includes('\\') || formSoal.pertanyaan.includes('<table') || formSoal.pertanyaan.includes('<img') || /[²³⁴⁵⁶⁷⁸⁹⁰⁺⁻ⁿⁱ√∛∜\^]/.test(formSoal.pertanyaan))) && (
-                  <div className="mt-2.5 p-3.5 bg-indigo-50/60 border border-indigo-100 rounded-xl">
-                    <div className="flex items-center gap-1.5 text-[11px] font-extrabold text-indigo-700 mb-1.5">
+                  <div className="mt-2.5 p-3.5 bg-[#F9F7F7] border border-slate-200 rounded-xl">
+                    <div className="flex items-center gap-1.5 text-[11px] font-extrabold text-[#0F3460] mb-1.5">
                       <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
                       <span>Pratinjau Tampilan Rumus / Soal:</span>
                     </div>
                     <div
-                      className="text-xs md:text-sm text-slate-800 leading-relaxed bg-white p-3 rounded-lg border border-indigo-100 shadow-2xs"
+                      className="text-xs md:text-sm text-slate-800 leading-relaxed bg-white p-3 rounded-lg border border-slate-200"
                       dangerouslySetInnerHTML={{ __html: renderMathContent(formSoal.pertanyaan) }}
                     />
                   </div>
@@ -1648,10 +1663,10 @@ export default function CbtEditorSoalSplitScreen({
                                 updateFormAndSync(prev => ({ ...prev, kunci_jawaban: JSON.stringify(currentKeys.sort()) }))
                               }
                             }}
-                            className={`w-8 h-8 mt-1 rounded-xl font-bold text-xs shrink-0 flex items-center justify-center transition-all ${
+                            className={`w-8 h-8 mt-1 rounded-xl font-bold text-xs shrink-0 flex items-center justify-center transition-colors cursor-pointer ${
                               isPgChecked
-                                ? 'bg-emerald-600 text-white shadow-xs'
-                                : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                                ? 'bg-emerald-600 text-white'
+                                : 'bg-slate-100 text-slate-700 hover:bg-slate-200 border border-slate-200'
                             }`}
                             title={isPgChecked ? 'Kunci Jawaban Benar' : 'Klik untuk jadikan kunci'}
                           >
@@ -1670,28 +1685,28 @@ export default function CbtEditorSoalSplitScreen({
                                   updateFormAndSync(prev => ({ ...prev, opsi: newOpsi }))
                                 }}
                                 placeholder={`Teks pilihan jawaban ${optKey}... (bisa ketik 9√3, x², atau klik ∑ Rumus)`}
-                                className="flex-1 text-xs px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white text-slate-800"
+                                className="flex-1 text-xs px-3.5 py-2.5 bg-[#F9F7F7] border border-slate-200 rounded-xl focus:outline-none focus:border-[#1A1A2E] focus:bg-white text-slate-800"
                               />
                               <button
                                 type="button"
                                 onClick={() => openEquationStudio(`opsi_${optKey}`, optEqList[0] || null)}
-                                className="px-2.5 py-2 bg-violet-50 hover:bg-violet-100 text-violet-700 border border-violet-200 rounded-xl text-xs font-bold transition-colors shrink-0"
+                                className="px-2.5 py-2 bg-[#0F3460] hover:bg-[#1A1A2E] text-white rounded-xl text-xs font-bold transition-colors shrink-0 cursor-pointer"
                                 title={optEqList.length > 0 ? `Edit rumus visual di Opsi ${optKey}` : `Buat rumus visual untuk Opsi ${optKey}`}
                               >
                                 ∑ {optEqList.length > 0 ? 'Edit Rumus' : 'Rumus'}
                               </button>
                             </div>
                             {Boolean(opt.text && (opt.text.includes('$') || opt.text.includes('\\') || /[²³⁴⁵⁶⁷⁸⁹⁰⁺⁻ⁿⁱ√∛∜\^]/.test(opt.text))) && (
-                              <div className="flex items-center justify-between gap-2 px-3 py-1.5 bg-indigo-50/50 rounded-lg border border-indigo-100/70 text-xs text-slate-800">
+                              <div className="flex items-center justify-between gap-2 px-3 py-1.5 bg-[#F9F7F7] rounded-lg border border-slate-200 text-xs text-slate-800">
                                 <div className="flex items-center gap-2">
-                                  <span className="text-[10px] font-bold text-indigo-500 shrink-0">Pratinjau {optKey}:</span>
+                                  <span className="text-[10px] font-bold text-[#0F3460] shrink-0">Pratinjau {optKey}:</span>
                                   <div dangerouslySetInnerHTML={{ __html: renderMathContent(opt.text) }} />
                                 </div>
                                 {optEqList.length > 0 && (
                                   <button
                                     type="button"
                                     onClick={() => openEquationStudio(`opsi_${optKey}`, optEqList[0])}
-                                    className="text-[10px] font-bold text-violet-700 hover:underline shrink-0"
+                                    className="text-[10px] font-bold text-[#0F3460] hover:underline shrink-0 cursor-pointer"
                                   >
                                     ✏️ Edit Visual
                                   </button>
@@ -1703,7 +1718,7 @@ export default function CbtEditorSoalSplitScreen({
                       )
                     })}
                   </div>
-                  <p className="text-[11px] text-slate-400">
+                  <p className="text-[11px] text-slate-500">
                     Klik tombol huruf (A/B/C/D) yang berwarna hijau untuk menentukan kunci jawaban yang benar.
                   </p>
                 </div>
@@ -1717,7 +1732,7 @@ export default function CbtEditorSoalSplitScreen({
                   </label>
                   <div className="space-y-2.5">
                     {(formSoal.opsi || []).map((opt, optIdx) => (
-                      <div key={optIdx} className="p-3 bg-slate-50 rounded-xl border border-slate-200 space-y-2">
+                      <div key={optIdx} className="p-3 bg-[#F9F7F7] rounded-xl border border-slate-200 space-y-2">
                         <input
                           type="text"
                           value={opt.text || ''}
@@ -1727,7 +1742,7 @@ export default function CbtEditorSoalSplitScreen({
                             updateFormAndSync(prev => ({ ...prev, opsi: newOpsi }))
                           }}
                           placeholder={`Pernyataan ${optIdx + 1}...`}
-                          className="w-full text-xs px-3 py-2 bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 text-slate-800 font-medium"
+                          className="w-full text-xs px-3 py-2 bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-[#1A1A2E] text-slate-800 font-medium"
                         />
                       </div>
                     ))}
@@ -1741,7 +1756,7 @@ export default function CbtEditorSoalSplitScreen({
                       value={formSoal.kunci_jawaban || ''}
                       onChange={(e) => updateFormAndSync(prev => ({ ...prev, kunci_jawaban: e.target.value }))}
                       placeholder="Contoh: A=Benar, B=Salah"
-                      className="w-full text-xs px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 font-mono text-slate-800"
+                      className="w-full text-xs px-3 py-2 bg-[#F9F7F7] border border-slate-200 rounded-xl focus:outline-none focus:border-[#1A1A2E] focus:bg-white font-mono text-slate-800"
                     />
                   </div>
                 </div>
@@ -1762,7 +1777,7 @@ export default function CbtEditorSoalSplitScreen({
                       value={formSoal.kunci_jawaban || ''}
                       onChange={(e) => updateFormAndSync(prev => ({ ...prev, kunci_jawaban: e.target.value }))}
                       placeholder="Contoh: A=Indonesia, B=Jepang"
-                      className="w-full text-xs px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 font-mono text-slate-800"
+                      className="w-full text-xs px-3.5 py-2.5 bg-[#F9F7F7] border border-slate-200 rounded-xl focus:outline-none focus:border-[#1A1A2E] focus:bg-white font-mono text-slate-800"
                     />
                   </div>
                 </div>
@@ -1779,13 +1794,13 @@ export default function CbtEditorSoalSplitScreen({
                     value={formSoal.kunci_jawaban || ''}
                     onChange={(e) => updateFormAndSync(prev => ({ ...prev, kunci_jawaban: e.target.value }))}
                     placeholder="Contoh: Indonesia Raya / Fotosintesis"
-                    className="w-full text-xs px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 text-slate-800 font-medium"
+                    className="w-full text-xs px-3.5 py-2.5 bg-[#F9F7F7] border border-slate-200 rounded-xl focus:outline-none focus:border-[#1A1A2E] focus:bg-white text-slate-800 font-medium"
                   />
                 </div>
               )}
 
               {/* Bobot Nilai & Pembahasan Guru */}
-              <div className="grid grid-cols-1 sm:grid-cols-4 gap-4 pt-2 border-t border-slate-100">
+              <div className="grid grid-cols-1 sm:grid-cols-4 gap-4 pt-2 border-t border-slate-200">
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1">
                     Bobot Nilai:
@@ -1797,7 +1812,7 @@ export default function CbtEditorSoalSplitScreen({
                     max="10"
                     value={formSoal.bobot || 1.0}
                     onChange={(e) => updateFormAndSync(prev => ({ ...prev, bobot: parseFloat(e.target.value) || 1.0 }))}
-                    className="w-full text-xs px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 text-slate-800 font-bold"
+                    className="w-full text-xs px-3 py-2 bg-[#F9F7F7] border border-slate-200 rounded-xl focus:outline-none focus:border-[#1A1A2E] focus:bg-white text-slate-800 font-bold"
                   />
                 </div>
                 <div className="sm:col-span-3">
@@ -1809,17 +1824,17 @@ export default function CbtEditorSoalSplitScreen({
                     value={formSoal.pembahasan || ''}
                     onChange={(e) => updateFormAndSync(prev => ({ ...prev, pembahasan: e.target.value }))}
                     placeholder="Penjelasan langkah penyelesaian untuk siswa setelah ujian..."
-                    className="w-full text-xs p-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 text-slate-800"
+                    className="w-full text-xs p-2.5 bg-[#F9F7F7] border border-slate-200 rounded-xl focus:outline-none focus:border-[#1A1A2E] focus:bg-white text-slate-800"
                   />
                 </div>
               </div>
 
               {/* Tombol Selesai Edit (Kembali ke Tampilan Rapi) */}
-              <div className="pt-2 flex items-center justify-between border-t border-slate-100">
+              <div className="pt-2 flex items-center justify-between border-t border-slate-200">
                 <button
                   type="button"
                   onClick={() => setViewMode('render')}
-                  className="px-4 py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5"
+                  className="px-4 py-2 bg-[#0F3460] hover:bg-[#1A1A2E] text-white rounded-xl text-xs font-bold transition-colors flex items-center gap-1.5 cursor-pointer"
                 >
                   <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
                   <span>Selesai Edit & Lihat Tampilan Rapi</span>
@@ -1829,11 +1844,11 @@ export default function CbtEditorSoalSplitScreen({
           )}
 
           {/* TOMBOL UPDATE SOAL */}
-          <div className="pt-3 border-t border-slate-100 flex items-center justify-end">
+          <div className="pt-3 border-t border-slate-200 flex items-center justify-end">
             <button
               type="button"
               onClick={handleApplyUpdateSoal}
-              className="px-6 py-2.5 bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] text-white rounded-xl text-xs font-bold transition-all shadow-sm flex items-center gap-2"
+              className="px-6 py-2.5 bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] text-white rounded-xl text-xs font-bold transition-colors flex items-center gap-2 cursor-pointer"
             >
               <svg className="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7" />
@@ -1844,15 +1859,15 @@ export default function CbtEditorSoalSplitScreen({
         </section>
 
         {/* KOLOM KANAN (PANEL DAFTAR SOAL RINGKAS) */}
-        <aside className="lg:col-span-4 bg-white rounded-2xl border border-slate-200/80 shadow-xs p-5 space-y-4 flex flex-col">
+        <aside className="lg:col-span-4 bg-white rounded-2xl border border-slate-200 p-5 space-y-4 flex flex-col">
           {/* Header Panel Kanan: Tambah Soal & Hapus Soal */}
-          <div className="pb-3 border-b border-slate-100 space-y-2.5">
+          <div className="pb-3 border-b border-slate-200 space-y-2.5">
             <div className="flex items-center justify-between gap-2">
               <div>
-                <h3 className="text-sm font-bold text-slate-800">
+                <h3 className="text-sm font-bold text-[#1A1A2E]">
                   Daftar Butir Soal
                 </h3>
-                <span className="text-[11px] text-slate-400 font-medium">
+                <span className="text-[11px] text-slate-500 font-medium">
                   {questions.length} Butir Soal Terdaftar
                 </span>
               </div>
@@ -1860,7 +1875,7 @@ export default function CbtEditorSoalSplitScreen({
                 <button
                   type="button"
                   onClick={handleAddNewQuestion}
-                  className="px-3 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 rounded-xl text-xs font-bold transition-colors flex items-center gap-1"
+                  className="px-3 py-1.5 bg-[#1A1A2E] hover:bg-[#0F3460] text-white rounded-xl text-xs font-bold transition-colors flex items-center gap-1 cursor-pointer"
                   title="Tambah Butir Soal Baru"
                 >
                   <span className="text-sm leading-none">+</span>
@@ -1869,7 +1884,7 @@ export default function CbtEditorSoalSplitScreen({
                 <button
                   type="button"
                   onClick={handleDeleteActiveQuestion}
-                  className="p-2 text-rose-500 hover:bg-rose-50 rounded-xl transition-colors"
+                  className="p-2 text-white bg-rose-600 hover:bg-rose-700 rounded-xl transition-colors cursor-pointer"
                   title="Hapus Soal Aktif"
                 >
                   <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -1885,7 +1900,7 @@ export default function CbtEditorSoalSplitScreen({
                 type="button"
                 onClick={() => docxImportInputRef.current?.click()}
                 disabled={docxImporting}
-                className="px-2 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 rounded-xl text-[11px] font-bold transition-colors flex items-center justify-center gap-1 border border-emerald-200 disabled:opacity-50"
+                className="px-2 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-[11px] font-bold transition-colors flex items-center justify-center gap-1 disabled:opacity-50 cursor-pointer"
                 title="Impor soal dari file Word (.docx)"
               >
                 {docxImporting ? (
@@ -1910,7 +1925,7 @@ export default function CbtEditorSoalSplitScreen({
                 <button
                   type="button"
                   onClick={onOpenBankSoalPicker}
-                  className="px-2 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 rounded-xl text-[11px] font-bold transition-colors flex items-center justify-center gap-1 border border-indigo-200"
+                  className="px-2 py-1.5 bg-[#0F3460] hover:bg-[#1A1A2E] text-white rounded-xl text-[11px] font-bold transition-colors flex items-center justify-center gap-1 cursor-pointer"
                   title="Pilih dan masukkan soal dari Bank Soal"
                 >
                   <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -1923,7 +1938,7 @@ export default function CbtEditorSoalSplitScreen({
               <button
                 type="button"
                 onClick={handleDownloadTemplate}
-                className="px-2 py-1.5 bg-slate-50 hover:bg-slate-100 text-slate-600 rounded-xl text-[11px] font-bold transition-colors flex items-center justify-center gap-1 border border-slate-200"
+                className="px-2 py-1.5 bg-white hover:bg-slate-100 text-[#1A1A2E] rounded-xl text-[11px] font-bold transition-colors flex items-center justify-center gap-1 border border-slate-300 cursor-pointer"
                 title="Unduh contoh template naskah soal Word"
               >
                 <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -1973,29 +1988,29 @@ export default function CbtEditorSoalSplitScreen({
                 <div
                   key={q.id || idx}
                   onClick={() => handleSelectSoal(idx)}
-                  className={`p-3 rounded-2xl border transition-all cursor-pointer flex items-start gap-3 ${
+                  className={`p-3 rounded-2xl transition-colors cursor-pointer flex items-start gap-3 bg-white ${
                     isActive
-                      ? 'bg-indigo-50/80 border-indigo-400 ring-2 ring-indigo-500/20 shadow-xs'
-                      : 'bg-white border-slate-200/90 hover:border-slate-300 hover:bg-slate-50/80 shadow-2xs'
+                      ? 'border-2 border-[#1A1A2E]'
+                      : 'border border-slate-200 hover:border-slate-300'
                   }`}
                 >
-                  <span className={`w-7 h-7 rounded-xl text-xs font-black flex items-center justify-center shrink-0 transition-all ${
-                    isActive ? 'bg-indigo-600 text-white shadow-xs' : 'bg-slate-100 text-slate-700 border border-slate-200/80'
+                  <span className={`w-7 h-7 rounded-xl text-xs font-black flex items-center justify-center shrink-0 transition-colors ${
+                    isActive ? 'bg-[#1A1A2E] text-white' : 'bg-slate-100 text-slate-700 border border-slate-200'
                   }`}>
                     {idx + 1}
                   </span>
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center justify-between gap-1.5 mb-1">
-                      <span className="px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-slate-100 text-slate-700 border border-slate-200/60">
+                      <span className="px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-slate-100 text-slate-700 border border-slate-200">
                         {badgeTipe}
                       </span>
                       {hasKey ? (
-                        <span className="text-[10px] text-emerald-700 font-bold bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200/60 flex items-center gap-1 shrink-0" title={`Kunci: ${displayKey}`}>
+                        <span className="text-[10px] text-[#0f172a] font-bold bg-[#7AE582] px-2 py-0.5 rounded-md flex items-center gap-1 shrink-0" title={`Kunci: ${displayKey}`}>
                           <span>✓ Kunci:</span>
                           <span className="max-w-[70px] truncate inline-block font-extrabold">{displayKey}</span>
                         </span>
                       ) : (
-                        <span className="text-[10px] text-rose-600 font-bold bg-rose-50 px-2 py-0.5 rounded-md border border-rose-200/60 shrink-0">
+                        <span className="text-[10px] text-white font-bold bg-rose-600 px-2 py-0.5 rounded-md shrink-0">
                           Kunci Kosong
                         </span>
                       )}
@@ -2014,27 +2029,27 @@ export default function CbtEditorSoalSplitScreen({
 
       {/* MODAL PRATINJAU SISWA (DESKTOP / MOBILE TOGGLE) */}
       {previewModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
-          <div className="bg-white rounded-3xl max-w-3xl w-full p-6 shadow-2xl border border-slate-100 space-y-4 max-h-[90vh] flex flex-col">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70">
+          <div className="bg-white rounded-2xl max-w-3xl w-full p-6 border border-slate-200 space-y-4 max-h-[90vh] flex flex-col">
             {/* Header Modal Pratinjau */}
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-200">
               <div>
-                <span className="text-[11px] font-bold text-indigo-600 uppercase tracking-wider">
+                <span className="text-[11px] font-bold text-[#0F3460] uppercase tracking-wider">
                   Mode Pratinjau Penilaian Siswa
                 </span>
-                <h3 className="text-base font-bold text-slate-800">
+                <h3 className="text-base font-bold text-[#1A1A2E]">
                   {sesiInfo.judul} ({sesiInfo.mapel})
                 </h3>
               </div>
 
               {/* Toggle Desktop vs Mobile */}
               <div className="flex items-center gap-2">
-                <div className="bg-slate-100 p-1 rounded-xl flex items-center gap-1">
+                <div className="bg-[#F9F7F7] p-1 rounded-xl border border-slate-200 flex items-center gap-1">
                   <button
                     type="button"
                     onClick={() => setPreviewDevice('desktop')}
-                    className={`px-3 py-1 rounded-lg text-xs font-bold transition-all ${
-                      previewDevice === 'desktop' ? 'bg-white shadow-xs text-slate-800' : 'text-slate-500'
+                    className={`px-3 py-1 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                      previewDevice === 'desktop' ? 'bg-[#1A1A2E] text-white' : 'text-slate-600 hover:text-[#1A1A2E]'
                     }`}
                   >
                     Desktop
@@ -2042,8 +2057,8 @@ export default function CbtEditorSoalSplitScreen({
                   <button
                     type="button"
                     onClick={() => setPreviewDevice('mobile')}
-                    className={`px-3 py-1 rounded-lg text-xs font-bold transition-all ${
-                      previewDevice === 'mobile' ? 'bg-white shadow-xs text-slate-800' : 'text-slate-500'
+                    className={`px-3 py-1 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                      previewDevice === 'mobile' ? 'bg-[#1A1A2E] text-white' : 'text-slate-600 hover:text-[#1A1A2E]'
                     }`}
                   >
                     Mobile
@@ -2052,7 +2067,7 @@ export default function CbtEditorSoalSplitScreen({
                 <button
                   type="button"
                   onClick={() => setPreviewModalOpen(false)}
-                  className="w-8 h-8 rounded-full bg-slate-100 text-slate-400 hover:text-slate-600 flex items-center justify-center"
+                  className="w-8 h-8 rounded-xl border border-slate-300 bg-white text-slate-600 hover:text-[#1A1A2E] hover:bg-slate-100 flex items-center justify-center cursor-pointer"
                 >
                   <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" />
@@ -2062,17 +2077,17 @@ export default function CbtEditorSoalSplitScreen({
             </div>
 
             {/* Isi Pratinjau Soal Aktif */}
-            <div className={`flex-1 overflow-y-auto p-4 bg-slate-50 rounded-2xl mx-auto w-full transition-all ${
-              previewDevice === 'mobile' ? 'max-w-sm border-2 border-slate-800 rounded-3xl shadow-xl' : 'max-w-2xl'
+            <div className={`flex-1 overflow-y-auto p-4 bg-[#F9F7F7] border border-slate-200 rounded-2xl mx-auto w-full transition-all ${
+              previewDevice === 'mobile' ? 'max-w-sm border-2 border-[#1A1A2E] rounded-2xl' : 'max-w-2xl'
             }`}>
               <div className="space-y-4">
-                <div className="flex items-center justify-between text-xs text-slate-500">
-                  <span className="font-bold text-indigo-600">Soal Nomor {currentIndex + 1} dari {questions.length}</span>
-                  <span>Bobot: {formSoal.bobot || 1.0} Poin</span>
+                <div className="flex items-center justify-between text-xs text-slate-600">
+                  <span className="font-bold text-[#0F3460]">Soal Nomor {currentIndex + 1} dari {questions.length}</span>
+                  <span className="font-semibold">Bobot: {formSoal.bobot || 1.0} Poin</span>
                 </div>
 
                 <div 
-                  className="text-sm md:text-base text-slate-800 leading-relaxed font-sans"
+                  className="text-sm md:text-base text-slate-800 leading-relaxed font-sans bg-white p-4 rounded-xl border border-slate-200"
                   dangerouslySetInnerHTML={{ __html: renderMathContent(formSoal.pertanyaan) }}
                 />
 
@@ -2097,15 +2112,15 @@ export default function CbtEditorSoalSplitScreen({
                     return (
                       <div
                         key={optKey}
-                        className={`p-3 rounded-xl border text-xs flex items-center justify-between gap-2.5 transition-all ${
+                        className={`p-3 rounded-xl text-xs flex items-center justify-between gap-2.5 bg-white ${
                           isKey
-                            ? 'bg-emerald-50/80 border-emerald-400 text-emerald-950 ring-1 ring-emerald-300 shadow-2xs'
-                            : 'bg-white border-slate-200 text-slate-800'
+                            ? 'border-2 border-emerald-600 text-slate-900 font-bold'
+                            : 'border border-slate-200 text-slate-800'
                         }`}
                       >
                         <div className="flex items-center gap-2.5 min-w-0 flex-1">
                           <span className={`w-6 h-6 rounded-lg font-bold text-xs flex items-center justify-center shrink-0 ${
-                            isKey ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-600'
+                            isKey ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-700'
                           }`}>
                             {optKey}
                           </span>
@@ -2115,7 +2130,7 @@ export default function CbtEditorSoalSplitScreen({
                           />
                         </div>
                         {isKey && (
-                          <span className="shrink-0 text-[10px] font-bold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded">
+                          <span className="shrink-0 text-[10px] font-extrabold text-[#0f172a] bg-[#7AE582] px-2 py-0.5 rounded">
                             Kunci
                           </span>
                         )}
@@ -2133,21 +2148,21 @@ export default function CbtEditorSoalSplitScreen({
       {/* MODAL STUDIO EQUATION / RUMUS MATEMATIKA VISUAL (GAYA MICROSOFT WORD)     */}
       {/* ========================================================================= */}
       {equationModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-fadeIn">
-          <div className="bg-white w-full max-w-2xl rounded-2xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[92vh]">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 animate-fadeIn">
+          <div className="bg-white w-full max-w-2xl rounded-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[92vh]">
             {/* Header Modal */}
-            <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-gradient-to-r from-violet-50 to-indigo-50">
+            <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between bg-white">
               <div className="flex items-center gap-2.5">
-                <span className="w-9 h-9 rounded-xl bg-violet-600 text-white font-black text-base flex items-center justify-center shadow-xs">
+                <span className="w-9 h-9 rounded-xl bg-[#1A1A2E] text-white font-black text-base flex items-center justify-center">
                   ∑
                 </span>
                 <div>
                   <div className="flex items-center gap-2">
-                    <h3 className="text-sm font-bold text-slate-800">
+                    <h3 className="text-sm font-bold text-[#1A1A2E]">
                       {editingEqItem ? 'Edit Equation Visual (Gaya MS Word)' : 'Studio Equation Visual (Gaya MS Word)'}
                     </h3>
                     {editingEqItem && (
-                      <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-100 text-amber-800 border border-amber-300">
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-500 text-white">
                         Mode Edit Rumus
                       </span>
                     )}
@@ -2163,14 +2178,14 @@ export default function CbtEditorSoalSplitScreen({
                   setEditingEqItem(null)
                   setEquationModalOpen(false)
                 }}
-                className="p-1.5 text-slate-400 hover:text-slate-600 hover:bg-white rounded-lg transition-colors"
+                className="p-1.5 text-slate-500 hover:text-[#1A1A2E] hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
               >
                 <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"/></svg>
               </button>
             </div>
 
             {/* Body Modal */}
-            <div className="p-5 sm:p-6 overflow-y-auto space-y-4">
+            <div className="p-5 sm:p-6 overflow-y-auto space-y-4 bg-[#F9F7F7]">
               {/* Pilihan Target & Daftar Rumus yang Ada di Target Tersebut */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-start">
                 <div>
@@ -2184,7 +2199,7 @@ export default function CbtEditorSoalSplitScreen({
                       const list = extractEquationsFromField(getTargetFieldText(newTarget))
                       openEquationStudio(newTarget, list[0] || null, eqType)
                     }}
-                    className="w-full text-xs font-bold px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-violet-500 text-slate-800"
+                    className="w-full text-xs font-bold px-3 py-2 bg-white border border-slate-200 rounded-xl focus:outline-none focus:border-[#1A1A2E] text-slate-800"
                   >
                     <option value="pertanyaan">📝 Isi Pertanyaan Soal</option>
                     {(formSoal.opsi || []).map((opt, idx) => {
@@ -2216,10 +2231,10 @@ export default function CbtEditorSoalSplitScreen({
                                 key={item.index}
                                 type="button"
                                 onClick={() => openEquationStudio(eqTarget, item, 'visual_word')}
-                                className={`px-2.5 py-1.5 rounded-lg text-xs font-bold border transition-all flex items-center gap-1 cursor-pointer ${
+                                className={`px-2.5 py-1.5 rounded-lg text-xs font-bold border transition-colors flex items-center gap-1 cursor-pointer ${
                                   isSelected
-                                    ? 'bg-violet-600 text-white border-violet-600 shadow-xs'
-                                    : 'bg-white text-slate-700 border-slate-200 hover:border-violet-300'
+                                    ? 'bg-[#1A1A2E] text-white border-[#1A1A2E]'
+                                    : 'bg-white text-slate-700 border-slate-300 hover:border-[#1A1A2E]'
                                 }`}
                                 title="Klik untuk mengedit rumus ini"
                               >
@@ -2235,10 +2250,10 @@ export default function CbtEditorSoalSplitScreen({
                               setVisualBlocks([{ id: nextBlockId(), type: 'akar', koef: '', deg: '', isi: '12' }])
                               setEqFriendlyText('√12')
                             }}
-                            className={`px-2.5 py-1.5 rounded-lg text-xs font-bold border transition-all cursor-pointer ${
+                            className={`px-2.5 py-1.5 rounded-lg text-xs font-bold border transition-colors cursor-pointer ${
                               !editingEqItem
-                                ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
-                                : 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
+                                ? 'bg-emerald-600 text-white border-emerald-600'
+                                : 'bg-white text-emerald-700 border-emerald-600 hover:bg-slate-100'
                             }`}
                           >
                             + Rumus Baru
@@ -2252,7 +2267,7 @@ export default function CbtEditorSoalSplitScreen({
 
               {/* Tabs Mode Editor Rumus */}
               <div>
-                <div className="grid grid-cols-4 sm:grid-cols-8 gap-1 bg-slate-100 p-1 rounded-xl border border-slate-200">
+                <div className="grid grid-cols-4 sm:grid-cols-8 gap-1 bg-white p-1 rounded-xl border border-slate-200">
                   {[
                     { id: 'visual_word', label: 'Visual Word', icon: '⊞' },
                     { id: 'ketik_mudah', label: 'Ketik Mudah', icon: '√12' },
@@ -2278,10 +2293,10 @@ export default function CbtEditorSoalSplitScreen({
                         }
                         setEqType(tab.id)
                       }}
-                      className={`px-1.5 py-1.5 rounded-lg text-xs font-bold flex flex-col items-center gap-0.5 transition-all cursor-pointer ${
+                      className={`px-1.5 py-1.5 rounded-lg text-xs font-bold flex flex-col items-center gap-0.5 transition-colors cursor-pointer ${
                         eqType === tab.id
-                          ? 'bg-white text-violet-700 shadow-xs ring-1 ring-violet-200'
-                          : 'text-slate-600 hover:text-slate-900 hover:bg-white/60'
+                          ? 'bg-[#1A1A2E] text-white'
+                          : 'text-slate-600 hover:text-[#1A1A2E] hover:bg-slate-100'
                       }`}
                     >
                       <span className="font-mono text-xs font-extrabold">{tab.icon}</span>
@@ -2295,33 +2310,33 @@ export default function CbtEditorSoalSplitScreen({
               {/* MODE 1: VISUAL WORD (KOTAK INTERAKTIF SEPERTI MICROSOFT WORD)     */}
               {/* ================================================================= */}
               {eqType === 'visual_word' && (
-                <div className="p-4 bg-slate-50 border border-slate-200 rounded-2xl space-y-4">
+                <div className="p-4 bg-white border border-slate-200 rounded-2xl space-y-4">
                   <div className="flex items-center justify-between flex-wrap gap-2">
-                    <span className="text-xs font-extrabold text-slate-700 flex items-center gap-1.5">
+                    <span className="text-xs font-extrabold text-[#1A1A2E] flex items-center gap-1.5">
                       <span>⊞ Kanvas Kotak Rumus (Klik &amp; Ketik Langsung di Dalam Kotak):</span>
                     </span>
                     <button
                       type="button"
                       onClick={() => setVisualBlocks([{ id: nextBlockId(), type: 'akar', koef: '', deg: '', isi: '' }])}
-                      className="text-[11px] font-bold text-rose-600 hover:underline"
+                      className="text-[11px] font-bold text-rose-600 hover:underline cursor-pointer"
                     >
                       Reset Kanvas
                     </button>
                   </div>
 
                   {/* Area Kanvas Kotak-Kotak Rumus Visual */}
-                  <div className="p-4 bg-white border-2 border-violet-200 rounded-2xl min-h-[96px] flex items-center flex-wrap gap-3 shadow-inner">
+                  <div className="p-4 bg-[#F9F7F7] border-2 border-[#1A1A2E] rounded-2xl min-h-[96px] flex items-center flex-wrap gap-3">
                     {visualBlocks.map((blk, bIdx) => (
                       <div
                         key={blk.id || bIdx}
-                        className="relative group bg-slate-50/80 hover:bg-violet-50/40 border border-slate-200 hover:border-violet-300 rounded-xl p-2.5 flex items-center transition-all"
+                        className="relative group bg-white border border-slate-300 hover:border-[#1A1A2E] rounded-xl p-2.5 flex items-center transition-colors"
                       >
                         {/* Tombol Hapus Blok (muncul jika lebih dari 1 blok) */}
                         {visualBlocks.length > 1 && (
                           <button
                             type="button"
                             onClick={() => setVisualBlocks(prev => prev.filter((_, i) => i !== bIdx))}
-                            className="absolute -top-2 -right-2 w-5 h-5 rounded-full bg-rose-500 text-white text-[11px] font-black flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity shadow-xs cursor-pointer"
+                            className="absolute -top-2 -right-2 w-5 h-5 rounded-full bg-rose-600 text-white text-[11px] font-black flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
                             title="Hapus bagian ini"
                           >
                             ×
@@ -2341,7 +2356,7 @@ export default function CbtEditorSoalSplitScreen({
                               }}
                               placeholder="koef"
                               title="Angka di depan akar (opsional, misal 9 untuk 9√3, atau kosongkan)"
-                              className="w-11 text-center text-xs font-bold px-1 py-1.5 bg-white border border-dashed border-slate-300 rounded-lg focus:outline-none focus:border-violet-500 focus:ring-1 focus:ring-violet-500 text-slate-800"
+                              className="w-11 text-center text-xs font-bold px-1 py-1.5 bg-white border border-dashed border-slate-400 rounded-lg focus:outline-none focus:border-[#1A1A2E] text-slate-800"
                             />
                             {/* Struktur Simbol Akar & Garis Atap Akar */}
                             <div className="flex items-end">
@@ -2356,7 +2371,7 @@ export default function CbtEditorSoalSplitScreen({
                                   }}
                                   placeholder="²"
                                   title="Pangkat/derajat akar (kosongkan untuk akar kuadrat, isi 3 untuk ∛)"
-                                  className="w-6 h-5 text-center text-[10px] font-bold bg-white border border-dashed border-slate-300 rounded focus:outline-none focus:border-violet-500 text-slate-600 -mb-1"
+                                  className="w-6 h-5 text-center text-[10px] font-bold bg-white border border-dashed border-slate-400 rounded focus:outline-none focus:border-[#1A1A2E] text-slate-600 -mb-1"
                                 />
                                 <span className="text-2xl font-serif leading-none text-slate-800 select-none font-bold">
                                   √
@@ -2373,7 +2388,7 @@ export default function CbtEditorSoalSplitScreen({
                                   }}
                                   placeholder="isi akar"
                                   title="Angka atau aljabar di dalam akar (misal 12, 3, atau x+1)"
-                                  className="w-16 sm:w-20 text-center text-xs font-bold px-2 py-1 bg-white border border-violet-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-violet-500 text-slate-900"
+                                  className="w-16 sm:w-20 text-center text-xs font-bold px-2 py-1 bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-[#1A1A2E] text-slate-900"
                                 />
                               </div>
                             </div>
@@ -2392,7 +2407,7 @@ export default function CbtEditorSoalSplitScreen({
                               }}
                               placeholder="atas"
                               title="Pembilang (bagian atas pecahan)"
-                              className="w-20 text-center text-xs font-bold px-2 py-1 bg-white border border-violet-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-violet-500 text-slate-900"
+                              className="w-20 text-center text-xs font-bold px-2 py-1 bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-[#1A1A2E] text-slate-900"
                             />
                             <div className="w-full h-0.5 bg-slate-800 my-1 rounded-full" />
                             <input
@@ -2404,7 +2419,7 @@ export default function CbtEditorSoalSplitScreen({
                               }}
                               placeholder="bawah"
                               title="Penyebut (bagian bawah pecahan)"
-                              className="w-20 text-center text-xs font-bold px-2 py-1 bg-white border border-violet-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-violet-500 text-slate-900"
+                              className="w-20 text-center text-xs font-bold px-2 py-1 bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-[#1A1A2E] text-slate-900"
                             />
                           </div>
                         )}
@@ -2421,7 +2436,7 @@ export default function CbtEditorSoalSplitScreen({
                               }}
                               placeholder="basis"
                               title="Bilangan pokok / basis (misal 8, 16, x, atau (1/2))"
-                              className="w-14 text-center text-xs font-bold px-1.5 py-1.5 bg-white border border-violet-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-violet-500 text-slate-900 mt-1"
+                              className="w-14 text-center text-xs font-bold px-1.5 py-1.5 bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-[#1A1A2E] text-slate-900 mt-1"
                             />
                             <input
                               type="text"
@@ -2432,7 +2447,7 @@ export default function CbtEditorSoalSplitScreen({
                               }}
                               placeholder="pangkat"
                               title="Pangkat / eksponen (misal x+2, 2x-1, atau 2)"
-                              className="w-14 text-center text-[11px] font-extrabold px-1.5 py-1 bg-violet-50 border border-violet-400 rounded-md focus:outline-none focus:ring-2 focus:ring-violet-500 text-violet-900 -mt-2 shadow-2xs"
+                              className="w-14 text-center text-[11px] font-extrabold px-1.5 py-1 bg-[#F9F7F7] border border-[#0F3460] rounded-md focus:outline-none focus:border-[#1A1A2E] text-[#1A1A2E] -mt-2"
                             />
                           </div>
                         )}
@@ -2448,7 +2463,7 @@ export default function CbtEditorSoalSplitScreen({
                                 setVisualBlocks(prev => prev.map((it, i) => i === bIdx ? { ...it, variabel: val } : it))
                               }}
                               placeholder="var"
-                              className="w-12 text-center text-xs font-bold px-1.5 py-1.5 bg-white border border-violet-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-violet-500 text-slate-900"
+                              className="w-12 text-center text-xs font-bold px-1.5 py-1.5 bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-[#1A1A2E] text-slate-900"
                             />
                             <input
                               type="text"
@@ -2458,7 +2473,7 @@ export default function CbtEditorSoalSplitScreen({
                                 setVisualBlocks(prev => prev.map((it, i) => i === bIdx ? { ...it, indeks: val } : it))
                               }}
                               placeholder="idx"
-                              className="w-10 text-center text-[10px] font-extrabold px-1 py-0.5 bg-violet-50 border border-violet-400 rounded focus:outline-none focus:ring-2 focus:ring-violet-500 text-violet-900 -mb-1"
+                              className="w-10 text-center text-[10px] font-extrabold px-1 py-0.5 bg-[#F9F7F7] border border-[#0F3460] rounded focus:outline-none focus:border-[#1A1A2E] text-[#1A1A2E] -mb-1"
                             />
                           </div>
                         )}
@@ -2472,7 +2487,7 @@ export default function CbtEditorSoalSplitScreen({
                               setVisualBlocks(prev => prev.map((it, i) => i === bIdx ? { ...it, val } : it))
                             }}
                             title="Pilih tanda operasi matematika"
-                            className="text-sm font-black px-2 py-1.5 bg-indigo-50 border border-indigo-200 text-indigo-800 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer"
+                            className="text-sm font-black px-2 py-1.5 bg-[#1A1A2E] text-white rounded-lg focus:outline-none cursor-pointer"
                           >
                             <option value="+">+</option>
                             <option value="-">−</option>
@@ -2498,7 +2513,7 @@ export default function CbtEditorSoalSplitScreen({
                               setVisualBlocks(prev => prev.map((it, i) => i === bIdx ? { ...it, val } : it))
                             }}
                             placeholder="angka/x"
-                            className="w-20 text-center text-xs font-bold px-2 py-1.5 bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-violet-500 text-slate-900"
+                            className="w-20 text-center text-xs font-bold px-2 py-1.5 bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-[#1A1A2E] text-slate-900"
                           />
                         )}
                       </div>
@@ -2518,9 +2533,9 @@ export default function CbtEditorSoalSplitScreen({
                           ...(prev.length > 0 && prev[prev.length - 1].type !== 'op' ? [{ id: nextBlockId(), type: 'op', val: '+' }] : []),
                           { id: nextBlockId(), type: 'akar', koef: '', deg: '', isi: '3' }
                         ])}
-                        className="px-3 py-1.5 rounded-xl bg-white hover:bg-violet-50 text-slate-800 border border-slate-200 hover:border-violet-300 text-xs font-bold flex items-center gap-1 shadow-2xs transition-all cursor-pointer"
+                        className="px-3 py-1.5 rounded-xl bg-white hover:border-[#1A1A2E] text-slate-800 border border-slate-300 text-xs font-bold flex items-center gap-1 transition-colors cursor-pointer"
                       >
-                        <span className="font-serif text-sm font-black text-violet-700">√</span>
+                        <span className="font-serif text-sm font-black text-[#0F3460]">√</span>
                         <span>+ Bentuk Akar</span>
                       </button>
 
@@ -2531,9 +2546,9 @@ export default function CbtEditorSoalSplitScreen({
                           ...(prev.length > 0 && prev[prev.length - 1].type !== 'op' ? [{ id: nextBlockId(), type: 'op', val: '+' }] : []),
                           { id: nextBlockId(), type: 'pecahan', pembilang: 'a', penyebut: 'b' }
                         ])}
-                        className="px-3 py-1.5 rounded-xl bg-white hover:bg-violet-50 text-slate-800 border border-slate-200 hover:border-violet-300 text-xs font-bold flex items-center gap-1 shadow-2xs transition-all cursor-pointer"
+                        className="px-3 py-1.5 rounded-xl bg-white hover:border-[#1A1A2E] text-slate-800 border border-slate-300 text-xs font-bold flex items-center gap-1 transition-colors cursor-pointer"
                       >
-                        <span className="font-mono text-xs font-black text-violet-700">a/b</span>
+                        <span className="font-mono text-xs font-black text-[#0F3460]">a/b</span>
                         <span>+ Pecahan</span>
                       </button>
 
@@ -2544,9 +2559,9 @@ export default function CbtEditorSoalSplitScreen({
                           ...(prev.length > 0 && prev[prev.length - 1].type !== 'op' ? [{ id: nextBlockId(), type: 'op', val: '=' }] : []),
                           { id: nextBlockId(), type: 'pangkat', basis: 'x', pangkat: '2' }
                         ])}
-                        className="px-3 py-1.5 rounded-xl bg-white hover:bg-violet-50 text-slate-800 border border-slate-200 hover:border-violet-300 text-xs font-bold flex items-center gap-1 shadow-2xs transition-all cursor-pointer"
+                        className="px-3 py-1.5 rounded-xl bg-white hover:border-[#1A1A2E] text-slate-800 border border-slate-300 text-xs font-bold flex items-center gap-1 transition-colors cursor-pointer"
                       >
-                        <span className="font-mono text-xs font-black text-violet-700">xⁿ</span>
+                        <span className="font-mono text-xs font-black text-[#0F3460]">xⁿ</span>
                         <span>+ Pangkat</span>
                       </button>
 
@@ -2556,9 +2571,9 @@ export default function CbtEditorSoalSplitScreen({
                           ...prev,
                           { id: nextBlockId(), type: 'op', val: '+' }
                         ])}
-                        className="px-3 py-1.5 rounded-xl bg-white hover:bg-indigo-50 text-slate-800 border border-slate-200 hover:border-indigo-300 text-xs font-bold flex items-center gap-1 shadow-2xs transition-all cursor-pointer"
+                        className="px-3 py-1.5 rounded-xl bg-white hover:border-[#1A1A2E] text-slate-800 border border-slate-300 text-xs font-bold flex items-center gap-1 transition-colors cursor-pointer"
                       >
-                        <span className="font-black text-indigo-700">+ − =</span>
+                        <span className="font-black text-[#0F3460]">+ − =</span>
                         <span>+ Tanda Operasi</span>
                       </button>
 
@@ -2568,7 +2583,7 @@ export default function CbtEditorSoalSplitScreen({
                           ...prev,
                           { id: nextBlockId(), type: 'teks', val: '10' }
                         ])}
-                        className="px-3 py-1.5 rounded-xl bg-white hover:bg-slate-100 text-slate-800 border border-slate-200 text-xs font-bold flex items-center gap-1 shadow-2xs transition-all cursor-pointer"
+                        className="px-3 py-1.5 rounded-xl bg-white hover:border-[#1A1A2E] text-slate-800 border border-slate-300 text-xs font-bold flex items-center gap-1 transition-colors cursor-pointer"
                       >
                         <span>+ Angka / Variabel</span>
                       </button>
@@ -2579,9 +2594,9 @@ export default function CbtEditorSoalSplitScreen({
                           ...prev,
                           { id: nextBlockId(), type: 'subskrip', variabel: 'x', indeks: '1' }
                         ])}
-                        className="px-3 py-1.5 rounded-xl bg-white hover:bg-violet-50 text-slate-800 border border-slate-200 hover:border-violet-300 text-xs font-bold flex items-center gap-1 shadow-2xs transition-all cursor-pointer"
+                        className="px-3 py-1.5 rounded-xl bg-white hover:border-[#1A1A2E] text-slate-800 border border-slate-300 text-xs font-bold flex items-center gap-1 transition-colors cursor-pointer"
                       >
-                        <span className="font-mono text-xs font-black text-violet-700">x₁</span>
+                        <span className="font-mono text-xs font-black text-[#0F3460]">x₁</span>
                         <span>+ Indeks</span>
                       </button>
                     </div>
@@ -2593,7 +2608,7 @@ export default function CbtEditorSoalSplitScreen({
               {/* MODE 2: KETIK MUDAH (GAYA KALKULATOR / TANPA KODE LATEX)          */}
               {/* ================================================================= */}
               {eqType === 'ketik_mudah' && (
-                <div className="p-4 bg-slate-50 border border-slate-200 rounded-2xl space-y-3">
+                <div className="p-4 bg-white border border-slate-200 rounded-2xl space-y-3">
                   <div>
                     <label className="block text-xs font-bold text-slate-700 mb-1">
                       Ketik Rumus dengan Simbol Biasa (Tanpa Perlu Kode \sqrt atau \frac):
@@ -2603,7 +2618,7 @@ export default function CbtEditorSoalSplitScreen({
                       value={eqFriendlyText}
                       onChange={(e) => setEqFriendlyText(e.target.value)}
                       placeholder="Contoh: √12 + √27 - √48  atau  9√3  atau  8^(x+2) = 16^(x-1)"
-                      className="w-full text-sm font-bold px-3.5 py-2.5 bg-white border-2 border-violet-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-violet-500 text-slate-900"
+                      className="w-full text-sm font-bold px-3.5 py-2.5 bg-[#F9F7F7] border-2 border-[#1A1A2E] rounded-xl focus:outline-none focus:bg-white text-slate-900"
                     />
                     <p className="text-[11px] text-slate-500 mt-1">
                       Contoh ketikan: <strong className="text-slate-700">√12 + √27 - √48</strong>, <strong className="text-slate-700">9√3</strong>, <strong className="text-slate-700">∛27</strong>, <strong className="text-slate-700">8^(x+2) = 16^(x-1)</strong>, <strong className="text-slate-700">x² + 2x + 1 = 0</strong>
@@ -2639,7 +2654,7 @@ export default function CbtEditorSoalSplitScreen({
                           key={btn.label}
                           type="button"
                           onClick={() => setEqFriendlyText(prev => `${prev}${btn.insert}`)}
-                          className="px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 hover:bg-violet-50 hover:border-violet-300 text-xs font-bold text-slate-800 shadow-2xs transition-all cursor-pointer"
+                          className="px-2.5 py-1.5 rounded-lg bg-white border border-slate-300 hover:border-[#1A1A2E] text-xs font-bold text-slate-800 transition-colors cursor-pointer"
                         >
                           {btn.label}
                         </button>
@@ -2651,7 +2666,7 @@ export default function CbtEditorSoalSplitScreen({
 
               {/* Form Input Sesuai Tipe Rumus Tunggal (Akar, Pecahan, Pangkat, Subskrip, Simbol, LaTeX) */}
               {!['visual_word', 'ketik_mudah'].includes(eqType) && (
-                <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl space-y-3">
+                <div className="p-4 bg-white border border-slate-200 rounded-xl space-y-3">
                   {/* 1. PECAHAN */}
                   {eqType === 'pecahan' && (
                     <div className="space-y-3">
@@ -2664,7 +2679,7 @@ export default function CbtEditorSoalSplitScreen({
                           value={eqPembilang}
                           onChange={(e) => setEqPembilang(e.target.value)}
                           placeholder="Contoh: a^6 b^3 atau 2x + 1 atau √12"
-                          className="w-full text-xs px-3 py-2 bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-violet-500 font-mono text-slate-800"
+                          className="w-full text-xs px-3 py-2 bg-[#F9F7F7] border border-slate-200 rounded-lg focus:outline-none focus:border-[#1A1A2E] focus:bg-white font-mono text-slate-800"
                         />
                       </div>
                       <div className="border-t border-slate-200 my-1" />
@@ -2677,7 +2692,7 @@ export default function CbtEditorSoalSplitScreen({
                           value={eqPenyebut}
                           onChange={(e) => setEqPenyebut(e.target.value)}
                           placeholder="Contoh: a^2 b^5 atau 3"
-                          className="w-full text-xs px-3 py-2 bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-violet-500 font-mono text-slate-800"
+                          className="w-full text-xs px-3 py-2 bg-[#F9F7F7] border border-slate-200 rounded-lg focus:outline-none focus:border-[#1A1A2E] focus:bg-white font-mono text-slate-800"
                         />
                       </div>
                     </div>
@@ -2695,7 +2710,7 @@ export default function CbtEditorSoalSplitScreen({
                           value={eqBasis}
                           onChange={(e) => setEqBasis(e.target.value)}
                           placeholder="Contoh: 8 atau (1/2) atau 2x"
-                          className="w-full text-xs px-3 py-2 bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-violet-500 font-mono text-slate-800"
+                          className="w-full text-xs px-3 py-2 bg-[#F9F7F7] border border-slate-200 rounded-lg focus:outline-none focus:border-[#1A1A2E] focus:bg-white font-mono text-slate-800"
                         />
                       </div>
                       <div>
@@ -2707,7 +2722,7 @@ export default function CbtEditorSoalSplitScreen({
                           value={eqPangkat}
                           onChange={(e) => setEqPangkat(e.target.value)}
                           placeholder="Contoh: x+2 atau -3"
-                          className="w-full text-xs px-3 py-2 bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-violet-500 font-mono text-slate-800"
+                          className="w-full text-xs px-3 py-2 bg-[#F9F7F7] border border-slate-200 rounded-lg focus:outline-none focus:border-[#1A1A2E] focus:bg-white font-mono text-slate-800"
                         />
                       </div>
                     </div>
@@ -2725,7 +2740,7 @@ export default function CbtEditorSoalSplitScreen({
                           value={eqKoefAkar}
                           onChange={(e) => setEqKoefAkar(e.target.value)}
                           placeholder="Opsional (misal: 9 pada 9√3)"
-                          className="w-full text-xs px-3 py-2 bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-violet-500 font-mono text-slate-800"
+                          className="w-full text-xs px-3 py-2 bg-[#F9F7F7] border border-slate-200 rounded-lg focus:outline-none focus:border-[#1A1A2E] focus:bg-white font-mono text-slate-800"
                         />
                       </div>
                       <div>
@@ -2737,7 +2752,7 @@ export default function CbtEditorSoalSplitScreen({
                           value={eqDalamAkar}
                           onChange={(e) => setEqDalamAkar(e.target.value)}
                           placeholder="Contoh: 12 atau 3 atau b^2 - 4ac"
-                          className="w-full text-xs px-3 py-2 bg-white border border-violet-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-violet-500 font-mono text-slate-900 font-bold"
+                          className="w-full text-xs px-3 py-2 bg-[#F9F7F7] border-2 border-[#1A1A2E] rounded-lg focus:outline-none focus:bg-white font-mono text-slate-900 font-bold"
                         />
                       </div>
                       <div>
@@ -2749,7 +2764,7 @@ export default function CbtEditorSoalSplitScreen({
                           value={eqDerajatAkar}
                           onChange={(e) => setEqDerajatAkar(e.target.value)}
                           placeholder="Kosong = √, isi 3 = ∛"
-                          className="w-full text-xs px-3 py-2 bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-violet-500 font-mono text-slate-800"
+                          className="w-full text-xs px-3 py-2 bg-[#F9F7F7] border border-slate-200 rounded-lg focus:outline-none focus:border-[#1A1A2E] focus:bg-white font-mono text-slate-800"
                         />
                       </div>
                     </div>
@@ -2767,7 +2782,7 @@ export default function CbtEditorSoalSplitScreen({
                           value={eqSubskripVar}
                           onChange={(e) => setEqSubskripVar(e.target.value)}
                           placeholder="Contoh: x atau U"
-                          className="w-full text-xs px-3 py-2 bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-violet-500 font-mono text-slate-800"
+                          className="w-full text-xs px-3 py-2 bg-[#F9F7F7] border border-slate-200 rounded-lg focus:outline-none focus:border-[#1A1A2E] focus:bg-white font-mono text-slate-800"
                         />
                       </div>
                       <div>
@@ -2779,7 +2794,7 @@ export default function CbtEditorSoalSplitScreen({
                           value={eqSubskripVal}
                           onChange={(e) => setEqSubskripVal(e.target.value)}
                           placeholder="Contoh: 1 atau n"
-                          className="w-full text-xs px-3 py-2 bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-violet-500 font-mono text-slate-800"
+                          className="w-full text-xs px-3 py-2 bg-[#F9F7F7] border border-slate-200 rounded-lg focus:outline-none focus:border-[#1A1A2E] focus:bg-white font-mono text-slate-800"
                         />
                       </div>
                     </div>
@@ -2814,7 +2829,7 @@ export default function CbtEditorSoalSplitScreen({
                             key={item.sym}
                             type="button"
                             onClick={() => setEqBebas(prev => (prev ? `${prev} ${item.sym}` : item.sym))}
-                            className="h-9 rounded-lg bg-white border border-slate-200 hover:bg-violet-50 hover:border-violet-300 text-slate-800 font-bold text-sm transition-all flex items-center justify-center shadow-2xs"
+                            className="h-9 rounded-lg bg-white border border-slate-300 hover:border-[#1A1A2E] text-slate-800 font-bold text-sm transition-colors flex items-center justify-center cursor-pointer"
                           >
                             {item.label}
                           </button>
@@ -2829,7 +2844,7 @@ export default function CbtEditorSoalSplitScreen({
                           value={eqBebas}
                           onChange={(e) => setEqBebas(e.target.value)}
                           placeholder="Rumus simbol akan tersusun di sini..."
-                          className="w-full text-xs px-3 py-2 bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-violet-500 font-mono text-slate-800"
+                          className="w-full text-xs px-3 py-2 bg-[#F9F7F7] border border-slate-200 rounded-lg focus:outline-none focus:border-[#1A1A2E] focus:bg-white font-mono text-slate-800"
                         />
                       </div>
                     </div>
@@ -2846,7 +2861,7 @@ export default function CbtEditorSoalSplitScreen({
                         value={eqBebas}
                         onChange={(e) => setEqBebas(e.target.value)}
                         placeholder="Contoh: \sqrt{12} + \sqrt{27} - \sqrt{48} atau 9\sqrt{3}"
-                        className="w-full text-xs px-3 py-2 bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-violet-500 font-mono text-slate-800"
+                        className="w-full text-xs px-3 py-2 bg-[#F9F7F7] border border-slate-200 rounded-lg focus:outline-none focus:border-[#1A1A2E] focus:bg-white font-mono text-slate-800"
                       />
                     </div>
                   )}
@@ -2854,29 +2869,29 @@ export default function CbtEditorSoalSplitScreen({
               )}
 
               {/* Live Preview Rumus */}
-              <div className="p-4 bg-violet-50/70 border border-violet-200 rounded-2xl space-y-1.5">
-                <div className="flex items-center justify-between text-xs font-bold text-violet-900">
+              <div className="p-4 bg-white border border-slate-200 rounded-2xl space-y-1.5">
+                <div className="flex items-center justify-between text-xs font-bold text-[#1A1A2E]">
                   <span>👁️ Pratinjau Hasil Equation:</span>
-                  <span className="font-mono text-[11px] text-violet-600 bg-white px-2 py-0.5 rounded border border-violet-200 font-semibold">
+                  <span className="font-mono text-[11px] text-[#0F3460] bg-[#F9F7F7] px-2 py-0.5 rounded border border-slate-200 font-semibold">
                     {latexToFriendlyMath(getGeneratedLatex()) || '...'}
                   </span>
                 </div>
                 <div
-                  className="p-4 bg-white rounded-xl border border-violet-200 shadow-2xs text-center min-h-[56px] flex items-center justify-center text-base md:text-lg text-slate-900"
+                  className="p-4 bg-[#F9F7F7] rounded-xl border border-slate-200 text-center min-h-[56px] flex items-center justify-center text-base md:text-lg text-slate-900"
                   dangerouslySetInnerHTML={{ __html: renderMathContent(`$${getGeneratedLatex() || 'a'}$`) }}
                 />
               </div>
             </div>
 
             {/* Footer Modal */}
-            <div className="px-6 py-3.5 bg-slate-50 border-t border-slate-100 flex items-center justify-between gap-2.5 flex-wrap">
+            <div className="px-6 py-3.5 bg-white border-t border-slate-200 flex items-center justify-between gap-2.5 flex-wrap">
               <button
                 type="button"
                 onClick={() => {
                   setEditingEqItem(null)
                   setEquationModalOpen(false)
                 }}
-                className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-200 transition-colors"
+                className="px-4 py-2 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
               >
                 Batal
               </button>
@@ -2885,7 +2900,7 @@ export default function CbtEditorSoalSplitScreen({
                   <button
                     type="button"
                     onClick={() => handleInsertEquation(true)}
-                    className="px-3.5 py-2 rounded-xl text-xs font-bold border border-violet-300 bg-white hover:bg-violet-50 text-violet-700 transition-all"
+                    className="px-3.5 py-2 rounded-xl text-xs font-bold border border-slate-300 bg-white hover:bg-slate-100 text-[#1A1A2E] transition-colors cursor-pointer"
                     title="Jangan timpa rumus lama, tetapi tambahkan sebagai rumus baru di akhir"
                   >
                     + Sisipkan Sebagai Baru
@@ -2894,9 +2909,9 @@ export default function CbtEditorSoalSplitScreen({
                 <button
                   type="button"
                   onClick={() => handleInsertEquation(false)}
-                  className="px-5 py-2 rounded-xl text-xs font-bold bg-violet-600 hover:bg-violet-700 active:scale-[0.98] text-white transition-all shadow-sm flex items-center gap-1.5 cursor-pointer"
+                  className="px-5 py-2 rounded-xl text-xs font-bold bg-[#1A1A2E] hover:bg-[#0F3460] active:scale-[0.98] text-white transition-colors flex items-center gap-1.5 cursor-pointer"
                 >
-                  <svg className="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <svg className="w-4 h-4 text-[#7AE582]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d={editingEqItem ? "M5 13l4 4L19 7" : "M12 4v16m8-8H4"} />
                   </svg>
                   <span>{editingEqItem ? 'Simpan Perubahan Rumus' : 'Sisipkan Rumus ke Soal'}</span>

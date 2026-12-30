@@ -121,17 +121,18 @@ const isOptionMatchKey = (opt, kunci, tipeSoal) => {
 
 // Metadata label & badge tipe soal
 const TIPE_SOAL_META = {
-  pg: { label: 'Pilihan Ganda', badge: 'bg-indigo-50 text-indigo-700 border-indigo-200/80' },
-  pg_kompleks: { label: 'PG Kompleks', badge: 'bg-purple-50 text-purple-700 border-purple-200/80' },
-  benar_salah: { label: 'Benar / Salah', badge: 'bg-amber-50 text-amber-700 border-amber-200/80' },
-  menjodohkan: { label: 'Menjodohkan', badge: 'bg-cyan-50 text-cyan-700 border-cyan-200/80' },
-  isian: { label: 'Isian Singkat', badge: 'bg-sky-50 text-sky-700 border-sky-200/80' },
-  uraian: { label: 'Uraian (Essay)', badge: 'bg-rose-50 text-rose-700 border-rose-200/80' }
+  pg: { label: 'Pilihan Ganda', badge: 'bg-[#0F3460] text-white' },
+  pg_kompleks: { label: 'PG Kompleks', badge: 'bg-[#1A1A2E] text-white' },
+  benar_salah: { label: 'Benar / Salah', badge: 'bg-amber-500 text-slate-950' },
+  menjodohkan: { label: 'Menjodohkan', badge: 'bg-[#0F3460] text-white' },
+  isian: { label: 'Isian Singkat', badge: 'bg-[#7AE582] text-[#0f172a]' },
+  uraian: { label: 'Uraian (Essay)', badge: 'bg-rose-600 text-white' }
 }
 
 export default function CbtBankSoalGuruSection({ session }) {
   const [loading, setLoading] = useState(true)
   const [bankList, setBankList] = useState([])
+  const [sessionsByBank, setSessionsByBank] = useState({}) // bank_soal_id -> [{ id, judul, status }]
   const [selectedBank, setSelectedBank] = useState(null)
   const [showPreviewModal, setShowPreviewModal] = useState(false)
   const [previewQuestions, setPreviewQuestions] = useState([])
@@ -205,7 +206,27 @@ export default function CbtBankSoalGuruSection({ session }) {
 
       const { data, error } = await query
       if (error) throw error
-      setBankList(data || [])
+      const banks = data || []
+      setBankList(banks)
+
+      // Single batched query untuk menghitung sesi yang memakai tiap bank soal
+      const bankIds = banks.map(b => b.id).filter(Boolean)
+      if (bankIds.length > 0) {
+        const { data: sesiRows } = await supabase
+          .from('cbt_sesi_ujian')
+          .select('id, judul, bank_soal_id, status')
+          .in('bank_soal_id', bankIds)
+
+        const grouped = {}
+        ;(sesiRows || []).forEach(s => {
+          if (!s.bank_soal_id) return
+          if (!grouped[s.bank_soal_id]) grouped[s.bank_soal_id] = []
+          grouped[s.bank_soal_id].push(s)
+        })
+        setSessionsByBank(grouped)
+      } else {
+        setSessionsByBank({})
+      }
     } catch (err) {
       console.error('Gagal memuat bank soal:', err)
     } finally {
@@ -312,26 +333,95 @@ export default function CbtBankSoalGuruSection({ session }) {
       if (!confirmSave) return
     }
 
+    // 3. Cek duplikasi bank soal (judul + mapel + tingkat sama)
+    const normTitle = metaForm.judul.trim().toLowerCase()
+    const normMapel = (metaForm.mapel || 'Umum').trim().toLowerCase()
+    const normTingkat = String(metaForm.tingkat)
+    const matchingExistingBank = bankList.find(
+      b =>
+        String(b.judul || '').trim().toLowerCase() === normTitle &&
+        String(b.mapel || '').trim().toLowerCase() === normMapel &&
+        String(b.tingkat) === normTingkat
+    )
+
+    let replaceTargetBank = null
+    if (matchingExistingBank) {
+      const wantReplace = await requestConfirm({
+        title: 'Bank Soal Serupa Sudah Ada',
+        message: `Bank soal "${matchingExistingBank.judul}" (${matchingExistingBank.mapel}, Kelas ${matchingExistingBank.tingkat}) sudah ada.\n\nPilih "Ganti Bank Lama" untuk menimpa isinya, atau "Buat Salinan Baru" untuk menyimpan sebagai bank soal terpisah.`,
+        confirmLabel: 'Ganti Bank Lama',
+        cancelLabel: 'Buat Salinan Baru',
+        confirmColor: 'amber',
+        icon: 'warning'
+      })
+      if (wantReplace) {
+        replaceTargetBank = matchingExistingBank
+      }
+    }
+
     setImportLoading(true)
     try {
       const guruId = session?.user?.id || session?.id
       if (!guruId) throw new Error('ID Pengguna tidak terdeteksi. Silakan muat ulang halaman.')
 
-      // 1. Simpan Header Bank Soal
-      const { data: bankData, error: errBank } = await supabase
-        .from('cbt_bank_soal')
-        .insert({
-          guru_id: guruId,
-          mapel: metaForm.mapel || 'Umum',
-          tingkat: parseInt(metaForm.tingkat, 10),
-          judul: metaForm.judul.trim(),
-          deskripsi: metaForm.deskripsi.trim() || null,
-          total_soal: questionsToSave.length
-        })
-        .select()
-        .single()
+      let targetBankId = null
 
-      if (errBank) throw errBank
+      if (replaceTargetBank) {
+        // Cek apakah bank lama sudah dipakai oleh sesi yang punya peserta
+        const { data: usedSessions } = await supabase
+          .from('cbt_sesi_ujian')
+          .select('id')
+          .eq('bank_soal_id', replaceTargetBank.id)
+        const usedSesiIds = (usedSessions || []).map(s => s.id)
+        if (usedSesiIds.length > 0) {
+          const { count: participantCount } = await supabase
+            .from('cbt_peserta_ujian')
+            .select('id', { count: 'exact', head: true })
+            .in('sesi_id', usedSesiIds)
+          if ((participantCount || 0) > 0) {
+            showToast(
+              `Bank soal "${replaceTargetBank.judul}" sedang/sudah diikuti peserta ujian sehingga tidak boleh ditimpa penuh. Silakan buat salinan baru.`,
+              'error'
+            )
+            setImportLoading(false)
+            return
+          }
+        }
+
+        const { error: errUpdBank } = await supabase
+          .from('cbt_bank_soal')
+          .update({
+            deskripsi: metaForm.deskripsi.trim() || replaceTargetBank.deskripsi || null,
+            total_soal: questionsToSave.length,
+            updated_at: new Date().toISOString()
+          })
+          .eq('id', replaceTargetBank.id)
+        if (errUpdBank) throw errUpdBank
+
+        await supabase.from('cbt_soal').delete().eq('bank_soal_id', replaceTargetBank.id)
+        targetBankId = replaceTargetBank.id
+      } else {
+        // 1. Simpan Header Bank Soal Baru
+        const finalTitle = matchingExistingBank
+          ? `${metaForm.judul.trim()} (Salinan)`
+          : metaForm.judul.trim()
+
+        const { data: bankData, error: errBank } = await supabase
+          .from('cbt_bank_soal')
+          .insert({
+            guru_id: guruId,
+            mapel: metaForm.mapel || 'Umum',
+            tingkat: parseInt(metaForm.tingkat, 10),
+            judul: finalTitle,
+            deskripsi: metaForm.deskripsi.trim() || null,
+            total_soal: questionsToSave.length
+          })
+          .select()
+          .single()
+
+        if (errBank) throw errBank
+        targetBankId = bankData.id
+      }
 
       // 2. Simpan Butir Soal ke cbt_soal & Kunci ke cbt_soal_kunci
       for (const [idx, q] of questionsToSave.entries()) {
@@ -344,7 +434,7 @@ export default function CbtBankSoalGuruSection({ session }) {
         const { data: soalRow, error: errSoal } = await supabase
           .from('cbt_soal')
           .insert({
-            bank_soal_id: bankData.id,
+            bank_soal_id: targetBankId,
             nomor_urut: idx + 1,
             tipe_soal: q.tipe_soal,
             pertanyaan: q.pertanyaan,
@@ -370,7 +460,11 @@ export default function CbtBankSoalGuruSection({ session }) {
         }
       }
 
-      showToast(`Bank soal "${metaForm.judul}" berhasil disimpan (${questionsToSave.length} butir soal).`)
+      showToast(
+        replaceTargetBank
+          ? `Bank soal "${metaForm.judul}" berhasil diganti (${questionsToSave.length} butir soal).`
+          : `Bank soal "${metaForm.judul}" berhasil disimpan (${questionsToSave.length} butir soal).`
+      )
       setShowImportModal(false)
       setImportResult(null)
       setMetaForm({ judul: '', mapel: '', tingkat: 7, deskripsi: '' })
@@ -494,7 +588,7 @@ export default function CbtBankSoalGuruSection({ session }) {
     }
   }
 
-  // Simpan Perubahan Butir Soal ke Bank Soal
+  // Simpan Perubahan Butir Soal ke Bank Soal (In-place update aman tanpa menghapus ID soal yang sudah ada)
   const handleSaveEditingBank = async (passedQuestions) => {
     if (!editingBank) return
     setSavingBank(true)
@@ -505,15 +599,101 @@ export default function CbtBankSoalGuruSection({ session }) {
         return
       }
 
-      // 1. Hapus soal lama pada bank ini
-      await supabase.from('cbt_soal').delete().eq('bank_soal_id', editingBank.id)
+      // 1. Ambil daftar ID soal eksisting & cek apakah ada sesi dengan peserta
+      const [existingRes, sesiRes] = await Promise.all([
+        supabase
+          .from('cbt_soal')
+          .select('id')
+          .eq('bank_soal_id', editingBank.id),
+        supabase
+          .from('cbt_sesi_ujian')
+          .select('id')
+          .eq('bank_soal_id', editingBank.id)
+      ])
 
-      // 2. Masukkan butir soal baru beserta kuncinya
+      if (existingRes.error) throw existingRes.error
+      const existingIds = (existingRes.data || []).map(r => r.id)
+      const existingIdSet = new Set(existingIds)
+
+      const linkedSesiIds = (sesiRes.data || []).map(s => s.id)
+      let hasParticipants = false
+      if (linkedSesiIds.length > 0) {
+        const { count: pesertaCount } = await supabase
+          .from('cbt_peserta_ujian')
+          .select('id', { count: 'exact', head: true })
+          .in('sesi_id', linkedSesiIds)
+        hasParticipants = (pesertaCount || 0) > 0
+      }
+
+      const incomingExistingIds = new Set(
+        questionsToSave.filter(q => q.id && existingIdSet.has(q.id)).map(q => q.id)
+      )
+      const toInsert = questionsToSave
+        .map((q, idx) => ({ q, nomor: idx + 1 }))
+        .filter(({ q }) => !q.id || !existingIdSet.has(q.id))
+      const toUpdate = questionsToSave
+        .map((q, idx) => ({ q, nomor: idx + 1 }))
+        .filter(({ q }) => q.id && existingIdSet.has(q.id))
+      const toDeleteIds = existingIds.filter(id => !incomingExistingIds.has(id))
+
+      // Proteksi integritas data: jika bank sudah dipakai sesi berpeserta, blokir tambah/hapus soal
+      if (hasParticipants && (toInsert.length > 0 || toDeleteIds.length > 0)) {
+        await requestConfirm({
+          title: 'Tidak Dapat Menambah atau Menghapus Soal',
+          message:
+            'Bank soal ini digunakan oleh sesi ujian yang sudah memiliki peserta. Demi menjaga integritas jawaban dan penilaian siswa, penambahan atau penghapusan butir soal diblokir. Anda hanya diperbolehkan mengedit isi soal yang sudah ada (in-place).',
+          confirmLabel: 'Mengerti',
+          cancelLabel: null,
+          confirmColor: 'red',
+          icon: 'danger'
+        })
+        return
+      }
+
       let rlsNoticeGiven = false
-      for (let i = 0; i < questionsToSave.length; i++) {
-        const q = questionsToSave[i]
 
-        // Format opsi dengan menyertakan penanda is_kunci sebagai proteksi berlapis
+      // 2. Update in-place soal yang sudah ada berdasarkan id
+      for (const { q, nomor } of toUpdate) {
+        const parsedOpsi = parseQuestionOptions(q.opsi)
+        const preparedOpsi = parsedOpsi.map(opt => ({
+          key: opt.key,
+          text: opt.text || '',
+          is_kunci: isOptionMatchKey(opt, q.kunci_jawaban, q.tipe_soal)
+        }))
+
+        const { error: errUpd } = await supabase
+          .from('cbt_soal')
+          .update({
+            nomor_urut: nomor,
+            tipe_soal: q.tipe_soal || 'pg',
+            pertanyaan: q.pertanyaan || '',
+            opsi: preparedOpsi,
+            bobot: q.bobot || 1.0
+          })
+          .eq('id', q.id)
+
+        if (errUpd) throw errUpd
+
+        if (q.kunci_jawaban || q.pembahasan) {
+          const { error: errKunci } = await supabase
+            .from('cbt_soal_kunci')
+            .upsert(
+              {
+                soal_id: q.id,
+                kunci_jawaban: typeof q.kunci_jawaban === 'object' ? JSON.stringify(q.kunci_jawaban) : String(q.kunci_jawaban || ''),
+                pembahasan: q.pembahasan || ''
+              },
+              { onConflict: 'soal_id' }
+            )
+          if (errKunci && !rlsNoticeGiven) {
+            console.warn('[CBT] Peringatan simpan cbt_soal_kunci:', errKunci.message)
+            rlsNoticeGiven = true
+          }
+        }
+      }
+
+      // 3. Insert soal baru (hanya jika tidak diblokir)
+      for (const { q, nomor } of toInsert) {
         const parsedOpsi = parseQuestionOptions(q.opsi)
         const preparedOpsi = parsedOpsi.map(opt => ({
           key: opt.key,
@@ -525,7 +705,7 @@ export default function CbtBankSoalGuruSection({ session }) {
           .from('cbt_soal')
           .insert({
             bank_soal_id: editingBank.id,
-            nomor_urut: i + 1,
+            nomor_urut: nomor,
             tipe_soal: q.tipe_soal || 'pg',
             pertanyaan: q.pertanyaan || '',
             opsi: preparedOpsi,
@@ -536,7 +716,6 @@ export default function CbtBankSoalGuruSection({ session }) {
 
         if (errQ) throw errQ
 
-        // Simpan ke tabel cbt_soal_kunci
         if (q.kunci_jawaban || q.pembahasan) {
           const { error: errKunci } = await supabase.from('cbt_soal_kunci').insert({
             soal_id: insertedSoal.id,
@@ -550,16 +729,25 @@ export default function CbtBankSoalGuruSection({ session }) {
         }
       }
 
-      // 3. Update total_soal di cbt_bank_soal
+      // 4. Hapus hanya soal yang memang dihapus oleh guru
+      if (toDeleteIds.length > 0) {
+        const { error: errDel } = await supabase
+          .from('cbt_soal')
+          .delete()
+          .in('id', toDeleteIds)
+        if (errDel) throw errDel
+      }
+
+      // 5. Update total_soal di cbt_bank_soal
       await supabase
         .from('cbt_bank_soal')
         .update({
-          total_soal: editingQuestions.length,
+          total_soal: questionsToSave.length,
           updated_at: new Date().toISOString()
         })
         .eq('id', editingBank.id)
 
-      showToast(`Perubahan naskah soal "${editingBank.judul}" berhasil disimpan (${editingQuestions.length} butir soal).`)
+      showToast(`Perubahan naskah soal "${editingBank.judul}" berhasil disimpan (${questionsToSave.length} butir soal).`)
       setEditingBank(null)
       fetchBankSoal()
     } catch (err) {
@@ -872,17 +1060,26 @@ export default function CbtBankSoalGuruSection({ session }) {
                   )}
                 </div>
 
-                <div className="flex items-center justify-between gap-2 text-xs text-slate-600 pt-2.5 border-t border-slate-100">
+                <div className="flex items-center justify-between gap-2 flex-wrap text-xs text-slate-600 pt-2.5 border-t border-slate-100">
                   <div>
                     <span className="font-extrabold text-slate-900">{bank.total_soal}</span> Butir Soal
                   </div>
-                  <div>
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <span
+                      className={`px-2 py-0.5 rounded-md text-[10px] font-extrabold ${
+                        (sessionsByBank[bank.id]?.length || 0) > 0
+                          ? 'bg-[#0F3460] text-white'
+                          : 'bg-slate-200 text-slate-700'
+                      }`}
+                    >
+                      Dipakai di {sessionsByBank[bank.id]?.length || 0} sesi
+                    </span>
                     {bank.is_locked ? (
                       <span className="px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-amber-500 text-slate-950">
                         Terkunci di Sesi
                       </span>
                     ) : (
-                      <span className="px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-[#7AE582] text-slate-900">
+                      <span className="px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-[#7AE582] text-[#0f172a]">
                         Siap Digunakan
                       </span>
                     )}
@@ -958,14 +1155,14 @@ export default function CbtBankSoalGuruSection({ session }) {
                   <label className="block text-xs font-bold text-slate-700 mb-1">
                     Judul Bank Soal:
                   </label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="Contoh: Asesmen Sumatif IPA - Ekosistem"
-                    value={metaForm.judul}
-                    onChange={(e) => setMetaForm(prev => ({ ...prev, judul: e.target.value }))}
-                    className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                  />
+                    <input
+                      type="text"
+                      required
+                      placeholder="Contoh: Asesmen Sumatif IPA - Ekosistem"
+                      value={metaForm.judul}
+                      onChange={(e) => setMetaForm(prev => ({ ...prev, judul: e.target.value }))}
+                      className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:border-slate-900"
+                    />
                 </div>
 
                 <div>
@@ -1011,7 +1208,7 @@ export default function CbtBankSoalGuruSection({ session }) {
                     placeholder="Contoh: 30 PG + 5 PGK + 5 Isian"
                     value={metaForm.deskripsi}
                     onChange={(e) => setMetaForm(prev => ({ ...prev, deskripsi: e.target.value }))}
-                    className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:border-slate-900"
                   />
                 </div>
               </div>
@@ -1020,7 +1217,7 @@ export default function CbtBankSoalGuruSection({ session }) {
               <div
                 onDragOver={(e) => { e.preventDefault(); e.stopPropagation() }}
                 onDrop={handleFileDrop}
-                className="border-2 border-dashed border-slate-200 rounded-2xl p-6 text-center hover:border-indigo-400 bg-slate-50/50 transition-colors"
+                className="border-2 border-dashed border-slate-300 rounded-2xl p-6 text-center hover:border-slate-900 bg-[#F9F7F7] transition-colors"
               >
                 <input
                   type="file"
@@ -1030,18 +1227,18 @@ export default function CbtBankSoalGuruSection({ session }) {
                   className="hidden"
                 />
                 <label htmlFor="docx-file-input" className="cursor-pointer block space-y-2">
-                  <div className="w-10 h-10 rounded-xl bg-indigo-50 border border-indigo-100 flex items-center justify-center text-indigo-600 mx-auto">
+                  <div className="w-10 h-10 rounded-xl bg-[#1A1A2E] flex items-center justify-center text-white mx-auto">
                     <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
                       <path strokeLinecap="round" strokeLinejoin="round" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
                     </svg>
                   </div>
                   <div>
-                    <span className="text-xs font-bold text-indigo-600 hover:underline">
+                    <span className="text-xs font-extrabold text-[#0F3460] hover:underline">
                       Pilih berkas Word (.docx)
                     </span>
-                    <span className="text-xs text-slate-500"> atau seret ke sini</span>
+                    <span className="text-xs text-slate-600"> atau seret ke sini</span>
                   </div>
-                  <p className="text-[11px] text-slate-400">
+                  <p className="text-[11px] text-slate-500">
                     Mendukung bentuk akar (√), pangkat, pecahan Equation Word, gambar, tabel, dan opsi pilihan ganda
                   </p>
                 </label>
@@ -1049,37 +1246,37 @@ export default function CbtBankSoalGuruSection({ session }) {
 
               {/* Hasil Parsing */}
               {importLoading && (
-                <div className="p-4 bg-indigo-50 text-indigo-700 rounded-xl text-xs font-medium text-center animate-pulse">
+                <div className="p-4 bg-[#1A1A2E] text-white rounded-xl text-xs font-bold text-center">
                   Menganalisis format naskah soal, rumus equation, dan kunci jawaban...
                 </div>
               )}
 
               {importResult && (
-                <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-xl text-xs space-y-3">
-                  <div className="font-bold text-emerald-900 flex items-center justify-between">
+                <div className="p-4 bg-white border-2 border-emerald-600 rounded-xl text-xs space-y-3">
+                  <div className="font-extrabold text-slate-900 flex items-center justify-between">
                     <span>Hasil Ekstraksi Dokumen:</span>
-                    <span className="px-2 py-0.5 bg-emerald-200 text-emerald-800 rounded-md text-[11px]">
+                    <span className="px-2.5 py-0.5 bg-[#7AE582] text-[#0f172a] rounded-md text-[11px] font-extrabold">
                       {importResult.questions.length} Butir Soal Terdeteksi
                     </span>
                   </div>
-                  <div className="text-[11px] text-emerald-800 space-y-1">
+                  <div className="text-[11px] text-slate-700 space-y-1">
                     <p>• Tipe Soal: {Object.entries(importResult.summary || {}).map(([k, v]) => `${k.toUpperCase()}: ${v} soal`).join(', ') || `PG: ${importResult.questions.length} soal`}</p>
                     <p>• Equation &amp; Simbol Matematika: <strong>{importResult.equationsCount || 0} rumus</strong> berhasil dikonversi ke KaTeX (termasuk bentuk akar √, pecahan, &amp; eksponen).</p>
                   </div>
 
                   {/* Pratinjau Cepat Soal & Equation Hasil Upload */}
                   {importResult.questions.length > 0 && (
-                    <div className="pt-2 border-t border-emerald-200/70 space-y-1.5">
-                      <span className="text-[11px] font-extrabold text-emerald-900 block">
-                        👁️ Pratinjau Cepat Hasil Konversi Rumus &amp; Soal:
+                    <div className="pt-2 border-t border-slate-200 space-y-1.5">
+                      <span className="text-[11px] font-extrabold text-slate-900 block">
+                        Pratinjau Cepat Hasil Konversi Rumus &amp; Soal:
                       </span>
                       <div className="max-h-44 overflow-y-auto space-y-2 pr-1">
                         {importResult.questions.map((q, qIdx) => (
-                          <div key={qIdx} className="p-2.5 bg-white rounded-xl border border-emerald-200/80 text-slate-800 space-y-1.5 shadow-2xs">
-                            <div className="flex items-center justify-between text-[10px] font-bold text-slate-500">
-                              <span className="text-indigo-700">Soal #{q.nomor_urut || qIdx + 1}</span>
-                              <span className={q.kunci_jawaban ? 'text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200' : 'text-rose-600'}>
-                                {q.kunci_jawaban ? `✓ Kunci: ${q.kunci_jawaban}` : '⚠️ Kunci Kosong'}
+                          <div key={qIdx} className="p-2.5 bg-[#F9F7F7] rounded-xl border border-slate-200 text-slate-800 space-y-1.5">
+                            <div className="flex items-center justify-between text-[10px] font-bold text-slate-600">
+                              <span className="px-1.5 py-0.5 rounded bg-[#1A1A2E] text-white">Soal #{q.nomor_urut || qIdx + 1}</span>
+                              <span className={q.kunci_jawaban ? 'bg-emerald-600 text-white px-2 py-0.5 rounded font-extrabold' : 'bg-rose-600 text-white px-2 py-0.5 rounded font-extrabold'}>
+                                {q.kunci_jawaban ? `✓ Kunci: ${q.kunci_jawaban}` : 'Kunci Kosong'}
                               </span>
                             </div>
                             <div
@@ -1092,8 +1289,8 @@ export default function CbtBankSoalGuruSection({ session }) {
                                   <span
                                     key={op.key}
                                     className={`px-2 py-0.5 rounded text-[11px] border inline-flex items-center gap-1 ${op.is_kunci
-                                        ? 'bg-emerald-50 border-emerald-300 text-emerald-900 font-bold'
-                                        : 'bg-slate-50 border-slate-200 text-slate-700'
+                                        ? 'bg-emerald-600 border-emerald-700 text-white font-extrabold'
+                                        : 'bg-white border-slate-200 text-slate-700'
                                       }`}
                                   >
                                     <strong>{op.key}.</strong>
@@ -1109,11 +1306,11 @@ export default function CbtBankSoalGuruSection({ session }) {
                   )}
 
                   {importResult.validation?.hasDuplicates && (
-                    <div className="mt-2 pt-2 border-t border-emerald-200/60 flex items-center justify-between gap-2 text-amber-800 bg-amber-50/80 p-2.5 rounded-lg border border-amber-200">
-                      <div className="flex items-center gap-1.5 font-bold text-[11px]">
-                        <span>⚠️ Terdeteksi {importResult.validation.duplicatesCount} soal duplikat (isi sama persis)</span>
+                    <div className="mt-2 flex items-center justify-between gap-2 bg-amber-500 text-slate-950 p-2.5 rounded-xl">
+                      <div className="flex items-center gap-1.5 font-extrabold text-[11px]">
+                        <span>Terdeteksi {importResult.validation.duplicatesCount} soal duplikat (isi sama persis)</span>
                       </div>
-                      <span className="text-[10px] bg-amber-200/80 px-2 py-0.5 rounded text-amber-900 font-semibold">
+                      <span className="text-[10px] bg-[#1A1A2E] text-white px-2 py-0.5 rounded font-extrabold">
                         Akan dikonfirmasi saat simpan
                       </span>
                     </div>
@@ -1126,14 +1323,14 @@ export default function CbtBankSoalGuruSection({ session }) {
                 <button
                   type="button"
                   onClick={() => setShowImportModal(false)}
-                  className="px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl transition-colors"
+                  className="px-4 py-2 text-xs font-extrabold text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-200 rounded-xl transition-colors cursor-pointer"
                 >
                   Batal
                 </button>
                 <button
                   type="submit"
                   disabled={importLoading || !importResult}
-                  className="px-4 py-2 text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 rounded-xl shadow-xs transition-colors"
+                  className="px-4 py-2 text-xs font-extrabold text-white bg-[#1A1A2E] hover:bg-[#0F3460] disabled:opacity-50 rounded-xl transition-colors cursor-pointer"
                 >
                   {importLoading ? 'Menyimpan...' : 'Simpan ke Bank Soal'}
                 </button>
@@ -1147,7 +1344,7 @@ export default function CbtBankSoalGuruSection({ session }) {
       {/* MODAL PRATINJAU BUTIR SOAL                                   */}
       {/* ============================================================ */}
       {showPreviewModal && selectedBank && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-slate-950/75 animate-fade-in font-sans">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-slate-950/70 animate-fade-in font-sans">
           <div className="bg-[#F9F7F7] rounded-2xl max-w-4xl w-full max-h-[92vh] flex flex-col border border-slate-200 overflow-hidden">
 
             {/* Header Modal */}
@@ -1207,6 +1404,25 @@ export default function CbtBankSoalGuruSection({ session }) {
                   </svg>
                 </button>
               </div>
+            </div>
+
+            {/* Daftar Sesi yang Menggunakan Bank Soal Ini */}
+            <div className="bg-[#F9F7F7] border-b border-slate-200 px-6 py-2.5 flex flex-wrap items-center gap-2 text-xs shrink-0">
+              <span className="font-extrabold text-slate-700">
+                Dipakai di {sessionsByBank[selectedBank.id]?.length || 0} sesi:
+              </span>
+              {(sessionsByBank[selectedBank.id] || []).length === 0 ? (
+                <span className="text-slate-500 font-semibold">Belum digunakan pada sesi ujian mana pun.</span>
+              ) : (
+                (sessionsByBank[selectedBank.id] || []).map(s => (
+                  <span
+                    key={s.id}
+                    className="px-2.5 py-0.5 rounded-lg bg-[#0F3460] text-white text-[11px] font-extrabold"
+                  >
+                    {s.judul}
+                  </span>
+                ))
+              )}
             </div>
 
             {/* Filter Bar & Quick Search */}
@@ -1429,21 +1645,21 @@ export default function CbtBankSoalGuruSection({ session }) {
       {editingBank && (
         <div className="fixed inset-0 z-[9999] bg-slate-100 flex flex-col overflow-hidden animate-fade-in font-sans">
           {/* Top Bar Editor */}
-          <header className="sticky top-0 z-40 bg-white border-b border-slate-200 px-4 md:px-8 py-3 shadow-xs flex items-center justify-between gap-4 shrink-0">
+          <header className="sticky top-0 z-40 bg-white border-b border-slate-200 px-4 md:px-8 py-3 flex items-center justify-between gap-4 shrink-0">
             <div className="flex items-center gap-3 min-w-[200px]">
-              <div className="w-9 h-9 rounded-xl bg-indigo-600 text-white font-black text-xs flex items-center justify-center shrink-0 shadow-xs">
+              <div className="w-9 h-9 rounded-xl bg-[#1A1A2E] text-white font-black text-xs flex items-center justify-center shrink-0">
                 CBT
               </div>
               <div className="truncate">
                 <div className="flex items-center gap-2">
-                  <span className="text-[10px] font-bold text-indigo-600 uppercase tracking-wider">
+                  <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-md bg-[#0F3460] text-white uppercase tracking-wider">
                     {editingBank.mapel}
                   </span>
-                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200 uppercase">
+                  <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-md bg-amber-500 text-slate-950 uppercase">
                     Edit Bank Soal (Kelas {editingBank.tingkat})
                   </span>
                 </div>
-                <h1 className="text-xs md:text-sm font-bold text-slate-800 truncate">
+                <h1 className="text-xs md:text-sm font-extrabold text-slate-900 truncate mt-0.5">
                   {editingBank.judul}
                 </h1>
               </div>
@@ -1454,7 +1670,7 @@ export default function CbtBankSoalGuruSection({ session }) {
                 type="button"
                 onClick={handleSaveEditingBank}
                 disabled={savingBank}
-                className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 active:scale-98 text-white rounded-xl text-xs font-bold transition-all shadow-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                className="px-4 py-2 bg-[#1A1A2E] hover:bg-[#0F3460] active:scale-98 text-white rounded-xl text-xs font-extrabold transition-colors flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
               >
                 <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7" />
@@ -1465,7 +1681,7 @@ export default function CbtBankSoalGuruSection({ session }) {
               <button
                 type="button"
                 onClick={handleRequestCloseEditor}
-                className="w-9 h-9 rounded-xl border border-slate-200 hover:bg-slate-100 text-slate-500 hover:text-slate-800 flex items-center justify-center transition-colors cursor-pointer"
+                className="w-9 h-9 rounded-xl border border-slate-200 hover:bg-slate-100 text-slate-600 hover:text-slate-900 flex items-center justify-center transition-colors cursor-pointer"
                 title="Tutup Editor"
               >
                 ✕
@@ -1506,21 +1722,21 @@ export default function CbtBankSoalGuruSection({ session }) {
         <div className="fixed top-5 left-1/2 -translate-x-1/2 z-[999999] animate-slide-down pointer-events-none">
           <div className="flex items-center gap-2.5 px-4 py-3 rounded-xl bg-[#1A1A2E] text-white border border-slate-700 pointer-events-auto text-xs font-bold">
             {toast.type === 'success' && (
-              <span className="w-5 h-5 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0">
+              <span className="w-5 h-5 rounded-full bg-emerald-600 text-white flex items-center justify-center shrink-0">
                 <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M5 13l4 4L19 7" />
                 </svg>
               </span>
             )}
             {toast.type === 'error' && (
-              <span className="w-5 h-5 rounded-full bg-rose-500/20 text-rose-400 flex items-center justify-center shrink-0">
+              <span className="w-5 h-5 rounded-full bg-rose-600 text-white flex items-center justify-center shrink-0">
                 <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M6 18L18 6M6 6l12 12" />
                 </svg>
               </span>
             )}
             {toast.type === 'info' && (
-              <span className="w-5 h-5 rounded-full bg-blue-500/20 text-blue-400 flex items-center justify-center shrink-0">
+              <span className="w-5 h-5 rounded-full bg-[#0F3460] text-white flex items-center justify-center shrink-0">
                 <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
                 </svg>

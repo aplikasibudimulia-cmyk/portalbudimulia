@@ -25,6 +25,9 @@ import { registerPlugin, Capacitor } from '@capacitor/core'
 
 const CbtLockTask = Capacitor.Plugins?.CbtLockTask || registerPlugin('CbtLockTask')
 
+// Kolom aman cbt_sesi_ujian untuk sisi siswa (tanpa token_ruang / token_ujian / scoped_tokens)
+const SAFE_EXAM_SESI_COLS = 'id, bank_soal_id, judul, guru_id, mapel, kelas_ids, kategori, waktu_buka, waktu_tutup, durasi_menit, kkm, status, skema_pg_kompleks, acak_soal, acak_opsi, tampilkan_nilai, tampilkan_kunci, instruksi, anti_curang, freeze_started_at, created_at'
+
 // Modal Pengawas / Admin untuk Membuka Kunci Layar (Kiosk Mode) & Reset Sesi Siswa
 function AdminUnlockModal({
   isOpen,
@@ -518,10 +521,9 @@ export default function CbtUjianSiswaPage() {
     }
   }, [])
 
-  const handleVerifyAdminCode = (e) => {
+  const handleVerifyAdminCode = async (e) => {
     e?.preventDefault()
     const cleanInput = adminCodeInput.trim().toUpperCase()
-    const cleanToken = (sesi?.token_ujian || '').trim().toUpperCase()
     const masterPin = '8888'
     const masterPass = 'EBUDIMULIA'
 
@@ -530,7 +532,26 @@ export default function CbtUjianSiswaPage() {
       return
     }
 
-    if (cleanInput === masterPin || cleanInput === masterPass || (cleanToken && cleanInput === cleanToken)) {
+    // Verifikasi server-side agar token_ruang/token_ujian tidak pernah dikirim ke memori JS siswa
+    try {
+      const { data: rpcRes, error: rpcErr } = await supabase.rpc('fn_cbt_verify_proctor_pin', {
+        p_sesi_id: sesiId,
+        p_pin: cleanInput
+      })
+      if (!rpcErr && rpcRes && typeof rpcRes.ok === 'boolean') {
+        if (rpcRes.ok) {
+          setIsAdminUnlocked(true)
+          setAdminCodeError('')
+        } else {
+          setAdminCodeError(rpcRes.msg || 'Kode Keamanan Pengawas tidak sesuai! Silakan hubungi Pengawas Ruang.')
+        }
+        return
+      }
+    } catch (_) {
+      // Fallback offline jika RPC belum dimigrasi atau jaringan terputus
+    }
+
+    if (cleanInput === masterPin || cleanInput === masterPass) {
       setIsAdminUnlocked(true)
       setAdminCodeError('')
     } else {
@@ -809,8 +830,14 @@ export default function CbtUjianSiswaPage() {
     if (latestData.status === 'selesai') {
       if (submitResult) return
       console.log('[CBT Sync] Status selesai terdeteksi! Mengalihkan ke lembar hasil...')
+      hasLockedTaskRef.current = false
+      adminUnlockedRef.current = true
       if (Capacitor.isNativePlatform()) {
         try { CbtLockTask.stopLock().catch(() => {}) } catch {}
+      }
+      const nisnToClear = student?.nisn || merged?.siswa_nisn
+      if (nisnToClear && sesiId) {
+        clearLocalExamSession(sesiId, nisnToClear).catch(() => {})
       }
       setIsBlocked(false)
       setIsLocked(false)
@@ -1047,9 +1074,33 @@ export default function CbtUjianSiswaPage() {
       return false
     }
 
-    // B. Channel Room Sesi Ujian (Broadcast Komando Massal & Cadangan)
+    // B. Channel Room Sesi Ujian (Broadcast Komando Massal & Cadangan + Perubahan Status Sesi oleh Guru)
     const roomChannel = supabase
       .channel(`cbt_exam_room_${sesiId}`)
+      .on(
+        'postgres_changes',
+        {
+          event: 'UPDATE',
+          schema: 'public',
+          table: 'cbt_sesi_ujian',
+          filter: `id=eq.${sesiId}`
+        },
+        (payload) => {
+          const newSesi = payload.new
+          if (!newSesi) return
+          if (newSesi.status === 'selesai' && !submitResult && pesertaRef.current?.status !== 'selesai') {
+            console.log('[CBT Realtime] Guru menutup sesi ujian! Auto-submit & lepas kunci layar...')
+            if (handleAutoSubmitRef.current) {
+              handleAutoSubmitRef.current()
+            } else if (Capacitor.isNativePlatform()) {
+              CbtLockTask.stopLock().catch(() => {})
+            }
+          } else if (newSesi.status === 'beku') {
+            setIsBlocked(true)
+            setBlockReason('Sesi ujian sedang dijeda darurat oleh Guru / Pengawas.')
+          }
+        }
+      )
       .on('broadcast', { event: 'force_submit_student' }, (payload) => {
         if (isTargetPeserta(payload)) {
           applyPesertaStatusUpdateRef.current?.({
@@ -1124,6 +1175,22 @@ export default function CbtUjianSiswaPage() {
 
         if (!error && pLatest) {
           applyPesertaStatusUpdate(pLatest)
+        }
+
+        // Cek juga status sesi (jika guru menutup / membekukan sesi di tengah ujian)
+        const { data: sLatest } = await supabase
+          .from('cbt_sesi_ujian')
+          .select('status')
+          .eq('id', sesiId)
+          .maybeSingle()
+
+        if (sLatest?.status === 'selesai' && !submitResult && pesertaRef.current?.status !== 'selesai') {
+          if (handleAutoSubmitRef.current) {
+            handleAutoSubmitRef.current()
+          }
+        } else if (sLatest?.status === 'beku') {
+          setIsBlocked(true)
+          setBlockReason('Sesi ujian sedang dijeda darurat oleh Guru / Pengawas.')
         }
       } catch (err) {
         // Silent catch agar polling tidak pernah crash
@@ -1237,10 +1304,10 @@ export default function CbtUjianSiswaPage() {
   async function initExam() {
     setLoading(true)
     try {
-      // Ambil detail sesi
+      // Ambil detail sesi (hanya kolom aman, tanpa token_ruang / token_ujian)
       const { data: sesiData, error: errSesi } = await supabase
         .from('cbt_sesi_ujian')
-        .select('*')
+        .select(SAFE_EXAM_SESI_COLS)
         .eq('id', sesiId)
         .single()
 
@@ -1340,6 +1407,9 @@ export default function CbtUjianSiswaPage() {
       const extraMs = (pData.extra_waktu_menit || 0) * 60 * 1000
       const effectiveWaktuTutup = waktuTutup ? new Date(waktuTutup.getTime() + extraMs) : null
       if ((sesiData.status === 'selesai' || (effectiveWaktuTutup && getServerNow() > effectiveWaktuTutup)) && pData.status !== 'selesai') {
+        if (Capacitor.isNativePlatform()) {
+          await CbtLockTask.stopLock().catch(() => {})
+        }
         alert('Batas waktu pengerjaan untuk penilaian ini telah berakhir.')
         navigate('/dashboard')
         return
@@ -1536,6 +1606,9 @@ export default function CbtUjianSiswaPage() {
       }
     } catch (err) {
       console.error('[CBT Exam Page] Gagal memuat data ujian:', err)
+      if (Capacitor.isNativePlatform()) {
+        CbtLockTask.stopLock().catch(() => {})
+      }
       alert('Gagal memuat ujian: ' + err.message)
       navigate('/dashboard')
     } finally {
@@ -1713,7 +1786,8 @@ export default function CbtUjianSiswaPage() {
     }
   }, [submitResult, peserta?.status, navigate])
 
-  // 3A. Proteksi Navigasi Keluar & Deteksi Unpin (TETAP AKTIF Saat Ujian Berlangsung MAUPUN Saat Layar Terkunci / Diblokir!)
+  // 3A. Proteksi Navigasi Keluar, Anti-Copy/Paste/Print/DevTools & Deteksi Unpin
+  // (TETAP AKTIF Saat Ujian Berlangsung MAUPUN Saat Layar Terkunci / Diblokir!)
   useEffect(() => {
     if (loading || submitResult || peserta?.status === 'selesai') return
     if (!hasReadInstruction && !isLocked && !isBlocked) return
@@ -1728,6 +1802,42 @@ export default function CbtUjianSiswaPage() {
       try {
         window.history.pushState(null, '', window.location.href)
       } catch {}
+    }
+
+    const handleBeforeUnload = (e) => {
+      if (adminUnlockedRef.current || submitResult || pesertaRef.current?.status === 'selesai') return
+      e.preventDefault()
+      e.returnValue = 'Ujian sedang berlangsung. Yakin ingin meninggalkan halaman?'
+      return e.returnValue
+    }
+
+    const blockEvent = (e) => {
+      e.preventDefault()
+      e.stopPropagation()
+    }
+
+    const handleKeyDownBlock = (e) => {
+      const key = String(e.key || '').toLowerCase()
+      const ctrlOrMeta = e.ctrlKey || e.metaKey
+      // Blokir F12, PrintScreen, DevTools (Ctrl/Cmd+Shift+I/J/C), View Source (Ctrl/Cmd+U), Print (Ctrl/Cmd+P), Save (Ctrl/Cmd+S), Copy/Cut/Paste (Ctrl/Cmd+C/X/V)
+      if (
+        e.key === 'F12' ||
+        e.key === 'PrintScreen' ||
+        (ctrlOrMeta && e.shiftKey && ['i', 'j', 'c', 'k'].includes(key)) ||
+        (ctrlOrMeta && ['u', 'p', 's', 'c', 'v', 'x'].includes(key))
+      ) {
+        e.preventDefault()
+        e.stopPropagation()
+      }
+    }
+
+    // Injeksi CSS anti-print selama ujian aktif
+    let printStyleEl = document.getElementById('cbt-anti-print-style')
+    if (!printStyleEl) {
+      printStyleEl = document.createElement('style')
+      printStyleEl.id = 'cbt-anti-print-style'
+      printStyleEl.textContent = '@media print { body { display: none !important; visibility: hidden !important; } }'
+      document.head.appendChild(printStyleEl)
     }
 
     const handleUnpinAttempt = async () => {
@@ -1755,7 +1865,15 @@ export default function CbtUjianSiswaPage() {
     }
 
     window.addEventListener('popstate', handlePopState)
+    window.addEventListener('beforeunload', handleBeforeUnload)
     window.addEventListener('cbt_unpin_attempt', handleUnpinAttempt)
+    window.addEventListener('beforeprint', blockEvent)
+    document.addEventListener('copy', blockEvent, true)
+    document.addEventListener('cut', blockEvent, true)
+    document.addEventListener('paste', blockEvent, true)
+    document.addEventListener('contextmenu', blockEvent, true)
+    document.addEventListener('dragstart', blockEvent, true)
+    document.addEventListener('keydown', handleKeyDownBlock, true)
 
     let backButtonHandle = null
     try {
@@ -1767,7 +1885,17 @@ export default function CbtUjianSiswaPage() {
 
     return () => {
       window.removeEventListener('popstate', handlePopState)
+      window.removeEventListener('beforeunload', handleBeforeUnload)
       window.removeEventListener('cbt_unpin_attempt', handleUnpinAttempt)
+      window.removeEventListener('beforeprint', blockEvent)
+      document.removeEventListener('copy', blockEvent, true)
+      document.removeEventListener('cut', blockEvent, true)
+      document.removeEventListener('paste', blockEvent, true)
+      document.removeEventListener('contextmenu', blockEvent, true)
+      document.removeEventListener('dragstart', blockEvent, true)
+      document.removeEventListener('keydown', handleKeyDownBlock, true)
+      const styleEl = document.getElementById('cbt-anti-print-style')
+      if (styleEl) styleEl.remove()
       if (backButtonHandle && typeof backButtonHandle.then === 'function') {
         backButtonHandle.then(h => h.remove?.())
       }

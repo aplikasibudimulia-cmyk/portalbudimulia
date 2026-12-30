@@ -2,9 +2,14 @@ import React, { useState, useEffect, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { supabase } from '../../supabaseClient'
 import SiswaCbtPembahasanModal from './SiswaCbtPembahasanModal'
+import SiswaCbtTokenModal from './SiswaCbtTokenModal'
 import { getOrCreateDeviceId, detectDeviceInfo } from '../../utils/cbt/cbtDeviceHelper'
 import { getServerNow } from '../../utils/dateUtils'
 import { useThemeMode } from '../ThemeModeToggle'
+
+// Kolom aman cbt_sesi_ujian untuk siswa (TIDAK pernah mengambil token_ruang / token_ujian / scoped_tokens)
+const SAFE_SESI_COLS_WITH_TOKEN_FLAG = 'id, bank_soal_id, judul, guru_id, mapel, kelas_ids, kategori, waktu_buka, waktu_tutup, durasi_menit, kkm, status, skema_pg_kompleks, acak_soal, acak_opsi, tampilkan_nilai, tampilkan_kunci, instruksi, anti_curang, freeze_started_at, created_at, token_wajib'
+const SAFE_SESI_COLS_LEGACY = 'id, bank_soal_id, judul, guru_id, mapel, kelas_ids, kategori, waktu_buka, waktu_tutup, durasi_menit, kkm, status, skema_pg_kompleks, acak_soal, acak_opsi, tampilkan_nilai, tampilkan_kunci, instruksi, anti_curang, freeze_started_at, created_at'
 
 // Subject styling matcher khas aplikasi eBudimulia (Flat Solid Pekat)
 function getSubjectTheme(mapelName = '') {
@@ -92,8 +97,11 @@ export default function SiswaCbtPortalSection({ student: studentProp }) {
   const [pingLatency, setPingLatency] = useState(null)
   const [isOnline, setIsOnline] = useState(navigator.onLine)
 
-  // State Mulai Ujian Langsung (Tanpa Token)
+  // State Mulai Ujian & Modal Token Ruang (jika token_wajib = true)
   const [launchingSesiId, setLaunchingSesiId] = useState(null)
+  const [tokenModalSesi, setTokenModalSesi] = useState(null)
+  const [tokenModalError, setTokenModalError] = useState(null)
+  const [tokenModalLoading, setTokenModalLoading] = useState(false)
 
   // Modal Pembahasan
   const [reviewModalOpen, setReviewModalOpen] = useState(false)
@@ -198,12 +206,22 @@ export default function SiswaCbtPortalSection({ student: studentProp }) {
     try {
       const now = getServerNow()
 
-      // 1. Ambil Sesi yang tidak berstatus draft
-      const { data: sesiList, error: errSesi } = await supabase
+      // 1. Ambil Sesi yang tidak berstatus draft (hanya kolom aman, tanpa token_ruang)
+      let { data: sesiList, error: errSesi } = await supabase
         .from('cbt_sesi_ujian')
-        .select('*')
+        .select(SAFE_SESI_COLS_WITH_TOKEN_FLAG)
         .neq('status', 'draft')
         .order('waktu_buka', { ascending: true })
+
+      if (errSesi && (errSesi.code === '42703' || errSesi.code === 'PGRST204' || String(errSesi.message || '').includes('token_wajib'))) {
+        const legacyRes = await supabase
+          .from('cbt_sesi_ujian')
+          .select(SAFE_SESI_COLS_LEGACY)
+          .neq('status', 'draft')
+          .order('waktu_buka', { ascending: true })
+        sesiList = legacyRes.data
+        errSesi = legacyRes.error
+      }
 
       if (errSesi) throw errSesi
 
@@ -271,7 +289,70 @@ export default function SiswaCbtPortalSection({ student: studentProp }) {
     }
   }, [student])
 
-  // Masuk Lembar Ujian Langsung (Siswa Langsung Mengerjakan Sesuai Kelas)
+  // Eksekusi RPC verifikasi & mulai sesi (mendukung akses langsung maupun token_wajib)
+  const executeStartExamRpc = async (sesi, enteredToken = 'DIRECT_ACCESS') => {
+    const myDevId = getOrCreateDeviceId()
+    const myDevInfo = detectDeviceInfo()
+    const studentNisn = student?.nisn || localStudent?.nisn
+    if (!studentNisn) {
+      throw new Error('NISN tidak terdeteksi pada sesi login siswa. Silakan periksa akun atau login kembali.')
+    }
+
+    const activeKelas = String(student?.kelas || localStudent?.kelas || '').trim()
+    const cleanToken = String(enteredToken || 'DIRECT_ACCESS').trim().toUpperCase()
+
+    const { data: verifyData, error: verifyErr } = await supabase.rpc('cbt_verify_token', {
+      p_sesi_id: sesi.id,
+      p_token: cleanToken,
+      p_siswa_nisn: String(studentNisn).trim(),
+      p_kelas: activeKelas || null
+    })
+
+    let finalPesertaId = null
+
+    if (verifyErr) {
+      // Fallback: panggil cbt_start_exam
+      const { data: startData, error: startErr } = await supabase.rpc('cbt_start_exam', {
+        p_sesi_id: sesi.id,
+        p_token: cleanToken,
+        p_nisn: String(studentNisn).trim(),
+        p_kelas: activeKelas || null
+      })
+
+      if (startErr) {
+        throw new Error(startErr.message || verifyErr.message)
+      }
+
+      if (startData?.peserta_id) {
+        finalPesertaId = startData.peserta_id
+      }
+    } else if (verifyData) {
+      if (verifyData.success === false) {
+        throw new Error(verifyData.message || 'Kelas Anda bukan sasaran sesi penilaian ini atau token tidak sesuai.')
+      }
+      if (verifyData.peserta_id) {
+        finalPesertaId = verifyData.peserta_id
+      }
+    }
+
+    if (finalPesertaId) {
+      // Langsung ikat sesi ujian ke perangkat fisik ini
+      await supabase
+        .from('cbt_peserta_ujian')
+        .update({
+          device_id: myDevId,
+          device_info: myDevInfo
+        })
+        .eq('id', finalPesertaId)
+
+      navigate(`/cbt/ujian/${sesi.id}?peserta_id=${finalPesertaId}`)
+      return
+    }
+
+    throw new Error('Gagal menyiapkan lembar ujian Anda.')
+  }
+
+  // Masuk Lembar Ujian (membuka modal token jika token_wajib = true)
   const handleStartExamFlow = async (sesi) => {
     const waktuTutup = sesi.waktu_tutup ? new Date(sesi.waktu_tutup) : null
     if ((waktuTutup && getServerNow() > waktuTutup) || sesi.status === 'selesai') {
@@ -280,77 +361,40 @@ export default function SiswaCbtPortalSection({ student: studentProp }) {
     }
 
     const myDevId = getOrCreateDeviceId()
-    const myDevInfo = detectDeviceInfo()
     const peserta = sesi.peserta_data
     if (peserta?.device_id && peserta.device_id !== myDevId && peserta.status !== 'selesai') {
       alert(`Peringatan Akses Ujian:\n\nUjian ini sedang aktif dan terkunci pada perangkat lain (${peserta.device_info || 'Perangkat Lain'}).\n\n1 akun siswa tidak diperbolehkan membuka ujian dari 2 perangkat secara bersamaan. Silakan lanjutkan pengerjaan di perangkat tersebut. Jika perangkat Anda rusak atau kehabisan baterai, mintalah Pengawas Ruang untuk melakukan Reset Perangkat.`)
       return
     }
 
+    // Jika sesi mewajibkan token ruang, tampilkan modal input token
+    if (sesi.token_wajib) {
+      setTokenModalError(null)
+      setTokenModalSesi(sesi)
+      return
+    }
+
     setLaunchingSesiId(sesi.id)
-
     try {
-      const studentNisn = student?.nisn || localStudent?.nisn
-      if (!studentNisn) {
-        throw new Error('NISN tidak terdeteksi pada sesi login siswa. Silakan periksa akun atau login kembali.')
-      }
-
-      const activeKelas = String(student?.kelas || localStudent?.kelas || '').trim()
-
-      // Eksekusi verifikasi kelas secara langsung (tanpa perlu input token)
-      const { data: verifyData, error: verifyErr } = await supabase.rpc('cbt_verify_token', {
-        p_sesi_id: sesi.id,
-        p_token: 'DIRECT_ACCESS',
-        p_siswa_nisn: String(studentNisn).trim(),
-        p_kelas: activeKelas || null
-      })
-
-      let finalPesertaId = null
-
-      if (verifyErr) {
-        // Fallback: panggil cbt_start_exam
-        const { data: startData, error: startErr } = await supabase.rpc('cbt_start_exam', {
-          p_sesi_id: sesi.id,
-          p_token: 'DIRECT_ACCESS',
-          p_nisn: String(studentNisn).trim(),
-          p_kelas: activeKelas || null
-        })
-
-        if (startErr) {
-          throw new Error(startErr.message || verifyErr.message)
-        }
-
-        if (startData?.peserta_id) {
-          finalPesertaId = startData.peserta_id
-        }
-      } else if (verifyData) {
-        if (verifyData.success === false) {
-          throw new Error(verifyData.message || 'Kelas Anda bukan sasaran sesi penilaian ini.')
-        }
-        if (verifyData.peserta_id) {
-          finalPesertaId = verifyData.peserta_id
-        }
-      }
-
-      if (finalPesertaId) {
-        // Langsung ikat sesi ujian ke perangkat fisik ini
-        await supabase
-          .from('cbt_peserta_ujian')
-          .update({
-            device_id: myDevId,
-            device_info: myDevInfo
-          })
-          .eq('id', finalPesertaId)
-
-        navigate(`/cbt/ujian/${sesi.id}?peserta_id=${finalPesertaId}`)
-        return
-      }
-
-      throw new Error('Gagal menyiapkan lembar ujian Anda.')
+      await executeStartExamRpc(sesi, 'DIRECT_ACCESS')
     } catch (err) {
       alert(err.message || 'Gagal memulai lembar ujian.')
     } finally {
       setLaunchingSesiId(null)
+    }
+  }
+
+  const handleSubmitRoomToken = async (enteredToken) => {
+    if (!tokenModalSesi) return
+    setTokenModalLoading(true)
+    setTokenModalError(null)
+    try {
+      await executeStartExamRpc(tokenModalSesi, enteredToken)
+      setTokenModalSesi(null)
+    } catch (err) {
+      setTokenModalError(err.message || 'Token ujian tidak valid atau gagal memverifikasi.')
+    } finally {
+      setTokenModalLoading(false)
     }
   }
 
@@ -792,6 +836,22 @@ export default function SiswaCbtPortalSection({ student: studentProp }) {
       )}
 
 
+
+      {/* Modal Input Token Ruang (jika sesi mewajibkan token) */}
+      <SiswaCbtTokenModal
+        sesi={tokenModalSesi}
+        student={student}
+        isOpen={Boolean(tokenModalSesi)}
+        onClose={() => {
+          if (!tokenModalLoading) {
+            setTokenModalSesi(null)
+            setTokenModalError(null)
+          }
+        }}
+        onSubmitToken={handleSubmitRoomToken}
+        loading={tokenModalLoading}
+        error={tokenModalError}
+      />
 
       {/* Modal Pembahasan */}
       {reviewTarget && (

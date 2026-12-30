@@ -516,7 +516,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     protected void onUserLeaveHint() {
         super.onUserLeaveHint();
-        if (isCbtLockActive) {
+        if (isCbtLockActive && hasConfirmedPinning && verifyPinRunnable == null) {
             Log.w(TAG, "CBT Lock: Deteksi user mencoba keluar (onUserLeaveHint), re-anchor to front...");
             bringToFront();
         }
@@ -525,7 +525,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onPause() {
         super.onPause();
-        if (isCbtLockActive) {
+        if (isCbtLockActive && hasConfirmedPinning && verifyPinRunnable == null) {
             Log.w(TAG, "CBT Lock: onPause terpicu saat ujian aktif! Tarik kembali ke depan.");
             bringToFront();
         }
@@ -550,6 +550,8 @@ public class MainActivity extends BridgeActivity {
         super.onResume();
         normalizeWebViewDisplay();
         if (isCbtLockActive) {
+            getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+            getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
             applyImmersiveSticky();
             registerBackCallback();
             if (!isNativeLockTaskActive() && verifyPinRunnable == null) {
@@ -562,6 +564,7 @@ public class MainActivity extends BridgeActivity {
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         if (isCbtLockActive) {
+            getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
             applyImmersiveSticky();
             registerBackCallback();
         }
@@ -570,10 +573,10 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onStop() {
         super.onStop();
-        if (isCbtLockActive) {
+        if (isCbtLockActive && hasConfirmedPinning && verifyPinRunnable == null) {
             Log.w(TAG, "CBT Lock: onStop saat ujian aktif! Re-anchor.");
             mainHandler.postDelayed(() -> {
-                if (!isCbtLockActive) return;
+                if (!isCbtLockActive || !hasConfirmedPinning) return;
                 try {
                     Intent reIntent = new Intent(MainActivity.this, MainActivity.class);
                     reIntent.addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_NEW_TASK);
@@ -583,6 +586,27 @@ public class MainActivity extends BridgeActivity {
                 }
             }, 100);
         }
+    }
+
+    @Override
+    public void onDestroy() {
+        stopLockWatchdog();
+        if (verifyPinRunnable != null) {
+            mainHandler.removeCallbacks(verifyPinRunnable);
+            verifyPinRunnable = null;
+        }
+        pendingLockCalls.clear();
+        unregisterBackCallback();
+        if (isFinishing()) {
+            isCbtLockActive = false;
+            hasConfirmedPinning = false;
+            try {
+                if (isNativeLockTaskActive()) {
+                    stopLockTask();
+                }
+            } catch (Exception ignored) {}
+        }
+        super.onDestroy();
     }
 
     /**

@@ -3,6 +3,7 @@ import { supabase } from '../../supabaseClient'
 // ExcelJS di-lazy-load saat export (hemat ~920KB dari initial load)
 import { saveAs } from 'file-saver'
 import CbtDetailPengerjaanSiswaModal from './CbtDetailPengerjaanSiswaModal'
+import CbtKoreksiPerNomorModal from './CbtKoreksiPerNomorModal'
 import { useToast } from '../../utils/useToast'
 import { useConfirm } from '../../utils/useConfirm'
 import { renderFormattedMath } from './CbtSoalRenderer'
@@ -179,6 +180,7 @@ export default function CbtDaftarPengumpulanSection({
   // Modal Detail Pengerjaan Siswa
   const [selectedPesertaId, setSelectedPesertaId] = useState(null)
   const [isDetailOpen, setIsDetailOpen] = useState(false)
+  const [showKoreksiPerNomor, setShowKoreksiPerNomor] = useState(false)
 
   // Modal Live Proctoring (Kamera Selfie On-Demand)
   const [liveProctorTarget, setLiveProctorTarget] = useState(null)
@@ -1211,6 +1213,14 @@ export default function CbtDaftarPengumpulanSection({
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
+            onClick={() => setShowKoreksiPerNomor(true)}
+            className="px-4 py-2.5 bg-[#0F3460] hover:bg-[#1A1A2E] text-white font-extrabold rounded-xl text-xs transition-colors flex items-center gap-2 active:scale-95 cursor-pointer"
+            title="Koreksi jawaban seluruh siswa per nomor soal"
+          >
+            <span>Koreksi Per Nomor</span>
+          </button>
+          <button
+            type="button"
             onClick={handleShareAllResults}
             className="px-4 py-2.5 bg-[#1A1A2E] hover:bg-[#0F3460] text-white font-extrabold rounded-xl text-xs transition-colors flex items-center gap-2 active:scale-95 cursor-pointer"
             title="Rilis nilai ke seluruh siswa yang sudah mengumpulkan"
@@ -1593,6 +1603,15 @@ export default function CbtDaftarPengumpulanSection({
         sesiId={sesi?.id}
         student={liveProctorTarget}
       />
+
+      {/* Modal Koreksi Per Nomor */}
+      {showKoreksiPerNomor && (
+        <CbtKoreksiPerNomorModal
+          sesi={sesi}
+          onClose={() => setShowKoreksiPerNomor(false)}
+          onSaved={() => fetchData()}
+        />
+      )}
     </div>
   )
 }
