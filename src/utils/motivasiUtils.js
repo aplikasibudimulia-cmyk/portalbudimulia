@@ -3,10 +3,20 @@
 // - Rotasi harian adil melalui RPC fn_get_daily_motivasi dengan fallback konsisten per tanggal WIB
 
 import { supabase } from '../supabaseClient'
-import { getTodayWIB } from './dateUtils'
+import { getServerNow, getTodayWIB } from './dateUtils'
 
 export const MOTIVASI_MIN_LENGTH = 10
 export const MOTIVASI_MAX_LENGTH = 180
+
+/**
+ * Tanggal siklus harian Motivasi Hari Ini (reset tepat pukul 05.00 WIB).
+ * Pukul 00.00–04.59 WIB masih mengembalikan tanggal kemarin; mulai 05.00 WIB berganti hari baru.
+ */
+export function getMotivasiCycleDateWIB(date) {
+  const base = date ? (date instanceof Date ? date : new Date(date)) : getServerNow()
+  const shifted = new Date(base.getTime() - 5 * 60 * 60 * 1000)
+  return getTodayWIB(shifted)
+}
 
 export const FALLBACK_MOTIVASI_LIST = [
   'Pendidikan adalah senjata paling ampuh yang dapat kamu gunakan untuk mengubah dunia.',
@@ -98,11 +108,11 @@ export function formatMotivasiAuthor(namaPenulis, kelas) {
 }
 
 /**
- * Pilih motivasi bawaan secara konsisten berdasarkan tanggal WIB (tidak ganti tiap refresh)
+ * Pilih motivasi bawaan secara konsisten berdasarkan tanggal siklus 05.00 WIB (tidak ganti tiap refresh)
  */
-export function getDeterministicFallbackMotivasi(todayStr = getTodayWIB()) {
+export function getDeterministicFallbackMotivasi(cycleDate = getMotivasiCycleDateWIB()) {
   let hash = 0
-  const seed = String(todayStr || '2026-01-01')
+  const seed = String(cycleDate || '2026-01-01')
   for (let i = 0; i < seed.length; i++) {
     hash = ((hash << 5) - hash) + seed.charCodeAt(i)
     hash |= 0
@@ -120,44 +130,53 @@ export function getDeterministicFallbackMotivasi(todayStr = getTodayWIB()) {
 }
 
 /**
- * Ambil Motivasi Hari Ini dari Supabase (rotasi harian adil via RPC fn_get_daily_motivasi).
+ * Ambil Motivasi Hari Ini dari Supabase (rotasi harian adil pukul 05.00 WIB via RPC fn_get_daily_motivasi).
  * Aman jika tabel/RPC belum dijalankan di database (otomatis fallback ke daftar bawaan).
  */
-export async function fetchDailyMotivasi(todayStr = getTodayWIB()) {
+export async function fetchDailyMotivasi(cycleDate = getMotivasiCycleDateWIB()) {
   try {
-    const { data, error } = await supabase.rpc('fn_get_daily_motivasi', { p_today: todayStr })
+    // Panggil tanpa override tanggal agar server selalu menghitung siklus reset pukul 05.00 WIB secara konsisten
+    const { data, error } = await supabase.rpc('fn_get_daily_motivasi')
     if (!error) {
       const row = Array.isArray(data) ? data[0] : data
       if (row && row.isi_motivasi) {
         return { ...row, isFallback: false }
       }
-      return getDeterministicFallbackMotivasi(todayStr)
+      return getDeterministicFallbackMotivasi(cycleDate)
     }
 
     // Fallback query jika RPC belum tersedia namun tabel sudah ada
     const { data: approvedRows, error: qErr } = await supabase
       .from('motivasi_harian')
-      .select('id, nisn, nama_penulis, kelas, isi_motivasi, likes_count, pinned_date, last_shown_date, shown_count, created_at')
+      .select('id, nisn, nama_penulis, kelas, isi_motivasi, likes_count, pinned_date, last_shown_date, shown_count, reviewed_at, created_at')
       .eq('status', 'approved')
       .order('created_at', { ascending: true })
 
     if (!qErr && approvedRows && approvedRows.length > 0) {
-      const pinned = approvedRows.find(r => r.pinned_date === todayStr)
+      const pinned = approvedRows.find(r => r.pinned_date === cycleDate)
       if (pinned) return { ...pinned, isFallback: false }
-      const shownToday = approvedRows.find(r => r.last_shown_date === todayStr)
+      const shownToday = approvedRows.find(r => r.last_shown_date === cycleDate)
       if (shownToday) return { ...shownToday, isFallback: false }
 
+      // Hanya pilih motivasi yang sudah disetujui sebelum pukul 05.00 WIB pada tanggal siklus ini
+      const cycleStartMs = new Date(`${cycleDate}T05:00:00+07:00`).getTime()
+      const eligible = approvedRows.filter(r => {
+        const ts = new Date(r.reviewed_at || r.created_at || 0).getTime()
+        return Number.isFinite(ts) && ts < cycleStartMs
+      })
+      if (eligible.length === 0) return getDeterministicFallbackMotivasi(cycleDate)
+
       let hash = 0
-      for (let i = 0; i < todayStr.length; i++) {
-        hash = ((hash << 5) - hash) + todayStr.charCodeAt(i)
+      for (let i = 0; i < cycleDate.length; i++) {
+        hash = ((hash << 5) - hash) + cycleDate.charCodeAt(i)
         hash |= 0
       }
-      const pick = approvedRows[Math.abs(hash) % approvedRows.length]
+      const pick = eligible[Math.abs(hash) % eligible.length]
       return { ...pick, isFallback: false }
     }
   } catch (err) {
     console.warn('[Motivasi] Menggunakan daftar bawaan:', err?.message || err)
   }
 
-  return getDeterministicFallbackMotivasi(todayStr)
+  return getDeterministicFallbackMotivasi(cycleDate)
 }

@@ -1,12 +1,12 @@
 import { useState, useEffect, useCallback } from 'react'
 import { createPortal } from 'react-dom'
 import { supabase } from '../supabaseClient'
-import { getTodayWIB } from '../utils/dateUtils'
 import {
   MOTIVASI_MIN_LENGTH,
   MOTIVASI_MAX_LENGTH,
   formatMotivasiText,
   formatMotivasiAuthor,
+  getMotivasiCycleDateWIB,
   getDeterministicFallbackMotivasi,
   fetchDailyMotivasi,
 } from '../utils/motivasiUtils'
@@ -16,7 +16,7 @@ export default function MotivasiHariIniCard({ studentData, isOrangTua = false })
   const namaSiswa = studentData?.nama_lengkap || studentData?.nama || 'Siswa'
   const kelasSiswa = studentData?.kelas || ''
 
-  const [dailyQuote, setDailyQuote] = useState(() => getDeterministicFallbackMotivasi(getTodayWIB()))
+  const [dailyQuote, setDailyQuote] = useState(() => getDeterministicFallbackMotivasi(getMotivasiCycleDateWIB()))
   const [liked, setLiked] = useState(false)
   const [likesCount, setLikesCount] = useState(0)
   const [likeBusy, setLikeBusy] = useState(false)
@@ -33,8 +33,8 @@ export default function MotivasiHariIniCard({ studentData, isOrangTua = false })
   const [deletingId, setDeletingId] = useState(null)
 
   const loadDailyQuote = useCallback(async () => {
-    const todayStr = getTodayWIB()
-    const q = await fetchDailyMotivasi(todayStr)
+    const cycleDate = getMotivasiCycleDateWIB()
+    const q = await fetchDailyMotivasi(cycleDate)
     setDailyQuote(q)
     setLikesCount(Number(q?.likes_count) || 0)
 

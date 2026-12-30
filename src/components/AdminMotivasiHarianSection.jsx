@@ -1,13 +1,13 @@
 import { useState, useEffect, useCallback, useMemo } from 'react'
 import { createPortal } from 'react-dom'
 import { supabase } from '../supabaseClient'
-import { getTodayWIB } from '../utils/dateUtils'
 import { sendFCMPushNotification } from '../utils/fcmSender'
 import {
   MOTIVASI_MIN_LENGTH,
   MOTIVASI_MAX_LENGTH,
   formatMotivasiText,
   formatMotivasiAuthor,
+  getMotivasiCycleDateWIB,
   fetchDailyMotivasi,
 } from '../utils/motivasiUtils'
 
@@ -65,7 +65,7 @@ export default function AdminMotivasiHarianSection({ onPendingCountChange }) {
         onPendingCountChange(list.filter(x => x.status === 'pending').length)
       }
 
-      const activeDaily = await fetchDailyMotivasi(getTodayWIB())
+      const activeDaily = await fetchDailyMotivasi(getMotivasiCycleDateWIB())
       setTodayQuote(activeDaily)
     } catch (err) {
       showFeedback('error', err?.message || 'Gagal memuat data motivasi.')
@@ -124,7 +124,7 @@ export default function AdminMotivasiHarianSection({ onPendingCountChange }) {
   const handleApprove = async (item, { pinToday = false, overrideText = null } = {}) => {
     setBusyId(item.id)
     try {
-      const todayStr = getTodayWIB()
+      const todayStr = getMotivasiCycleDateWIB()
       const cleanText = formatMotivasiText(overrideText !== null ? overrideText : item.isi_motivasi)
       if (cleanText.length < MOTIVASI_MIN_LENGTH) {
         showFeedback('error', `Minimal ${MOTIVASI_MIN_LENGTH} karakter.`)
@@ -169,7 +169,12 @@ export default function AdminMotivasiHarianSection({ onPendingCountChange }) {
         })
       }
 
-      showFeedback('success', pinToday ? 'Motivasi disetujui & langsung tayang hari ini!' : 'Motivasi disetujui & masuk antrean tayang harian.')
+      showFeedback(
+        'success',
+        pinToday
+          ? 'Motivasi disetujui & langsung tayang hari ini!'
+          : 'Motivasi disetujui & masuk antrean tayang otomatis mulai pukul 05.00 WIB esok pagi.'
+      )
       await fetchAll()
     } catch (err) {
       showFeedback('error', err?.message || 'Gagal menyetujui motivasi.')
@@ -229,7 +234,7 @@ export default function AdminMotivasiHarianSection({ onPendingCountChange }) {
   }
 
   const handleTogglePinToday = async (item) => {
-    const todayStr = getTodayWIB()
+    const todayStr = getMotivasiCycleDateWIB()
     const isCurrentlyPinnedToday = item.pinned_date === todayStr
     setBusyId(item.id)
     try {
@@ -298,7 +303,7 @@ export default function AdminMotivasiHarianSection({ onPendingCountChange }) {
     }
     setAddSaving(true)
     try {
-      const todayStr = getTodayWIB()
+      const todayStr = getMotivasiCycleDateWIB()
       if (addPinToday) {
         await supabase
           .from('motivasi_harian')
@@ -333,7 +338,7 @@ export default function AdminMotivasiHarianSection({ onPendingCountChange }) {
     }
   }
 
-  const todayWib = getTodayWIB()
+  const todayWib = getMotivasiCycleDateWIB()
   const addPreview = formatMotivasiText(addText)
 
   return (
@@ -352,7 +357,7 @@ export default function AdminMotivasiHarianSection({ onPendingCountChange }) {
             )}
           </div>
           <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-            Moderasi kata motivasi kiriman siswa — berganti otomatis setiap hari secara adil di Beranda
+            Moderasi kata motivasi kiriman siswa — berganti otomatis setiap pukul 05.00 WIB secara adil di Beranda
           </p>
         </div>
 
@@ -412,7 +417,7 @@ export default function AdminMotivasiHarianSection({ onPendingCountChange }) {
                 style={{ backgroundColor: '#7AE582', color: '#0F172A' }}
                 className="px-2.5 py-0.5 rounded-lg text-[10px] font-extrabold uppercase tracking-wider"
               >
-                Tayang Hari Ini ({todayWib})
+                Tayang Hari Ini ({todayWib} • Reset 05.00 WIB)
               </span>
               {todayQuote.pinned_date === todayWib && (
                 <span style={{ backgroundColor: '#1A1A2E', color: '#F9F7F7' }} className="px-2 py-0.5 rounded-lg text-[10px] font-bold">
@@ -421,7 +426,9 @@ export default function AdminMotivasiHarianSection({ onPendingCountChange }) {
               )}
               {todayQuote.isFallback && (
                 <span className="px-2 py-0.5 rounded-lg bg-slate-200 text-slate-700 text-[10px] font-bold">
-                  Kutipan Bawaan (belum ada yang disetujui)
+                  {counts.approved > 0
+                    ? 'Kutipan Bawaan (antrean siswa mulai tayang pukul 05.00 WIB)'
+                    : 'Kutipan Bawaan (belum ada yang disetujui)'}
                 </span>
               )}
             </div>
