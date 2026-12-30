@@ -11,7 +11,7 @@ import {
   fetchDailyMotivasi,
 } from '../utils/motivasiUtils'
 
-export default function AdminMotivasiHarianSection({ onPendingCountChange }) {
+export default function AdminMotivasiHarianSection({ onPendingCountChange, activeTa = null, students = [] }) {
   const [items, setItems] = useState([])
   const [loading, setLoading] = useState(true)
   const [tableMissing, setTableMissing] = useState(false)
@@ -21,6 +21,86 @@ export default function AdminMotivasiHarianSection({ onPendingCountChange }) {
   const [search, setSearch] = useState('')
   const [busyId, setBusyId] = useState(null)
   const [feedback, setFeedback] = useState(null) // { type: 'success'|'error', text: string }
+
+  // Modal Daftar Siswa yang Menyukai Motivasi
+  const [likesModalQuote, setLikesModalQuote] = useState(null)
+  const [likesLoading, setLikesLoading] = useState(false)
+  const [likesList, setLikesList] = useState([])
+  const [likesError, setLikesError] = useState('')
+
+  // Lookup nama & kelas siswa (prioritas TA aktif)
+  const studentLookup = useMemo(() => {
+    const taId = activeTa?.id || null
+    const best = new Map()
+    ;(students || []).forEach(s => {
+      const nisn = String(s?.nisn || '').trim()
+      if (!nisn) return
+      const score =
+        (taId && s.tahun_ajaran_id === taId ? 4 : 0) +
+        (s.is_aktif ? 2 : 0) +
+        (s.kelas && s.kelas !== '-' ? 1 : 0)
+      const prev = best.get(nisn)
+      if (!prev || score > prev.score) {
+        best.set(nisn, { score, nama: s.nama_lengkap || s.nama || nisn, kelas: s.kelas || '-' })
+      }
+    })
+    return best
+  }, [students, activeTa?.id])
+
+  const handleOpenLikes = async (quote) => {
+    if (!quote?.id) return
+    setLikesModalQuote(quote)
+    setLikesLoading(true)
+    setLikesError('')
+    setLikesList([])
+    try {
+      const { data, error } = await supabase
+        .from('motivasi_harian_likes')
+        .select('id, voter_key, created_at')
+        .eq('motivasi_id', quote.id)
+        .order('created_at', { ascending: false })
+        .limit(500)
+
+      if (error) throw error
+      const rawRows = data || []
+
+      // Jika ada NISN yang tidak ada di prop students, ambil namanya dari siswa_permanent
+      const missingNisns = Array.from(
+        new Set(
+          rawRows
+            .map(r => String(r.voter_key || '').trim())
+            .filter(n => n && !studentLookup.has(n))
+        )
+      )
+      const extraMap = new Map()
+      if (missingNisns.length > 0) {
+        const { data: spRows } = await supabase
+          .from('siswa_permanent')
+          .select('nisn, nama_lengkap')
+          .in('nisn', missingNisns.slice(0, 200))
+        ;(spRows || []).forEach(sp => {
+          extraMap.set(String(sp.nisn || '').trim(), sp.nama_lengkap || sp.nisn)
+        })
+      }
+
+      const resolved = rawRows.map(r => {
+        const nisn = String(r.voter_key || '').trim()
+        const info = studentLookup.get(nisn)
+        return {
+          id: r.id,
+          nisn,
+          nama: info?.nama || extraMap.get(nisn) || nisn,
+          kelas: info?.kelas || '-',
+          createdAt: r.created_at,
+        }
+      })
+      setLikesList(resolved)
+    } catch (err) {
+      setLikesError(err?.message || 'Gagal memuat daftar siswa yang menyukai.')
+    } finally {
+      setLikesLoading(false)
+    }
+  }
 
   // Inline Edit & Reject
   const [editingId, setEditingId] = useState(null)
@@ -433,9 +513,24 @@ export default function AdminMotivasiHarianSection({ onPendingCountChange }) {
               )}
             </div>
             {!todayQuote.isFallback && (
-              <div className="flex items-center gap-3 text-xs font-bold text-slate-600">
+              <div className="flex items-center gap-2.5 text-xs font-bold text-slate-600">
                 <span>Tayang {todayQuote.shown_count || 1}x</span>
-                <span className="text-[#E94560]">♥ {todayQuote.likes_count || 0}</span>
+                <button
+                  type="button"
+                  onClick={() => handleOpenLikes(todayQuote)}
+                  title="Klik untuk melihat siapa saja yang menyukai"
+                  style={
+                    (todayQuote.likes_count || 0) > 0
+                      ? { backgroundColor: '#E94560', color: '#F9F7F7' }
+                      : undefined
+                  }
+                  className={`px-2.5 py-1 rounded-lg text-xs font-extrabold transition-opacity hover:opacity-90 cursor-pointer inline-flex items-center gap-1 ${
+                    (todayQuote.likes_count || 0) > 0 ? '' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                  }`}
+                >
+                  <span>♥ {todayQuote.likes_count || 0}</span>
+                  {(todayQuote.likes_count || 0) > 0 && <span className="text-[10px] opacity-90">• Lihat</span>}
+                </button>
               </div>
             )}
           </div>
@@ -550,9 +645,28 @@ export default function AdminMotivasiHarianSection({ onPendingCountChange }) {
                           </span>
                         )}
                         {item.status === 'approved' && (
-                          <span className="px-2 py-0.5 rounded-lg bg-slate-100 text-slate-700 text-[10px] font-bold">
-                            Tayang {item.shown_count || 0}x • ♥ {item.likes_count || 0}
-                          </span>
+                          <>
+                            <span className="px-2 py-0.5 rounded-lg bg-slate-100 text-slate-700 text-[10px] font-bold">
+                              Tayang {item.shown_count || 0}x
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => handleOpenLikes(item)}
+                              title="Klik untuk melihat siapa saja yang menyukai"
+                              style={
+                                (item.likes_count || 0) > 0
+                                  ? { backgroundColor: '#E94560', color: '#F9F7F7' }
+                                  : undefined
+                              }
+                              className={`px-2 py-0.5 rounded-lg text-[10px] font-extrabold transition-opacity hover:opacity-90 cursor-pointer ${
+                                (item.likes_count || 0) > 0
+                                  ? ''
+                                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                              }`}
+                            >
+                              ♥ {item.likes_count || 0}
+                            </button>
+                          </>
                         )}
                         {item.status === 'pending' && (
                           <span className="px-2 py-0.5 rounded-lg bg-amber-500 text-white text-[10px] font-bold">
@@ -854,6 +968,100 @@ export default function AdminMotivasiHarianSection({ onPendingCountChange }) {
                 </button>
               </div>
             </form>
+          </div>
+        </div>,
+        document.body
+      )}
+      {/* Modal Daftar Siswa yang Menyukai Motivasi */}
+      {likesModalQuote && createPortal(
+        <div
+          className="fixed inset-0 z-[9990] bg-slate-950/65 flex items-center justify-center p-4"
+          onClick={() => setLikesModalQuote(null)}
+        >
+          <div
+            className="w-full max-w-md max-h-[82vh] bg-white rounded-2xl border border-slate-200 shadow-2xl overflow-hidden flex flex-col"
+            onClick={e => e.stopPropagation()}
+          >
+            <div style={{ backgroundColor: '#1A1A2E', color: '#F9F7F7' }} className="px-5 py-4 flex items-center justify-between gap-3 shrink-0">
+              <div className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <h3 className="text-sm sm:text-base font-extrabold text-white">Daftar Apresiasi Suka</h3>
+                  <span
+                    style={{ backgroundColor: '#E94560', color: '#F9F7F7' }}
+                    className="px-2 py-0.5 rounded-md text-[10px] font-black tabular-nums"
+                  >
+                    ♥ {likesLoading ? (likesModalQuote.likes_count || 0) : likesList.length}
+                  </span>
+                </div>
+                <p className="text-[11px] text-slate-300 mt-0.5 truncate">
+                  Karya {formatMotivasiAuthor(likesModalQuote.nama_penulis, likesModalQuote.kelas)}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setLikesModalQuote(null)}
+                className="w-8 h-8 rounded-lg bg-white/10 hover:bg-white/20 text-white font-black text-sm cursor-pointer shrink-0"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="px-5 py-3 bg-slate-50 border-b border-slate-200 shrink-0">
+              <p className="text-xs font-bold text-slate-800 leading-relaxed line-clamp-3">
+                &ldquo;{likesModalQuote.isi_motivasi}&rdquo;
+              </p>
+            </div>
+
+            <div className="flex-1 overflow-y-auto divide-y divide-slate-100">
+              {likesLoading ? (
+                <div className="py-12 flex justify-center">
+                  <div className="w-6 h-6 border-3 border-slate-200 border-t-slate-900 rounded-full animate-spin" />
+                </div>
+              ) : likesError ? (
+                <p className="p-6 text-center text-xs font-bold text-red-600">{likesError}</p>
+              ) : likesList.length === 0 ? (
+                <p className="py-10 text-center text-xs text-slate-400">
+                  Belum ada siswa yang menyukai motivasi ini.
+                </p>
+              ) : (
+                likesList.map((row, idx) => (
+                  <div key={row.id || `${row.nisn}-${idx}`} className="px-5 py-3 flex items-center justify-between gap-3 hover:bg-slate-50">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span className="w-6 h-6 rounded-md bg-slate-100 text-slate-600 text-[10px] font-black flex items-center justify-center shrink-0 tabular-nums">
+                        {idx + 1}
+                      </span>
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-slate-900 truncate">{row.nama}</p>
+                        <p className="text-[10px] text-slate-500">
+                          Kelas {row.kelas} • <span className="font-mono">{row.nisn}</span>
+                        </p>
+                      </div>
+                    </div>
+                    <span className="text-[10px] font-semibold text-slate-400 whitespace-nowrap shrink-0">
+                      {row.createdAt
+                        ? new Date(row.createdAt).toLocaleString('id-ID', {
+                            day: '2-digit',
+                            month: 'short',
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })
+                        : '—'}
+                    </span>
+                  </div>
+                ))
+              )}
+            </div>
+
+            <div className="px-5 py-3 bg-slate-50 border-t border-slate-200 flex justify-end shrink-0">
+              <button
+                type="button"
+                onClick={() => setLikesModalQuote(null)}
+                style={{ backgroundColor: '#1A1A2E', color: '#F9F7F7' }}
+                className="px-4 py-2 rounded-xl text-xs font-bold hover:opacity-90 cursor-pointer"
+              >
+                Tutup
+              </button>
+            </div>
           </div>
         </div>,
         document.body

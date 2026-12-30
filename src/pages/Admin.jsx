@@ -2927,7 +2927,7 @@ function Admin() {
           )}
 
           {activeMenu === 'motivasi_harian' && (
-            <AdminMotivasiHarianSection onPendingCountChange={setPendingMotivasiCount} />
+            <AdminMotivasiHarianSection onPendingCountChange={setPendingMotivasiCount} activeTa={activeTa} students={students} />
           )}
 
           {activeMenu === 'budi_mulia_space' && (
