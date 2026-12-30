@@ -3,6 +3,7 @@ import { supabase } from '../supabaseClient'
 import { downloadFile } from '../utils/fileDownloader'
 import { fetchHiddenKelasSet, isHiddenKelas } from '../utils/kelasHelper'
 import InfoTugasKelasSection from './InfoTugasKelasSection'
+import { logActivity } from '../utils/logger'
 
 export default function AdminJadwalPelajaranSection({ session, activeTa }) {
   // Tabs & Views
@@ -33,6 +34,9 @@ export default function AdminJadwalPelajaranSection({ session, activeTa }) {
   // Loadings & Savers
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
+  const [infoTugasEnabled, setInfoTugasEnabled] = useState(true)
+  const [togglingInfoTugas, setTogglingInfoTugas] = useState(false)
+  const [infoTugasSavedNotice, setInfoTugasSavedNotice] = useState('')
   
   // Guru & Kode Reference Sidebar Panel States
   const [showGuruRef, setShowGuruRef] = useState(false)
@@ -787,16 +791,22 @@ export default function AdminJadwalPelajaranSection({ session, activeTa }) {
 
   const fetchMasterData = async () => {
     try {
-      // 0. School active semester
-      const { data: semSetting } = await supabase
+      // 0. School active semester & toggle fitur Info Tugas Kelas
+      const { data: schoolSettings } = await supabase
         .from('pengaturan_sekolah')
-        .select('setting_value')
-        .eq('setting_key', 'jadwal_semester_aktif')
-        .maybeSingle()
-      if (semSetting?.setting_value) {
-        const val = parseInt(semSetting.setting_value) || 1
-        setSchoolActiveSemester(val)
-        setActiveSemester(val)
+        .select('setting_key, setting_value')
+        .in('setting_key', ['jadwal_semester_aktif', 'show_feature_info_tugas'])
+      if (Array.isArray(schoolSettings)) {
+        const semSetting = schoolSettings.find(s => s.setting_key === 'jadwal_semester_aktif')
+        if (semSetting?.setting_value) {
+          const val = parseInt(semSetting.setting_value) || 1
+          setSchoolActiveSemester(val)
+          setActiveSemester(val)
+        }
+        const infoTugasSetting = schoolSettings.find(s => s.setting_key === 'show_feature_info_tugas')
+        if (infoTugasSetting) {
+          setInfoTugasEnabled(infoTugasSetting.setting_value !== 'false')
+        }
       }
 
       // 1. Gurus
@@ -983,6 +993,44 @@ export default function AdminJadwalPelajaranSection({ session, activeTa }) {
     Object.values(conflictsBySlot).forEach(set => { sum += set.size })
     return sum
   }, [conflictsBySlot])
+
+  const handleToggleInfoTugasFeature = async () => {
+    if (togglingInfoTugas) return
+    const nextVal = !infoTugasEnabled
+    setTogglingInfoTugas(true)
+    setInfoTugasSavedNotice('')
+    try {
+      const { error } = await supabase
+        .from('pengaturan_sekolah')
+        .upsert({
+          setting_key: 'show_feature_info_tugas',
+          setting_value: String(nextVal)
+        }, { onConflict: 'setting_key' })
+
+      if (error) {
+        await supabase.from('pengaturan_sekolah').delete().eq('setting_key', 'show_feature_info_tugas')
+        const { error: insErr } = await supabase
+          .from('pengaturan_sekolah')
+          .insert([{ setting_key: 'show_feature_info_tugas', setting_value: String(nextVal) }])
+        if (insErr) throw insErr
+      }
+
+      setInfoTugasEnabled(nextVal)
+      setInfoTugasSavedNotice(nextVal ? 'Aktif untuk Siswa & Orang Tua' : 'Disembunyikan dari Siswa & Orang Tua')
+      logActivity({
+        userRole: 'Administrator',
+        action: 'Toggle Info Tugas Kelas',
+        details: nextVal
+          ? 'Mengaktifkan fitur Info Tugas, PR & Ulangan di portal Siswa & Orang Tua.'
+          : 'Menonaktifkan (menyembunyikan) fitur Info Tugas, PR & Ulangan di portal Siswa & Orang Tua.'
+      })
+      window.setTimeout(() => setInfoTugasSavedNotice(''), 2800)
+    } catch (err) {
+      window.alert('Gagal mengubah status fitur Info Tugas: ' + (err?.message || 'Terjadi kesalahan'))
+    } finally {
+      setTogglingInfoTugas(false)
+    }
+  }
 
   const handleSetSchoolActiveSemester = async (semNum) => {
     if (!window.confirm(`Aktifkan Semester ${semNum} sebagai semester resmi sekolah untuk seluruh Siswa, Guru, dan Orang Tua?`)) return
@@ -2814,6 +2862,58 @@ export default function AdminJadwalPelajaranSection({ session, activeTa }) {
               {/* TAB 5: INFO TUGAS & SEKRETARIS KELAS */}
               {activeTab === 'info_tugas' && (
                 <div className="space-y-4">
+                  {/* Kontrol Cepat ON / OFF Menu Info Tugas di Portal Siswa & Orang Tua */}
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white px-4 py-3.5 rounded-xl border border-slate-200">
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-sm font-extrabold text-slate-900">
+                          Tampilkan Menu Info Tugas, PR &amp; Ulangan
+                        </span>
+                        <span
+                          style={infoTugasEnabled
+                            ? { backgroundColor: '#16A34A', color: '#FFFFFF' }
+                            : { backgroundColor: '#64748B', color: '#FFFFFF' }}
+                          className="px-2 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wider"
+                        >
+                          {infoTugasEnabled ? 'AKTIF (ON)' : 'NONAKTIF (OFF)'}
+                        </span>
+                        {infoTugasSavedNotice && (
+                          <span className="text-[11px] font-bold text-emerald-700">
+                            • {infoTugasSavedNotice}
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-xs text-slate-500 mt-1">
+                        {infoTugasEnabled
+                          ? 'Sub-tab Info Tugas di Jadwal Pelajaran, kartu pengingat Beranda, dan notifikasi H-2 & H-1 (18.00 WIB) sedang aktif untuk Siswa & Orang Tua.'
+                          : 'Menu sedang disembunyikan dari Siswa & Orang Tua dan pengingat otomatis dijeda. Admin & Wali Kelas tetap bisa menyiapkan data di sini.'}
+                      </p>
+                    </div>
+
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={infoTugasEnabled}
+                      disabled={togglingInfoTugas}
+                      onClick={handleToggleInfoTugasFeature}
+                      className="inline-flex items-center gap-2.5 self-start sm:self-center shrink-0 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 transition-colors cursor-pointer disabled:opacity-60"
+                    >
+                      <span className="text-xs font-extrabold text-slate-700">
+                        {togglingInfoTugas ? 'Menyimpan...' : (infoTugasEnabled ? 'ON' : 'OFF')}
+                      </span>
+                      <span
+                        style={{ backgroundColor: infoTugasEnabled ? '#16A34A' : '#CBD5E1' }}
+                        className="relative inline-flex h-6 w-11 items-center rounded-full transition-colors"
+                      >
+                        <span
+                          className={`inline-block h-4 w-4 rounded-full bg-white transition-transform ${
+                            infoTugasEnabled ? 'translate-x-6' : 'translate-x-1'
+                          }`}
+                        />
+                      </span>
+                    </button>
+                  </div>
+
                   <div className="flex flex-wrap items-center gap-1.5 bg-slate-50 p-3 rounded-xl border border-slate-200">
                     <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 mr-1">
                       Pilih Kelas:
