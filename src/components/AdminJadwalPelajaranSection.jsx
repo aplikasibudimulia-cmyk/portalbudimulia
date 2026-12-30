@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react'
 import { supabase } from '../supabaseClient'
 import { downloadFile } from '../utils/fileDownloader'
 import { fetchHiddenKelasSet, isHiddenKelas } from '../utils/kelasHelper'
+import InfoTugasKelasSection from './InfoTugasKelasSection'
 
 export default function AdminJadwalPelajaranSection({ session, activeTa }) {
   // Tabs & Views
@@ -1892,6 +1893,16 @@ export default function AdminJadwalPelajaranSection({ session, activeTa }) {
           >
             Import Excel
           </button>
+          <button 
+            onClick={() => setActiveTab('info_tugas')}
+            className={`px-6 py-3.5 text-xs font-bold uppercase tracking-wider border-b-2 shrink-0 transition-colors ${
+              activeTab === 'info_tugas' 
+                ? 'border-indigo-600 text-indigo-600' 
+                : 'border-transparent text-slate-500 hover:text-slate-800'
+            }`}
+          >
+            📝 Info Tugas &amp; Sekretaris
+          </button>
         </div>
 
         {/* Contents Area */}
@@ -2797,6 +2808,41 @@ export default function AdminJadwalPelajaranSection({ session, activeTa }) {
                       </table>
                     </div>
                   </div>
+                </div>
+              )}
+
+              {/* TAB 5: INFO TUGAS & SEKRETARIS KELAS */}
+              {activeTab === 'info_tugas' && (
+                <div className="space-y-4">
+                  <div className="flex flex-wrap items-center gap-1.5 bg-slate-50 p-3 rounded-xl border border-slate-200">
+                    <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 mr-1">
+                      Pilih Kelas:
+                    </span>
+                    {(classes.length > 0 ? classes : ['7A', '7B', '7C', '7D', '8A', '8B', '8C', '8D', '9A', '9B', '9C', '9D']).map(kls => {
+                      const activeKls = selectedCardClass || classes[0] || '7A'
+                      const isSel = activeKls === kls
+                      return (
+                        <button
+                          key={kls}
+                          type="button"
+                          onClick={() => setSelectedCardClass(kls)}
+                          style={isSel ? { backgroundColor: '#1A1A2E', color: '#F9F7F7' } : undefined}
+                          className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-all cursor-pointer ${
+                            isSel ? 'border-[#1A1A2E]' : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-100'
+                          }`}
+                        >
+                          {kls}
+                        </button>
+                      )
+                    })}
+                  </div>
+                  <InfoTugasKelasSection
+                    kelas={selectedCardClass || classes[0] || '7A'}
+                    activeTa={activeTa}
+                    isGuruOrAdmin={true}
+                    guruSession={session}
+                    mapelOptions={(mapels || []).map(m => m.nama).filter(Boolean)}
+                  />
                 </div>
               )}
 

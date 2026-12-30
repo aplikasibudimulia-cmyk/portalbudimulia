@@ -83,6 +83,14 @@ function DashboardOrangTua() {
       return null
     }
   })
+  const [jadwalSubTab, setJadwalSubTab] = useState(() => {
+    try {
+      const params = new URLSearchParams(window.location.search)
+      return params.get('tab') === 'info_tugas' ? 'info_tugas' : 'jadwal'
+    } catch {
+      return 'jadwal'
+    }
+  })
 
   useEffect(() => {
     const checkMenuParam = () => {
@@ -276,6 +284,7 @@ function DashboardOrangTua() {
       poinKatalog: true,
       kalender: true,
       jadwal: true,
+      infoTugas: true,
       tagihan: false,
       tabunganOrtuSiswa: true,
       tabunganWaliKelas: true,
@@ -372,6 +381,7 @@ function DashboardOrangTua() {
           poinKatalog: true, 
           kalender: true,
           jadwal: true,
+          infoTugas: true,
           tagihan: false,
           tabunganOrtuSiswa: true,
           tabunganWaliKelas: true,
@@ -397,6 +407,7 @@ function DashboardOrangTua() {
           if (p.setting_key === 'show_poin_katalog') newShowFeature.poinKatalog = p.setting_value === 'true'
           if (p.setting_key === 'show_calendar_siswa') newShowFeature.kalender = p.setting_value === 'true'
           if (p.setting_key === 'show_jadwal_siswa') newShowFeature.jadwal = p.setting_value === 'true'
+          if (p.setting_key === 'show_feature_info_tugas') newShowFeature.infoTugas = p.setting_value !== 'false'
           if (p.setting_key === 'show_tagihan_ortu') newShowFeature.tagihan = p.setting_value === 'true'
           if (p.setting_key === 'show_tabungan_ortu_siswa') newShowFeature.tabunganOrtuSiswa = p.setting_value === 'true'
           if (p.setting_key === 'show_tabungan_wali_kelas') newShowFeature.tabunganWaliKelas = p.setting_value === 'true'
@@ -1583,7 +1594,10 @@ function DashboardOrangTua() {
                 <SiswaDashboardWidgets 
                   studentData={studentData} 
                   menuTypes={menuTypes} 
-                  onNavigate={setSelectedType} 
+                  onNavigate={(menuKey, subTab = null) => {
+                    setJadwalSubTab(subTab === 'info_tugas' ? 'info_tugas' : 'jadwal')
+                    setSelectedType(menuKey)
+                  }} 
                   showFeatureConfig={showFeatureConfig}
                   isOrangTua={true}
                 />
@@ -1729,6 +1743,10 @@ function DashboardOrangTua() {
                 kelas={studentData?.kelas}
                 activeTa={{ id: studentData?.tahun_ajaran_id }}
                 semester={showFeatureConfig.jadwalSemester}
+                studentData={studentData}
+                isOrangTua={true}
+                showInfoTugas={showFeatureConfig.infoTugas !== false}
+                initialSubTab={jadwalSubTab}
               />
             ) : selectedType === 'KALENDER' ? (
               <ProgramSekolahSection session={null} isAdmin={false} activeTa={{ id: studentData?.tahun_ajaran_id, nama: studentData?.tahun_ajaran }} />

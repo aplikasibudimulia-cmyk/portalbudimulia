@@ -21,7 +21,8 @@ export default function AdminBerandaConfigSection() {
     poinTataTertib: true,
     poinKatalog: true,
     kartuPelajar: true,
-    wrapped: true
+    wrapped: true,
+    infoTugas: true
   })
   const [showCalendar, setShowCalendar] = useState({
     siswa: true,
@@ -69,6 +70,7 @@ export default function AdminBerandaConfigSection() {
         if (item.setting_key === 'show_poin_katalog') newShowFeature.poinKatalog = item.setting_value === 'true'
         if (item.setting_key === 'show_feature_kartu_pelajar') newShowFeature.kartuPelajar = item.setting_value === 'true'
         if (item.setting_key === 'show_feature_wrapped') newShowFeature.wrapped = item.setting_value === 'true'
+        if (item.setting_key === 'show_feature_info_tugas') newShowFeature.infoTugas = item.setting_value !== 'false'
         if (item.setting_key === 'show_calendar_siswa') newShowCalendar.siswa = item.setting_value === 'true'
         if (item.setting_key === 'show_calendar_guru') newShowCalendar.guru = item.setting_value === 'true'
         if (item.setting_key === 'show_calendar_ortu') newShowCalendar.ortu = item.setting_value === 'true'
@@ -110,6 +112,7 @@ export default function AdminBerandaConfigSection() {
         { setting_key: 'show_poin_katalog', setting_value: showFeature.poinKatalog.toString() },
         { setting_key: 'show_feature_kartu_pelajar', setting_value: showFeature.kartuPelajar.toString() },
         { setting_key: 'show_feature_wrapped', setting_value: showFeature.wrapped.toString() },
+        { setting_key: 'show_feature_info_tugas', setting_value: showFeature.infoTugas.toString() },
         { setting_key: 'show_calendar_siswa', setting_value: showCalendar.siswa.toString() },
         { setting_key: 'show_calendar_guru', setting_value: showCalendar.guru.toString() },
         { setting_key: 'show_calendar_ortu', setting_value: showCalendar.ortu.toString() },
@@ -317,6 +320,22 @@ export default function AdminBerandaConfigSection() {
               <option value="2">Semester 2</option>
             </select>
           </div>
+        </div>
+        <div className="mt-3">
+          <label className="flex items-center gap-2.5 p-3 border border-slate-200 rounded-2xl cursor-pointer hover:bg-slate-50 transition-colors max-w-2xl">
+            <input
+              type="checkbox"
+              className="w-4 h-4 text-indigo-600 rounded"
+              checked={showFeature.infoTugas}
+              onChange={() => toggleFeature('infoTugas')}
+            />
+            <div>
+              <span className="text-xs font-bold text-slate-800">📝 Tampilkan Info Tugas, PR &amp; Ulangan (Sekretaris Kelas)</span>
+              <p className="text-[10px] text-slate-500 mt-0.5">
+                Menampilkan tab Info Tugas di dalam menu Jadwal Pelajaran, kartu pengingat Beranda, dan pengingat otomatis H-2 &amp; H-1 pukul 18.00 WIB untuk Siswa &amp; Orang Tua.
+              </p>
+            </div>
+          </label>
         </div>
       </div>
 

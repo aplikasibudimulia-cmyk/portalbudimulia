@@ -3873,6 +3873,9 @@ export default function DashboardGuru() {
                       kelas={selectedKelas} 
                       activeTa={activeTa} 
                       semester={parseInt(jadwalSemester) || 1} 
+                      isGuruOrAdmin={true}
+                      guruSession={session}
+                      showInfoTugas={true}
                     />
                   </div>
                   )}

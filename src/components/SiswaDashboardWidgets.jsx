@@ -4,6 +4,7 @@ import { supabase } from '../supabaseClient'
 import { getTodayWIB } from '../utils/dateUtils'
 import { evaluatePresensiSession } from '../utils/presensiSessionUtils'
 import MotivasiHariIniCard from './MotivasiHariIniCard'
+import InfoTugasBerandaCard from './InfoTugasBerandaCard'
 
 // Constants
 const STATUS_LABELS = { H: 'Hadir', T: 'Terlambat', S: 'Sakit', I: 'Izin', A: 'Alpha', P: 'Pulang' }
@@ -346,6 +347,14 @@ export default function SiswaDashboardWidgets({ studentData, menuTypes, onNaviga
 
       {/* WIDGET MOTIVASI HARI INI (LANGSUNG TERLIHAT TANPA SCROLL) */}
       <MotivasiHariIniCard studentData={studentData} isOrangTua={isOrangTua} />
+
+      {/* WIDGET PENGINGAT TUGAS & ULANGAN H-2 / H-1 / HARI INI */}
+      <InfoTugasBerandaCard
+        studentData={studentData}
+        isOrangTua={isOrangTua}
+        enabled={showFeatureConfig?.infoTugas !== false && showFeatureConfig?.jadwal !== false}
+        onOpenInfoTugas={() => onNavigate('JADWAL', 'info_tugas')}
+      />
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         

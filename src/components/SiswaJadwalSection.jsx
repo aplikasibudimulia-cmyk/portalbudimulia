@@ -1,5 +1,7 @@
 import { useState, useEffect, useMemo } from 'react'
 import { supabase } from '../supabaseClient'
+import { getTodayWIB } from '../utils/dateUtils'
+import InfoTugasKelasSection from './InfoTugasKelasSection'
 
 const HARI_LIST = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat']
 
@@ -155,7 +157,21 @@ function getSlotJamBadge(slot, idx, totalCount) {
   return '-'
 }
 
-export default function SiswaJadwalSection({ kelas, activeTa, semester = 1 }) {
+export default function SiswaJadwalSection({
+  kelas,
+  activeTa,
+  semester = 1,
+  studentData = null,
+  isOrangTua = false,
+  isGuruOrAdmin = false,
+  guruSession = null,
+  showInfoTugas = true,
+  initialSubTab = 'jadwal',
+}) {
+  const [activeSubTab, setActiveSubTab] = useState(() =>
+    showInfoTugas && initialSubTab === 'info_tugas' ? 'info_tugas' : 'jadwal'
+  )
+  const [upcomingTugasCount, setUpcomingTugasCount] = useState(0)
   const [selectedSemester, setSelectedSemester] = useState(parseInt(semester) || 1)
   const [schoolActiveSem, setSchoolActiveSem] = useState(1)
   const [activeHari, setActiveHari] = useState(() => {
@@ -430,6 +446,63 @@ export default function SiswaJadwalSection({ kelas, activeTa, semester = 1 }) {
   const totalJamPelajaran = scheduleRows.filter(r => !r.isBreak && !r.isSpecial && !r.isPrep && !r.isPenutup && r.mapel).length
   const totalIstirahat = scheduleRows.filter(r => r.isBreak).length
 
+  // Sinkronkan sub-tab jika initialSubTab atau toggle showInfoTugas berubah
+  useEffect(() => {
+    if (!showInfoTugas && activeSubTab === 'info_tugas') {
+      setActiveSubTab('jadwal')
+    } else if (showInfoTugas && initialSubTab === 'info_tugas') {
+      setActiveSubTab('info_tugas')
+    }
+  }, [showInfoTugas, initialSubTab, activeSubTab])
+
+  // Ambil hitungan tugas/ulangan mendatang untuk badge pada tab
+  useEffect(() => {
+    if (!showInfoTugas || !kelas) {
+      setUpcomingTugasCount(0)
+      return
+    }
+    let cancelled = false
+    ;(async () => {
+      try {
+        const todayStr = getTodayWIB()
+        const nisn = studentData?.nisn ? String(studentData.nisn).trim() : ''
+        const [agRes, doneRes] = await Promise.all([
+          supabase
+            .from('agenda_kelas')
+            .select('id')
+            .ilike('kelas', String(kelas).trim())
+            .gte('tanggal', todayStr)
+            .limit(100),
+          nisn
+            ? supabase
+                .from('agenda_kelas_selesai')
+                .select('agenda_id')
+                .eq('siswa_nisn', nisn)
+                .then(r => r)
+                .catch(() => ({ data: [] }))
+            : Promise.resolve({ data: [] }),
+        ])
+        if (cancelled || agRes.error) return
+        const doneSet = new Set((doneRes?.data || []).map(d => d.agenda_id))
+        const rem = (agRes.data || []).filter(a => !doneSet.has(a.id)).length
+        setUpcomingTugasCount(rem)
+      } catch {
+        // abaikan jika tabel belum dibuat
+      }
+    })()
+    return () => { cancelled = true }
+  }, [showInfoTugas, kelas, studentData?.nisn])
+
+  // Daftar mapel unik dari jadwal kelas ini (untuk dropdown otomatis Sekretaris)
+  const classMapelOptions = useMemo(() => {
+    const s = new Set()
+    ;(jadwals || []).forEach(j => {
+      const m = j?.mata_pelajaran?.nama || j?.mata_pelajaran?.singkatan
+      if (m && String(m).trim()) s.add(String(m).trim())
+    })
+    return Array.from(s).sort((a, b) => a.localeCompare(b))
+  }, [jadwals])
+
   // Filter ekskul for active day
   const todayEkskuls = useMemo(() => {
     return ekskulList.filter(e => !e.hari || e.hari.toLowerCase() === activeHari.toLowerCase())
@@ -437,7 +510,53 @@ export default function SiswaJadwalSection({ kelas, activeTa, semester = 1 }) {
 
   return (
     <div className="space-y-3 animate-fade-in text-slate-800">
-      
+      {/* SUB-MENU TAB: JADWAL PELAJARAN vs INFO TUGAS & ULANGAN */}
+      {showInfoTugas && (
+        <div className="flex items-center gap-1.5 bg-white p-1.5 rounded-2xl border border-slate-200 w-full sm:w-fit">
+          <button
+            type="button"
+            onClick={() => setActiveSubTab('jadwal')}
+            style={activeSubTab === 'jadwal' ? { backgroundColor: '#1A1A2E', color: '#F9F7F7' } : undefined}
+            className={`flex-1 sm:flex-initial px-4 py-2 rounded-xl text-xs font-extrabold transition-all cursor-pointer ${
+              activeSubTab === 'jadwal' ? '' : 'text-slate-600 hover:bg-slate-100'
+            }`}
+          >
+            📅 Jadwal Pelajaran
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveSubTab('info_tugas')}
+            style={activeSubTab === 'info_tugas' ? { backgroundColor: '#1A1A2E', color: '#F9F7F7' } : undefined}
+            className={`flex-1 sm:flex-initial px-4 py-2 rounded-xl text-xs font-extrabold transition-all cursor-pointer inline-flex items-center justify-center gap-1.5 ${
+              activeSubTab === 'info_tugas' ? '' : 'text-slate-600 hover:bg-slate-100'
+            }`}
+          >
+            <span>📝 Info Tugas &amp; Ulangan</span>
+            {upcomingTugasCount > 0 && (
+              <span
+                style={{ backgroundColor: '#E94560', color: '#F9F7F7' }}
+                className="px-1.5 py-0.5 rounded-md text-[10px] font-black leading-none tabular-nums"
+              >
+                {upcomingTugasCount}
+              </span>
+            )}
+          </button>
+        </div>
+      )}
+
+      {showInfoTugas && activeSubTab === 'info_tugas' ? (
+        <InfoTugasKelasSection
+          kelas={kelas}
+          activeTa={activeTa}
+          studentData={studentData}
+          isOrangTua={isOrangTua}
+          isGuruOrAdmin={isGuruOrAdmin}
+          guruSession={guruSession}
+          mapelOptions={classMapelOptions}
+          onUpcomingCountChange={setUpcomingTugasCount}
+        />
+      ) : (
+      <>
       {/* 1. COMPACT TOP CONTROLS & DAY BAR */}
       <div className="bg-white rounded-xl sm:rounded-2xl border border-slate-200 p-2.5 sm:p-3 shadow-2xs">
         <div className="flex items-center justify-between gap-2 flex-wrap mb-2">
@@ -788,6 +907,8 @@ export default function SiswaJadwalSection({ kelas, activeTa, semester = 1 }) {
           )}
 
         </div>
+      )}
+      </>
       )}
     </div>
   )

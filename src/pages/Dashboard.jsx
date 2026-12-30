@@ -580,6 +580,7 @@ function Dashboard() {
           poinKatalog: true,
           jadwal: true,
           jadwalSemester: '2',
+          infoTugas: true,
           kartuPelajar: true,
           wrapped: true,
           bmSpaceEnabled: true,
@@ -613,6 +614,7 @@ function Dashboard() {
           if (p.setting_key === 'show_calendar_siswa') cfg.kalender = p.setting_value === 'true'
           if (p.setting_key === 'show_jadwal_siswa') cfg.jadwal = p.setting_value === 'true'
           if (p.setting_key === 'jadwal_semester_aktif') cfg.jadwalSemester = p.setting_value || '2'
+          if (p.setting_key === 'show_feature_info_tugas') cfg.infoTugas = p.setting_value !== 'false'
           if (p.setting_key === 'show_feature_kartu_pelajar') cfg.kartuPelajar = p.setting_value === 'true'
           if (p.setting_key === 'show_feature_wrapped') cfg.wrapped = p.setting_value !== 'false'
           if (p.setting_key === 'bm_space_enabled') cfg.bmSpaceEnabled = p.setting_value !== 'false'
@@ -641,6 +643,7 @@ function Dashboard() {
       poinKatalog: true,
       jadwal: true,
       jadwalSemester: '2',
+      infoTugas: true,
       kartuPelajar: true,
       wrapped: true,
       bmSpaceEnabled: true,
@@ -944,6 +947,7 @@ function Dashboard() {
         if (p.setting_key === 'show_calendar_siswa') newShowFeature.kalender = p.setting_value === 'true'
         if (p.setting_key === 'show_jadwal_siswa') newShowFeature.jadwal = p.setting_value === 'true'
         if (p.setting_key === 'jadwal_semester_aktif') newShowFeature.jadwalSemester = p.setting_value || '2'
+        if (p.setting_key === 'show_feature_info_tugas') newShowFeature.infoTugas = p.setting_value !== 'false'
         if (p.setting_key === 'show_feature_kartu_pelajar') newShowFeature.kartuPelajar = p.setting_value === 'true'
         if (p.setting_key === 'show_feature_wrapped') newShowFeature.wrapped = p.setting_value !== 'false'
         if (p.setting_key === 'bm_space_enabled') newShowFeature.bmSpaceEnabled = p.setting_value !== 'false'
@@ -1386,6 +1390,7 @@ function Dashboard() {
           if (p.setting_key === 'show_calendar_siswa') newShowFeature.kalender = p.setting_value === 'true'
           if (p.setting_key === 'show_jadwal_siswa') newShowFeature.jadwal = p.setting_value === 'true'
           if (p.setting_key === 'jadwal_semester_aktif') newShowFeature.jadwalSemester = p.setting_value || '2'
+          if (p.setting_key === 'show_feature_info_tugas') newShowFeature.infoTugas = p.setting_value !== 'false'
           if (p.setting_key === 'show_feature_kartu_pelajar') newShowFeature.kartuPelajar = p.setting_value === 'true'
           if (p.setting_key === 'show_feature_wrapped') newShowFeature.wrapped = p.setting_value !== 'false'
           if (p.setting_key === 'bm_space_enabled') newShowFeature.bmSpaceEnabled = p.setting_value !== 'false'
@@ -2330,7 +2335,10 @@ function Dashboard() {
                 <SiswaDashboardWidgets 
                   studentData={studentData} 
                   menuTypes={menuTypes} 
-                  onNavigate={setSelectedType} 
+                  onNavigate={(menuKey, subTab = null) => {
+                    setTargetSubTab(subTab || null)
+                    setSelectedType(menuKey)
+                  }} 
                   showFeatureConfig={showFeatureConfig}
                 />
 
@@ -2497,6 +2505,9 @@ function Dashboard() {
                 kelas={studentData?.kelas}
                 activeTa={activeTaObj}
                 semester={showFeatureConfig.jadwalSemester}
+                studentData={studentData}
+                showInfoTugas={showFeatureConfig.infoTugas !== false}
+                initialSubTab={targetSubTab === 'info_tugas' ? 'info_tugas' : 'jadwal'}
               />
             ) : selectedType === 'KALENDER' ? (
               <ProgramSekolahSection session={null} isAdmin={false} activeTa={activeTaObj} />
