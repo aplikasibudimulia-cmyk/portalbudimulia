@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react'
+import { createPortal } from 'react-dom'
 import { supabase } from '../../supabaseClient'
 import { renderFormattedMath } from './CbtSoalRenderer'
 import { useToast } from '../../utils/useToast'
@@ -1122,11 +1123,12 @@ export default function CbtDetailPengerjaanSiswaModal({
     )
   }
 
-  return (
-    <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-950/70 flex flex-col justify-start items-center p-2 sm:p-4 md:p-6 animate-fadeIn">
+  return createPortal(
+    <div className="fixed inset-0 z-[9999] overflow-y-auto bg-slate-950/60 cbt-fullpage-backdrop flex flex-col justify-start items-center p-3 sm:p-5 animate-fadeIn">
       {ToastComponent}
       {ConfirmModalComponent}
       {renderContent}
-    </div>
+    </div>,
+    document.body
   )
 }

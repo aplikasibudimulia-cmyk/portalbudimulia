@@ -2873,7 +2873,7 @@ export default function CbtSesiUjianGuruSection({ session, onNavigate }) {
       {/* MODAL 2: ATUR RUANG UJIAN (ADMIN)                                         */}
       {/* ========================================================================= */}
       {showRuangModal && targetSesiRuang && createPortal(
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 animate-fade-in">
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-950/60 cbt-fullpage-backdrop animate-fade-in">
           <div className="bg-white rounded-2xl max-w-lg w-full p-6 border border-slate-200 space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <h3 className="text-base font-bold text-slate-800">
@@ -2947,7 +2947,7 @@ export default function CbtSesiUjianGuruSection({ session, onNavigate }) {
       {/* MODAL 3: TAMBAH WAKTU INDIVIDUAL SISWA                                    */}
       {/* ========================================================================= */}
       {extraTimeTarget && createPortal(
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 animate-fade-in">
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-950/60 cbt-fullpage-backdrop animate-fade-in">
           <div className="bg-white rounded-2xl max-w-sm w-full p-6 border border-slate-200 space-y-4">
             <h3 className="text-base font-bold text-slate-800">
               Beri Waktu Tambahan Siswa
@@ -3007,7 +3007,7 @@ export default function CbtSesiUjianGuruSection({ session, onNavigate }) {
       {/* MODAL UJIAN ULANG SISWA (RETAKE EXAM)                                     */}
       {/* ========================================================================= */}
       {retakeTarget && createPortal(
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 animate-fade-in">
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-950/60 cbt-fullpage-backdrop animate-fade-in">
           <div className="bg-white rounded-2xl max-w-md w-full p-6 border border-slate-200 space-y-4">
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-xl bg-amber-500 text-slate-950 flex items-center justify-center font-bold shrink-0">
@@ -3114,7 +3114,7 @@ export default function CbtSesiUjianGuruSection({ session, onNavigate }) {
       {/* MODAL BLOKIR SISWA DARI PENILAIAN                                        */}
       {/* ========================================================================= */}
       {blockTarget && createPortal(
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 animate-fade-in">
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-950/60 cbt-fullpage-backdrop animate-fade-in">
           <div className="bg-white rounded-2xl max-w-md w-full p-6 border border-slate-200 space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <div className="flex items-center gap-2.5">
@@ -3189,7 +3189,7 @@ export default function CbtSesiUjianGuruSection({ session, onNavigate }) {
       {/* MODAL 5: LIHAT INFORMASI LENGKAP PENILAIAN / UJIAN                       */}
       {/* ========================================================================= */}
       {showExamInfoModal && selectedSesi && createPortal(
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/75 animate-fade-in">
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-950/60 cbt-fullpage-backdrop animate-fade-in">
           <div className="bg-white rounded-2xl max-w-2xl w-full p-6 border border-slate-200 space-y-5 max-h-[90vh] flex flex-col">
             
             {/* Modal Header */}

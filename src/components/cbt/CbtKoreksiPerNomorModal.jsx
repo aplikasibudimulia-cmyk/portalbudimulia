@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react'
+import { createPortal } from 'react-dom'
 import { supabase } from '../../supabaseClient'
 import { renderFormattedMath } from './CbtSoalRenderer'
 import { useToast } from '../../utils/useToast'
@@ -425,8 +426,14 @@ export default function CbtKoreksiPerNomorModal({ sesi, onClose, onSaved }) {
   const currentKunci = currentSoal ? kunciMap[currentSoal.id] : null
   const currentMeta = currentSoal ? TIPE_META[currentSoal.tipe_soal] || { label: currentSoal.tipe_soal, needsManual: false } : null
 
-  return (
-    <div className="fixed inset-0 z-50 bg-slate-950/70 flex items-center justify-center p-2 sm:p-4">
+  useEffect(() => {
+    const prev = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => { document.body.style.overflow = prev }
+  }, [])
+
+  return createPortal(
+    <div className="fixed inset-0 z-[9999] bg-slate-950/60 cbt-fullpage-backdrop flex items-center justify-center p-3 sm:p-5">
       {ToastComponent}
       <div className="bg-[#F9F7F7] w-full max-w-6xl max-h-[94vh] rounded-2xl border border-slate-200 flex flex-col overflow-hidden">
         {/* TOP HEADER */}
@@ -795,6 +802,7 @@ export default function CbtKoreksiPerNomorModal({ sesi, onClose, onSaved }) {
           </div>
         )}
       </div>
-    </div>
+    </div>,
+    document.body
   )
 }

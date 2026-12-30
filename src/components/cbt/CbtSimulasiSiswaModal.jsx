@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react'
+import { createPortal } from 'react-dom'
 import { supabase } from '../../supabaseClient'
 import CbtSoalRenderer, { renderFormattedMath } from './CbtSoalRenderer'
 import CbtNavigasiNomor from './CbtNavigasiNomor'
@@ -302,9 +303,15 @@ export default function CbtSimulasiSiswaModal({ sesi, onClose }) {
     }
   }, [questions, answers, kunciMap])
 
-  return (
-    <div className="fixed inset-0 z-50 bg-slate-950/70 flex items-center justify-center p-2 sm:p-4">
-      <div className="bg-[#F9F7F7] w-full max-w-6xl max-h-[95vh] rounded-2xl border border-slate-200 flex flex-col overflow-hidden">
+  useEffect(() => {
+    const prev = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => { document.body.style.overflow = prev }
+  }, [])
+
+  return createPortal(
+    <div className="fixed inset-0 z-[9999] bg-slate-950/60 cbt-fullpage-backdrop flex items-center justify-center p-3 sm:p-5">
+      <div className="bg-[#F9F7F7] w-full max-w-6xl h-[92vh] rounded-2xl border border-slate-200 flex flex-col overflow-hidden">
         {/* TOP SIMULATION BANNER (FLAT SOLID) */}
         <div className="bg-amber-500 text-slate-950 px-5 py-2.5 flex flex-wrap items-center justify-between gap-2 shrink-0 border-b border-amber-600">
           <div className="flex items-center gap-2 text-xs font-black tracking-wide uppercase">
@@ -554,7 +561,7 @@ export default function CbtSimulasiSiswaModal({ sesi, onClose }) {
       {zoomImage && (
         <div
           onClick={() => setZoomImage(null)}
-          className="fixed inset-0 z-[60] bg-slate-950/80 flex items-center justify-center p-4"
+          className="fixed inset-0 z-[10000] bg-slate-950/80 cbt-fullpage-backdrop flex items-center justify-center p-4"
         >
           <div
             onClick={(e) => e.stopPropagation()}
@@ -578,6 +585,7 @@ export default function CbtSimulasiSiswaModal({ sesi, onClose }) {
           </div>
         </div>
       )}
-    </div>
+    </div>,
+    document.body
   )
 }

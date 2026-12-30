@@ -22,6 +22,12 @@ div.fixed.inset-0[class*="bg-slate-9"] {
   -webkit-backdrop-filter: none !important;
 }
 
+/* Kecuali backdrop pop-up 1 halaman penuh (via createPortal ke document.body) yang sengaja memakai blur lembut */
+div.fixed.inset-0.cbt-fullpage-backdrop {
+  backdrop-filter: blur(6px) !important;
+  -webkit-backdrop-filter: blur(6px) !important;
+}
+
 @media (max-width: 767px) {
   .mobile-nama-col {
     min-width: 140px !important;
