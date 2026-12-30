@@ -12,6 +12,7 @@
     "build:ios": "npm run build && npx cap sync ios",
     "build:ota": "node scripts/build-ota.cjs",
     "deploy:hostinger": "node scripts/deploy-hostinger.cjs",
+    "deploy:ios": "node scripts/deploy-ios.cjs",
     "deploy:all": "npm run build:ota && npm run deploy:hostinger",
     "assets:generate": "npx @capacitor/assets generate",
     "lint": "eslint .",
