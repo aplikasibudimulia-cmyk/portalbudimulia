@@ -68,6 +68,7 @@ export default function AdminBudiMuliaSpaceSection({ activeTa, students = [] }) 
 
   // Preview Siswa Wrapped
   const [previewSearch, setPreviewSearch] = useState('')
+  const [previewKelasFilter, setPreviewKelasFilter] = useState('ALL')
   const [previewLoadingNisn, setPreviewLoadingNisn] = useState(null)
   const [previewModalState, setPreviewModalState] = useState(null) // { studentData, wrappedData }
 
@@ -918,18 +919,32 @@ export default function AdminBudiMuliaSpaceSection({ activeTa, students = [] }) 
     }
   }
 
+  const previewKelasOptions = useMemo(() => {
+    const set = new Set()
+    activeTaStudents.forEach(s => {
+      if (s?.kelas && s.kelas !== '-') set.add(String(s.kelas).trim())
+    })
+    return Array.from(set).sort((a, b) => a.localeCompare(b, 'id', { numeric: true }))
+  }, [activeTaStudents])
+
   const filteredStudents = useMemo(() => {
     const q = previewSearch.trim().toLowerCase()
-    if (!q) return dedupedStudents.slice(0, 40)
-    return dedupedStudents
+    let base = activeTaStudents
+    if (previewKelasFilter !== 'ALL') {
+      base = base.filter(s => String(s.kelas || '').trim() === previewKelasFilter)
+    }
+    if (!q) {
+      return previewKelasFilter !== 'ALL' ? base : base.slice(0, 50)
+    }
+    return base
       .filter(
         s =>
-          String(s.nama_lengkap || '').toLowerCase().includes(q) ||
+          String(s.nama_lengkap || s.nama || '').toLowerCase().includes(q) ||
           String(s.kelas || '').toLowerCase().includes(q) ||
           String(s.nisn || '').toLowerCase().includes(q)
       )
-      .slice(0, 50)
-  }, [dedupedStudents, previewSearch])
+      .slice(0, 60)
+  }, [activeTaStudents, previewSearch, previewKelasFilter])
 
   const renderToggle = (checked, onChange, disabled = false) => (
     <button
@@ -1992,47 +2007,99 @@ export default function AdminBudiMuliaSpaceSection({ activeTa, students = [] }) 
       {/* ═══════════════ TAB 3: PRATINJAU WRAPPED SISWA ═══════════════ */}
       {activeTab === 'preview' && (
         <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden">
-          <div className="p-4 sm:p-5 bg-slate-50 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div>
-              <h3 className="text-sm font-extrabold text-slate-900">Pratinjau &amp; Download Wrapped Per Siswa</h3>
-              <p className="text-[11px] text-slate-500">
-                Cari siswa lalu klik Buka Wrapped untuk melihat tampilan slide, menonton timelapse, atau menyimpan poster Story PNG mereka
-              </p>
+          <div className="p-4 sm:p-5 bg-slate-50 border-b border-slate-200 space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="text-sm font-extrabold text-slate-900">Pratinjau &amp; Download Wrapped Per Siswa</h3>
+                  <span
+                    style={{ backgroundColor: '#1A1A2E', color: '#7AE582' }}
+                    className="px-2 py-0.5 rounded-md text-[10px] font-black"
+                  >
+                    TA {activeTa?.nama || 'Aktif'} • {activeTaStudents.length} Siswa
+                  </span>
+                </div>
+                <p className="text-[11px] text-slate-500 mt-0.5">
+                  Hanya menampilkan siswa aktif pada tahun ajaran berjalan. Cari siswa atau filter kelas lalu klik Buka Wrapped.
+                </p>
+              </div>
+              <input
+                type="text"
+                value={previewSearch}
+                onChange={e => setPreviewSearch(e.target.value)}
+                placeholder="Cari nama, kelas, atau NISN..."
+                className="w-full sm:w-64 px-3.5 py-2 bg-white border border-slate-200 focus:border-slate-900 rounded-xl text-xs text-slate-800 outline-none"
+              />
             </div>
-            <input
-              type="text"
-              value={previewSearch}
-              onChange={e => setPreviewSearch(e.target.value)}
-              placeholder="Cari nama, kelas, atau NISN..."
-              className="w-full sm:w-64 px-3.5 py-2 bg-white border border-slate-200 focus:border-slate-900 rounded-xl text-xs text-slate-800 outline-none"
-            />
+
+            {previewKelasOptions.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setPreviewKelasFilter('ALL')}
+                  style={previewKelasFilter === 'ALL' ? { backgroundColor: '#1A1A2E', color: '#F9F7F7' } : undefined}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition cursor-pointer ${
+                    previewKelasFilter === 'ALL'
+                      ? 'border-[#1A1A2E]'
+                      : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-100'
+                  }`}
+                >
+                  Semua ({activeTaStudents.length})
+                </button>
+                {previewKelasOptions.map(kls => {
+                  const isSel = previewKelasFilter === kls
+                  return (
+                    <button
+                      key={kls}
+                      type="button"
+                      onClick={() => setPreviewKelasFilter(kls)}
+                      style={isSel ? { backgroundColor: '#1A1A2E', color: '#F9F7F7' } : undefined}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition cursor-pointer ${
+                        isSel
+                          ? 'border-[#1A1A2E]'
+                          : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-100'
+                      }`}
+                    >
+                      {kls}
+                    </button>
+                  )
+                })}
+              </div>
+            )}
           </div>
 
           <div className="divide-y divide-slate-100">
             {filteredStudents.length === 0 ? (
-              <div className="py-12 text-center text-xs text-slate-400">Siswa tidak ditemukan.</div>
+              <div className="py-12 text-center text-xs text-slate-400">Siswa tidak ditemukan pada TA aktif.</div>
             ) : (
-              filteredStudents.map(st => (
-                <div key={st.nisn} className="px-5 py-3 flex items-center justify-between gap-3 hover:bg-slate-50">
-                  <div className="min-w-0">
-                    <p className="text-xs sm:text-sm font-bold text-slate-900 truncate">
-                      {st.nama_lengkap || st.nama}
-                    </p>
-                    <p className="text-[11px] text-slate-500 font-mono">
-                      Kelas {st.kelas || '-'} • NISN {st.nisn}
-                    </p>
+              <>
+                {filteredStudents.map(st => (
+                  <div key={st.nisn} className="px-5 py-3 flex items-center justify-between gap-3 hover:bg-slate-50">
+                    <div className="min-w-0">
+                      <p className="text-xs sm:text-sm font-bold text-slate-900 truncate">
+                        {st.nama_lengkap || st.nama}
+                      </p>
+                      <p className="text-[11px] text-slate-500 font-mono">
+                        Kelas {st.kelas || '-'} • NISN {st.nisn}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={previewLoadingNisn === String(st.nisn)}
+                      onClick={() => handleOpenStudentPreview(st)}
+                      style={{ backgroundColor: '#1A1A2E', color: '#F9F7F7' }}
+                      className="px-3.5 py-1.5 rounded-xl text-xs font-bold hover:opacity-90 cursor-pointer shrink-0 disabled:opacity-50"
+                    >
+                      {previewLoadingNisn === String(st.nisn) ? 'Memuat...' : '✨ Buka Wrapped'}
+                    </button>
                   </div>
-                  <button
-                    type="button"
-                    disabled={previewLoadingNisn === String(st.nisn)}
-                    onClick={() => handleOpenStudentPreview(st)}
-                    style={{ backgroundColor: '#1A1A2E', color: '#F9F7F7' }}
-                    className="px-3.5 py-1.5 rounded-xl text-xs font-bold hover:opacity-90 cursor-pointer shrink-0 disabled:opacity-50"
-                  >
-                    {previewLoadingNisn === String(st.nisn) ? 'Memuat...' : '✨ Buka Wrapped'}
-                  </button>
-                </div>
-              ))
+                ))}
+                {!previewSearch.trim() && previewKelasFilter === 'ALL' && activeTaStudents.length > filteredStudents.length && (
+                  <div className="px-5 py-3 text-center text-[11px] font-semibold text-slate-500 bg-slate-50">
+                    Menampilkan {filteredStudents.length} dari {activeTaStudents.length} siswa aktif TA {activeTa?.nama || ''} — pilih kelas atau ketik nama untuk melihat siswa lainnya.
+                  </div>
+                )}
+              </>
             )}
           </div>
         </div>
