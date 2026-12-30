@@ -1575,33 +1575,23 @@ export default function CbtSesiUjianGuruSection({ session, onNavigate }) {
   }
 
   return (
-    <div className="space-y-6">
-      {/* Global Header Bar */}
-      <div className="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-indigo-50 border border-indigo-100 flex items-center justify-center text-indigo-600 shrink-0">
-            <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
-              <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
-              <line x1="16" y1="2" x2="16" y2="6" />
-              <line x1="8" y1="2" x2="8" y2="6" />
-              <line x1="3" y1="10" x2="21" y2="10" />
-            </svg>
+    <div className="space-y-5 animate-fade-in">
+      {/* Global Header Bar (Flat eBudiMulia) */}
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+        <div>
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">
+              Jadwal &amp; Sesi Ujian
+            </h2>
+            {isAdmin && (
+              <span className="px-2.5 py-0.5 rounded-lg text-[10px] font-extrabold uppercase tracking-wider bg-[#1A1A2E] text-white">
+                Administrator
+              </span>
+            )}
           </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <h2 className="text-xl font-bold text-slate-800">
-                Jadwal &amp; Sesi Ujian (Monitoring Terpadu)
-              </h2>
-              {isAdmin && (
-                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-indigo-100 text-indigo-700 border border-indigo-200">
-                  Akses Administrator
-                </span>
-              )}
-            </div>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Pilih penilaian di sebelah kiri untuk melihat dan memantau ruang ujian siswa secara realtime di sebelah kanan.
-            </p>
-          </div>
+          <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
+            Pilih penilaian di sebelah kiri untuk memantau ruang ujian siswa secara realtime di sebelah kanan.
+          </p>
         </div>
 
         {/* Tombol Buat Penilaian Baru */}
@@ -1610,7 +1600,7 @@ export default function CbtSesiUjianGuruSection({ session, onNavigate }) {
             setWizardInitialData(null)
             setShowWizardModal(true)
           }}
-          className="py-2.5 px-4 bg-indigo-600 hover:bg-indigo-700 active:scale-[0.98] text-white rounded-xl text-xs font-bold transition-all shadow-xs flex items-center gap-2 self-start md:self-auto cursor-pointer"
+          className="py-2.5 px-4 bg-[#1A1A2E] hover:bg-[#0F3460] active:scale-[0.98] text-white rounded-xl text-xs font-extrabold transition-colors flex items-center gap-2 self-start md:self-auto cursor-pointer"
         >
           <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5">
             <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
@@ -1622,20 +1612,20 @@ export default function CbtSesiUjianGuruSection({ session, onNavigate }) {
       {/* ========================================================================= */}
       {/* 2-SECTION SIDE-BY-SIDE LAYOUT                                            */}
       {/* ========================================================================= */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
         
         {/* ======================================================================= */}
         {/* SECTION 1: KIRI (LIST SELURUH PENILAIAN)                                */}
         {/* ======================================================================= */}
         <div className="lg:col-span-4 space-y-3">
           
-          {/* Filter Status Penilaian (Semua, Berlangsung, Mendatang, Selesai, Draft) */}
-          <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-xl overflow-x-auto text-xs">
+          {/* Filter Status Penilaian (Flex-Wrap: tidak pernah terpotong!) */}
+          <div className="flex flex-wrap items-center gap-1 p-1 bg-slate-100 rounded-xl text-[11px]">
             <button
               type="button"
               onClick={() => setFilterStatus('all')}
-              className={`px-2.5 py-1.5 rounded-lg font-bold transition-all whitespace-nowrap cursor-pointer ${
-                filterStatus === 'all' ? 'bg-white text-indigo-700 shadow-2xs' : 'text-slate-500 hover:text-slate-800'
+              className={`px-2.5 py-1.5 rounded-lg font-extrabold transition-colors cursor-pointer ${
+                filterStatus === 'all' ? 'bg-[#1A1A2E] text-white' : 'text-slate-600 hover:text-slate-900'
               }`}
             >
               Semua ({sesiList.length})
@@ -1643,8 +1633,8 @@ export default function CbtSesiUjianGuruSection({ session, onNavigate }) {
             <button
               type="button"
               onClick={() => setFilterStatus('berlangsung')}
-              className={`px-2.5 py-1.5 rounded-lg font-bold transition-all whitespace-nowrap cursor-pointer ${
-                filterStatus === 'berlangsung' ? 'bg-white text-emerald-700 shadow-2xs' : 'text-slate-500 hover:text-slate-800'
+              className={`px-2.5 py-1.5 rounded-lg font-extrabold transition-colors cursor-pointer ${
+                filterStatus === 'berlangsung' ? 'bg-emerald-600 text-white' : 'text-slate-600 hover:text-slate-900'
               }`}
             >
               Berlangsung ({sesiList.filter(s => s.status === 'berlangsung' || s.status === 'aktif').length})
@@ -1652,8 +1642,8 @@ export default function CbtSesiUjianGuruSection({ session, onNavigate }) {
             <button
               type="button"
               onClick={() => setFilterStatus('mendatang')}
-              className={`px-2.5 py-1.5 rounded-lg font-bold transition-all whitespace-nowrap cursor-pointer ${
-                filterStatus === 'mendatang' ? 'bg-white text-indigo-700 shadow-2xs' : 'text-slate-500 hover:text-slate-800'
+              className={`px-2.5 py-1.5 rounded-lg font-extrabold transition-colors cursor-pointer ${
+                filterStatus === 'mendatang' ? 'bg-[#0F3460] text-white' : 'text-slate-600 hover:text-slate-900'
               }`}
             >
               Mendatang ({sesiList.filter(s => s.status === 'mendatang' || s.status === 'terjadwal').length})
@@ -1661,8 +1651,8 @@ export default function CbtSesiUjianGuruSection({ session, onNavigate }) {
             <button
               type="button"
               onClick={() => setFilterStatus('selesai')}
-              className={`px-2.5 py-1.5 rounded-lg font-bold transition-all whitespace-nowrap cursor-pointer ${
-                filterStatus === 'selesai' ? 'bg-white text-slate-700 shadow-2xs' : 'text-slate-500 hover:text-slate-800'
+              className={`px-2.5 py-1.5 rounded-lg font-extrabold transition-colors cursor-pointer ${
+                filterStatus === 'selesai' ? 'bg-slate-700 text-white' : 'text-slate-600 hover:text-slate-900'
               }`}
             >
               Selesai ({sesiList.filter(s => s.status === 'selesai').length})
@@ -1670,8 +1660,8 @@ export default function CbtSesiUjianGuruSection({ session, onNavigate }) {
             <button
               type="button"
               onClick={() => setFilterStatus('draft')}
-              className={`px-2.5 py-1.5 rounded-lg font-bold transition-all whitespace-nowrap cursor-pointer ${
-                filterStatus === 'draft' ? 'bg-white text-amber-700 shadow-2xs' : 'text-slate-500 hover:text-slate-800'
+              className={`px-2.5 py-1.5 rounded-lg font-extrabold transition-colors cursor-pointer ${
+                filterStatus === 'draft' ? 'bg-amber-500 text-slate-950' : 'text-slate-600 hover:text-slate-900'
               }`}
             >
               Draft ({sesiList.filter(s => s.status === 'draft').length})
@@ -1685,7 +1675,7 @@ export default function CbtSesiUjianGuruSection({ session, onNavigate }) {
               placeholder="Cari penilaian / mapel..."
               value={searchKeyword}
               onChange={(e) => setSearchKeyword(e.target.value)}
-              className="w-full text-xs px-3.5 py-2 bg-white border border-slate-200/80 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 shadow-2xs font-medium text-slate-700 placeholder:text-slate-400"
+              className="w-full text-xs px-3.5 py-2 bg-white border border-slate-200 rounded-xl focus:outline-none focus:border-slate-900 font-medium text-slate-800 placeholder:text-slate-400"
             />
           </div>
 
@@ -1726,35 +1716,35 @@ export default function CbtSesiUjianGuruSection({ session, onNavigate }) {
                 return (
                   <div
                     key={sesi.id}
-                    className={`rounded-2xl border transition-all ${
+                    className={`rounded-2xl border bg-white transition-colors ${
                       isSelected
-                        ? 'bg-indigo-50/70 border-indigo-400 ring-2 ring-indigo-400/20 shadow-xs'
-                        : 'bg-white border-slate-200/80 hover:border-slate-300 hover:bg-slate-50/80 shadow-2xs'
+                        ? 'border-2 border-[#1A1A2E]'
+                        : 'border-slate-200 hover:border-slate-400'
                     }`}
                   >
                     {/* Header Kartu Penilaian */}
                     <div
                       onClick={() => handleToggleSesiExpand(sesi.id)}
-                      className="p-3.5 flex items-center justify-between gap-3 cursor-pointer group"
+                      className="p-3.5 flex items-center justify-between gap-2.5 cursor-pointer group"
                     >
                       <div className="flex items-center gap-2.5 min-w-0">
                         <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${
                           isOngoing ? 'bg-emerald-500 animate-pulse' :
-                          isDraft ? 'bg-amber-400' :
-                          isFinished ? 'bg-slate-300' : 'bg-blue-500'
+                          isDraft ? 'bg-amber-500' :
+                          isFinished ? 'bg-slate-400' : 'bg-[#0F3460]'
                         }`} />
-                        <span className={`text-xs font-bold truncate transition-colors ${
-                          isSelected ? 'text-indigo-900 font-extrabold' : 'text-slate-700 group-hover:text-indigo-600'
+                        <span className={`text-xs truncate transition-colors ${
+                          isSelected ? 'text-slate-900 font-extrabold' : 'text-slate-700 font-bold group-hover:text-slate-900'
                         }`}>
                           {sesi.judul}
                         </span>
                       </div>
 
                       <div className="flex items-center gap-1.5 shrink-0">
-                        <span className={`px-2 py-0.5 rounded-full text-[9px] font-extrabold uppercase ${
-                          isOngoing ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' :
-                          isDraft ? 'bg-amber-50 text-amber-700 border border-amber-200' :
-                          isFinished ? 'bg-slate-100 text-slate-500 border border-slate-200' : 'bg-blue-50 text-blue-700 border border-blue-200'
+                        <span className={`px-2 py-0.5 rounded-md text-[9.5px] font-extrabold uppercase ${
+                          isOngoing ? 'bg-emerald-600 text-white' :
+                          isDraft ? 'bg-amber-500 text-slate-950' :
+                          isFinished ? 'bg-slate-200 text-slate-700' : 'bg-[#0F3460] text-white'
                         }`}>
                           {sesi.status}
                         </span>
@@ -1766,15 +1756,15 @@ export default function CbtSesiUjianGuruSection({ session, onNavigate }) {
                             e.stopPropagation()
                             handleToggleSesiExpand(sesi.id)
                           }}
-                          className={`p-1 rounded-lg transition-all cursor-pointer ${
+                          className={`p-1 rounded-lg transition-colors cursor-pointer ${
                             isExpanded
-                              ? 'text-indigo-600 hover:bg-indigo-100/80 bg-indigo-50/50'
-                              : 'text-slate-400 hover:text-slate-600 hover:bg-slate-100'
+                              ? 'bg-[#1A1A2E] text-white'
+                              : 'text-slate-400 hover:text-slate-700 hover:bg-slate-100'
                           }`}
                           title={isExpanded ? "Sembunyikan daftar rombel" : "Tampilkan daftar rombel"}
                         >
                           <svg
-                            className={`w-3.5 h-3.5 transition-transform duration-200 ${isExpanded ? 'rotate-180 text-indigo-600' : 'rotate-0 text-slate-400 group-hover:text-indigo-500'}`}
+                            className={`w-3.5 h-3.5 transition-transform duration-200 ${isExpanded ? 'rotate-180' : 'rotate-0'}`}
                             fill="none"
                             stroke="currentColor"
                             viewBox="0 0 24 24"
@@ -1787,11 +1777,11 @@ export default function CbtSesiUjianGuruSection({ session, onNavigate }) {
 
                     {/* Dropdown / Sub-list Kelas Target Penilaian saat Diklik */}
                     {isExpanded && (
-                      <div className="px-3 pb-3 pt-1 border-t border-indigo-100/70 space-y-1.5 animate-fade-in">
-                        <div className="text-[10px] font-extrabold uppercase tracking-wider text-indigo-600 px-1 pt-1 flex items-center justify-between">
-                          <span>Pilih Rombel Target:</span>
-                          <span className="text-[9px] text-slate-400 font-medium font-mono">
-                            {monitoringFilterKelas === 'all' ? 'Semua Ditampilkan' : `Kelas ${monitoringFilterKelas}`}
+                      <div className="px-3 pb-3 pt-2 border-t border-slate-200 space-y-1.5 animate-fade-in">
+                        <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500 px-1 flex items-center justify-between">
+                          <span>Pilih Rombel Target</span>
+                          <span className="text-[10px] text-slate-700 font-bold">
+                            {monitoringFilterKelas === 'all' ? 'Semua' : `Kelas ${monitoringFilterKelas}`}
                           </span>
                         </div>
 
@@ -1803,17 +1793,17 @@ export default function CbtSesiUjianGuruSection({ session, onNavigate }) {
                               e.stopPropagation()
                               setMonitoringFilterKelas('all')
                             }}
-                            className={`w-full px-2.5 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center justify-between cursor-pointer ${
+                            className={`w-full px-3 py-2 rounded-xl text-xs font-extrabold transition-colors flex items-center justify-between cursor-pointer ${
                               monitoringFilterKelas === 'all'
-                                ? 'bg-indigo-600 text-white shadow-2xs'
-                                : 'bg-white/80 text-slate-600 hover:bg-white hover:text-indigo-600 border border-indigo-100/60'
+                                ? 'bg-[#1A1A2E] text-white'
+                                : 'bg-slate-50 text-slate-700 hover:bg-slate-100 border border-slate-200'
                             }`}
                           >
-                            <span className="flex items-center gap-1.5">
-                              <span className={`w-1.5 h-1.5 rounded-full ${monitoringFilterKelas === 'all' ? 'bg-white' : 'bg-indigo-300'}`} />
+                            <span className="flex items-center gap-2">
+                              <span className={`w-1.5 h-1.5 rounded-full ${monitoringFilterKelas === 'all' ? 'bg-[#7AE582]' : 'bg-slate-400'}`} />
                               Semua Rombel Target
                             </span>
-                            <span className={`text-[10px] px-1.5 py-0.2 rounded-md ${monitoringFilterKelas === 'all' ? 'bg-indigo-500 text-white' : 'bg-slate-100 text-slate-500'}`}>
+                            <span className={`text-[10px] px-1.5 py-0.5 rounded-md font-mono ${monitoringFilterKelas === 'all' ? 'bg-white/15 text-white' : 'bg-white text-slate-600 border border-slate-200'}`}>
                               {cleanedKelasList.join(', ') || '-'}
                             </span>
                           </button>
@@ -1829,18 +1819,18 @@ export default function CbtSesiUjianGuruSection({ session, onNavigate }) {
                                   e.stopPropagation()
                                   setMonitoringFilterKelas(k)
                                 }}
-                                className={`w-full px-2.5 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center justify-between cursor-pointer ${
+                                className={`w-full px-3 py-1.5 rounded-xl text-xs font-bold transition-colors flex items-center justify-between cursor-pointer ${
                                   isClassActive
-                                    ? 'bg-indigo-600 text-white shadow-2xs'
-                                    : 'bg-white/80 text-slate-600 hover:bg-white hover:text-indigo-600 border border-indigo-100/60'
+                                    ? 'bg-[#1A1A2E] text-white'
+                                    : 'bg-slate-50 text-slate-700 hover:bg-slate-100 border border-slate-200'
                                 }`}
                               >
-                                <span className="flex items-center gap-1.5">
-                                  <span className={`w-1.5 h-1.5 rounded-full ${isClassActive ? 'bg-white' : 'bg-indigo-400'}`} />
+                                <span className="flex items-center gap-2">
+                                  <span className={`w-1.5 h-1.5 rounded-full ${isClassActive ? 'bg-[#7AE582]' : 'bg-slate-400'}`} />
                                   Kelas {k}
                                 </span>
-                                <span className={`text-[10px] font-mono ${isClassActive ? 'text-indigo-100 font-bold' : 'text-slate-400'}`}>
-                                  Tampilkan Siswa →
+                                <span className={`text-[10px] font-semibold ${isClassActive ? 'text-slate-200' : 'text-slate-400'}`}>
+                                  Tampilkan →
                                 </span>
                               </button>
                             )
@@ -1860,191 +1850,187 @@ export default function CbtSesiUjianGuruSection({ session, onNavigate }) {
         {/* ======================================================================= */}
         <div className={
           isMonitoringFullscreen
-            ? "fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs p-2 sm:p-4 md:p-6 overflow-hidden flex flex-col items-center justify-center animate-in fade-in duration-200"
+            ? "fixed inset-0 z-50 bg-slate-950/75 p-2 sm:p-4 md:p-6 overflow-hidden flex flex-col items-center justify-center animate-in fade-in duration-200"
             : "lg:col-span-8 space-y-4"
         }>
           
           {!selectedSesi ? (
-            <div className="bg-white rounded-3xl p-12 border border-slate-200/80 shadow-xs text-center text-slate-400 space-y-3 w-full">
-              <div className="w-12 h-12 rounded-2xl bg-indigo-50 text-indigo-500 flex items-center justify-center mx-auto">
+            <div className="bg-white rounded-2xl p-12 border border-slate-200 text-center text-slate-400 space-y-3 w-full">
+              <div className="w-12 h-12 rounded-xl bg-[#1A1A2E] text-white flex items-center justify-center mx-auto">
                 <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
                 </svg>
               </div>
-              <h3 className="text-sm font-bold text-slate-700">Pilih Salah Satu Penilaian</h3>
+              <h3 className="text-sm font-extrabold text-slate-900">Pilih Salah Satu Penilaian</h3>
               <p className="text-xs text-slate-500 max-w-sm mx-auto">
                 Klik salah satu penilaian di sebelah kiri untuk melihat daftar seluruh siswa target dan memantau status ujian mereka secara langsung.
               </p>
             </div>
           ) : (
-            <div className={`bg-white rounded-3xl border border-slate-200/90 transition-all ${
+            <div className={`bg-white rounded-2xl border border-slate-200 ${
               isMonitoringFullscreen
-                ? "w-full max-w-[1700px] h-full p-4 sm:p-6 md:p-7 flex flex-col shadow-2xl overflow-hidden"
-                : "p-6 space-y-5 shadow-xs"
+                ? "w-full max-w-[1700px] h-full p-4 sm:p-6 flex flex-col overflow-hidden"
+                : "p-5 sm:p-6 space-y-4"
             }`}>
               
               {/* Header Informasi Penilaian Terpilih */}
-              <div className="border-b border-slate-100 pb-4">
-                {/* Baris 1: Judul Penilaian, Info Pokok, & Toolbar Aksi Pengawas */}
-                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2 mb-1">
-                      <span className="text-[10.5px] font-black uppercase text-indigo-600 tracking-wider">
-                        MONITORING RUANG SISWA
+              <div className="border-b border-slate-200 pb-4 space-y-3.5">
+                {/* Baris 1: Judul Penilaian & Info Pokok (Full-Width, Tanpa Terpotong) */}
+                <div className="space-y-2">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="text-[10.5px] font-black uppercase text-[#0F3460] tracking-wider">
+                      MONITORING RUANG SISWA
+                    </span>
+                    {liveSyncPulse && (
+                      <span className="px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-[#7AE582] text-[#0f172a]">
+                        Sync Realtime
                       </span>
-                      {liveSyncPulse && (
-                        <span className="px-2 py-0.5 rounded-full text-[9px] font-extrabold bg-emerald-100 text-emerald-700 animate-pulse">
-                          Sync Realtime
-                        </span>
-                      )}
-                    </div>
-                    <h3 className="text-lg sm:text-xl font-black text-slate-900 tracking-tight truncate" title={selectedSesi.judul}>
-                      {selectedSesi.judul}
-                    </h3>
-                    <div className="flex items-center gap-2 mt-1.5 text-xs text-slate-500 flex-wrap">
-                      <span className="font-bold text-slate-700 bg-slate-100 px-2 py-0.5 rounded-md">{selectedSesi.mapel}</span>
-                      <span>•</span>
-                      <span>Target: <strong className="text-indigo-700 font-mono font-bold">{cleanedSelectedKelasList.join(', ') || '-'}</strong></span>
-                      <span>•</span>
-                      <span>Durasi: <strong className="text-slate-700">{selectedSesi.durasi_menit || 90} Menit</strong></span>
-                    </div>
+                    )}
                   </div>
-
-                  {/* Toolbar Tombol Aksi Pengawas */}
-                  <div className="flex items-center gap-2 shrink-0 flex-wrap">
-                    {/* Tombol Full Screen Mode */}
-                    <button
-                      type="button"
-                      onClick={() => setIsMonitoringFullscreen(prev => !prev)}
-                      className={`px-3 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer border ${
-                        isMonitoringFullscreen
-                          ? 'bg-amber-500 hover:bg-amber-600 text-white border-amber-600 shadow-sm ring-2 ring-amber-200'
-                          : 'bg-white hover:bg-slate-50 text-slate-700 border-slate-200/90 shadow-2xs hover:border-slate-300'
-                      }`}
-                      title={isMonitoringFullscreen ? 'Keluar dari Mode Layar Penuh (ESC)' : 'Tampilkan Monitoring dalam Layar Penuh'}
-                    >
-                      {isMonitoringFullscreen ? (
-                        <>
-                          <svg className="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" />
-                          </svg>
-                          <span>Keluar Layar Penuh</span>
-                        </>
-                      ) : (
-                        <>
-                          <svg className="w-4 h-4 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4" />
-                          </svg>
-                          <span>Layar Penuh</span>
-                        </>
-                      )}
-                    </button>
-
-                    {/* Tombol Daftar Pengumpulan Murid */}
-                    <button
-                      type="button"
-                      onClick={() => setActiveSubView({ type: 'pengumpulan', sesi: selectedSesi })}
-                      className="px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 active:scale-98 text-white rounded-xl text-xs font-bold transition-all shadow-2xs flex items-center gap-1.5 cursor-pointer"
-                      title="Buka Daftar Pengumpulan & Hasil Pengerjaan Siswa"
-                    >
-                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01" />
-                      </svg>
-                      <span>Daftar Pengumpulan Murid</span>
-                    </button>
-
-                    {/* Tombol Lihat Informasi Ujian */}
-                    <button
-                      type="button"
-                      onClick={() => setShowExamInfoModal(true)}
-                      className="px-3 py-2 bg-slate-50 hover:bg-indigo-50 active:scale-98 border border-slate-200 hover:border-indigo-200 text-slate-700 hover:text-indigo-700 rounded-xl text-xs font-bold transition-all shadow-2xs flex items-center gap-1.5 cursor-pointer"
-                    >
-                      <svg className="w-4 h-4 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 1 0 0118 0z" />
-                      </svg>
-                      <span>Informasi Ujian</span>
-                    </button>
-
-                    {/* Tombol Edit Soal */}
-                    <button
-                      type="button"
-                      onClick={() => handleOpenEditWizard(selectedSesi || filteredSesiList[0] || sesiList[0], 3)}
-                      className="px-3 py-2 bg-amber-50 hover:bg-amber-100 active:scale-98 border border-amber-200 text-amber-800 rounded-xl text-xs font-bold transition-all shadow-2xs flex items-center gap-1.5 cursor-pointer"
-                      title="Buka Halaman Editor Soal Penilaian Ini"
-                    >
-                      <svg className="w-4 h-4 text-amber-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
-                      </svg>
-                      <span>Edit Soal</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => fetchPesertaDataOnly(selectedSesi.id)}
-                      disabled={monitoringLoading}
-                      title="Perbarui Data Realtime"
-                      className="p-2 bg-slate-100 hover:bg-slate-200 active:scale-95 text-slate-700 rounded-xl transition-all cursor-pointer shadow-2xs"
-                    >
-                      <svg className={`w-4 h-4 ${monitoringLoading ? 'animate-spin' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-                      </svg>
-                    </button>
-
-                    {/* Tambah Waktu Massal */}
-                    {(selectedSesi.status === 'berlangsung' || selectedSesi.status === 'aktif') && (
-                      <button
-                        type="button"
-                        onClick={handleBulkAddExtraTime}
-                        disabled={actionLoading}
-                        className="px-3 py-2 bg-amber-50 hover:bg-amber-100 border border-amber-200 active:scale-98 text-amber-800 rounded-xl text-xs font-bold transition-all shadow-2xs flex items-center gap-1.5 cursor-pointer"
-                      >
-                        <svg className="w-3.5 h-3.5 text-amber-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 1 0 0118 0z" />
-                        </svg>
-                        <span>+15 Mnt</span>
-                      </button>
-                    )}
-
-                    {/* Tombol Tutup Ujian */}
-                    {(selectedSesi.status === 'berlangsung' || selectedSesi.status === 'aktif') && (
-                      <button
-                        type="button"
-                        onClick={() => handleQuickUpdateStatus(selectedSesi.id, 'selesai')}
-                        className="px-3.5 py-2 bg-rose-600 hover:bg-rose-700 active:scale-98 text-white rounded-xl text-xs font-bold transition-all shadow-2xs cursor-pointer"
-                      >
-                        Tutup Ujian
-                      </button>
-                    )}
+                  <h3 className="text-lg sm:text-xl font-black text-slate-900 tracking-tight leading-snug">
+                    {selectedSesi.judul}
+                  </h3>
+                  <div className="flex items-center gap-2 text-xs flex-wrap">
+                    <span className="px-2.5 py-0.5 rounded-lg bg-[#0F3460] text-white font-bold text-[11px]">
+                      {selectedSesi.mapel}
+                    </span>
+                    <span className="px-2.5 py-0.5 rounded-lg bg-slate-100 text-slate-700 font-semibold text-[11px]">
+                      Target: <strong className="text-slate-900 font-mono font-bold">{cleanedSelectedKelasList.join(', ') || '-'}</strong>
+                    </span>
+                    <span className="px-2.5 py-0.5 rounded-lg bg-slate-100 text-slate-700 font-semibold text-[11px]">
+                      Durasi: <strong className="text-slate-900 font-bold">{selectedSesi.durasi_menit || 90} Menit</strong>
+                    </span>
                   </div>
                 </div>
 
-                {/* Baris 2: Strip Akses Langsung Siswa (Tanpa Token) */}
-                <div className="mt-3.5 pt-3 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center gap-2.5">
-                  <div className="flex items-center gap-1.5 text-xs font-black text-emerald-700 shrink-0">
-                    <span className="w-5 h-5 rounded-md bg-emerald-50 text-emerald-600 flex items-center justify-center text-xs">⚡</span>
-                    <span>Akses Siswa:</span>
-                  </div>
-                  <div className="flex items-center gap-2 flex-wrap flex-1 text-xs text-slate-600 font-semibold">
-                    <span className="px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] font-bold">
-                      ✓ Akses Langsung Tanpa Token
-                    </span>
-                    <span className="text-slate-400 text-[11px]">
-                      Siswa kelas <strong className="text-slate-800 font-bold">{selectedSesi.kelas_ids?.join(', ') || selectedSesi.target_rombel || '-'}</strong> dapat langsung klik "Mulai Mengerjakan" tanpa perlu mengetik token.
-                    </span>
-                  </div>
+                {/* Baris 2: Toolbar Tombol Aksi Pengawas (Solid Flat & Rapi) */}
+                <div className="flex items-center gap-2 flex-wrap">
+                  {/* Tombol Daftar Pengumpulan Murid */}
+                  <button
+                    type="button"
+                    onClick={() => setActiveSubView({ type: 'pengumpulan', sesi: selectedSesi })}
+                    className="px-3.5 py-2 bg-[#1A1A2E] hover:bg-[#16213E] active:scale-[0.99] text-white rounded-xl text-xs font-bold transition-colors flex items-center gap-1.5 cursor-pointer"
+                    title="Buka Daftar Pengumpulan & Hasil Pengerjaan Siswa"
+                  >
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01" />
+                    </svg>
+                    <span>Daftar Pengumpulan Murid</span>
+                  </button>
+
+                  {/* Tombol Edit Soal */}
+                  <button
+                    type="button"
+                    onClick={() => handleOpenEditWizard(selectedSesi || filteredSesiList[0] || sesiList[0], 3)}
+                    className="px-3 py-2 bg-amber-500 hover:bg-amber-600 active:scale-[0.99] text-white rounded-xl text-xs font-bold transition-colors flex items-center gap-1.5 cursor-pointer"
+                    title="Buka Halaman Editor Soal Penilaian Ini"
+                  >
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                    </svg>
+                    <span>Edit Soal</span>
+                  </button>
+
+                  {/* Tombol Lihat Informasi Ujian */}
+                  <button
+                    type="button"
+                    onClick={() => setShowExamInfoModal(true)}
+                    className="px-3 py-2 bg-slate-100 hover:bg-slate-200 active:scale-[0.99] text-slate-800 rounded-xl text-xs font-bold transition-colors flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <svg className="w-4 h-4 text-slate-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                    </svg>
+                    <span>Informasi Ujian</span>
+                  </button>
+
+                  {/* Tombol Full Screen Mode */}
+                  <button
+                    type="button"
+                    onClick={() => setIsMonitoringFullscreen(prev => !prev)}
+                    className={`px-3 py-2 rounded-xl text-xs font-bold transition-colors flex items-center gap-1.5 cursor-pointer border ${
+                      isMonitoringFullscreen
+                        ? 'bg-amber-500 hover:bg-amber-600 text-white border-amber-500'
+                        : 'bg-white hover:bg-slate-100 text-slate-700 border-slate-200'
+                    }`}
+                    title={isMonitoringFullscreen ? 'Keluar dari Mode Layar Penuh (ESC)' : 'Tampilkan Monitoring dalam Layar Penuh'}
+                  >
+                    {isMonitoringFullscreen ? (
+                      <>
+                        <svg className="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" />
+                        </svg>
+                        <span>Keluar Layar Penuh</span>
+                      </>
+                    ) : (
+                      <>
+                        <svg className="w-4 h-4 text-slate-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4" />
+                        </svg>
+                        <span>Layar Penuh</span>
+                      </>
+                    )}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => fetchPesertaDataOnly(selectedSesi.id)}
+                    disabled={monitoringLoading}
+                    title="Perbarui Data Realtime"
+                    className="p-2 bg-slate-100 hover:bg-slate-200 active:scale-95 text-slate-700 rounded-xl transition-colors cursor-pointer"
+                  >
+                    <svg className={`w-4 h-4 ${monitoringLoading ? 'animate-spin' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                    </svg>
+                  </button>
+
+                  {/* Tambah Waktu Massal */}
+                  {(selectedSesi.status === 'berlangsung' || selectedSesi.status === 'aktif') && (
+                    <button
+                      type="button"
+                      onClick={handleBulkAddExtraTime}
+                      disabled={actionLoading}
+                      className="px-3 py-2 bg-amber-500 hover:bg-amber-600 active:scale-[0.99] text-white rounded-xl text-xs font-bold transition-colors flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                      </svg>
+                      <span>+15 Mnt</span>
+                    </button>
+                  )}
+
+                  {/* Tombol Tutup Ujian */}
+                  {(selectedSesi.status === 'berlangsung' || selectedSesi.status === 'aktif') && (
+                    <button
+                      type="button"
+                      onClick={() => handleQuickUpdateStatus(selectedSesi.id, 'selesai')}
+                      className="px-3.5 py-2 bg-rose-600 hover:bg-rose-700 active:scale-[0.99] text-white rounded-xl text-xs font-bold transition-colors cursor-pointer"
+                    >
+                      Tutup Ujian
+                    </button>
+                  )}
+                </div>
+
+                {/* Baris 3: Strip Akses Langsung Siswa (Tanpa Token) */}
+                <div className="px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl flex flex-col sm:flex-row sm:items-center gap-2">
+                  <span className="px-2.5 py-1 rounded-lg bg-[#7AE582] text-[#0f172a] text-[11px] font-black shrink-0 inline-flex items-center gap-1 w-fit">
+                    ✓ Akses Langsung Tanpa Token
+                  </span>
+                  <span className="text-slate-600 text-[11.5px] font-medium">
+                    Siswa kelas <strong className="text-slate-900 font-bold">{selectedSesi.kelas_ids?.join(', ') || selectedSesi.target_rombel || '-'}</strong> dapat langsung klik "Mulai Mengerjakan" tanpa mengetik token.
+                  </span>
                 </div>
               </div>
 
-              {/* 4 TAB MONITORING RESMI SESUAI PERMINTAAN */}
-              <div className="flex flex-col sm:flex-row items-center justify-between gap-3">
-                <div className="flex items-center gap-1.5 p-1 bg-slate-100 rounded-2xl w-full sm:w-auto overflow-x-auto text-xs">
+              {/* 4 TAB MONITORING RESMI */}
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="flex items-center gap-1.5 flex-wrap text-xs">
                   <button
                     type="button"
                     onClick={() => setMonitoringFilterTab('semua')}
-                    className={`px-3.5 py-2 rounded-xl font-bold transition-all whitespace-nowrap cursor-pointer ${
+                    className={`px-3 py-2 rounded-xl font-bold transition-colors whitespace-nowrap cursor-pointer ${
                       monitoringFilterTab === 'semua'
-                        ? 'bg-white text-indigo-700 shadow-2xs'
-                        : 'text-slate-500 hover:text-slate-800'
+                        ? 'bg-[#1A1A2E] text-white'
+                        : 'bg-slate-100 text-slate-600 hover:bg-slate-200 hover:text-slate-900'
                     }`}
                   >
                     Semua ({filteredStudents.length})
@@ -2053,10 +2039,10 @@ export default function CbtSesiUjianGuruSection({ session, onNavigate }) {
                   <button
                     type="button"
                     onClick={() => setMonitoringFilterTab('belum_mulai')}
-                    className={`px-3.5 py-2 rounded-xl font-bold transition-all whitespace-nowrap cursor-pointer ${
+                    className={`px-3 py-2 rounded-xl font-bold transition-colors whitespace-nowrap cursor-pointer ${
                       monitoringFilterTab === 'belum_mulai'
-                        ? 'bg-white text-amber-700 shadow-2xs'
-                        : 'text-slate-500 hover:text-slate-800'
+                        ? 'bg-amber-500 text-white'
+                        : 'bg-slate-100 text-slate-600 hover:bg-slate-200 hover:text-slate-900'
                     }`}
                   >
                     Belum Mulai ({listBelumMulai.length})
@@ -2065,10 +2051,10 @@ export default function CbtSesiUjianGuruSection({ session, onNavigate }) {
                   <button
                     type="button"
                     onClick={() => setMonitoringFilterTab('sedang_mengerjakan')}
-                    className={`px-3.5 py-2 rounded-xl font-bold transition-all whitespace-nowrap cursor-pointer ${
+                    className={`px-3 py-2 rounded-xl font-bold transition-colors whitespace-nowrap cursor-pointer ${
                       monitoringFilterTab === 'sedang_mengerjakan'
-                        ? 'bg-white text-blue-700 shadow-2xs'
-                        : 'text-slate-500 hover:text-slate-800'
+                        ? 'bg-[#0F3460] text-white'
+                        : 'bg-slate-100 text-slate-600 hover:bg-slate-200 hover:text-slate-900'
                     }`}
                   >
                     Sedang Mengerjakan ({listSedangMengerjakan.length})
@@ -2077,105 +2063,108 @@ export default function CbtSesiUjianGuruSection({ session, onNavigate }) {
                   <button
                     type="button"
                     onClick={() => setMonitoringFilterTab('sudah_dikumpulkan')}
-                    className={`px-3.5 py-2 rounded-xl font-bold transition-all whitespace-nowrap cursor-pointer ${
+                    className={`px-3 py-2 rounded-xl font-bold transition-colors whitespace-nowrap cursor-pointer ${
                       monitoringFilterTab === 'sudah_dikumpulkan'
-                        ? 'bg-white text-emerald-700 shadow-2xs'
-                        : 'text-slate-500 hover:text-slate-800'
+                        ? 'bg-emerald-600 text-white'
+                        : 'bg-slate-100 text-slate-600 hover:bg-slate-200 hover:text-slate-900'
                     }`}
                   >
                     Sudah Dikumpulkan ({listSelesai.length})
                   </button>
                 </div>
 
-                {/* Search Siswa Saja (Dropdown filter kelas di section kanan dihapus sesuai permintaan) */}
-                <div className="relative w-full sm:w-64">
+                {/* Search Siswa */}
+                <div className="relative w-full sm:w-64 shrink-0">
                   <input
                     type="text"
                     placeholder="Cari nama siswa..."
                     value={studentSearchQuery}
                     onChange={(e) => setStudentSearchQuery(e.target.value)}
-                    className="w-full text-xs px-3.5 py-2 bg-slate-50 border border-slate-200/80 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 text-slate-700 font-medium placeholder:text-slate-400 shadow-2xs"
+                    className="w-full text-xs px-3.5 py-2 bg-white border border-slate-200 rounded-xl focus:outline-none focus:border-[#1A1A2E] text-slate-700 font-medium placeholder:text-slate-400"
                   />
                 </div>
               </div>
 
-              {/* TABLE HEADER (LEBIH BESAR & TERTATA RAPI) */}
-              <div className="hidden md:flex items-center px-4 py-3 bg-slate-50/90 border border-slate-200/80 rounded-2xl text-xs font-bold text-slate-500 uppercase tracking-wider">
-                {monitoringFilterTab === 'belum_mulai' ? (
-                  <>
-                    <div className="w-12 text-center shrink-0">No</div>
-                    <div className="flex-1 min-w-0 pr-4">Nama Siswa</div>
-                    <div className="w-36 shrink-0 text-center">Status Akses</div>
-                    <div className="w-44 shrink-0 text-right pr-2">Aksi</div>
-                  </>
-                ) : monitoringFilterTab === 'sedang_mengerjakan' ? (
-                  <>
-                    <div className="w-12 text-center shrink-0">No</div>
-                    <div className="flex-1 min-w-0 pr-4">Nama Siswa</div>
-                    <div className="w-44 shrink-0 text-center">Progress Pengerjaan</div>
-                    <div className="w-32 shrink-0 text-center">Pelanggaran</div>
-                    <div className="w-60 shrink-0 text-right pr-2">Aksi Pengawas</div>
-                  </>
-                ) : monitoringFilterTab === 'sudah_dikumpulkan' ? (
-                  <>
-                    <div className="w-12 text-center shrink-0">No</div>
-                    <div className="flex-1 min-w-0 pr-4">Nama Siswa</div>
-                    <div className="w-44 shrink-0 text-center">Hasil Ujian (Nilai)</div>
-                    <div className="w-56 shrink-0 text-right pr-2">Aksi Siswa</div>
-                  </>
-                ) : (
-                  /* Tab 'semua' */
-                  <>
-                    <div className="w-12 text-center shrink-0">No</div>
-                    <div className="flex-1 min-w-0 pr-4">Nama Siswa</div>
-                    <div className="w-36 shrink-0 text-center">Status</div>
-                    <div className="w-40 shrink-0 text-center">Hasil / Progress</div>
-                    <div className="w-56 shrink-0 text-right pr-2">Aksi</div>
-                  </>
-                )}
-              </div>
-
-              {/* LIST DAFTAR SISWA (TABEL LEBIH BESAR & LUAS) */}
-              <div className={`space-y-2.5 overflow-y-auto pr-1 pb-24 ${
-                isMonitoringFullscreen
-                  ? 'flex-1 min-h-0'
-                  : 'max-h-[calc(100vh-250px)] min-h-[420px]'
+              {/* TABEL DAFTAR SISWA (FLAT UNIFIED LIST) */}
+              <div className={`border border-slate-200 rounded-2xl overflow-hidden bg-white ${
+                isMonitoringFullscreen ? 'flex-1 min-h-0 flex flex-col' : ''
               }`}>
-                {monitoringLoading ? (
-                  <div className="p-8 text-center text-xs text-slate-400">
-                    Memuat data peserta siswa...
-                  </div>
-                ) : activeTabStudents.length === 0 ? (
-                  <div className="p-8 text-center text-slate-400 text-xs bg-slate-50 rounded-2xl border border-dashed border-slate-200">
-                    Tidak ada siswa pada tab ini.
-                  </div>
-                ) : (
-                  activeTabStudents.map((item, idx) => {
-                    const p = item.peserta
-                    const isMengerjakan = p && (p.status === 'sedang_mengerjakan' || p.status === 'terkunci') && Boolean(p.device_id)
-                    const isBelumMelanjutkan = p && (p.status === 'belum_melanjutkan' || (Boolean(p.waktu_mulai) && !p.device_id && p.status !== 'selesai'))
-                    const isSelesai = p && p.status === 'selesai'
-                    const isBlocked = p && p.is_blocked
-                    const answeredCount = p ? (answeredCountMap[p.id] || 0) : 0
-                    const strikes = p?.pelanggaran_count || p?.strikes || 0
+                <div className="hidden md:flex items-center px-4 py-3 bg-slate-50 border-b border-slate-200 text-[11px] font-bold text-slate-500 uppercase tracking-wider shrink-0">
+                  {monitoringFilterTab === 'belum_mulai' ? (
+                    <>
+                      <div className="w-12 text-center shrink-0">No</div>
+                      <div className="flex-1 min-w-0 pr-4">Nama Siswa</div>
+                      <div className="w-36 shrink-0 text-center">Status Akses</div>
+                      <div className="w-44 shrink-0 text-right pr-2">Aksi</div>
+                    </>
+                  ) : monitoringFilterTab === 'sedang_mengerjakan' ? (
+                    <>
+                      <div className="w-12 text-center shrink-0">No</div>
+                      <div className="flex-1 min-w-0 pr-4">Nama Siswa</div>
+                      <div className="w-44 shrink-0 text-center">Progress Pengerjaan</div>
+                      <div className="w-32 shrink-0 text-center">Pelanggaran</div>
+                      <div className="w-60 shrink-0 text-right pr-2">Aksi Pengawas</div>
+                    </>
+                  ) : monitoringFilterTab === 'sudah_dikumpulkan' ? (
+                    <>
+                      <div className="w-12 text-center shrink-0">No</div>
+                      <div className="flex-1 min-w-0 pr-4">Nama Siswa</div>
+                      <div className="w-44 shrink-0 text-center">Hasil Ujian (Nilai)</div>
+                      <div className="w-56 shrink-0 text-right pr-2">Aksi Siswa</div>
+                    </>
+                  ) : (
+                    /* Tab 'semua' */
+                    <>
+                      <div className="w-12 text-center shrink-0">No</div>
+                      <div className="flex-1 min-w-0 pr-4">Nama Siswa</div>
+                      <div className="w-36 shrink-0 text-center">Status</div>
+                      <div className="w-40 shrink-0 text-center">Hasil / Progress</div>
+                      <div className="w-56 shrink-0 text-right pr-2">Aksi</div>
+                    </>
+                  )}
+                </div>
 
-                    return (
-                      <div
-                        key={item.nisn}
-                        className={`p-3.5 sm:p-4 rounded-2xl border transition-all flex items-center justify-between gap-3 sm:gap-4 ${
-                          activeStudentMenuNisn === item.nisn ? 'relative z-40' : 'relative z-10'
-                        } ${
-                          isBlocked
-                            ? 'bg-rose-50/50 border-rose-200'
-                            : isBelumMelanjutkan
-                            ? 'bg-amber-50/40 border-amber-200/80 shadow-2xs'
-                            : isMengerjakan
-                            ? 'bg-blue-50/30 border-blue-200/80 shadow-2xs'
-                            : isSelesai
-                            ? 'bg-emerald-50/30 border-emerald-200/80'
-                            : 'bg-white border-slate-200/70 hover:border-slate-300 shadow-2xs'
-                        }`}
-                      >
+                {/* LIST DAFTAR SISWA */}
+                <div className={`divide-y divide-slate-100 bg-white overflow-y-auto pb-24 ${
+                  isMonitoringFullscreen
+                    ? 'flex-1 min-h-0'
+                    : 'max-h-[calc(100vh-250px)] min-h-[380px]'
+                }`}>
+                  {monitoringLoading ? (
+                    <div className="p-8 text-center text-xs text-slate-400">
+                      Memuat data peserta siswa...
+                    </div>
+                  ) : activeTabStudents.length === 0 ? (
+                    <div className="p-10 text-center text-slate-400 text-xs">
+                      Tidak ada siswa pada tab ini.
+                    </div>
+                  ) : (
+                    activeTabStudents.map((item, idx) => {
+                      const p = item.peserta
+                      const isMengerjakan = p && (p.status === 'sedang_mengerjakan' || p.status === 'terkunci') && Boolean(p.device_id)
+                      const isBelumMelanjutkan = p && (p.status === 'belum_melanjutkan' || (Boolean(p.waktu_mulai) && !p.device_id && p.status !== 'selesai'))
+                      const isSelesai = p && p.status === 'selesai'
+                      const isBlocked = p && p.is_blocked
+                      const answeredCount = p ? (answeredCountMap[p.id] || 0) : 0
+                      const strikes = p?.pelanggaran_count || p?.strikes || 0
+
+                      return (
+                        <div
+                          key={item.nisn}
+                          className={`px-4 py-3 transition-colors flex items-center justify-between gap-3 sm:gap-4 border-l-4 ${
+                            activeStudentMenuNisn === item.nisn ? 'relative z-40' : 'relative z-10'
+                          } ${
+                            isBlocked
+                              ? 'border-l-rose-600 bg-white hover:bg-slate-50'
+                              : isBelumMelanjutkan
+                              ? 'border-l-amber-500 bg-white hover:bg-slate-50'
+                              : isMengerjakan
+                              ? 'border-l-[#0F3460] bg-white hover:bg-slate-50'
+                              : isSelesai
+                              ? 'border-l-emerald-600 bg-white hover:bg-slate-50'
+                              : 'border-l-transparent bg-white hover:bg-slate-50'
+                          }`}
+                        >
                         {/* ======================================================= */}
                         {/* 1. TAB BELUM MULAI                                      */}
                         {/* ======================================================= */}
@@ -2202,18 +2191,15 @@ export default function CbtSesiUjianGuruSection({ session, onNavigate }) {
                             {/* Status Akses */}
                             <div className="w-36 shrink-0 flex items-center justify-center">
                               {isBlocked ? (
-                                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-extrabold bg-rose-100 text-rose-800 border border-rose-200">
-                                  <span className="w-1.5 h-1.5 rounded-full bg-rose-600" />
+                                <span className="inline-flex items-center px-2.5 py-1 rounded-lg text-[11px] font-bold bg-rose-600 text-white">
                                   Terblokir
                                 </span>
                               ) : (p?.status === 'belum_melanjutkan' || (p?.waktu_mulai && !p?.device_id)) ? (
-                                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-extrabold bg-amber-50 text-amber-800 border border-amber-200" title="Perangkat telah di-reset. Siswa belum melanjutkan di perangkat baru.">
-                                  <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
+                                <span className="inline-flex items-center px-2.5 py-1 rounded-lg text-[11px] font-bold bg-amber-500 text-white" title="Perangkat telah di-reset. Siswa belum melanjutkan di perangkat baru.">
                                   Belum Melanjutkan
                                 </span>
                               ) : (
-                                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-extrabold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                                <span className="inline-flex items-center px-2.5 py-1 rounded-lg text-[11px] font-bold bg-[#7AE582] text-[#0f172a]">
                                   Siap Ujian
                                 </span>
                               )}
@@ -2226,7 +2212,7 @@ export default function CbtSesiUjianGuruSection({ session, onNavigate }) {
                                   type="button"
                                   onClick={() => handleUnblockStudent(item, p)}
                                   disabled={actionLoading}
-                                  className="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white rounded-xl text-xs font-bold transition-all shadow-2xs cursor-pointer flex items-center gap-1.5"
+                                  className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white rounded-xl text-xs font-bold transition-colors cursor-pointer flex items-center gap-1.5"
                                   title="Buka blokir siswa agar dapat mengikuti penilaian"
                                 >
                                   <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -2239,10 +2225,10 @@ export default function CbtSesiUjianGuruSection({ session, onNavigate }) {
                                   type="button"
                                   onClick={() => handleOpenBlockModal(item, p)}
                                   disabled={actionLoading}
-                                  className="px-3.5 py-1.5 bg-rose-50 hover:bg-rose-100 active:scale-95 border border-rose-200 text-rose-700 rounded-xl text-xs font-bold transition-all shadow-2xs cursor-pointer flex items-center gap-1.5"
+                                  className="px-3 py-1.5 bg-rose-600 hover:bg-rose-700 active:scale-95 text-white rounded-xl text-xs font-bold transition-colors cursor-pointer flex items-center gap-1.5"
                                   title="Blokir siswa ini dari penilaian"
                                 >
-                                  <svg className="w-3.5 h-3.5 text-rose-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                  <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636" />
                                   </svg>
                                   <span>Blokir</span>
@@ -2262,10 +2248,10 @@ export default function CbtSesiUjianGuruSection({ session, onNavigate }) {
                                       setMenuTarget({ student: item, peserta: p, rect })
                                     }
                                   }}
-                                  className={`p-1.5 rounded-xl border transition-all cursor-pointer flex items-center justify-center ${
+                                  className={`p-1.5 rounded-xl border transition-colors cursor-pointer flex items-center justify-center ${
                                     menuTarget?.student?.nisn === item.nisn
-                                      ? 'bg-indigo-600 text-white border-indigo-600 ring-2 ring-indigo-200'
-                                      : 'bg-white hover:bg-slate-50 border-slate-200 text-slate-600 hover:text-slate-900 shadow-2xs'
+                                      ? 'bg-[#1A1A2E] text-white border-[#1A1A2E]'
+                                      : 'bg-white hover:bg-slate-100 border-slate-200 text-slate-600 hover:text-slate-900'
                                   }`}
                                   title="Menu Opsi Lainnya"
                                 >
@@ -2301,7 +2287,7 @@ export default function CbtSesiUjianGuruSection({ session, onNavigate }) {
                               </div>
                               <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
                                 <div
-                                  className="h-full bg-indigo-600 transition-all duration-300"
+                                  className="h-full bg-[#0F3460] transition-all duration-300"
                                   style={{ width: `${Math.min(100, (answeredCount / totalSoal) * 100)}%` }}
                                 />
                               </div>
@@ -2311,14 +2297,14 @@ export default function CbtSesiUjianGuruSection({ session, onNavigate }) {
                             <div className="w-32 shrink-0 text-center flex items-center justify-center">
                               {selectedSesi.anti_curang ? (
                                 strikes > 0 ? (
-                                  <span className={`px-2.5 py-1 rounded-lg text-xs font-extrabold inline-flex items-center gap-1 ${
-                                    strikes >= 3 ? 'bg-rose-100 text-rose-700 border border-rose-200' : 'bg-amber-100 text-amber-800 border border-amber-200'
+                                  <span className={`px-2.5 py-1 rounded-lg text-[11px] font-bold inline-flex items-center gap-1 ${
+                                    strikes >= 3 ? 'bg-rose-600 text-white' : 'bg-amber-500 text-white'
                                   }`}>
                                     ⚠️ {strikes}x Pindah
                                   </span>
                                 ) : (
-                                  <span className="text-xs text-emerald-600 font-bold inline-flex items-center gap-1">
-                                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                                  <span className="text-xs text-emerald-700 font-bold inline-flex items-center gap-1">
+                                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-600" />
                                     0 Pelanggaran
                                   </span>
                                 )
@@ -2335,7 +2321,7 @@ export default function CbtSesiUjianGuruSection({ session, onNavigate }) {
                                   type="button"
                                   onClick={() => handleUnblockPeserta(p, item.nama_lengkap)}
                                   disabled={actionLoading}
-                                  className="px-2.5 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold transition-all shadow-xs cursor-pointer flex items-center gap-1 shrink-0"
+                                  className="px-2.5 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold transition-colors cursor-pointer flex items-center gap-1 shrink-0"
                                   title="Buka Kunci Layar Ujian Siswa"
                                 >
                                   <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -2347,11 +2333,11 @@ export default function CbtSesiUjianGuruSection({ session, onNavigate }) {
                                 <button
                                   type="button"
                                   onClick={() => setExtraTimeTarget(p)}
-                                  className="px-2.5 py-1.5 bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-800 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1 shrink-0"
+                                  className="px-2.5 py-1.5 bg-amber-500 hover:bg-amber-600 text-white rounded-xl text-xs font-bold transition-colors cursor-pointer flex items-center gap-1 shrink-0"
                                   title="Beri Tambahan Waktu Siswa Ini"
                                 >
-                                  <svg className="w-3.5 h-3.5 text-amber-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 1 0 0118 0z" />
+                                  <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
                                   </svg>
                                   <span>+ Wkt</span>
                                 </button>
@@ -2362,7 +2348,7 @@ export default function CbtSesiUjianGuruSection({ session, onNavigate }) {
                                 type="button"
                                 onClick={() => handleForceSubmitPeserta(p, item.nama_lengkap)}
                                 disabled={actionLoading}
-                                className="px-2.5 py-1.5 bg-slate-50 hover:bg-rose-50 border border-slate-200 hover:border-rose-200 text-slate-700 hover:text-rose-700 rounded-xl text-xs font-bold transition-all cursor-pointer shrink-0"
+                                className="px-2.5 py-1.5 bg-slate-100 hover:bg-rose-600 text-slate-800 hover:text-white rounded-xl text-xs font-bold transition-colors cursor-pointer shrink-0"
                                 title="Paksa Kumpulkan Ujian Siswa Ini"
                               >
                                 Kumpulkan
@@ -2381,10 +2367,10 @@ export default function CbtSesiUjianGuruSection({ session, onNavigate }) {
                                       setMenuTarget({ student: item, peserta: p, rect })
                                     }
                                   }}
-                                  className={`p-1.5 rounded-xl border transition-all cursor-pointer flex items-center justify-center ${
+                                  className={`p-1.5 rounded-xl border transition-colors cursor-pointer flex items-center justify-center ${
                                     menuTarget?.student?.nisn === item.nisn
-                                      ? 'bg-indigo-600 text-white border-indigo-600 ring-2 ring-indigo-200'
-                                      : 'bg-white hover:bg-slate-50 border-slate-200 text-slate-600 hover:text-slate-900 shadow-2xs'
+                                      ? 'bg-[#1A1A2E] text-white border-[#1A1A2E]'
+                                      : 'bg-white hover:bg-slate-100 border-slate-200 text-slate-600 hover:text-slate-900'
                                   }`}
                                   title="Menu Opsi Lainnya"
                                 >
@@ -2415,14 +2401,11 @@ export default function CbtSesiUjianGuruSection({ session, onNavigate }) {
                             {/* Hasil Ujian (Nilai) */}
                             <div className="w-44 shrink-0 flex items-center justify-center">
                               {p?.nilai_akhir !== null && p?.nilai_akhir !== undefined ? (
-                                <span className="px-3.5 py-1.5 rounded-xl bg-emerald-100 text-emerald-800 border border-emerald-200 text-sm font-black inline-flex items-center gap-1.5 shadow-2xs">
-                                  <svg className="w-4 h-4 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 1 0 0118 0z" />
-                                  </svg>
+                                <span className="px-3 py-1 rounded-lg bg-[#7AE582] text-[#0f172a] text-xs font-black inline-flex items-center gap-1.5">
                                   Nilai: {p.nilai_akhir}
                                 </span>
                               ) : (
-                                <span className="px-3 py-1 rounded-xl bg-slate-100 text-slate-500 text-xs font-semibold">
+                                <span className="px-3 py-1 rounded-lg bg-slate-100 text-slate-500 text-xs font-semibold">
                                   Belum Dinilai
                                 </span>
                               )}
@@ -2434,10 +2417,10 @@ export default function CbtSesiUjianGuruSection({ session, onNavigate }) {
                                 type="button"
                                 onClick={() => handleOpenRetakeModal(item, p)}
                                 disabled={actionLoading}
-                                className="px-2.5 py-1.5 bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-800 rounded-xl text-xs font-bold transition-all shadow-2xs cursor-pointer flex items-center gap-1"
+                                className="px-2.5 py-1.5 bg-amber-500 hover:bg-amber-600 text-white rounded-xl text-xs font-bold transition-colors cursor-pointer flex items-center gap-1"
                                 title="Beri Izin Siswa Ujian Ulang"
                               >
-                                <svg className="w-3.5 h-3.5 text-amber-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
                                 </svg>
                                 <span>Ujian Ulang</span>
@@ -2445,7 +2428,7 @@ export default function CbtSesiUjianGuruSection({ session, onNavigate }) {
                               <button
                                 type="button"
                                 onClick={() => handleOpenDetailAnswers(item, p)}
-                                className="px-2.5 py-1.5 bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 rounded-xl text-xs font-bold transition-all shadow-2xs cursor-pointer flex items-center gap-1"
+                                className="px-2.5 py-1.5 bg-[#1A1A2E] hover:bg-[#16213E] text-white rounded-xl text-xs font-bold transition-colors cursor-pointer flex items-center gap-1"
                                 title="Lihat Lembar Jawaban & Analisis Butir Soal"
                               >
                                 <span>Rincian</span>
@@ -2462,10 +2445,10 @@ export default function CbtSesiUjianGuruSection({ session, onNavigate }) {
                                       setMenuTarget({ student: item, peserta: p, rect })
                                     }
                                   }}
-                                  className={`p-1.5 rounded-xl border transition-all cursor-pointer flex items-center justify-center ${
+                                  className={`p-1.5 rounded-xl border transition-colors cursor-pointer flex items-center justify-center ${
                                     menuTarget?.student?.nisn === item.nisn
-                                      ? 'bg-indigo-600 text-white border-indigo-600 ring-2 ring-indigo-200'
-                                      : 'bg-white hover:bg-slate-50 border-slate-200 text-slate-600 hover:text-slate-900 shadow-2xs'
+                                      ? 'bg-[#1A1A2E] text-white border-[#1A1A2E]'
+                                      : 'bg-white hover:bg-slate-100 border-slate-200 text-slate-600 hover:text-slate-900'
                                   }`}
                                   title="Menu Opsi Lainnya"
                                 >
@@ -2502,28 +2485,27 @@ export default function CbtSesiUjianGuruSection({ session, onNavigate }) {
                             {/* Status */}
                             <div className="w-36 shrink-0 flex items-center justify-center">
                               {isBlocked ? (
-                                <span className="px-3 py-1 rounded-full text-xs font-extrabold bg-rose-100 text-rose-800 border border-rose-200">
+                                <span className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-rose-600 text-white">
                                   Terblokir
                                 </span>
                               ) : isSelesai ? (
-                                <span className="px-3 py-1 rounded-full text-xs font-extrabold bg-emerald-100 text-emerald-800 border border-emerald-200 flex items-center gap-1">
-                                  <svg className="w-3.5 h-3.5 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <span className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-[#7AE582] text-[#0f172a] inline-flex items-center gap-1">
+                                  <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M5 13l4 4L19 7" />
                                   </svg>
                                   Selesai
                                 </span>
                               ) : (isMengerjakan && p?.device_id) ? (
-                                <span className="px-3 py-1 rounded-full text-xs font-extrabold bg-blue-100 text-blue-800 border border-blue-200 flex items-center gap-1">
-                                  <span className="w-1.5 h-1.5 rounded-full bg-blue-600 animate-pulse" />
+                                <span className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-[#0F3460] text-white inline-flex items-center gap-1.5">
+                                  <span className="w-1.5 h-1.5 rounded-full bg-[#7AE582] animate-pulse" />
                                   Mengerjakan
                                 </span>
                               ) : (p?.status === 'belum_melanjutkan' || (p?.waktu_mulai && !p?.device_id)) ? (
-                                <span className="px-3 py-1 rounded-full text-xs font-extrabold bg-amber-50 text-amber-800 border border-amber-200 flex items-center gap-1">
-                                  <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
+                                <span className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-amber-500 text-white">
                                   Belum Melanjutkan
                                 </span>
                               ) : (
-                                <span className="px-3 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-500">
+                                <span className="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-slate-100 text-slate-600">
                                   Belum Mulai
                                 </span>
                               )}
@@ -2532,7 +2514,7 @@ export default function CbtSesiUjianGuruSection({ session, onNavigate }) {
                             {/* Hasil / Progress */}
                             <div className="w-40 shrink-0 text-center">
                               {isSelesai && p?.nilai_akhir !== null && p?.nilai_akhir !== undefined ? (
-                                <span className="px-3 py-1 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-extrabold inline-block">
+                                <span className="px-3 py-1 rounded-lg bg-[#7AE582] text-[#0f172a] text-xs font-black inline-block">
                                   Nilai: {p.nilai_akhir}
                                 </span>
                               ) : isMengerjakan || isBelumMelanjutkan ? (
@@ -2542,7 +2524,7 @@ export default function CbtSesiUjianGuruSection({ session, onNavigate }) {
                                   </div>
                                   <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
                                     <div
-                                      className={`h-full transition-all duration-300 ${isBelumMelanjutkan ? 'bg-amber-500' : 'bg-indigo-600'}`}
+                                      className={`h-full transition-all duration-300 ${isBelumMelanjutkan ? 'bg-amber-500' : 'bg-[#0F3460]'}`}
                                       style={{ width: `${Math.min(100, (answeredCount / totalSoal) * 100)}%` }}
                                     />
                                   </div>
@@ -2560,7 +2542,7 @@ export default function CbtSesiUjianGuruSection({ session, onNavigate }) {
                                     type="button"
                                     onClick={() => handleUnblockStudent(item, p)}
                                     disabled={actionLoading}
-                                    className="px-3 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition-all cursor-pointer"
+                                    className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition-colors cursor-pointer"
                                     title="Buka blokir siswa"
                                   >
                                     Buka Blokir
@@ -2577,10 +2559,10 @@ export default function CbtSesiUjianGuruSection({ session, onNavigate }) {
                                           setMenuTarget({ student: item, peserta: p, rect })
                                         }
                                       }}
-                                      className={`p-1.5 rounded-xl border transition-all cursor-pointer flex items-center justify-center ${
+                                      className={`p-1.5 rounded-xl border transition-colors cursor-pointer flex items-center justify-center ${
                                         menuTarget?.student?.nisn === item.nisn
-                                          ? 'bg-indigo-600 text-white border-indigo-600 ring-2 ring-indigo-200'
-                                          : 'bg-white hover:bg-slate-50 border-slate-200 text-slate-600 hover:text-slate-900 shadow-2xs'
+                                          ? 'bg-[#1A1A2E] text-white border-[#1A1A2E]'
+                                          : 'bg-white hover:bg-slate-100 border-slate-200 text-slate-600 hover:text-slate-900'
                                       }`}
                                       title="Opsi Lainnya"
                                     >
@@ -2596,7 +2578,7 @@ export default function CbtSesiUjianGuruSection({ session, onNavigate }) {
                                     type="button"
                                     onClick={() => handleOpenBlockModal(item, p)}
                                     disabled={actionLoading}
-                                    className="px-3 py-1 bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 rounded-xl text-xs font-bold transition-all cursor-pointer"
+                                    className="px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold transition-colors cursor-pointer"
                                     title="Blokir dari penilaian"
                                   >
                                     Blokir
@@ -2613,10 +2595,10 @@ export default function CbtSesiUjianGuruSection({ session, onNavigate }) {
                                           setMenuTarget({ student: item, peserta: p, rect })
                                         }
                                       }}
-                                      className={`p-1.5 rounded-xl border transition-all cursor-pointer flex items-center justify-center ${
+                                      className={`p-1.5 rounded-xl border transition-colors cursor-pointer flex items-center justify-center ${
                                         menuTarget?.student?.nisn === item.nisn
-                                          ? 'bg-indigo-600 text-white border-indigo-600 ring-2 ring-indigo-200'
-                                          : 'bg-white hover:bg-slate-50 border-slate-200 text-slate-600 hover:text-slate-900 shadow-2xs'
+                                          ? 'bg-[#1A1A2E] text-white border-[#1A1A2E]'
+                                          : 'bg-white hover:bg-slate-100 border-slate-200 text-slate-600 hover:text-slate-900'
                                       }`}
                                       title="Opsi Lainnya"
                                     >
@@ -2631,7 +2613,7 @@ export default function CbtSesiUjianGuruSection({ session, onNavigate }) {
                                   <button
                                     type="button"
                                     onClick={() => setExtraTimeTarget(p)}
-                                    className="px-2.5 py-1 bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-800 rounded-xl text-xs font-bold transition-all cursor-pointer"
+                                    className="px-2.5 py-1.5 bg-amber-500 hover:bg-amber-600 text-white rounded-xl text-xs font-bold transition-colors cursor-pointer"
                                     title="Beri Tambahan Waktu"
                                   >
                                     + Wkt
@@ -2639,7 +2621,7 @@ export default function CbtSesiUjianGuruSection({ session, onNavigate }) {
                                   <button
                                     type="button"
                                     onClick={() => handleOpenDetailAnswers(item, p)}
-                                    className="px-2.5 py-1 bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 rounded-xl text-xs font-bold transition-all cursor-pointer"
+                                    className="px-2.5 py-1.5 bg-[#1A1A2E] hover:bg-[#16213E] text-white rounded-xl text-xs font-bold transition-colors cursor-pointer"
                                     title="Lihat Jawaban"
                                   >
                                     Rincian
@@ -2656,10 +2638,10 @@ export default function CbtSesiUjianGuruSection({ session, onNavigate }) {
                                           setMenuTarget({ student: item, peserta: p, rect })
                                         }
                                       }}
-                                      className={`p-1.5 rounded-xl border transition-all cursor-pointer flex items-center justify-center ${
+                                      className={`p-1.5 rounded-xl border transition-colors cursor-pointer flex items-center justify-center ${
                                         menuTarget?.student?.nisn === item.nisn
-                                          ? 'bg-indigo-600 text-white border-indigo-600 ring-2 ring-indigo-200'
-                                          : 'bg-white hover:bg-slate-50 border-slate-200 text-slate-600 hover:text-slate-900 shadow-2xs'
+                                          ? 'bg-[#1A1A2E] text-white border-[#1A1A2E]'
+                                          : 'bg-white hover:bg-slate-100 border-slate-200 text-slate-600 hover:text-slate-900'
                                       }`}
                                       title="Opsi Lainnya"
                                     >
@@ -2675,10 +2657,10 @@ export default function CbtSesiUjianGuruSection({ session, onNavigate }) {
                                     type="button"
                                     onClick={() => handleOpenRetakeModal(item, p)}
                                     disabled={actionLoading}
-                                    className="px-2 py-1 bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-800 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1"
+                                    className="px-2.5 py-1.5 bg-amber-500 hover:bg-amber-600 text-white rounded-xl text-xs font-bold transition-colors cursor-pointer flex items-center gap-1"
                                     title="Beri Izin Siswa Ujian Ulang"
                                   >
-                                    <svg className="w-3 h-3 text-amber-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
                                     </svg>
                                     <span>Ulang</span>
@@ -2686,7 +2668,7 @@ export default function CbtSesiUjianGuruSection({ session, onNavigate }) {
                                   <button
                                     type="button"
                                     onClick={() => handleOpenDetailAnswers(item, p)}
-                                    className="px-2.5 py-1 bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 rounded-xl text-xs font-bold transition-all cursor-pointer"
+                                    className="px-2.5 py-1.5 bg-[#1A1A2E] hover:bg-[#16213E] text-white rounded-xl text-xs font-bold transition-colors cursor-pointer"
                                     title="Lihat Lembar Jawaban"
                                   >
                                     Rincian
@@ -2696,10 +2678,11 @@ export default function CbtSesiUjianGuruSection({ session, onNavigate }) {
                             </div>
                           </>
                         )}
-                      </div>
-                    )
-                  })
-                )}
+                        </div>
+                      )
+                    })
+                  )}
+                </div>
               </div>
             </div>
           )}
@@ -2731,8 +2714,8 @@ export default function CbtSesiUjianGuruSection({ session, onNavigate }) {
       {/* MODAL 2: ATUR RUANG UJIAN (ADMIN)                                         */}
       {/* ========================================================================= */}
       {showRuangModal && targetSesiRuang && createPortal(
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs animate-fade-in">
-          <div className="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl border border-slate-200 space-y-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 animate-fade-in">
+          <div className="bg-white rounded-2xl max-w-lg w-full p-6 border border-slate-200 space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <h3 className="text-base font-bold text-slate-800">
                 Pemetaan Ruang Ujian &amp; Token
@@ -2805,8 +2788,8 @@ export default function CbtSesiUjianGuruSection({ session, onNavigate }) {
       {/* MODAL 3: TAMBAH WAKTU INDIVIDUAL SISWA                                    */}
       {/* ========================================================================= */}
       {extraTimeTarget && createPortal(
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs animate-fade-in">
-          <div className="bg-white rounded-2xl max-w-sm w-full p-6 shadow-xl border border-slate-200 space-y-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 animate-fade-in">
+          <div className="bg-white rounded-2xl max-w-sm w-full p-6 border border-slate-200 space-y-4">
             <h3 className="text-base font-bold text-slate-800">
               Beri Waktu Tambahan Siswa
             </h3>
@@ -2865,36 +2848,35 @@ export default function CbtSesiUjianGuruSection({ session, onNavigate }) {
       {/* MODAL UJIAN ULANG SISWA (RETAKE EXAM)                                     */}
       {/* ========================================================================= */}
       {retakeTarget && createPortal(
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs animate-fade-in">
-          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200 space-y-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 animate-fade-in">
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 border border-slate-200 space-y-4">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center font-bold shrink-0">
+              <div className="w-10 h-10 rounded-xl bg-amber-500 text-slate-950 flex items-center justify-center font-bold shrink-0">
                 <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
                 </svg>
               </div>
               <div>
-                <h3 className="text-base font-bold text-slate-800">
+                <h3 className="text-base font-extrabold text-slate-900">
                   Aktifkan Ujian Ulang Siswa
                 </h3>
                 <p className="text-xs text-slate-500">
-                  Peserta: <strong className="text-slate-700">{retakeTarget.student?.nama_lengkap}</strong> ({retakeTarget.student?.kelas})
+                  Peserta: <strong className="text-slate-800">{retakeTarget.student?.nama_lengkap}</strong> ({retakeTarget.student?.kelas})
                 </p>
               </div>
             </div>
 
-            <div className="p-3 bg-amber-50/70 border border-amber-200/70 rounded-xl text-xs text-amber-800 leading-relaxed">
+            <div className="p-3 bg-slate-50 border border-slate-200 border-l-4 border-l-amber-500 rounded-xl text-xs text-slate-700 leading-relaxed">
               Siswa ini telah mengumpulkan lembar ujian. Tentukan skema ujian ulang yang diberikan:
             </div>
 
             <div className="space-y-2.5">
-              {/* Opsi 1: Jawaban Terakhir */}
               <div
                 onClick={() => setRetakeOption('terakhir')}
-                className={`p-3.5 rounded-xl border-2 transition-all cursor-pointer ${
+                className={`p-3.5 rounded-xl border-2 transition-colors cursor-pointer bg-white ${
                   retakeOption === 'terakhir'
-                    ? 'border-indigo-600 bg-indigo-50/40 shadow-xs'
-                    : 'border-slate-200 hover:border-slate-300 bg-white'
+                    ? 'border-[#1A1A2E]'
+                    : 'border-slate-200 hover:border-slate-400'
                 }`}
               >
                 <div className="flex items-start gap-3">
@@ -2903,12 +2885,12 @@ export default function CbtSesiUjianGuruSection({ session, onNavigate }) {
                     name="retakeOption"
                     checked={retakeOption === 'terakhir'}
                     onChange={() => setRetakeOption('terakhir')}
-                    className="mt-0.5 text-indigo-600 focus:ring-indigo-500"
+                    className="mt-0.5 accent-[#1A1A2E]"
                   />
                   <div className="space-y-1">
                     <div className="flex items-center gap-2">
-                      <span className="text-xs font-bold text-slate-800">Mulai lagi dengan jawaban terakhir</span>
-                      <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-blue-100 text-blue-700">Pertahankan</span>
+                      <span className="text-xs font-extrabold text-slate-900">Mulai lagi dengan jawaban terakhir</span>
+                      <span className="px-1.5 py-0.5 rounded text-[10px] font-extrabold bg-[#0F3460] text-white">Pertahankan</span>
                     </div>
                     <p className="text-[11px] text-slate-500 leading-relaxed">
                       Jawaban tersimpan tidak dihapus. Siswa dapat melanjutkan pengerjaan atau meninjau jawaban sebelumnya.
@@ -2917,13 +2899,12 @@ export default function CbtSesiUjianGuruSection({ session, onNavigate }) {
                 </div>
               </div>
 
-              {/* Opsi 2: Reset Bersih */}
               <div
                 onClick={() => setRetakeOption('awal')}
-                className={`p-3.5 rounded-xl border-2 transition-all cursor-pointer ${
+                className={`p-3.5 rounded-xl border-2 transition-colors cursor-pointer bg-white ${
                   retakeOption === 'awal'
-                    ? 'border-indigo-600 bg-indigo-50/40 shadow-xs'
-                    : 'border-slate-200 hover:border-slate-300 bg-white'
+                    ? 'border-[#1A1A2E]'
+                    : 'border-slate-200 hover:border-slate-400'
                 }`}
               >
                 <div className="flex items-start gap-3">
@@ -2932,12 +2913,12 @@ export default function CbtSesiUjianGuruSection({ session, onNavigate }) {
                     name="retakeOption"
                     checked={retakeOption === 'awal'}
                     onChange={() => setRetakeOption('awal')}
-                    className="mt-0.5 text-indigo-600 focus:ring-indigo-500"
+                    className="mt-0.5 accent-[#1A1A2E]"
                   />
                   <div className="space-y-1">
                     <div className="flex items-center gap-2">
-                      <span className="text-xs font-bold text-slate-800">Mulai ulang dari awal</span>
-                      <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-rose-100 text-rose-700">Reset Bersih</span>
+                      <span className="text-xs font-extrabold text-slate-900">Mulai ulang dari awal</span>
+                      <span className="px-1.5 py-0.5 rounded text-[10px] font-extrabold bg-rose-600 text-white">Reset Bersih</span>
                     </div>
                     <p className="text-[11px] text-slate-500 leading-relaxed">
                       Seluruh rekaman jawaban sebelumnya akan dihapus bersih. Siswa mengerjakan lembar ujian baru dari butir 1.
@@ -2974,8 +2955,8 @@ export default function CbtSesiUjianGuruSection({ session, onNavigate }) {
       {/* MODAL BLOKIR SISWA DARI PENILAIAN                                        */}
       {/* ========================================================================= */}
       {blockTarget && createPortal(
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs animate-fade-in">
-          <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-200 space-y-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 animate-fade-in">
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 border border-slate-200 space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <div className="flex items-center gap-2.5">
                 <div className="w-8 h-8 rounded-xl bg-rose-100 text-rose-600 flex items-center justify-center">
@@ -3049,8 +3030,8 @@ export default function CbtSesiUjianGuruSection({ session, onNavigate }) {
       {/* MODAL 5: LIHAT INFORMASI LENGKAP PENILAIAN / UJIAN                       */}
       {/* ========================================================================= */}
       {showExamInfoModal && selectedSesi && createPortal(
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-fade-in">
-          <div className="bg-white rounded-3xl max-w-2xl w-full p-6 shadow-2xl border border-slate-200 space-y-5 max-h-[90vh] flex flex-col">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/75 animate-fade-in">
+          <div className="bg-white rounded-2xl max-w-2xl w-full p-6 border border-slate-200 space-y-5 max-h-[90vh] flex flex-col">
             
             {/* Modal Header */}
             <div className="flex items-start justify-between pb-3 border-b border-slate-100 shrink-0">
@@ -3176,18 +3157,18 @@ export default function CbtSesiUjianGuruSection({ session, onNavigate }) {
               </div>
 
               {/* Card Akses Langsung Siswa: Tanpa Perlu Token */}
-              <div className="bg-emerald-50/60 border border-emerald-200/80 rounded-2xl p-4 space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="text-[10px] font-extrabold text-emerald-800 uppercase tracking-wider block flex items-center gap-1.5">
-                    <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+              <div className="bg-slate-50 border border-slate-200 border-l-4 border-l-[#7AE582] rounded-xl p-4 space-y-2">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <span className="text-[10px] font-extrabold text-slate-900 uppercase tracking-wider flex items-center gap-1.5">
+                    <span className="w-2 h-2 rounded-full bg-emerald-600"></span>
                     AKSES LANGSUNG PENILAIAN (TANPA TOKEN)
                   </span>
-                  <span className="text-[10px] text-emerald-700 font-bold bg-white px-2 py-0.5 rounded-md border border-emerald-200">
+                  <span className="text-[10px] text-slate-900 font-extrabold bg-[#7AE582] px-2 py-0.5 rounded-md">
                     Siswa Langsung Masuk
                   </span>
                 </div>
                 <p className="text-xs text-slate-600 leading-relaxed">
-                  Siswa yang terdaftar di kelas <strong className="text-indigo-800 font-bold">{selectedSesi.kelas_ids?.join(', ') || selectedSesi.target_rombel || '-'}</strong> dapat langsung mengklik tombol <strong>"Mulai Mengerjakan Soal"</strong> di portal siswa tanpa perlu repot mengetik token.
+                  Siswa yang terdaftar di kelas <strong className="text-slate-900 font-bold">{selectedSesi.kelas_ids?.join(', ') || selectedSesi.target_rombel || '-'}</strong> dapat langsung mengklik tombol <strong>&ldquo;Mulai Mengerjakan Soal&rdquo;</strong> di portal siswa tanpa perlu mengetik token.
                 </p>
               </div>
 
@@ -3231,10 +3212,10 @@ export default function CbtSesiUjianGuruSection({ session, onNavigate }) {
                     </span>
                   </div>
 
-                  <div className="flex items-center justify-between p-2.5 bg-white rounded-xl border border-slate-200/60">
+                  <div className="flex items-center justify-between p-2.5 bg-white rounded-xl border border-slate-200">
                     <span className="text-slate-600">Rilis Nilai Siswa:</span>
-                    <span className="font-bold text-slate-800 capitalize">
-                      {selectedSesi.tampilkan_nilai === 'langsung' ? 'Langsung' : 'Manual Guru'}
+                    <span className="font-bold text-slate-900 capitalize">
+                      {selectedSesi.tampilkan_nilai === 'instan' || selectedSesi.tampilkan_nilai === 'langsung' ? 'Langsung (Instan)' : 'Manual Guru'}
                     </span>
                   </div>
 
@@ -3262,8 +3243,8 @@ export default function CbtSesiUjianGuruSection({ session, onNavigate }) {
               )}
 
               {/* Card 5: Aksi Kelola Penilaian */}
-              <div className="bg-indigo-50/50 border border-indigo-100 rounded-2xl p-4 space-y-3">
-                <span className="text-[10px] font-extrabold text-indigo-700 uppercase tracking-wider block">
+              <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3">
+                <span className="text-[10px] font-extrabold text-slate-700 uppercase tracking-wider block">
                   AKSI KELOLA PENILAIAN
                 </span>
                 <div className="flex flex-wrap gap-2">

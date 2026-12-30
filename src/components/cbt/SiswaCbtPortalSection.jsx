@@ -6,62 +6,62 @@ import { getOrCreateDeviceId, detectDeviceInfo } from '../../utils/cbt/cbtDevice
 import { getServerNow } from '../../utils/dateUtils'
 import { useThemeMode } from '../ThemeModeToggle'
 
-// Subject styling matcher khas aplikasi eBudimulia
+// Subject styling matcher khas aplikasi eBudimulia (Flat Solid Pekat)
 function getSubjectTheme(mapelName = '') {
   const name = String(mapelName || '').toLowerCase()
   if (name.includes('matematika') || name.includes('mat') || name.includes('tik') || name.includes('informatika')) {
     return {
-      badge: 'bg-blue-50 text-blue-700 border-blue-200',
-      cardBorder: 'border-blue-100 hover:border-blue-300',
-      pill: 'bg-blue-600 text-white'
+      badge: 'bg-[#0F3460] text-white border-[#0F3460]',
+      cardBorder: 'border-slate-200 hover:border-slate-400',
+      pill: 'bg-[#0F3460] text-white'
     }
   }
   if (name.includes('ipa') || name.includes('biologi') || name.includes('fisika')) {
     return {
-      badge: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-      cardBorder: 'border-emerald-100 hover:border-emerald-300',
+      badge: 'bg-emerald-600 text-white border-emerald-600',
+      cardBorder: 'border-slate-200 hover:border-slate-400',
       pill: 'bg-emerald-600 text-white'
     }
   }
   if (name.includes('ips') || name.includes('sejarah') || name.includes('geografi') || name.includes('ekonomi')) {
     return {
-      badge: 'bg-amber-50 text-amber-800 border-amber-200',
-      cardBorder: 'border-amber-100 hover:border-amber-300',
-      pill: 'bg-amber-600 text-white'
+      badge: 'bg-amber-500 text-slate-950 border-amber-500',
+      cardBorder: 'border-slate-200 hover:border-slate-400',
+      pill: 'bg-amber-500 text-slate-950'
     }
   }
   if (name.includes('indonesia') || name.includes('inggris') || name.includes('bahasa') || name.includes('b.ing') || name.includes('b.ind')) {
     return {
-      badge: 'bg-violet-50 text-violet-700 border-violet-200',
-      cardBorder: 'border-violet-100 hover:border-violet-300',
-      pill: 'bg-violet-600 text-white'
+      badge: 'bg-violet-700 text-white border-violet-700',
+      cardBorder: 'border-slate-200 hover:border-slate-400',
+      pill: 'bg-violet-700 text-white'
     }
   }
   if (name.includes('agama') || name.includes('katolik') || name.includes('kristen') || name.includes('budi pekerti')) {
     return {
-      badge: 'bg-rose-50 text-rose-700 border-rose-200',
-      cardBorder: 'border-rose-100 hover:border-rose-300',
+      badge: 'bg-rose-600 text-white border-rose-600',
+      cardBorder: 'border-slate-200 hover:border-slate-400',
       pill: 'bg-rose-600 text-white'
     }
   }
   if (name.includes('pjok') || name.includes('olahraga') || name.includes('penjas')) {
     return {
-      badge: 'bg-lime-50 text-lime-800 border-lime-200',
-      cardBorder: 'border-lime-100 hover:border-lime-300',
+      badge: 'bg-lime-600 text-white border-lime-600',
+      cardBorder: 'border-slate-200 hover:border-slate-400',
       pill: 'bg-lime-600 text-white'
     }
   }
   if (name.includes('seni') || name.includes('musik') || name.includes('prakarya')) {
     return {
-      badge: 'bg-fuchsia-50 text-fuchsia-700 border-fuchsia-200',
-      cardBorder: 'border-fuchsia-100 hover:border-fuchsia-300',
-      pill: 'bg-fuchsia-600 text-white'
+      badge: 'bg-fuchsia-700 text-white border-fuchsia-700',
+      cardBorder: 'border-slate-200 hover:border-slate-400',
+      pill: 'bg-fuchsia-700 text-white'
     }
   }
   return {
-    badge: 'bg-indigo-50 text-indigo-700 border-indigo-200',
-    cardBorder: 'border-slate-200 hover:border-indigo-300',
-    pill: 'bg-indigo-600 text-white'
+    badge: 'bg-[#1A1A2E] text-white border-[#1A1A2E]',
+    cardBorder: 'border-slate-200 hover:border-slate-400',
+    pill: 'bg-[#1A1A2E] text-white'
   }
 }
 

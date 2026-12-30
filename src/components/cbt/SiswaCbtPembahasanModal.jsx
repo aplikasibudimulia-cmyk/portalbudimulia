@@ -297,8 +297,8 @@ export default function SiswaCbtPembahasanModal({
                     {/* Status Badge & Poin */}
                     <div className="flex items-center gap-2">
                       {currentItem.is_correct === true && (
-                        <div className="flex items-center gap-1.5 px-3 py-1 bg-emerald-50 border border-emerald-300 text-emerald-800 rounded-xl text-xs font-extrabold shadow-2xs">
-                          <svg className="w-4 h-4 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <div className="flex items-center gap-1.5 px-3 py-1 bg-[#7AE582] text-slate-900 rounded-lg text-xs font-extrabold">
+                          <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="3" d="M5 13l4 4L19 7" />
                           </svg>
                           <span>Benar (+{currentItem.skor ?? currentItem.bobot} Poin)</span>
@@ -306,8 +306,8 @@ export default function SiswaCbtPembahasanModal({
                       )}
 
                       {currentItem.is_correct === false && (
-                        <div className="flex items-center gap-1.5 px-3 py-1 bg-rose-50 border border-rose-300 text-rose-800 rounded-xl text-xs font-extrabold shadow-2xs">
-                          <svg className="w-4 h-4 text-rose-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <div className="flex items-center gap-1.5 px-3 py-1 bg-rose-600 text-white rounded-lg text-xs font-extrabold">
+                          <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="3" d="M6 18L18 6M6 6l12 12" />
                           </svg>
                           <span>Salah (0 / {currentItem.bobot || 1} Poin)</span>
@@ -315,7 +315,7 @@ export default function SiswaCbtPembahasanModal({
                       )}
 
                       {currentItem.is_correct === null && (
-                        <div className="flex items-center gap-1.5 px-3 py-1 bg-amber-50 border border-amber-300 text-amber-800 rounded-xl text-xs font-extrabold shadow-2xs">
+                        <div className="flex items-center gap-1.5 px-3 py-1 bg-amber-500 text-slate-950 rounded-lg text-xs font-extrabold">
                           <span>Belum Dinilai ({currentItem.skor || 0} / {currentItem.bobot || 1} Poin)</span>
                         </div>
                       )}
@@ -418,22 +418,22 @@ export default function SiswaCbtPembahasanModal({
                     </div>
                   )}
 
-                  {/* KOTAK PEMBAHASAN / SOLUSI DARI GURU (Prominent & Elegan) */}
-                  <div className="bg-gradient-to-br from-indigo-50/80 via-blue-50/50 to-indigo-50/30 border border-indigo-200 rounded-2xl p-5 md:p-6 shadow-xs space-y-2.5">
-                    <div className="flex items-center gap-2 text-indigo-800 font-bold text-xs md:text-sm">
-                      <span className="w-6 h-6 rounded-lg bg-indigo-600 text-white flex items-center justify-center text-xs shrink-0">
+                  {/* KOTAK PEMBAHASAN / SOLUSI DARI GURU (Flat Solid eBudiMulia) */}
+                  <div className="bg-slate-50 border border-slate-200 border-l-4 border-l-[#0F3460] rounded-2xl p-5 md:p-6 space-y-2.5">
+                    <div className="flex items-center gap-2 text-slate-900 font-extrabold text-xs md:text-sm">
+                      <span className="w-6 h-6 rounded-lg bg-[#0F3460] text-white flex items-center justify-center text-xs shrink-0">
                         💡
                       </span>
-                      <span>Pembahasan & Penjelasan Guru:</span>
+                      <span>Pembahasan &amp; Penjelasan Guru:</span>
                     </div>
 
                     {currentItem.pembahasan && currentItem.pembahasan.trim() !== '' ? (
                       <div 
-                        className="text-xs md:text-sm text-slate-800 leading-relaxed font-normal bg-white/90 p-4 rounded-xl border border-indigo-100/80"
+                        className="text-xs md:text-sm text-slate-800 leading-relaxed font-normal bg-white p-4 rounded-xl border border-slate-200"
                         dangerouslySetInnerHTML={{ __html: renderFormattedMath(currentItem.pembahasan) }}
                       />
                     ) : (
-                      <div className="text-xs text-slate-500 italic bg-white/60 p-3 rounded-xl border border-slate-200/60">
+                      <div className="text-xs text-slate-500 italic bg-white p-3 rounded-xl border border-slate-200">
                         Belum ada catatan pembahasan khusus yang dimasukkan oleh guru untuk butir soal ini.
                       </div>
                     )}
@@ -490,7 +490,7 @@ export default function SiswaCbtPembahasanModal({
 
         {/* MOBILE BOTTOM SHEET MODAL (PALET SEMUA NOMOR UNTUK HP) */}
         {showMobileGridModal && (
-          <div className="fixed inset-0 z-[210] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-950/60 backdrop-blur-xs md:hidden animate-fade-in">
+          <div className="fixed inset-0 z-[210] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-950/75 md:hidden animate-fade-in">
             <div className="bg-white rounded-t-3xl sm:rounded-3xl w-full max-w-md max-h-[80vh] flex flex-col shadow-2xl overflow-hidden animate-slide-up">
               <div className="p-4 border-b border-slate-100 flex items-center justify-between">
                 <div>

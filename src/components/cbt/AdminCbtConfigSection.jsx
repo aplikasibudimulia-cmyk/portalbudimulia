@@ -508,31 +508,29 @@ export default function AdminCbtConfigSection() {
   })
 
   return (
-    <div className="space-y-6">
-      {/* Header Info Card */}
-      <div className="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
+    <div className="space-y-5 animate-fade-in">
+      {/* Header Flat eBudiMulia */}
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-indigo-50 border border-indigo-100 flex items-center justify-center text-indigo-600 shrink-0">
-              <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
-              </svg>
-            </div>
-            <div>
-              <h2 className="text-xl font-bold text-slate-800">
-                Pengaturan Akses CBT &amp; Pengujian
-              </h2>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Kelola hak akses pengujian whitelist, saklar rilis publik, dan mitigasi darurat sekolah.
-              </p>
-            </div>
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">
+              Pengaturan Akses CBT &amp; Pengujian
+            </h2>
+            <span className={`px-2.5 py-0.5 rounded-lg text-[10px] font-extrabold uppercase tracking-wider ${
+              isCbtActive ? 'bg-[#7AE582] text-slate-900' : 'bg-amber-500 text-slate-950'
+            }`}>
+              {isCbtActive ? 'Rilis Publik' : 'Whitelist Only'}
+            </span>
           </div>
+          <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
+            Kelola hak akses pengujian whitelist, saklar rilis publik, dan mitigasi darurat sekolah.
+          </p>
         </div>
 
         {/* Master Release Switch */}
-        <div className="flex items-center gap-3.5 bg-slate-50 p-3 rounded-xl border border-slate-200">
-          <div className="text-right">
-            <div className="text-xs font-bold text-slate-800">
+        <div className="flex items-center gap-3.5 bg-white px-4 py-3 rounded-2xl border border-slate-200 self-start md:self-auto">
+          <div className="text-left md:text-right">
+            <div className="text-xs font-extrabold text-slate-900">
               {isCbtActive ? 'Rilis Publik (Terbuka)' : 'Uji Coba (Whitelist Only)'}
             </div>
             <div className="text-[11px] text-slate-500">
@@ -542,13 +540,12 @@ export default function AdminCbtConfigSection() {
           <button
             onClick={handleToggleMasterRelease}
             disabled={saving || loading}
-            className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
-              isCbtActive ? 'bg-emerald-500' : 'bg-slate-300'
-            }`}
+            style={{ backgroundColor: isCbtActive ? '#7AE582' : '#CBD5E1' }}
+            className="relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full transition-colors duration-200 focus:outline-none disabled:opacity-50"
           >
             <span
-              className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-xs transition duration-200 ease-in-out ${
-                isCbtActive ? 'translate-x-5' : 'translate-x-0'
+              className={`pointer-events-none inline-block h-4 w-4 mt-1 transform rounded-full bg-[#1A1A2E] transition duration-200 ${
+                isCbtActive ? 'translate-x-[22px]' : 'translate-x-[4px]'
               }`}
             />
           </button>
@@ -556,29 +553,29 @@ export default function AdminCbtConfigSection() {
       </div>
 
       {message && (
-        <div className={`p-4 rounded-xl text-xs font-semibold border flex items-center justify-between ${
-          message.type === 'success' 
-            ? 'bg-emerald-50 text-emerald-800 border-emerald-200' 
-            : 'bg-rose-50 text-rose-800 border-rose-200'
+        <div className={`bg-white border border-slate-200 border-l-4 px-4 py-3 rounded-xl text-xs font-bold flex items-center justify-between ${
+          message.type === 'success'
+            ? 'border-l-[#7AE582] text-slate-900'
+            : 'border-l-[#E94560] text-rose-700'
         }`}>
           <span>{message.text}</span>
-          <button onClick={() => setMessage(null)} className="text-xs underline opacity-80 hover:opacity-100">Tutup</button>
+          <button onClick={() => setMessage(null)} className="text-xs font-extrabold underline cursor-pointer">Tutup</button>
         </div>
       )}
 
       {/* Grid: Global Freeze Emergency & Whitelist Manager */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
         
         {/* Panel Kiri: Darurat & Status Jaringan */}
-        <div className="space-y-6">
-          <div className="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-xs space-y-4">
+        <div className="space-y-5">
+          <div className="bg-white rounded-2xl p-5 border border-slate-200 space-y-4">
             <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-lg bg-rose-50 border border-rose-200 flex items-center justify-center text-rose-600 shrink-0">
+              <div className="w-8 h-8 rounded-lg bg-rose-600 flex items-center justify-center text-white shrink-0">
                 <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5">
                   <path strokeLinecap="round" strokeLinejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
                 </svg>
               </div>
-              <h3 className="text-sm font-bold text-slate-800">
+              <h3 className="text-sm font-extrabold text-slate-900">
                 Tombol Darurat (Global Freeze)
               </h3>
             </div>
@@ -587,17 +584,17 @@ export default function AdminCbtConfigSection() {
             </p>
 
             {frozenCount > 0 ? (
-              <div className="bg-amber-50 border border-amber-200 p-3 rounded-xl">
-                <div className="text-xs font-bold text-amber-800">
+              <div className="bg-slate-50 border border-slate-200 border-l-4 border-l-amber-500 p-3.5 rounded-xl">
+                <div className="text-xs font-extrabold text-slate-900">
                   Status: {frozenCount} Sesi Sedang Dibekukan
                 </div>
-                <p className="text-[11px] text-amber-700 mt-0.5">
+                <p className="text-[11px] text-slate-600 mt-0.5">
                   Timer pengerjaan siswa berhenti. Klik lanjutkan setelah jaringan stabil.
                 </p>
                 <button
                   onClick={handleGlobalUnfreeze}
                   disabled={saving}
-                  className="mt-3 w-full py-2.5 bg-emerald-600 hover:bg-emerald-700 active:scale-98 text-white rounded-xl text-xs font-bold shadow-xs transition-all flex items-center justify-center gap-2"
+                  className="mt-3 w-full py-2.5 bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] text-white rounded-xl text-xs font-extrabold transition-colors flex items-center justify-center gap-2 cursor-pointer"
                 >
                   <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5">
                     <path strokeLinecap="round" strokeLinejoin="round" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z" />
@@ -610,7 +607,7 @@ export default function AdminCbtConfigSection() {
               <button
                 onClick={handleGlobalFreeze}
                 disabled={saving}
-                className="w-full py-2.5 bg-rose-600 hover:bg-rose-700 active:scale-98 text-white rounded-xl text-xs font-bold shadow-xs transition-all flex items-center justify-center gap-2"
+                className="w-full py-2.5 bg-rose-600 hover:bg-rose-700 active:scale-[0.98] text-white rounded-xl text-xs font-extrabold transition-colors flex items-center justify-center gap-2 cursor-pointer"
               >
                 <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5">
                   <path strokeLinecap="round" strokeLinejoin="round" d="M10 9v6m4-6v6m7-3a9 9 0 11-18 0 9 9 0 0118 0z" />
@@ -620,32 +617,32 @@ export default function AdminCbtConfigSection() {
             )}
           </div>
 
-          <div className="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-xs space-y-3">
-            <div className="flex items-center gap-2 text-indigo-600">
+          <div className="bg-white rounded-2xl p-5 border border-slate-200 space-y-3">
+            <div className="flex items-center gap-2 text-slate-900">
               <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
                 <path strokeLinecap="round" strokeLinejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
               </svg>
-              <h4 className="text-xs font-bold text-slate-800 uppercase tracking-wider">
+              <h4 className="text-xs font-extrabold text-slate-900 uppercase tracking-wider">
                 Petunjuk Mode Akses
               </h4>
             </div>
             <div className="text-xs text-slate-500 space-y-2 leading-relaxed">
               <p>
-                <strong className="text-slate-700">Mode Whitelist Only:</strong> Digunakan saat Anda atau guru sedang menyiapkan bank soal, menyetel jadwal simulasi, atau gladi bersih bersama 1 kelas percontohan.
+                <strong className="text-slate-800">Mode Whitelist Only:</strong> Digunakan saat Anda atau guru sedang menyiapkan bank soal, menyetel jadwal simulasi, atau gladi bersih bersama 1 kelas percontohan.
               </p>
               <p>
-                <strong className="text-slate-700">Mode Rilis Publik:</strong> Diaktifkan ketika seluruh guru dan siswa resmi menggunakan aplikasi untuk Ulangan Harian, Asesmen Sumatif, STS, atau SAS.
+                <strong className="text-slate-800">Mode Rilis Publik:</strong> Diaktifkan ketika seluruh guru dan siswa resmi menggunakan aplikasi untuk Ulangan Harian, Asesmen Sumatif, STS, atau SAS.
               </p>
             </div>
           </div>
         </div>
 
         {/* Panel Kanan: Tabel Whitelist User */}
-        <div className="lg:col-span-2 bg-white rounded-2xl p-6 border border-slate-200/80 shadow-xs flex flex-col justify-between">
+        <div className="lg:col-span-2 bg-white rounded-2xl p-5 border border-slate-200 flex flex-col justify-between">
           <div className="space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100">
               <div>
-                <h3 className="text-sm font-bold text-slate-800">
+                <h3 className="text-sm font-extrabold text-slate-900">
                   Daftar Penguji CBT Terpilih (Whitelist)
                 </h3>
                 <p className="text-xs text-slate-500 mt-0.5">
@@ -657,7 +654,7 @@ export default function AdminCbtConfigSection() {
                   <button
                     onClick={handleDeleteSelected}
                     disabled={saving}
-                    className="py-2 px-3.5 bg-rose-600 hover:bg-rose-700 active:scale-98 text-white rounded-xl text-xs font-bold transition-all shadow-xs flex items-center gap-1.5 disabled:opacity-50"
+                    className="py-2 px-3.5 bg-rose-600 hover:bg-rose-700 active:scale-98 text-white rounded-xl text-xs font-extrabold transition-colors flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
                   >
                     <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
                       <path strokeLinecap="round" strokeLinejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
@@ -670,10 +667,10 @@ export default function AdminCbtConfigSection() {
                   <button
                     onClick={handleDeleteAllWhitelist}
                     disabled={saving}
-                    className="py-2 px-3.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 active:scale-98 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 disabled:opacity-50"
+                    className="py-2 px-3.5 bg-slate-100 hover:bg-rose-600 text-rose-700 hover:text-white border border-slate-200 active:scale-98 rounded-xl text-xs font-extrabold transition-colors flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
                     title="Kosongkan seluruh daftar akun penguji"
                   >
-                    <svg className="w-3.5 h-3.5 text-rose-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+                    <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
                       <path strokeLinecap="round" strokeLinejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
                     </svg>
                     <span>Hapus Semua</span>
@@ -688,7 +685,7 @@ export default function AdminCbtConfigSection() {
                     setInputKeterangan('')
                     setShowAddModal(true)
                   }}
-                  className="py-2 px-3.5 bg-indigo-600 hover:bg-indigo-700 active:scale-98 text-white rounded-xl text-xs font-bold transition-all shadow-xs flex items-center gap-1.5"
+                  className="py-2 px-3.5 bg-[#1A1A2E] hover:bg-[#0F3460] active:scale-98 text-white rounded-xl text-xs font-extrabold transition-colors flex items-center gap-1.5 cursor-pointer"
                 >
                   <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="3">
                     <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
@@ -700,22 +697,22 @@ export default function AdminCbtConfigSection() {
 
             {/* Filter & Search Bar */}
             <div className="flex flex-col sm:flex-row items-center justify-between gap-3">
-              <div className="flex items-center gap-1.5 p-1 bg-slate-100 rounded-xl w-full sm:w-auto">
+              <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-xl w-full sm:w-auto">
                 <button
                   onClick={() => setFilterRole('all')}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${filterRole === 'all' ? 'bg-white text-indigo-700 shadow-2xs' : 'text-slate-500 hover:text-slate-800'}`}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${filterRole === 'all' ? 'bg-[#1A1A2E] text-white' : 'text-slate-600 hover:text-slate-900'}`}
                 >
                   Semua ({whitelistUsers.length})
                 </button>
                 <button
                   onClick={() => setFilterRole('siswa')}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${filterRole === 'siswa' ? 'bg-white text-indigo-700 shadow-2xs' : 'text-slate-500 hover:text-slate-800'}`}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${filterRole === 'siswa' ? 'bg-[#1A1A2E] text-white' : 'text-slate-600 hover:text-slate-900'}`}
                 >
                   Siswa ({whitelistUsers.filter(u => u.role === 'siswa').length})
                 </button>
                 <button
                   onClick={() => setFilterRole('guru')}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${filterRole === 'guru' ? 'bg-white text-indigo-700 shadow-2xs' : 'text-slate-500 hover:text-slate-800'}`}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${filterRole === 'guru' ? 'bg-[#1A1A2E] text-white' : 'text-slate-600 hover:text-slate-900'}`}
                 >
                   Guru ({whitelistUsers.filter(u => u.role === 'guru').length})
                 </button>
@@ -727,7 +724,7 @@ export default function AdminCbtConfigSection() {
                   placeholder="Cari NISN atau nama penguji..."
                   value={searchKeyword}
                   onChange={(e) => setSearchKeyword(e.target.value)}
-                  className="w-full text-xs px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  className="w-full text-xs px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-slate-900"
                 />
               </div>
             </div>
@@ -782,10 +779,10 @@ export default function AdminCbtConfigSection() {
                             />
                           </td>
                           <td className="py-3 px-3">
-                            <span className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase ${
+                            <span className={`px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase ${
                               u.role === 'guru' 
-                                ? 'bg-indigo-50 text-indigo-700 border border-indigo-200' 
-                                : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                ? 'bg-[#0F3460] text-white' 
+                                : 'bg-[#7AE582] text-slate-900'
                             }`}>
                               {u.role}
                             </span>
@@ -817,8 +814,8 @@ export default function AdminCbtConfigSection() {
 
       {/* Modal Tambah Penguji dengan Pencarian Autocomplete Nama */}
       {showAddModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs animate-fade-in">
-          <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-xl border border-slate-200 space-y-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 animate-fade-in">
+          <div className="bg-white rounded-2xl max-w-lg w-full p-6 border border-slate-200 space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <h3 className="text-base font-bold text-slate-800">
                 Tambah Akun Penguji CBT

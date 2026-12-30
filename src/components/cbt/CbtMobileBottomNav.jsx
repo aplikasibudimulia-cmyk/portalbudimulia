@@ -116,13 +116,13 @@ export default function CbtMobileBottomNav({
   return (
     <>
       {/* KONDISI 2: Mode Dock Bawah Horizontal Swipeable (Tampilan Utama di HP) */}
-      <div className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200/90 px-3 pt-2 pb-[calc(env(safe-area-inset-bottom,0px)+0.5rem)] shadow-xl flex flex-col gap-1.5 animate-slide-up">
+      <div className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white border-t border-slate-200 px-3 pt-2 pb-[calc(env(safe-area-inset-bottom,0px)+0.5rem)] flex flex-col gap-1.5 animate-slide-up">
         {/* Bar Atas Dock: Info Nomor Aktif, Status Terjawab, Tombol Grid & Tutup */}
         <div className="flex items-center justify-between gap-2">
           {/* Info Nomor Aktif */}
           <div className="flex items-center gap-1.5 text-xs font-bold text-slate-800">
             <span className="text-slate-400 font-normal text-[11px]">Soal:</span>
-            <span className="px-2 py-0.5 rounded-lg bg-indigo-50 border border-indigo-200 text-indigo-700 font-black font-mono text-xs">
+            <span className="px-2 py-0.5 rounded-lg bg-[#1A1A2E] text-white font-black font-mono text-xs">
               {currentIndex + 1} / {questions.length}
             </span>
             <span className="text-[10px] text-slate-400 font-medium hidden sm:inline">
@@ -132,20 +132,17 @@ export default function CbtMobileBottomNav({
 
           {/* Indikator Status Warna Ringkas */}
           <div className="flex items-center gap-1.5 text-[11px] font-bold">
-            <span className="flex items-center gap-1 text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-md" title="Sudah Terjawab">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+            <span className="flex items-center gap-1 text-white bg-emerald-600 px-2 py-0.5 rounded-md" title="Sudah Terjawab">
               {answeredCount}
             </span>
 
             {raguCount > 0 && (
-              <span className="flex items-center gap-1 text-amber-800 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-md" title="Ragu-Ragu">
-                <span className="w-1.5 h-1.5 rounded-full bg-amber-400" />
+              <span className="flex items-center gap-1 text-white bg-amber-500 px-2 py-0.5 rounded-md" title="Ragu-Ragu">
                 {raguCount}
               </span>
             )}
 
-            <span className="flex items-center gap-1 text-slate-500 bg-slate-100 border border-slate-200 px-2 py-0.5 rounded-md" title="Belum Terjawab">
-              <span className="w-1.5 h-1.5 rounded-full bg-slate-300" />
+            <span className="flex items-center gap-1 text-slate-600 bg-slate-100 border border-slate-200 px-2 py-0.5 rounded-md" title="Belum Terjawab">
               {unansweredCount}
             </span>
           </div>
@@ -204,24 +201,22 @@ export default function CbtMobileBottomNav({
 
             if (isCurrent) {
               if (item.isRagu) {
-                statusStyle = 'bg-gradient-to-tr from-amber-400 via-amber-400 to-yellow-300 text-slate-950 font-black border-2 border-amber-200 ring-4 ring-amber-300/60 shadow-amber-400/40'
+                statusStyle = 'bg-amber-500 text-white font-black border-2 border-[#1A1A2E]'
                 dotColor = 'bg-amber-500'
               } else if (item.hasAns) {
-                statusStyle = 'bg-gradient-to-tr from-emerald-600 via-emerald-600 to-teal-500 text-white font-black border-2 border-emerald-300 ring-4 ring-emerald-400/60 shadow-emerald-500/40'
-                dotColor = 'bg-emerald-500'
+                statusStyle = 'bg-emerald-600 text-white font-black border-2 border-[#1A1A2E]'
+                dotColor = 'bg-emerald-600'
               } else {
-                // Sedang dikerjakan & belum dijawab -> Biru/Indigo mencolok, BUKAN abu-abu lagi!
-                statusStyle = 'bg-gradient-to-tr from-indigo-600 via-indigo-600 to-blue-500 text-white font-black border-2 border-indigo-300 ring-4 ring-indigo-400/60 shadow-indigo-500/40'
-                dotColor = 'bg-indigo-600'
+                statusStyle = 'bg-[#1A1A2E] text-white font-black border-2 border-[#1A1A2E]'
+                dotColor = 'bg-[#1A1A2E]'
               }
             } else {
               if (item.isRagu) {
-                statusStyle = 'bg-amber-400 text-slate-950 font-bold border-amber-500 shadow-2xs hover:bg-amber-300'
+                statusStyle = 'bg-amber-500 text-white font-bold border-amber-500 hover:bg-amber-600'
               } else if (item.hasAns) {
-                statusStyle = 'bg-emerald-500 text-white font-bold border-emerald-600 shadow-2xs hover:bg-emerald-600'
+                statusStyle = 'bg-emerald-600 text-white font-bold border-emerald-600 hover:bg-emerald-700'
               } else {
-                // Belum dijawab & bukan nomor aktif
-                statusStyle = 'bg-slate-50 text-slate-700 font-semibold border border-slate-200/90 hover:bg-white hover:border-indigo-300 hover:text-indigo-700'
+                statusStyle = 'bg-slate-50 text-slate-700 font-semibold border border-slate-200 hover:bg-white hover:border-[#1A1A2E] hover:text-slate-900'
               }
             }
 
@@ -255,7 +250,7 @@ export default function CbtMobileBottomNav({
         <div className="lg:hidden fixed inset-0 z-50 flex flex-col justify-end animate-fade-in">
           {/* Backdrop Gelap */}
           <div
-            className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs transition-opacity"
+            className="fixed inset-0 bg-slate-950/70 transition-opacity"
             onClick={() => setIsExpanded(false)}
           />
 
@@ -301,9 +296,9 @@ export default function CbtMobileBottomNav({
                 <button
                   type="button"
                   onClick={() => setFilterMode('all')}
-                  className={`px-3 py-1 rounded-lg text-xs font-bold transition-all shrink-0 ${
+                  className={`px-3 py-1 rounded-lg text-xs font-bold transition-colors shrink-0 ${
                     filterMode === 'all'
-                      ? 'bg-indigo-600 text-white shadow-xs'
+                      ? 'bg-[#1A1A2E] text-white'
                       : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                   }`}
                 >
@@ -313,9 +308,9 @@ export default function CbtMobileBottomNav({
                 <button
                   type="button"
                   onClick={() => setFilterMode('belum')}
-                  className={`px-3 py-1 rounded-lg text-xs font-bold transition-all shrink-0 ${
+                  className={`px-3 py-1 rounded-lg text-xs font-bold transition-colors shrink-0 ${
                     filterMode === 'belum'
-                      ? 'bg-slate-800 text-white shadow-xs'
+                      ? 'bg-slate-800 text-white'
                       : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                   }`}
                 >
@@ -326,10 +321,10 @@ export default function CbtMobileBottomNav({
                   <button
                     type="button"
                     onClick={() => setFilterMode('ragu')}
-                    className={`px-3 py-1 rounded-lg text-xs font-bold transition-all shrink-0 ${
+                    className={`px-3 py-1 rounded-lg text-xs font-bold transition-colors shrink-0 ${
                       filterMode === 'ragu'
-                        ? 'bg-amber-400 text-slate-900 shadow-xs'
-                        : 'bg-amber-50 text-amber-800 hover:bg-amber-100 border border-amber-200'
+                        ? 'bg-amber-500 text-white'
+                        : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
                     }`}
                   >
                     Ragu ({raguCount})
@@ -339,10 +334,10 @@ export default function CbtMobileBottomNav({
                 <button
                   type="button"
                   onClick={() => setFilterMode('sudah')}
-                  className={`px-3 py-1 rounded-lg text-xs font-bold transition-all shrink-0 ${
+                  className={`px-3 py-1 rounded-lg text-xs font-bold transition-colors shrink-0 ${
                     filterMode === 'sudah'
-                      ? 'bg-emerald-600 text-white shadow-xs'
-                      : 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200'
+                      ? 'bg-emerald-600 text-white'
+                      : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
                   }`}
                 >
                   Terjawab ({answeredCount})
@@ -359,19 +354,19 @@ export default function CbtMobileBottomNav({
 
                   if (isCurrent) {
                     if (item.isRagu) {
-                      statusStyle = 'bg-gradient-to-tr from-amber-400 via-amber-400 to-yellow-300 text-slate-950 font-black border-2 border-amber-200 ring-4 ring-amber-300/60 shadow-lg shadow-amber-400/40 scale-110 z-20'
+                      statusStyle = 'bg-amber-500 text-white font-black border-2 border-[#1A1A2E] z-20'
                     } else if (item.hasAns) {
-                      statusStyle = 'bg-gradient-to-tr from-emerald-600 via-emerald-600 to-teal-500 text-white font-black border-2 border-emerald-300 ring-4 ring-emerald-400/60 shadow-lg shadow-emerald-500/40 scale-110 z-20'
+                      statusStyle = 'bg-emerald-600 text-white font-black border-2 border-[#1A1A2E] z-20'
                     } else {
-                      statusStyle = 'bg-gradient-to-tr from-indigo-600 via-indigo-600 to-blue-500 text-white font-black border-2 border-indigo-300 ring-4 ring-indigo-400/60 shadow-lg shadow-indigo-500/40 scale-110 z-20'
+                      statusStyle = 'bg-[#1A1A2E] text-white font-black border-2 border-[#1A1A2E] z-20'
                     }
                   } else {
                     if (item.isRagu) {
-                      statusStyle = 'bg-amber-400 text-slate-950 font-bold border-amber-500 shadow-2xs hover:scale-105'
+                      statusStyle = 'bg-amber-500 text-white font-bold border-amber-500 hover:bg-amber-600'
                     } else if (item.hasAns) {
-                      statusStyle = 'bg-emerald-500 text-white font-bold border-emerald-600 shadow-2xs hover:scale-105'
+                      statusStyle = 'bg-emerald-600 text-white font-bold border-emerald-600 hover:bg-emerald-700'
                     } else {
-                      statusStyle = 'bg-slate-50 text-slate-700 font-semibold border border-slate-200 hover:bg-white hover:border-indigo-300 hover:scale-105'
+                      statusStyle = 'bg-slate-50 text-slate-700 font-semibold border border-slate-200 hover:bg-white hover:border-[#1A1A2E]'
                     }
                   }
 
@@ -383,13 +378,13 @@ export default function CbtMobileBottomNav({
                         onSelectNomor(item.idx)
                         setIsExpanded(false)
                       }}
-                      className={`h-11 rounded-xl text-xs flex flex-col items-center justify-center border transition-all duration-200 relative cursor-pointer active:scale-95 ${statusStyle}`}
+                      className={`h-11 rounded-xl text-xs flex flex-col items-center justify-center border transition-colors relative cursor-pointer active:scale-95 ${statusStyle}`}
                     >
                       <span className={`font-bold ${isCurrent ? 'text-sm font-black' : ''}`}>{item.nomor}</span>
                       {item.isRagu && <span className="text-[9px] leading-none">?</span>}
                       {!item.isRagu && item.hasAns && <span className="text-[9px] leading-none">✓</span>}
                       {isCurrent && (
-                        <span className="absolute -top-1.5 -right-1.5 px-1 py-0.2 bg-indigo-900 text-[8px] text-white font-black rounded-full uppercase tracking-tighter shadow-xs">
+                        <span className="absolute -top-1.5 -right-1.5 px-1.5 py-0.5 bg-[#1A1A2E] text-[8px] text-white font-black rounded-md uppercase tracking-tighter">
                           Aktif
                         </span>
                       )}
