@@ -1,9 +1,11 @@
 import { useState, useEffect, useCallback, useMemo } from 'react'
+import { createPortal } from 'react-dom'
 import { supabase } from '../supabaseClient'
 import { getTodayWIB } from '../utils/dateUtils'
 import { logActivity } from '../utils/logger'
 import {
   MOOD_OPTIONS,
+  MOOD_BY_ID,
   computePresensiStreak,
   computeStudentBadges,
 } from '../utils/zonaSeruUtils'
@@ -69,14 +71,20 @@ export default function AdminBudiMuliaSpaceSection({ activeTa, students = [] }) 
   const [previewLoadingNisn, setPreviewLoadingNisn] = useState(null)
   const [previewModalState, setPreviewModalState] = useState(null) // { studentData, wrappedData }
 
-  // Progres Pengguna Budi Mulia Space & Wrapped (super hemat egress: 1 baris per siswa)
+  // Progres Pengguna Budi Mulia Space & Wrapped (super hemat egress: 1 baris per siswa + data mood/ultah/privasi)
   const [progressLoading, setProgressLoading] = useState(false)
   const [progressRows, setProgressRows] = useState([])
+  const [progressMoodRows, setProgressMoodRows] = useState([])
+  const [progressWishRows, setProgressWishRows] = useState([])
+  const [progressPrefRows, setProgressPrefRows] = useState([])
   const [progressLoaded, setProgressLoaded] = useState(false)
   const [progressTableMissing, setProgressTableMissing] = useState(false)
   const [progressSearch, setProgressSearch] = useState('')
   const [progressKelasFilter, setProgressKelasFilter] = useState('ALL')
   const [progressStatusFilter, setProgressStatusFilter] = useState('ALL')
+  const [moodDateFilter, setMoodDateFilter] = useState(() => getTodayWIB())
+  const [moodTypeFilter, setMoodTypeFilter] = useState('ALL')
+  const [detailStudentNisn, setDetailStudentNisn] = useState(null)
 
   // Daftar siswa aktif pada TA berjalan (untuk basis persentase progres)
   const activeTaStudents = useMemo(() => {
@@ -408,32 +416,59 @@ export default function AdminBudiMuliaSpaceSection({ activeTa, students = [] }) 
     }
   }, [activeTab, schoolStats, fetchSchoolWrapped])
 
-  // Muat Progres Siswa Budi Mulia Space & Wrapped (1 query ringan: 1 baris per siswa aktif)
+  // Muat Progres Siswa Budi Mulia Space & Wrapped (4 query ringan paralel: progres, mood, ucapan ultah, privasi)
   const fetchUserProgress = useCallback(async () => {
     setProgressLoading(true)
     setProgressTableMissing(false)
     try {
       const taKey = String(activeTa?.id || 'default').trim() || 'default'
-      const { data, error } = await supabase
-        .from('bm_space_user_progress')
-        .select(
-          'nisn, ta_key, opened_space_at, space_open_count, opened_wrapped_at, wrapped_open_count, max_slide_reached, completed_wrapped_at, poster_download_count, last_poster_download_at, video_render_count, video_download_count, last_video_download_at, last_platform, last_active_at'
-        )
-        .in('ta_key', taKey === 'default' ? ['default'] : [taKey, 'default'])
-        .order('last_active_at', { ascending: false })
-        .limit(3000)
+      const [progRes, moodRes, wishRes, prefRes] = await Promise.all([
+        supabase
+          .from('bm_space_user_progress')
+          .select(
+            'nisn, ta_key, opened_space_at, space_open_count, opened_wrapped_at, wrapped_open_count, max_slide_reached, completed_wrapped_at, poster_download_count, last_poster_download_at, video_render_count, video_download_count, last_video_download_at, last_platform, last_active_at'
+          )
+          .in('ta_key', taKey === 'default' ? ['default'] : [taKey, 'default'])
+          .order('last_active_at', { ascending: false })
+          .limit(3000),
+        supabase
+          .from('siswa_mood_harian')
+          .select('nisn, nama_siswa, kelas, tanggal, mood, created_at, updated_at')
+          .order('tanggal', { ascending: false })
+          .order('updated_at', { ascending: false })
+          .limit(5000)
+          .then(r => r)
+          .catch(() => ({ data: [] })),
+        supabase
+          .from('siswa_ucapan_ultah')
+          .select('target_nisn, sender_nisn, sender_nama, sender_kelas, tahun, created_at')
+          .order('created_at', { ascending: false })
+          .limit(5000)
+          .then(r => r)
+          .catch(() => ({ data: [] })),
+        supabase
+          .from('siswa_zona_preferensi')
+          .select('nisn, hide_birthday, updated_at')
+          .limit(2000)
+          .then(r => r)
+          .catch(() => ({ data: [] })),
+      ])
 
-      if (error) {
-        const msg = String(error.message || '').toLowerCase()
-        if (error.code === '42P01' || msg.includes('does not exist') || msg.includes('relation')) {
+      if (progRes.error) {
+        const msg = String(progRes.error.message || '').toLowerCase()
+        if (progRes.error.code === '42P01' || msg.includes('does not exist') || msg.includes('relation')) {
           setProgressTableMissing(true)
           setProgressRows([])
         } else {
-          showToast('error', error.message || 'Gagal memuat progres siswa.')
+          showToast('error', progRes.error.message || 'Gagal memuat progres siswa.')
         }
-        return
+      } else {
+        setProgressRows(progRes.data || [])
       }
-      setProgressRows(data || [])
+
+      setProgressMoodRows(moodRes?.data || [])
+      setProgressWishRows(wishRes?.data || [])
+      setProgressPrefRows(prefRes?.data || [])
       setProgressLoaded(true)
     } finally {
       setProgressLoading(false)
@@ -446,61 +481,156 @@ export default function AdminBudiMuliaSpaceSection({ activeTa, students = [] }) 
     }
   }, [activeTab, progressLoaded, progressLoading, fetchUserProgress])
 
-  // Gabungkan daftar siswa TA aktif + data progres (agar terlihat siapa yang sudah & belum membuka)
+  // Gabungkan daftar siswa TA aktif + seluruh data aktivitas (Wrapped, Mood, Ucapan Ultah, Privasi)
   const mergedProgressData = useMemo(() => {
     const progMap = new Map()
     ;(progressRows || []).forEach(r => {
       const key = String(r.nisn || '').trim()
       if (!key) return
       const existing = progMap.get(key)
-      // Prioritaskan baris dengan ta_key sesuai activeTa.id dibanding fallback 'default'
       if (!existing || (activeTa?.id && r.ta_key === String(activeTa.id))) {
         progMap.set(key, r)
       }
     })
 
-    const combined = activeTaStudents.map(st => {
-      const nisn = String(st.nisn || '').trim()
+    const studentInfoMap = new Map()
+    dedupedStudents.forEach(s => {
+      const nisn = String(s?.nisn || '').trim()
+      if (nisn) studentInfoMap.set(nisn, { nama: s.nama_lengkap || s.nama || nisn, kelas: s.kelas || '-' })
+    })
+
+    // Agregasi Mood per siswa
+    const moodByNisn = new Map()
+    ;(progressMoodRows || []).forEach(m => {
+      const nisn = String(m.nisn || '').trim()
+      if (!nisn) return
+      if (!moodByNisn.has(nisn)) {
+        moodByNisn.set(nisn, {
+          count: 0,
+          counts: { semangat: 0, santai: 0, capek: 0, butuh_cerita: 0 },
+          history: [],
+          latestAt: null,
+        })
+      }
+      const entry = moodByNisn.get(nisn)
+      entry.count += 1
+      if (entry.counts[m.mood] !== undefined) entry.counts[m.mood] += 1
+      const ts = m.updated_at || m.created_at || null
+      entry.history.push({ tanggal: m.tanggal, mood: m.mood, ts })
+      if (ts && (!entry.latestAt || ts > entry.latestAt)) entry.latestAt = ts
+    })
+
+    // Agregasi Ucapan Ultah (dikirim & diterima) per siswa
+    const wishSentByNisn = new Map()
+    const wishRecvByNisn = new Map()
+    ;(progressWishRows || []).forEach(w => {
+      const sNisn = String(w.sender_nisn || '').trim()
+      const tNisn = String(w.target_nisn || '').trim()
+      const tInfo = studentInfoMap.get(tNisn) || { nama: tNisn, kelas: '-' }
+      const sInfo = studentInfoMap.get(sNisn) || { nama: w.sender_nama || sNisn, kelas: w.sender_kelas || '-' }
+      if (sNisn) {
+        if (!wishSentByNisn.has(sNisn)) wishSentByNisn.set(sNisn, [])
+        wishSentByNisn.get(sNisn).push({
+          targetNisn: tNisn,
+          targetNama: tInfo.nama,
+          targetKelas: tInfo.kelas,
+          tahun: w.tahun,
+          createdAt: w.created_at,
+        })
+      }
+      if (tNisn) {
+        if (!wishRecvByNisn.has(tNisn)) wishRecvByNisn.set(tNisn, [])
+        wishRecvByNisn.get(tNisn).push({
+          senderNisn: sNisn,
+          senderNama: sInfo.nama,
+          senderKelas: sInfo.kelas,
+          tahun: w.tahun,
+          createdAt: w.created_at,
+        })
+      }
+    })
+
+    // Preferensi privasi ulang tahun per siswa
+    const prefByNisn = new Map()
+    ;(progressPrefRows || []).forEach(pr => {
+      const nisn = String(pr.nisn || '').trim()
+      if (nisn) prefByNisn.set(nisn, pr)
+    })
+
+    const buildRecord = (nisn, nama, kelas) => {
       const p = progMap.get(nisn) || null
+      const mInfo = moodByNisn.get(nisn) || null
+      const sentList = wishSentByNisn.get(nisn) || []
+      const recvList = wishRecvByNisn.get(nisn) || []
+      const pref = prefByNisn.get(nisn) || null
+
+      const moodCount = mInfo?.count || 0
+      const wishesSentCount = sentList.length
+      const wishesReceivedCount = recvList.length
+      const hideBirthday = Boolean(pref?.hide_birthday)
+      const inferredSpaceOpen = moodCount > 0 || wishesSentCount > 0 || Boolean(pref)
+      const openedSpace = Boolean(p?.opened_space_at) || inferredSpaceOpen
+      const spaceOpenCount = Math.max(
+        Number(p?.space_open_count || 0),
+        inferredSpaceOpen ? Math.max(1, moodCount + wishesSentCount) : 0
+      )
+
+      // Hitung aktivitas terakhir lintas semua fitur Budi Mulia Space
+      const candidateDates = [
+        p?.last_active_at || null,
+        mInfo?.latestAt || null,
+        sentList[0]?.createdAt || null,
+        pref?.updated_at || null,
+      ].filter(Boolean)
+      candidateDates.sort((a, b) => String(b).localeCompare(String(a)))
+      const lastActiveAt = candidateDates[0] || null
+
       return {
         nisn,
-        nama: st.nama_lengkap || st.nama || nisn,
-        kelas: st.kelas || '-',
-        openedSpace: Boolean(p?.opened_space_at),
-        spaceOpenCount: Number(p?.space_open_count || 0),
+        nama,
+        kelas,
+        openedSpace,
+        spaceOpenCount,
         openedWrapped: Boolean(p?.opened_wrapped_at),
         wrappedOpenCount: Number(p?.wrapped_open_count || 0),
         maxSlide: Number(p?.max_slide_reached || 0),
         completedWrapped: Boolean(p?.completed_wrapped_at) || Number(p?.max_slide_reached || 0) >= 6,
         posterDownloads: Number(p?.poster_download_count || 0),
+        lastPosterDownloadAt: p?.last_poster_download_at || null,
         videoRenders: Number(p?.video_render_count || 0),
         videoDownloads: Number(p?.video_download_count || 0),
+        lastVideoDownloadAt: p?.last_video_download_at || null,
         platform: p?.last_platform || null,
-        lastActiveAt: p?.last_active_at || null,
+        moodCount,
+        moodCounts: mInfo?.counts || { semangat: 0, santai: 0, capek: 0, butuh_cerita: 0 },
+        moodHistory: mInfo?.history || [],
+        latestMood: mInfo?.history?.[0] || null,
+        wishesSentCount,
+        wishesSentList: sentList,
+        wishesReceivedCount,
+        wishesReceivedList: recvList,
+        hideBirthday,
+        lastActiveAt,
       }
+    }
+
+    const combined = activeTaStudents.map(st => {
+      const nisn = String(st.nisn || '').trim()
+      return buildRecord(nisn, st.nama_lengkap || st.nama || nisn, st.kelas || '-')
     })
 
-    // Sertakan siswa yang ada di progressRows tetapi belum terpetakan (mis. akun percobaan)
+    // Sertakan siswa tambahan yang terekam di progres/mood/ucapan/privasi tetapi belum masuk activeTaStudents
     const seen = new Set(combined.map(x => x.nisn))
-    progMap.forEach((p, nisn) => {
+    const extraNisns = new Set([
+      ...Array.from(progMap.keys()),
+      ...Array.from(moodByNisn.keys()),
+      ...Array.from(wishSentByNisn.keys()),
+      ...Array.from(prefByNisn.keys()),
+    ])
+    extraNisns.forEach(nisn => {
       if (seen.has(nisn)) return
-      const fallbackStudent = dedupedStudents.find(s => String(s.nisn || '').trim() === nisn)
-      combined.push({
-        nisn,
-        nama: fallbackStudent?.nama_lengkap || fallbackStudent?.nama || nisn,
-        kelas: fallbackStudent?.kelas || '-',
-        openedSpace: Boolean(p.opened_space_at),
-        spaceOpenCount: Number(p.space_open_count || 0),
-        openedWrapped: Boolean(p.opened_wrapped_at),
-        wrappedOpenCount: Number(p.wrapped_open_count || 0),
-        maxSlide: Number(p.max_slide_reached || 0),
-        completedWrapped: Boolean(p.completed_wrapped_at) || Number(p.max_slide_reached || 0) >= 6,
-        posterDownloads: Number(p.poster_download_count || 0),
-        videoRenders: Number(p.video_render_count || 0),
-        videoDownloads: Number(p.video_download_count || 0),
-        platform: p.last_platform || null,
-        lastActiveAt: p.last_active_at || null,
-      })
+      const info = studentInfoMap.get(nisn) || { nama: nisn, kelas: '-' }
+      combined.push(buildRecord(nisn, info.nama, info.kelas))
     })
 
     const total = combined.length
@@ -510,21 +640,45 @@ export default function AdminBudiMuliaSpaceSection({ activeTa, students = [] }) 
     const posterCount = combined.filter(r => r.posterDownloads > 0).length
     const videoRenderCount = combined.filter(r => r.videoRenders > 0).length
     const videoDownloadCount = combined.filter(r => r.videoDownloads > 0).length
+    const totalMoodCheckins = (progressMoodRows || []).length
+    const uniqueMoodStudents = combined.filter(r => r.moodCount > 0).length
+    const totalWishesSent = (progressWishRows || []).length
+    const uniqueWishSenders = combined.filter(r => r.wishesSentCount > 0).length
+    const hiddenBirthdayStudents = combined.filter(r => r.hideBirthday)
+
+    const topWishSenders = combined
+      .filter(r => r.wishesSentCount > 0)
+      .sort((a, b) => b.wishesSentCount - a.wishesSentCount || a.nama.localeCompare(b.nama))
+      .slice(0, 6)
 
     const kelasMap = new Map()
     combined.forEach(r => {
       const k = r.kelas || '-'
-      if (!kelasMap.has(k)) kelasMap.set(k, { kelas: k, total: 0, openedWrapped: 0, downloaded: 0 })
+      if (!kelasMap.has(k)) kelasMap.set(k, { kelas: k, total: 0, openedSpace: 0, openedWrapped: 0, downloaded: 0 })
       const entry = kelasMap.get(k)
       entry.total += 1
+      if (r.openedSpace) entry.openedSpace += 1
       if (r.openedWrapped) entry.openedWrapped += 1
       if (r.posterDownloads > 0 || r.videoDownloads > 0) entry.downloaded += 1
     })
     const kelasList = Array.from(kelasMap.values()).sort((a, b) => a.kelas.localeCompare(b.kelas))
 
+    // Daftar tanggal unik yang memiliki data check-in mood (untuk pilihan cepat)
+    const moodDateCounts = new Map()
+    ;(progressMoodRows || []).forEach(m => {
+      if (!m?.tanggal) return
+      moodDateCounts.set(m.tanggal, (moodDateCounts.get(m.tanggal) || 0) + 1)
+    })
+    const availableMoodDates = Array.from(moodDateCounts.entries())
+      .map(([tanggal, count]) => ({ tanggal, count }))
+      .sort((a, b) => b.tanggal.localeCompare(a.tanggal))
+
     return {
       rows: combined,
       kelasList,
+      topWishSenders,
+      hiddenBirthdayStudents,
+      availableMoodDates,
       summary: {
         total,
         openedSpaceCount,
@@ -533,9 +687,60 @@ export default function AdminBudiMuliaSpaceSection({ activeTa, students = [] }) 
         posterCount,
         videoRenderCount,
         videoDownloadCount,
+        totalMoodCheckins,
+        uniqueMoodStudents,
+        totalWishesSent,
+        uniqueWishSenders,
+        hiddenBirthdayCount: hiddenBirthdayStudents.length,
       },
     }
-  }, [activeTaStudents, dedupedStudents, progressRows, activeTa?.id])
+  }, [activeTaStudents, dedupedStudents, progressRows, progressMoodRows, progressWishRows, progressPrefRows, activeTa?.id])
+
+  // Analitik Mood Harian (berdasarkan tanggal terpilih atau semua tanggal)
+  const dailyMoodStats = useMemo(() => {
+    const studentInfoMap = new Map()
+    dedupedStudents.forEach(s => {
+      const nisn = String(s?.nisn || '').trim()
+      if (nisn) studentInfoMap.set(nisn, { nama: s.nama_lengkap || s.nama || nisn, kelas: s.kelas || '-' })
+    })
+
+    const rowsForDate = (progressMoodRows || [])
+      .filter(m => moodDateFilter === 'ALL' || m.tanggal === moodDateFilter)
+      .map(m => {
+        const nisn = String(m.nisn || '').trim()
+        const info = studentInfoMap.get(nisn)
+        return {
+          nisn,
+          nama: info?.nama || m.nama_siswa || nisn,
+          kelas: info?.kelas && info.kelas !== '-' ? info.kelas : (m.kelas || '-'),
+          tanggal: m.tanggal,
+          mood: m.mood,
+          updatedAt: m.updated_at || m.created_at || null,
+        }
+      })
+
+    const counts = { semangat: 0, santai: 0, capek: 0, butuh_cerita: 0 }
+    rowsForDate.forEach(r => {
+      if (counts[r.mood] !== undefined) counts[r.mood] += 1
+    })
+
+    let dominantMood = null
+    MOOD_OPTIONS.forEach(opt => {
+      const c = counts[opt.id] || 0
+      if (c > 0 && (!dominantMood || c > dominantMood.count)) {
+        dominantMood = { ...opt, count: c, pct: rowsForDate.length > 0 ? Math.round((c / rowsForDate.length) * 100) : 0 }
+      }
+    })
+
+    const filteredStudents = rowsForDate.filter(r => moodTypeFilter === 'ALL' || r.mood === moodTypeFilter)
+
+    return {
+      total: rowsForDate.length,
+      counts,
+      dominantMood,
+      students: filteredStudents,
+    }
+  }, [progressMoodRows, dedupedStudents, moodDateFilter, moodTypeFilter])
 
   const filteredProgressRows = useMemo(() => {
     const q = progressSearch.trim().toLowerCase()
@@ -546,6 +751,9 @@ export default function AdminBudiMuliaSpaceSection({ activeTa, students = [] }) 
         if (progressStatusFilter === 'OPENED_WRAPPED' && !r.openedWrapped) return false
         if (progressStatusFilter === 'COMPLETED' && !r.completedWrapped) return false
         if (progressStatusFilter === 'DOWNLOADED' && r.posterDownloads === 0 && r.videoDownloads === 0) return false
+        if (progressStatusFilter === 'HAS_MOOD' && r.moodCount === 0) return false
+        if (progressStatusFilter === 'HAS_WISH' && r.wishesSentCount === 0) return false
+        if (progressStatusFilter === 'HIDE_BDAY' && !r.hideBirthday) return false
         if (progressStatusFilter === 'NOT_OPENED' && r.openedSpace) return false
         if (q) {
           const hit =
@@ -1170,12 +1378,12 @@ export default function AdminBudiMuliaSpaceSection({ activeTa, students = [] }) 
         </div>
       )}
 
-      {/* ═══════════════ TAB 2B: PROGRES SISWA (ANALITIK HEMAT EGRESS) ═══════════════ */}
+      {/* ═══════════════ TAB 2B: PROGRES SISWA (ANALITIK LENGKAP & HEMAT EGRESS) ═══════════════ */}
       {activeTab === 'progres' && (
         <div className="space-y-4">
           <div className="flex items-center justify-between gap-2 flex-wrap">
             <p className="text-xs font-semibold text-slate-500">
-              Pantau siapa saja siswa yang sudah membuka Budi Mulia Space, menonton Wrapped, dan mengunduh Poster/Video ({activeTa?.nama || 'TA Aktif'})
+              Pantau aktivitas lengkap siswa di Budi Mulia Space: Wrapped, Poster/Video, Check-in Mood harian, Ucapan Ulang Tahun, hingga privasi ({activeTa?.nama || 'TA Aktif'})
             </p>
             <button
               type="button"
@@ -1187,58 +1395,329 @@ export default function AdminBudiMuliaSpaceSection({ activeTa, students = [] }) 
             </button>
           </div>
 
-          {progressTableMissing ? (
-            <div className="bg-white border border-slate-200 border-l-4 border-l-[#FF9248] rounded-2xl p-5 space-y-1.5">
-              <p className="text-sm font-extrabold text-slate-900">Tabel Pelacakan Progres Belum Diaktifkan</p>
-              <p className="text-xs text-slate-600 leading-relaxed">
-                Jalankan file SQL <code className="px-1.5 py-0.5 rounded bg-slate-100 font-mono text-[11px]">supabase/migrations/20261230_bm_space_analytics.sql</code> di Supabase SQL Editor untuk mulai mencatat progres buka Space, slide Wrapped, serta unduhan Poster &amp; Video siswa secara super hemat egress (1 baris per siswa).
+          {progressTableMissing && (
+            <div className="bg-white border border-slate-200 border-l-4 border-l-[#FF9248] rounded-2xl p-4 space-y-1">
+              <p className="text-xs font-extrabold text-slate-900">Tabel Pelacakan Wrapped Belum Diaktifkan</p>
+              <p className="text-[11px] text-slate-600 leading-relaxed">
+                Data Mood &amp; Ucapan Ultah tetap tampil di bawah. Jalankan <code className="px-1.5 py-0.5 rounded bg-slate-100 font-mono text-[10px]">supabase/migrations/20261230_bm_space_analytics.sql</code> di Supabase SQL Editor untuk mulai mencatat progres Wrapped, Poster PNG, &amp; Video Reel.
               </p>
             </div>
-          ) : progressLoading && !progressLoaded ? (
+          )}
+
+          {progressLoading && !progressLoaded ? (
             <div className="py-16 flex justify-center">
               <div className="w-7 h-7 border-3 border-slate-200 border-t-slate-900 rounded-full animate-spin" />
             </div>
           ) : (
             <>
-              {/* 6 KPI Ringkas */}
+              {/* 8 KPI Ringkas */}
               {(() => {
                 const s = mergedProgressData.summary
                 const pct = (n) => (s.total > 0 ? Math.round((n / s.total) * 100) : 0)
                 return (
-                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+                  <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2.5">
                     <div style={{ backgroundColor: '#1A1A2E', color: '#F9F7F7' }} className="p-3.5 rounded-2xl">
-                      <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Siswa Aktif</p>
+                      <p className="text-[9px] font-bold uppercase tracking-wider text-slate-400">Siswa Aktif</p>
                       <p className="text-2xl font-black text-white tabular-nums mt-1">{s.total}</p>
-                      <p className="text-[10px] text-slate-400 mt-0.5">Target TA aktif</p>
+                      <p className="text-[10px] text-slate-400 mt-0.5">Target TA</p>
                     </div>
                     <div className="p-3.5 rounded-2xl bg-white border border-slate-200">
-                      <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Buka Space</p>
+                      <p className="text-[9px] font-bold uppercase tracking-wider text-slate-400">Buka Space</p>
                       <p className="text-2xl font-black text-slate-900 tabular-nums mt-1">{s.openedSpaceCount}</p>
                       <p className="text-[10px] font-bold text-slate-500 mt-0.5">{pct(s.openedSpaceCount)}% siswa</p>
                     </div>
                     <div className="p-3.5 rounded-2xl bg-white border border-slate-200">
-                      <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Buka Wrapped</p>
+                      <p className="text-[9px] font-bold uppercase tracking-wider text-slate-400">Buka Wrapped</p>
                       <p className="text-2xl font-black text-slate-900 tabular-nums mt-1">{s.openedWrappedCount}</p>
                       <p className="text-[10px] font-bold text-emerald-700 mt-0.5">{pct(s.openedWrappedCount)}% siswa</p>
                     </div>
                     <div className="p-3.5 rounded-2xl bg-white border border-slate-200">
-                      <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Tonton 6/6</p>
+                      <p className="text-[9px] font-bold uppercase tracking-wider text-slate-400">Tonton 6/6</p>
                       <p className="text-2xl font-black text-slate-900 tabular-nums mt-1">{s.completedWrappedCount}</p>
                       <p className="text-[10px] font-bold text-slate-500 mt-0.5">{pct(s.completedWrappedCount)}% selesai</p>
                     </div>
                     <div className="p-3.5 rounded-2xl bg-white border border-slate-200">
-                      <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Simpan Poster</p>
+                      <p className="text-[9px] font-bold uppercase tracking-wider text-slate-400">Simpan Poster</p>
                       <p className="text-2xl font-black text-slate-900 tabular-nums mt-1">{s.posterCount}</p>
-                      <p className="text-[10px] font-bold text-sky-700 mt-0.5">{pct(s.posterCount)}% unduh PNG</p>
+                      <p className="text-[10px] font-bold text-sky-700 mt-0.5">{pct(s.posterCount)}% PNG</p>
                     </div>
                     <div className="p-3.5 rounded-2xl bg-white border border-slate-200">
-                      <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Unduh Video</p>
+                      <p className="text-[9px] font-bold uppercase tracking-wider text-slate-400">Unduh Video</p>
                       <p className="text-2xl font-black text-slate-900 tabular-nums mt-1">{s.videoDownloadCount}</p>
-                      <p className="text-[10px] font-bold text-amber-700 mt-0.5">{s.videoRenderCount} render reel</p>
+                      <p className="text-[10px] font-bold text-amber-700 mt-0.5">{s.videoRenderCount} render</p>
+                    </div>
+                    <div className="p-3.5 rounded-2xl bg-white border border-slate-200">
+                      <p className="text-[9px] font-bold uppercase tracking-wider text-slate-400">Check-in Mood</p>
+                      <p className="text-2xl font-black text-slate-900 tabular-nums mt-1">{s.totalMoodCheckins}</p>
+                      <p className="text-[10px] font-bold text-slate-500 mt-0.5">{s.uniqueMoodStudents} siswa</p>
+                    </div>
+                    <div className="p-3.5 rounded-2xl bg-white border border-slate-200">
+                      <p className="text-[9px] font-bold uppercase tracking-wider text-slate-400">Ucapan Ultah</p>
+                      <p className="text-2xl font-black text-slate-900 tabular-nums mt-1">{s.totalWishesSent}</p>
+                      <p className="text-[10px] font-bold text-slate-500 mt-0.5">{s.uniqueWishSenders} pengirim</p>
                     </div>
                   </div>
                 )
               })()}
+
+              {/* ── PANEL DETAIL MOOD HARIAN + UCAPAN ULTAH & PRIVASI ── */}
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+                {/* Kiri (8 col): Analitik Mood Harian + Siapa Saja yang Memilih */}
+                <div className="lg:col-span-8 bg-white border border-slate-200 rounded-2xl overflow-hidden flex flex-col">
+                  <div className="p-4 bg-slate-50 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                    <div>
+                      <h3 className="text-sm font-extrabold text-slate-900">😊 Analitik Mood Pagi Harian</h3>
+                      <p className="text-[11px] text-slate-500">
+                        Pilih tanggal untuk melihat mood paling banyak dipilih hari itu beserta daftar lengkap siswanya
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <button
+                        type="button"
+                        onClick={() => { setMoodDateFilter(todayWib); setMoodTypeFilter('ALL') }}
+                        style={moodDateFilter === todayWib ? { backgroundColor: '#1A1A2E', color: '#F9F7F7' } : undefined}
+                        className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold cursor-pointer ${
+                          moodDateFilter === todayWib ? '' : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-100'
+                        }`}
+                      >
+                        Hari Ini
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => { setMoodDateFilter('ALL'); setMoodTypeFilter('ALL') }}
+                        style={moodDateFilter === 'ALL' ? { backgroundColor: '#1A1A2E', color: '#F9F7F7' } : undefined}
+                        className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold cursor-pointer ${
+                          moodDateFilter === 'ALL' ? '' : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-100'
+                        }`}
+                      >
+                        Semua Hari
+                      </button>
+                      <input
+                        type="date"
+                        value={moodDateFilter === 'ALL' ? '' : moodDateFilter}
+                        onChange={e => {
+                          setMoodDateFilter(e.target.value || 'ALL')
+                          setMoodTypeFilter('ALL')
+                        }}
+                        className="px-2.5 py-1 bg-white border border-slate-200 focus:border-slate-900 rounded-lg text-[11px] font-bold text-slate-800 outline-none"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="p-4 space-y-3.5">
+                    {/* Quick pills tanggal terakhir yang ada data mood */}
+                    {mergedProgressData.availableMoodDates.length > 0 && (
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">Tanggal aktif:</span>
+                        {mergedProgressData.availableMoodDates.slice(0, 6).map(d => (
+                          <button
+                            key={d.tanggal}
+                            type="button"
+                            onClick={() => { setMoodDateFilter(d.tanggal); setMoodTypeFilter('ALL') }}
+                            style={moodDateFilter === d.tanggal ? { backgroundColor: '#1A1A2E', color: '#7AE582' } : undefined}
+                            className={`px-2 py-0.5 rounded-md text-[10px] font-bold cursor-pointer ${
+                              moodDateFilter === d.tanggal ? '' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                            }`}
+                          >
+                            {d.tanggal} ({d.count})
+                          </button>
+                        ))}
+                      </div>
+                    )}
+
+                    {/* Banner Mood Terbanyak Hari Itu */}
+                    {dailyMoodStats.dominantMood ? (
+                      <div
+                        style={{ backgroundColor: dailyMoodStats.dominantMood.bg, color: dailyMoodStats.dominantMood.fg }}
+                        className="px-4 py-3 rounded-xl flex items-center justify-between gap-3"
+                      >
+                        <div className="flex items-center gap-2.5">
+                          <span className="text-2xl leading-none">{dailyMoodStats.dominantMood.emoji}</span>
+                          <div>
+                            <p className="text-[10px] font-black uppercase tracking-wider opacity-80">
+                              Mood Paling Banyak Dipilih {moodDateFilter === 'ALL' ? '(Keseluruhan)' : `(${moodDateFilter})`}
+                            </p>
+                            <p className="text-sm sm:text-base font-black leading-tight">
+                              {dailyMoodStats.dominantMood.label} — {dailyMoodStats.dominantMood.count} pilihan ({dailyMoodStats.dominantMood.pct}%)
+                            </p>
+                          </div>
+                        </div>
+                        <span
+                          style={{ backgroundColor: '#1A1A2E', color: '#F9F7F7' }}
+                          className="px-2.5 py-1 rounded-lg text-[11px] font-black tabular-nums shrink-0"
+                        >
+                          Total {dailyMoodStats.total} check-in
+                        </span>
+                      </div>
+                    ) : (
+                      <div className="px-4 py-3 rounded-xl bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-500">
+                        Belum ada siswa yang check-in mood pada tanggal {moodDateFilter === 'ALL' ? 'mana pun' : moodDateFilter}.
+                      </div>
+                    )}
+
+                    {/* 4 Kartu Mood (klik untuk filter daftar siswa) */}
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                      {MOOD_OPTIONS.map(m => {
+                        const c = dailyMoodStats.counts[m.id] || 0
+                        const p = dailyMoodStats.total > 0 ? Math.round((c / dailyMoodStats.total) * 100) : 0
+                        const isSel = moodTypeFilter === m.id
+                        return (
+                          <button
+                            key={m.id}
+                            type="button"
+                            onClick={() => setMoodTypeFilter(isSel ? 'ALL' : m.id)}
+                            style={isSel ? { backgroundColor: m.bg, color: m.fg, borderColor: '#1A1A2E' } : undefined}
+                            className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                              isSel ? 'border-2' : 'bg-white border-slate-200 hover:border-slate-400'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-1">
+                              <span className="text-lg leading-none">{m.emoji}</span>
+                              <span className="text-[11px] font-black tabular-nums">{p}%</span>
+                            </div>
+                            <p className="text-xs font-extrabold mt-1.5 leading-tight">{m.label}</p>
+                            <p className={`text-[11px] font-bold mt-0.5 tabular-nums ${isSel ? 'opacity-85' : 'text-slate-500'}`}>
+                              {c} siswa
+                            </p>
+                          </button>
+                        )
+                      })}
+                    </div>
+
+                    {/* Daftar Siapa Saja yang Memilih Mood Tersebut */}
+                    <div className="border border-slate-200 rounded-xl overflow-hidden">
+                      <div className="px-3.5 py-2 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-extrabold text-slate-700">
+                          Daftar Siswa ({dailyMoodStats.students.length})
+                          {moodTypeFilter !== 'ALL' && MOOD_BY_ID[moodTypeFilter]
+                            ? ` — ${MOOD_BY_ID[moodTypeFilter].emoji} ${MOOD_BY_ID[moodTypeFilter].label}`
+                            : ''}
+                        </span>
+                        {moodTypeFilter !== 'ALL' && (
+                          <button
+                            type="button"
+                            onClick={() => setMoodTypeFilter('ALL')}
+                            className="text-[10px] font-bold text-slate-600 hover:text-slate-900 underline cursor-pointer"
+                          >
+                            Tampilkan Semua Mood
+                          </button>
+                        )}
+                      </div>
+                      <div className="max-h-52 overflow-y-auto divide-y divide-slate-100">
+                        {dailyMoodStats.students.length === 0 ? (
+                          <p className="py-6 text-center text-xs text-slate-400">Tidak ada data siswa pada filter mood ini.</p>
+                        ) : (
+                          dailyMoodStats.students.slice(0, 100).map((item, idx) => {
+                            const mObj = MOOD_BY_ID[item.mood]
+                            return (
+                              <button
+                                key={`${item.nisn}-${item.tanggal}-${idx}`}
+                                type="button"
+                                onClick={() => setDetailStudentNisn(item.nisn)}
+                                className="w-full px-3.5 py-2 flex items-center justify-between gap-2 hover:bg-slate-50 text-left cursor-pointer"
+                              >
+                                <div className="min-w-0">
+                                  <p className="text-xs font-bold text-slate-900 truncate">{item.nama}</p>
+                                  <p className="text-[10px] text-slate-500">
+                                    Kelas {item.kelas} • {item.tanggal}
+                                  </p>
+                                </div>
+                                {mObj && (
+                                  <span
+                                    style={{ backgroundColor: mObj.bg, color: mObj.fg }}
+                                    className="px-2 py-0.5 rounded-md text-[10px] font-black shrink-0"
+                                  >
+                                    {mObj.emoji} {mObj.label}
+                                  </span>
+                                )}
+                              </button>
+                            )
+                          })
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Kanan (4 col): Top Pengucap Ultah + Privasi Hide Ultah */}
+                <div className="lg:col-span-4 space-y-4">
+                  {/* Top Pengucap Ultah */}
+                  <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden">
+                    <div className="px-4 py-3 bg-slate-50 border-b border-slate-200">
+                      <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-800">
+                        🎉 Top Pengirim Ucapan Ultah
+                      </h3>
+                    </div>
+                    <div className="divide-y divide-slate-100">
+                      {mergedProgressData.topWishSenders.length === 0 ? (
+                        <p className="p-5 text-center text-xs text-slate-400">Belum ada ucapan ulang tahun dikirim.</p>
+                      ) : (
+                        mergedProgressData.topWishSenders.map((st, idx) => (
+                          <button
+                            key={st.nisn}
+                            type="button"
+                            onClick={() => setDetailStudentNisn(st.nisn)}
+                            className="w-full px-4 py-2.5 flex items-center justify-between gap-2 hover:bg-slate-50 text-left cursor-pointer"
+                          >
+                            <div className="flex items-center gap-2.5 min-w-0">
+                              <span
+                                style={idx < 3 ? { backgroundColor: '#1A1A2E', color: '#7AE582' } : undefined}
+                                className={`w-6 h-6 rounded-md flex items-center justify-center text-[10px] font-black shrink-0 ${
+                                  idx < 3 ? '' : 'bg-slate-100 text-slate-600'
+                                }`}
+                              >
+                                {idx + 1}
+                              </span>
+                              <div className="min-w-0">
+                                <p className="text-xs font-bold text-slate-900 truncate">{st.nama}</p>
+                                <p className="text-[10px] text-slate-500">Kelas {st.kelas}</p>
+                              </div>
+                            </div>
+                            <span
+                              style={{ backgroundColor: '#FFD84D', color: '#0F172A' }}
+                              className="px-2 py-0.5 rounded-md text-[10px] font-black tabular-nums shrink-0"
+                            >
+                              {st.wishesSentCount}× ucap
+                            </span>
+                          </button>
+                        ))
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Siswa yang Menyembunyikan Ulang Tahun */}
+                  <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden">
+                    <div className="px-4 py-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-2">
+                      <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-800">
+                        🔒 Privasi Ultah Disembunyikan
+                      </h3>
+                      <span
+                        style={{ backgroundColor: '#1A1A2E', color: '#F9F7F7' }}
+                        className="px-2 py-0.5 rounded-md text-[10px] font-black tabular-nums"
+                      >
+                        {mergedProgressData.hiddenBirthdayStudents.length}
+                      </span>
+                    </div>
+                    <div className="max-h-48 overflow-y-auto divide-y divide-slate-100">
+                      {mergedProgressData.hiddenBirthdayStudents.length === 0 ? (
+                        <p className="p-5 text-center text-xs text-slate-400">Belum ada siswa yang menyembunyikan ultah.</p>
+                      ) : (
+                        mergedProgressData.hiddenBirthdayStudents.map(st => (
+                          <button
+                            key={st.nisn}
+                            type="button"
+                            onClick={() => setDetailStudentNisn(st.nisn)}
+                            className="w-full px-4 py-2 flex items-center justify-between gap-2 hover:bg-slate-50 text-left cursor-pointer"
+                          >
+                            <span className="text-xs font-bold text-slate-900 truncate">{st.nama}</span>
+                            <span className="text-[10px] font-bold text-slate-500 shrink-0">Kelas {st.kelas}</span>
+                          </button>
+                        ))
+                      )}
+                    </div>
+                  </div>
+                </div>
+              </div>
 
               {/* Strip Adopsi Per Kelas (klik untuk filter langsung) */}
               {mergedProgressData.kelasList.length > 0 && (
@@ -1291,15 +1770,18 @@ export default function AdminBudiMuliaSpaceSection({ activeTa, students = [] }) 
                 </div>
               )}
 
-              {/* Filter & Tabel Detail Siswa */}
+              {/* Filter & Tabel Detail Per Siswa */}
               <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden">
-                <div className="p-4 bg-slate-50 border-b border-slate-200 flex flex-col md:flex-row md:items-center justify-between gap-2.5">
-                  <div className="flex flex-wrap items-center gap-2">
+                <div className="p-4 bg-slate-50 border-b border-slate-200 flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
                     {[
                       { id: 'ALL', label: `Semua (${mergedProgressData.rows.length})` },
-                      { id: 'OPENED_WRAPPED', label: 'Sudah Buka Wrapped' },
-                      { id: 'DOWNLOADED', label: 'Sudah Download' },
-                      { id: 'COMPLETED', label: 'Tonton 6/6' },
+                      { id: 'OPENED_SPACE', label: 'Buka Space' },
+                      { id: 'OPENED_WRAPPED', label: 'Buka Wrapped' },
+                      { id: 'DOWNLOADED', label: 'Download Poster/Video' },
+                      { id: 'HAS_MOOD', label: 'Check-in Mood' },
+                      { id: 'HAS_WISH', label: 'Kirim Ucapan' },
+                      { id: 'HIDE_BDAY', label: 'Hide Ultah' },
                       { id: 'NOT_OPENED', label: 'Belum Buka' },
                     ].map(f => (
                       <button
@@ -1322,7 +1804,7 @@ export default function AdminBudiMuliaSpaceSection({ activeTa, students = [] }) 
                     value={progressSearch}
                     onChange={e => setProgressSearch(e.target.value)}
                     placeholder="Cari nama, kelas, atau NISN..."
-                    className="w-full md:w-60 px-3 py-1.5 bg-white border border-slate-200 focus:border-slate-900 rounded-xl text-xs text-slate-800 outline-none"
+                    className="w-full lg:w-56 px-3 py-1.5 bg-white border border-slate-200 focus:border-slate-900 rounded-xl text-xs text-slate-800 outline-none"
                   />
                 </div>
 
@@ -1331,98 +1813,167 @@ export default function AdminBudiMuliaSpaceSection({ activeTa, students = [] }) 
                     <thead>
                       <tr className="bg-slate-50 border-b border-slate-200 text-[10px] font-extrabold uppercase tracking-wider text-slate-500">
                         <th className="py-2.5 px-4">Siswa</th>
-                        <th className="py-2.5 px-3 text-center">Space</th>
-                        <th className="py-2.5 px-3 text-center">Wrapped</th>
-                        <th className="py-2.5 px-3 text-center">Poster PNG</th>
-                        <th className="py-2.5 px-3 text-center">Video Reel</th>
-                        <th className="py-2.5 px-4 text-right">Terakhir Aktif</th>
+                        <th className="py-2.5 px-2.5 text-center">Space</th>
+                        <th className="py-2.5 px-2.5 text-center">Wrapped</th>
+                        <th className="py-2.5 px-2.5 text-center">Poster / Video</th>
+                        <th className="py-2.5 px-2.5 text-center">Mood</th>
+                        <th className="py-2.5 px-2.5 text-center">Ucapan Ultah</th>
+                        <th className="py-2.5 px-3 text-right">Aktif Terakhir</th>
+                        <th className="py-2.5 px-3 text-right">Aksi</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100 text-xs">
                       {filteredProgressRows.length === 0 ? (
                         <tr>
-                          <td colSpan={6} className="py-10 text-center text-slate-400">
+                          <td colSpan={8} className="py-10 text-center text-slate-400">
                             Tidak ada siswa yang sesuai dengan filter ini.
                           </td>
                         </tr>
                       ) : (
-                        filteredProgressRows.slice(0, 200).map(r => (
-                          <tr key={r.nisn} className="hover:bg-slate-50">
-                            <td className="py-2.5 px-4">
-                              <p className="font-bold text-slate-900 leading-tight">{r.nama}</p>
-                              <div className="flex items-center gap-1.5 mt-0.5">
-                                <span className="text-[11px] text-slate-500">Kelas {r.kelas}</span>
-                                {r.platform && (
-                                  <span className="px-1.5 py-0.2 rounded bg-slate-100 text-slate-600 text-[9px] font-extrabold uppercase">
-                                    {r.platform}
+                        filteredProgressRows.slice(0, 200).map(r => {
+                          const latestMoodObj = r.latestMood ? MOOD_BY_ID[r.latestMood.mood] : null
+                          return (
+                            <tr
+                              key={r.nisn}
+                              onClick={() => setDetailStudentNisn(r.nisn)}
+                              className="hover:bg-slate-50 cursor-pointer"
+                            >
+                              <td className="py-2.5 px-4">
+                                <p className="font-bold text-slate-900 leading-tight">{r.nama}</p>
+                                <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
+                                  <span className="text-[11px] text-slate-500">Kelas {r.kelas}</span>
+                                  {r.platform && (
+                                    <span className="px-1.5 py-0.2 rounded bg-slate-100 text-slate-600 text-[9px] font-extrabold uppercase">
+                                      {r.platform}
+                                    </span>
+                                  )}
+                                  {r.hideBirthday && (
+                                    <span
+                                      style={{ backgroundColor: '#1A1A2E', color: '#FFD84D' }}
+                                      className="px-1.5 py-0.2 rounded text-[9px] font-extrabold"
+                                    >
+                                      🔒 Hide Ultah
+                                    </span>
+                                  )}
+                                </div>
+                              </td>
+                              <td className="py-2.5 px-2.5 text-center">
+                                {r.openedSpace ? (
+                                  <span
+                                    style={{ backgroundColor: '#7AE582', color: '#0F172A' }}
+                                    className="inline-block px-2 py-0.5 rounded-md text-[10px] font-black tabular-nums"
+                                  >
+                                    ✓ {Math.max(1, r.spaceOpenCount)}×
                                   </span>
+                                ) : (
+                                  <span className="text-slate-300 font-bold">—</span>
                                 )}
-                              </div>
-                            </td>
-                            <td className="py-2.5 px-3 text-center">
-                              {r.openedSpace ? (
-                                <span
-                                  style={{ backgroundColor: '#7AE582', color: '#0F172A' }}
-                                  className="inline-block px-2 py-0.5 rounded-md text-[10px] font-black"
+                              </td>
+                              <td className="py-2.5 px-2.5 text-center">
+                                {r.openedWrapped ? (
+                                  <span
+                                    style={
+                                      r.completedWrapped
+                                        ? { backgroundColor: '#1A1A2E', color: '#7AE582' }
+                                        : { backgroundColor: '#FFD84D', color: '#0F172A' }
+                                    }
+                                    className="inline-block px-2 py-0.5 rounded-md text-[10px] font-black tabular-nums"
+                                  >
+                                    {r.completedWrapped ? '✓ 6/6' : `Slide ${Math.max(1, r.maxSlide)}/6`}
+                                    {r.wrappedOpenCount > 1 ? ` (${r.wrappedOpenCount}×)` : ''}
+                                  </span>
+                                ) : (
+                                  <span className="text-slate-300 font-bold">—</span>
+                                )}
+                              </td>
+                              <td className="py-2.5 px-2.5 text-center">
+                                {r.posterDownloads > 0 || r.videoDownloads > 0 || r.videoRenders > 0 ? (
+                                  <div className="flex items-center justify-center gap-1 flex-wrap">
+                                    {r.posterDownloads > 0 && (
+                                      <span
+                                        style={{ backgroundColor: '#7CD4FD', color: '#0F172A' }}
+                                        className="px-1.5 py-0.5 rounded-md text-[10px] font-black tabular-nums"
+                                      >
+                                        PNG {r.posterDownloads}×
+                                      </span>
+                                    )}
+                                    {r.videoDownloads > 0 ? (
+                                      <span
+                                        style={{ backgroundColor: '#7AE582', color: '#0F172A' }}
+                                        className="px-1.5 py-0.5 rounded-md text-[10px] font-black tabular-nums"
+                                      >
+                                        VID {r.videoDownloads}×
+                                      </span>
+                                    ) : r.videoRenders > 0 ? (
+                                      <span
+                                        style={{ backgroundColor: '#FF9248', color: '#0F172A' }}
+                                        className="px-1.5 py-0.5 rounded-md text-[10px] font-black tabular-nums"
+                                      >
+                                        Render {r.videoRenders}×
+                                      </span>
+                                    ) : null}
+                                  </div>
+                                ) : (
+                                  <span className="text-slate-300 font-bold">—</span>
+                                )}
+                              </td>
+                              <td className="py-2.5 px-2.5 text-center">
+                                {r.moodCount > 0 ? (
+                                  <span
+                                    style={{
+                                      backgroundColor: latestMoodObj?.bg || '#E2E8F0',
+                                      color: latestMoodObj?.fg || '#0F172A',
+                                    }}
+                                    className="inline-block px-2 py-0.5 rounded-md text-[10px] font-black tabular-nums"
+                                  >
+                                    {latestMoodObj?.emoji || '😊'} {r.moodCount}×
+                                  </span>
+                                ) : (
+                                  <span className="text-slate-300 font-bold">—</span>
+                                )}
+                              </td>
+                              <td className="py-2.5 px-2.5 text-center">
+                                {r.wishesSentCount > 0 || r.wishesReceivedCount > 0 ? (
+                                  <div className="flex items-center justify-center gap-1 flex-wrap">
+                                    {r.wishesSentCount > 0 && (
+                                      <span
+                                        style={{ backgroundColor: '#FFD84D', color: '#0F172A' }}
+                                        className="px-1.5 py-0.5 rounded-md text-[10px] font-black tabular-nums"
+                                      >
+                                        Kirim {r.wishesSentCount}×
+                                      </span>
+                                    )}
+                                    {r.wishesReceivedCount > 0 && (
+                                      <span
+                                        style={{ backgroundColor: '#B79CFF', color: '#0F172A' }}
+                                        className="px-1.5 py-0.5 rounded-md text-[10px] font-black tabular-nums"
+                                      >
+                                        Terima {r.wishesReceivedCount}×
+                                      </span>
+                                    )}
+                                  </div>
+                                ) : (
+                                  <span className="text-slate-300 font-bold">—</span>
+                                )}
+                              </td>
+                              <td className="py-2.5 px-3 text-right text-[11px] font-semibold text-slate-500 whitespace-nowrap">
+                                {formatProgressTime(r.lastActiveAt)}
+                              </td>
+                              <td className="py-2.5 px-3 text-right">
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation()
+                                    setDetailStudentNisn(r.nisn)
+                                  }}
+                                  className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-[11px] font-extrabold cursor-pointer"
                                 >
-                                  ✓ {Math.max(1, r.spaceOpenCount)}×
-                                </span>
-                              ) : (
-                                <span className="text-slate-300 font-bold">—</span>
-                              )}
-                            </td>
-                            <td className="py-2.5 px-3 text-center">
-                              {r.openedWrapped ? (
-                                <span
-                                  style={
-                                    r.completedWrapped
-                                      ? { backgroundColor: '#1A1A2E', color: '#7AE582' }
-                                      : { backgroundColor: '#FFD84D', color: '#0F172A' }
-                                  }
-                                  className="inline-block px-2 py-0.5 rounded-md text-[10px] font-black tabular-nums"
-                                >
-                                  {r.completedWrapped ? '✓ 6/6' : `Slide ${Math.max(1, r.maxSlide)}/6`}
-                                </span>
-                              ) : (
-                                <span className="text-slate-300 font-bold">—</span>
-                              )}
-                            </td>
-                            <td className="py-2.5 px-3 text-center">
-                              {r.posterDownloads > 0 ? (
-                                <span
-                                  style={{ backgroundColor: '#7CD4FD', color: '#0F172A' }}
-                                  className="inline-block px-2 py-0.5 rounded-md text-[10px] font-black tabular-nums"
-                                >
-                                  ✓ {r.posterDownloads}×
-                                </span>
-                              ) : (
-                                <span className="text-slate-300 font-bold">—</span>
-                              )}
-                            </td>
-                            <td className="py-2.5 px-3 text-center">
-                              {r.videoDownloads > 0 ? (
-                                <span
-                                  style={{ backgroundColor: '#7AE582', color: '#0F172A' }}
-                                  className="inline-block px-2 py-0.5 rounded-md text-[10px] font-black tabular-nums"
-                                >
-                                  ✓ Unduh {r.videoDownloads}×
-                                </span>
-                              ) : r.videoRenders > 0 ? (
-                                <span
-                                  style={{ backgroundColor: '#FF9248', color: '#0F172A' }}
-                                  className="inline-block px-2 py-0.5 rounded-md text-[10px] font-black tabular-nums"
-                                >
-                                  Render {r.videoRenders}×
-                                </span>
-                              ) : (
-                                <span className="text-slate-300 font-bold">—</span>
-                              )}
-                            </td>
-                            <td className="py-2.5 px-4 text-right text-[11px] font-semibold text-slate-500 whitespace-nowrap">
-                              {formatProgressTime(r.lastActiveAt)}
-                            </td>
-                          </tr>
-                        ))
+                                  Detail
+                                </button>
+                              </td>
+                            </tr>
+                          )
+                        })
                       )}
                     </tbody>
                   </table>
@@ -1486,6 +2037,223 @@ export default function AdminBudiMuliaSpaceSection({ activeTa, students = [] }) 
           </div>
         </div>
       )}
+
+      {/* Modal Detail Aktivitas Lengkap 1 Siswa */}
+      {detailStudentNisn && (() => {
+        const rec = mergedProgressData.rows.find(x => x.nisn === detailStudentNisn)
+        if (!rec) return null
+        return createPortal(
+          <div
+            className="fixed inset-0 z-[9990] bg-slate-950/65 flex items-center justify-center p-4"
+            onClick={() => setDetailStudentNisn(null)}
+          >
+            <div
+              className="w-full max-w-2xl max-h-[88vh] bg-white rounded-2xl border border-slate-200 shadow-2xl overflow-hidden flex flex-col"
+              onClick={e => e.stopPropagation()}
+            >
+              {/* Header Solid eBudiMulia */}
+              <div style={{ backgroundColor: '#1A1A2E', color: '#F9F7F7' }} className="px-5 py-4 flex items-center justify-between gap-3 shrink-0">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h3 className="text-base font-extrabold text-white truncate">{rec.nama}</h3>
+                    <span
+                      style={{ backgroundColor: '#7AE582', color: '#0F172A' }}
+                      className="px-2 py-0.5 rounded-md text-[10px] font-black"
+                    >
+                      Kelas {rec.kelas}
+                    </span>
+                    {rec.platform && (
+                      <span className="px-2 py-0.5 rounded-md bg-white/15 text-white text-[10px] font-extrabold uppercase">
+                        {rec.platform}
+                      </span>
+                    )}
+                    {rec.hideBirthday && (
+                      <span
+                        style={{ backgroundColor: '#FFD84D', color: '#0F172A' }}
+                        className="px-2 py-0.5 rounded-md text-[10px] font-black"
+                      >
+                        🔒 Ultah Disembunyikan
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-[11px] text-slate-300 mt-0.5 font-mono">
+                    NISN {rec.nisn} • Aktif terakhir: {formatProgressTime(rec.lastActiveAt)}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setDetailStudentNisn(null)}
+                  className="w-8 h-8 rounded-lg bg-white/10 hover:bg-white/20 text-white font-black text-sm cursor-pointer shrink-0"
+                >
+                  ✕
+                </button>
+              </div>
+
+              {/* Body Scrollable */}
+              <div className="p-5 overflow-y-auto space-y-5">
+                {/* 6 Ringkasan Aktivitas */}
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                    <p className="text-[10px] font-extrabold uppercase text-slate-500">Buka Space</p>
+                    <p className="text-lg font-black text-slate-900 mt-0.5">
+                      {rec.openedSpace ? `${Math.max(1, rec.spaceOpenCount)}×` : 'Belum'}
+                    </p>
+                  </div>
+                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                    <p className="text-[10px] font-extrabold uppercase text-slate-500">Buka Wrapped</p>
+                    <p className="text-lg font-black text-slate-900 mt-0.5">
+                      {rec.openedWrapped
+                        ? `${Math.max(1, rec.wrappedOpenCount)}× (Slide ${Math.max(1, rec.maxSlide)}/6)`
+                        : 'Belum'}
+                    </p>
+                  </div>
+                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                    <p className="text-[10px] font-extrabold uppercase text-slate-500">Poster PNG</p>
+                    <p className="text-lg font-black text-slate-900 mt-0.5">
+                      {rec.posterDownloads > 0 ? `Unduh ${rec.posterDownloads}×` : 'Belum'}
+                    </p>
+                  </div>
+                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                    <p className="text-[10px] font-extrabold uppercase text-slate-500">Video Reel</p>
+                    <p className="text-lg font-black text-slate-900 mt-0.5">
+                      {rec.videoDownloads > 0
+                        ? `Unduh ${rec.videoDownloads}×`
+                        : rec.videoRenders > 0
+                          ? `Render ${rec.videoRenders}×`
+                          : 'Belum'}
+                    </p>
+                  </div>
+                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                    <p className="text-[10px] font-extrabold uppercase text-slate-500">Check-in Mood</p>
+                    <p className="text-lg font-black text-slate-900 mt-0.5">{rec.moodCount}×</p>
+                  </div>
+                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                    <p className="text-[10px] font-extrabold uppercase text-slate-500">Ucapan Ultah</p>
+                    <p className="text-lg font-black text-slate-900 mt-0.5">
+                      Kirim {rec.wishesSentCount}× • Terima {rec.wishesReceivedCount}×
+                    </p>
+                  </div>
+                </div>
+
+                {/* Distribusi & Riwayat Mood Pagi */}
+                <div className="space-y-2.5">
+                  <h4 className="text-xs font-extrabold uppercase tracking-wider text-slate-700">
+                    😊 Riwayat Check-in Mood ({rec.moodCount}×)
+                  </h4>
+                  <div className="flex flex-wrap gap-1.5">
+                    {MOOD_OPTIONS.map(m => (
+                      <span
+                        key={m.id}
+                        style={{
+                          backgroundColor: (rec.moodCounts[m.id] || 0) > 0 ? m.bg : '#F1F5F9',
+                          color: (rec.moodCounts[m.id] || 0) > 0 ? m.fg : '#64748B',
+                        }}
+                        className="px-2.5 py-1 rounded-lg text-[11px] font-black tabular-nums"
+                      >
+                        {m.emoji} {m.label}: {rec.moodCounts[m.id] || 0}×
+                      </span>
+                    ))}
+                  </div>
+                  {rec.moodHistory.length > 0 && (
+                    <div className="border border-slate-200 rounded-xl divide-y divide-slate-100 max-h-36 overflow-y-auto">
+                      {rec.moodHistory.slice(0, 30).map((mh, i) => {
+                        const mo = MOOD_BY_ID[mh.mood]
+                        return (
+                          <div key={`${mh.tanggal}-${i}`} className="px-3.5 py-2 flex items-center justify-between text-xs">
+                            <span className="font-mono text-slate-600">{mh.tanggal}</span>
+                            {mo && (
+                              <span
+                                style={{ backgroundColor: mo.bg, color: mo.fg }}
+                                className="px-2 py-0.5 rounded-md text-[10px] font-black"
+                              >
+                                {mo.emoji} {mo.label}
+                              </span>
+                            )}
+                          </div>
+                        )
+                      })}
+                    </div>
+                  )}
+                </div>
+
+                {/* Riwayat Ucapan Ulang Tahun (Dikirim & Diterima) */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="border border-slate-200 rounded-xl overflow-hidden">
+                    <div className="px-3.5 py-2 bg-slate-50 border-b border-slate-200 text-[11px] font-extrabold text-slate-800">
+                      🎉 Mengucapkan Ultah Ke ({rec.wishesSentCount})
+                    </div>
+                    <div className="max-h-40 overflow-y-auto divide-y divide-slate-100">
+                      {rec.wishesSentList.length === 0 ? (
+                        <p className="p-4 text-center text-[11px] text-slate-400">Belum pernah mengirim ucapan.</p>
+                      ) : (
+                        rec.wishesSentList.map((w, i) => (
+                          <div key={`${w.targetNisn}-${i}`} className="px-3.5 py-2 flex items-center justify-between gap-2 text-xs">
+                            <div className="min-w-0">
+                              <p className="font-bold text-slate-900 truncate">{w.targetNama}</p>
+                              <p className="text-[10px] text-slate-500">Kelas {w.targetKelas}</p>
+                            </div>
+                            <span className="text-[10px] font-semibold text-slate-400 shrink-0">
+                              {formatProgressTime(w.createdAt)}
+                            </span>
+                          </div>
+                        ))
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="border border-slate-200 rounded-xl overflow-hidden">
+                    <div className="px-3.5 py-2 bg-slate-50 border-b border-slate-200 text-[11px] font-extrabold text-slate-800">
+                      🎂 Menerima Ucapan Dari ({rec.wishesReceivedCount})
+                    </div>
+                    <div className="max-h-40 overflow-y-auto divide-y divide-slate-100">
+                      {rec.wishesReceivedList.length === 0 ? (
+                        <p className="p-4 text-center text-[11px] text-slate-400">Belum ada ucapan diterima.</p>
+                      ) : (
+                        rec.wishesReceivedList.map((w, i) => (
+                          <div key={`${w.senderNisn}-${i}`} className="px-3.5 py-2 flex items-center justify-between gap-2 text-xs">
+                            <div className="min-w-0">
+                              <p className="font-bold text-slate-900 truncate">{w.senderNama}</p>
+                              <p className="text-[10px] text-slate-500">Kelas {w.senderKelas}</p>
+                            </div>
+                            <span className="text-[10px] font-semibold text-slate-400 shrink-0">
+                              {formatProgressTime(w.createdAt)}
+                            </span>
+                          </div>
+                        ))
+                      )}
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Footer Modal */}
+              <div className="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-2 shrink-0">
+                <button
+                  type="button"
+                  disabled={previewLoadingNisn === rec.nisn}
+                  onClick={() => {
+                    setDetailStudentNisn(null)
+                    handleOpenStudentPreview({ nisn: rec.nisn, nama_lengkap: rec.nama, kelas: rec.kelas })
+                  }}
+                  style={{ backgroundColor: '#7AE582', color: '#0F172A' }}
+                  className="px-4 py-2 rounded-xl text-xs font-black hover:opacity-90 cursor-pointer disabled:opacity-50"
+                >
+                  ✨ Pratinjau Wrapped Siswa Ini
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDetailStudentNisn(null)}
+                  style={{ backgroundColor: '#1A1A2E', color: '#F9F7F7' }}
+                  className="px-4 py-2 rounded-xl text-xs font-bold hover:opacity-90 cursor-pointer"
+                >
+                  Tutup
+                </button>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )
+      })()}
 
       {/* Modal Preview Wrapped Siswa untuk Admin */}
       {previewModalState && (
