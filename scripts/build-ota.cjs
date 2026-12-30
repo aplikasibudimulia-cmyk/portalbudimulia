@@ -36,8 +36,35 @@ const now = new Date()
 const pad = (n) => String(n).padStart(2, '0')
 const timestampTag = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}.${pad(now.getHours())}${pad(now.getMinutes())}`
 
-const version = getArg('version') || `${pkg.version}-ota.${timestampTag}`
-const minNativeVersion = getArg('min-native') || pkg.version
+// Baca versi iOS (MARKETING_VERSION) agar 1 paket OTA otomatis lebih tinggi dari Android & iOS sekaligus
+function compareSemver(a, b) {
+  const pa = String(a || '').split(/[^0-9]+/).filter(Boolean).map(Number)
+  const pb = String(b || '').split(/[^0-9]+/).filter(Boolean).map(Number)
+  const len = Math.max(pa.length, pb.length)
+  for (let i = 0; i < len; i++) {
+    const na = pa[i] ?? 0
+    const nb = pb[i] ?? 0
+    if (na < nb) return -1
+    if (na > nb) return 1
+  }
+  return 0
+}
+
+let iosMarketingVersion = pkg.version
+try {
+  const pbxPath = path.join(rootDir, 'ios', 'App', 'App.xcodeproj', 'project.pbxproj')
+  const pbxText = fs.readFileSync(pbxPath, 'utf8')
+  const match = pbxText.match(/MARKETING_VERSION\s*=\s*([0-9.]+)\s*;/)
+  if (match?.[1]) iosMarketingVersion = match[1]
+} catch {
+  // fallback ke pkg.version jika pbxproj tidak ada
+}
+
+const highestNativeVer = compareSemver(iosMarketingVersion, pkg.version) >= 0 ? iosMarketingVersion : pkg.version
+const lowestNativeVer = compareSemver(iosMarketingVersion, pkg.version) <= 0 ? iosMarketingVersion : pkg.version
+
+const version = getArg('version') || `${highestNativeVer}-ota.${timestampTag}`
+const minNativeVersion = getArg('min-native') || lowestNativeVer
 const mandatory = args.includes('--mandatory')
 const baseUrl = (getArg('base-url') || 'https://edu.smpbudimuliajakarta.sch.id/ota').replace(/\/+$/, '')
 
