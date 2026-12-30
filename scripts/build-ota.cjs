@@ -92,7 +92,7 @@ if (process.platform === 'win32') {
     { stdio: 'inherit' }
   )
 } else {
-  execSync(`zip -r -q "${zipPath}" . -x "ota/*"`, { cwd: distDir, stdio: 'inherit' })
+  execSync(`zip -r -q "${zipPath}" . -x "ota/*" -x "*.DS_Store" -x "*/.DS_Store"`, { cwd: distDir, stdio: 'inherit' })
 }
 
 // 4. Buat manifest.json + .htaccess khusus folder ota/ (CORS + no-cache untuk WebView Android/iOS)

@@ -50,6 +50,10 @@ execFileSync(
   [
     '-az',
     '--delete',
+    '--delete-excluded',
+    '--exclude=.DS_Store',
+    '--exclude=**/.DS_Store',
+    '--exclude=.env*',
     '--human-readable',
     '--stats',
     '-e',
