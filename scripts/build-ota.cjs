@@ -18,6 +18,7 @@
  */
 const fs = require('fs')
 const path = require('path')
+const crypto = require('crypto')
 const { execSync } = require('child_process')
 
 const rootDir = path.resolve(__dirname, '..')
@@ -102,10 +103,12 @@ if (process.platform === 'win32') {
   execSync(`zip -r -q "${zipPath}" . -x "ota/*" -x "*.DS_Store" -x "*/.DS_Store"`, { cwd: distDir, stdio: 'inherit' })
 }
 
-// 4. Buat manifest.json + .htaccess khusus folder ota/ (CORS + no-cache untuk WebView Android/iOS)
+// 4. Hitung SHA-256 checksum (WAJIB untuk @capgo/capacitor-updater v8+ di Android & iOS) & buat manifest.json + .htaccess
+const checksum = crypto.createHash('sha256').update(fs.readFileSync(zipPath)).digest('hex')
 const manifest = {
   version,
   url: `${baseUrl}/${zipName}`,
+  checksum,
   minNativeVersion,
   mandatory,
   releasedAt: now.toISOString()
@@ -140,6 +143,7 @@ fs.copyFileSync(path.join(outDir, '.htaccess'), path.join(distOtaDir, '.htaccess
 const sizeMb = (fs.statSync(zipPath).size / (1024 * 1024)).toFixed(2)
 console.log('\n✅ [Unified Web + OTA Builder] Selesai! Web & OTA siap dalam 1 folder dist/!')
 console.log(`   • Web + OTA : dist/ (termasuk dist/ota/${zipName} — ${sizeMb} MB)`)
+console.log(`   • SHA-256   : ${checksum}`)
 console.log(`   • Salinan   : ota-release/ (jika sewaktu-waktu hanya ingin upload folder ota/)`)
 console.log(`   • Mode OTA  : ${mandatory ? 'WAJIB (langsung reload)' : 'OPSIONAL (aktif saat buka ulang / klik Mulai Ulang)'}`)
 console.log('\n📤 Cukup upload isi folder dist/ ke Hostinger: public_html/edu/ — Web & HP langsung terupdate!\n')

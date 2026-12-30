@@ -8,11 +8,12 @@
  *
  * Format manifest.json:
  * {
- *   "version": "2.0.4-ota.1",
- *   "url": "https://edu.smpbudimuliajakarta.sch.id/ota/ebudimulia-ota-2.0.4-ota.1.zip",
- *   "minNativeVersion": "2.0.3",
+ *   "version": "2.0.7-ota.20261230.2315",
+ *   "url": "https://edu.smpbudimuliajakarta.sch.id/ota/ebudimulia-ota-2.0.7-ota.20261230.2315.zip",
+ *   "checksum": "<64-char lowercase sha256 hex>",
+ *   "minNativeVersion": "2.0.5",
  *   "mandatory": false,
- *   "releasedAt": "2026-12-29T15:00:00Z"
+ *   "releasedAt": "2026-12-30T16:15:00Z"
  * }
  */
 import { Capacitor } from '@capacitor/core'
@@ -98,6 +99,13 @@ export async function checkAndApplyOtaUpdate({ force = false, onReadyToRestart }
     const manifest = await res.json().catch(() => null)
     if (!manifest?.version || !manifest?.url) return
 
+    // Validasi checksum SHA-256 (WAJIB untuk @capgo/capacitor-updater v8+ di Android & iOS)
+    const cleanChecksum = String(manifest.checksum || '').trim().toLowerCase()
+    if (!/^[0-9a-f]{64}$/.test(cleanChecksum)) {
+      console.warn('[OTA] Ditolak: manifest.json belum memiliki checksum SHA-256 yang valid.')
+      return
+    }
+
     // Validasi keamanan ketat: wajib HTTPS + hostname resmi sekolah + path /ota/
     let parsedBundleUrl = null
     try {
@@ -141,10 +149,11 @@ export async function checkAndApplyOtaUpdate({ force = false, onReadyToRestart }
     )
 
     if (!targetBundle) {
-      // 5. Unduh zip OTA di belakang layar (user tetap bisa memakai aplikasi)
+      // 5. Unduh zip OTA di belakang layar dengan verifikasi integritas SHA-256
       targetBundle = await CapacitorUpdater.download({
         url: manifest.url,
-        version: manifest.version
+        version: manifest.version,
+        checksum: cleanChecksum
       })
     }
 
