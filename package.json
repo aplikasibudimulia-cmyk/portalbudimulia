@@ -11,6 +11,8 @@
     "build:android": "npm run build && npx cap sync android",
     "build:ios": "npm run build && npx cap sync ios",
     "build:ota": "node scripts/build-ota.cjs",
+    "deploy:hostinger": "node scripts/deploy-hostinger.cjs",
+    "deploy:all": "npm run build:ota && npm run deploy:hostinger",
     "assets:generate": "npx @capacitor/assets generate",
     "lint": "eslint .",
     "preview": "vite preview"
