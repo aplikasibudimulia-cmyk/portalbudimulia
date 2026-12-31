@@ -47,6 +47,7 @@ const AdminKartuUjianSection = lazySection(() => import('../components/AdminKart
 const AdminBeritaSection = lazySection(() => import('../components/AdminBeritaSection'))
 const AdminMotivasiHarianSection = lazySection(() => import('../components/AdminMotivasiHarianSection'))
 const AdminBudiMuliaSpaceSection = lazySection(() => import('../components/AdminBudiMuliaSpaceSection'))
+const EbmFormManagerSection = lazySection(() => import('../components/forms/EbmFormManagerSection'))
 const AdminNotifikasiSection = lazySection(() => import('../components/AdminNotifikasiSection'))
 const AdminSuratSebaranSection = lazySection(() => import('../components/AdminSuratSebaranSection'))
 const AdminSemesterSection = lazySection(() => import('../components/AdminSemesterSection'))
@@ -2932,6 +2933,10 @@ function Admin() {
 
           {activeMenu === 'budi_mulia_space' && (
             <AdminBudiMuliaSpaceSection activeTa={activeTa} students={students} />
+          )}
+
+          {activeMenu === 'ebm_form' && (
+            <EbmFormManagerSection session={{ id: 'admin', nama_guru: 'Administrator' }} isAdmin={true} />
           )}
 
           {activeMenu === 'notifikasi' && (

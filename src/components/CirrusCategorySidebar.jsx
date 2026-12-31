@@ -207,6 +207,7 @@ export default function CirrusCategorySidebar({
           badge: pendingMotivasiCount > 0 ? (pendingMotivasiCount > 99 ? '99+' : pendingMotivasiCount) : null,
         },
         { id: 'budi_mulia_space', label: 'Budi Mulia Space', icon: 'trophy' },
+        { id: 'ebm_form', label: 'eBudiMulia Form', tag: 'Baru', icon: 'clipboard' },
         { id: 'notifikasi', label: 'Notifikasi Siswa', icon: 'bell' },
         { id: 'surat_sebaran', label: 'Surat Sebaran', icon: 'mail' },
         { id: 'kumpulan_dokumen', label: 'Kumpulan Dokumen', icon: 'folder' },

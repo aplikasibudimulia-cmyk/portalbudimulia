@@ -43,6 +43,7 @@ const TabunganSiswaSection = lazySection(() => import('../components/TabunganSis
 const KasKelasSection = lazySection(() => import('../components/KasKelasSection'))
 const BendaharaInputTabunganSection = lazySection(() => import('../components/BendaharaInputTabunganSection'))
 const SiswaKartuPelajarSection = lazySection(() => import('../components/SiswaKartuPelajarSection'))
+const EbmFormDashboardCard = lazySection(() => import('../components/forms/EbmFormDashboardCard'))
 const BeritaPengumumanSiswaSection = lazySection(() => import('../components/BeritaPengumumanSiswaSection'))
 
 function Dashboard() {
@@ -2330,6 +2331,15 @@ function Dashboard() {
             {!selectedType && (
               <>
                 {studentInfoCard}
+
+                {/* Kartu Pengingat eBudiMulia Form Aktif */}
+                {studentData?.nisn && (
+                  <EbmFormDashboardCard
+                    role="Siswa"
+                    respondentKey={studentData.nisn}
+                    kelas={studentData.kelas || ''}
+                  />
+                )}
 
                 {/* Widget Kehadiran & Dashboard Siswa (Paling Atas) */}
                 <SiswaDashboardWidgets 

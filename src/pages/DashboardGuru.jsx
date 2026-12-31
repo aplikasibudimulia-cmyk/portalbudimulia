@@ -74,6 +74,8 @@ const AdminPrestasiSection = lazySection(() => import('../components/AdminPresta
 const PendampingLombaSection = lazySection(() => import('../components/PendampingLombaSection'))
 const CbtBankSoalGuruSection = lazySection(() => import('../components/cbt/CbtBankSoalGuruSection'))
 const CbtSesiUjianGuruSection = lazySection(() => import('../components/cbt/CbtSesiUjianGuruSection'))
+const EbmFormManagerSection = lazySection(() => import('../components/forms/EbmFormManagerSection'))
+const EbmFormDashboardCard = lazySection(() => import('../components/forms/EbmFormDashboardCard'))
 const CbtMonitorPengawasSection = lazySection(() => import('../components/cbt/CbtMonitorPengawasSection'))
 
 const UPLOAD_PRESET = import.meta.env.VITE_CLOUDINARY_UPLOAD_PRESET
@@ -2520,6 +2522,15 @@ export default function DashboardGuru() {
                       </div>
                     </div>
 
+                    {/* Kartu Pengingat eBudiMulia Form Aktif untuk Guru */}
+                    {session?.id && (
+                      <EbmFormDashboardCard
+                        role="Guru"
+                        respondentKey={String(session.id)}
+                        kelas=""
+                      />
+                    )}
+
                     {!dashboardWidgetsReady ? (
                       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
                         <div className="lg:col-span-2 space-y-5">
@@ -3702,6 +3713,10 @@ export default function DashboardGuru() {
                 activeTa={activeTa}
                 onNavigate={(menu) => setActiveMenu(menu)}
               />
+            )}
+
+            {activeMenu === 'ebm_form' && (
+              <EbmFormManagerSection session={session} isAdmin={false} />
             )}
 
             {activeMenu === 'program_sekolah' && (showCalendarGuru || fitur.has('kelola_kalender_akademik')) && (

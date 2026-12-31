@@ -66,7 +66,15 @@ function LoginAdmin() {
         }
 
         if (isConfiguredAdmin || isDbAdmin) {
-          if (isSubscribed) navigate('/admin')
+          let dest = '/admin'
+          try {
+            const pending = sessionStorage.getItem('ebm_pending_redirect') || new URLSearchParams(window.location.search).get('redirect') || ''
+            if (pending.startsWith('/form/')) {
+              sessionStorage.removeItem('ebm_pending_redirect')
+              dest = pending
+            }
+          } catch {}
+          if (isSubscribed) navigate(dest)
         } else {
           await supabase.auth.signOut().catch(() => {})
           if (isSubscribed) {
@@ -164,7 +172,15 @@ function LoginAdmin() {
       }
       await recordAdminAccessAttempt(`✅ LOGIN ADMIN RESMI: ${cleanEmail}`, { force: true }).catch(() => {})
 
-      navigate('/admin')
+      let dest = '/admin'
+      try {
+        const pending = sessionStorage.getItem('ebm_pending_redirect') || new URLSearchParams(window.location.search).get('redirect') || ''
+        if (pending.startsWith('/form/')) {
+          sessionStorage.removeItem('ebm_pending_redirect')
+          dest = pending
+        }
+      } catch {}
+      navigate(dest)
     } catch (err) {
       const errRes = await recordAdminAccessAttempt(
         `🚨 GAGAL LOGIN ADMIN: ${cleanEmail}`,

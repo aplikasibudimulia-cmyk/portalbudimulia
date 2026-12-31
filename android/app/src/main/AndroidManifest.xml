@@ -36,6 +36,7 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="https" android:host="edu.smpbudimuliajakarta.sch.id" android:pathPrefix="/login" />
+                <data android:scheme="https" android:host="edu.smpbudimuliajakarta.sch.id" android:pathPrefix="/form" />
                 <data android:scheme="https" android:host="edu.smpbudimuliajakarta.sch.id" android:path="/" />
                 <data android:scheme="https" android:host="portalbudimulia.web.app" android:pathPrefix="/login" />
                 <data android:scheme="https" android:host="portalbudimulia.web.app" android:path="/" />

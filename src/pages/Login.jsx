@@ -497,8 +497,25 @@ function Login() {
     }
   }
 
+  const consumePendingRedirect = (fallbackPath) => {
+    try {
+      const urlRedirect = new URLSearchParams(window.location.search).get('redirect')
+      const stored = sessionStorage.getItem('ebm_pending_redirect')
+      const candidate = (urlRedirect || stored || '').trim()
+      if (candidate && candidate.startsWith('/form/')) {
+        sessionStorage.removeItem('ebm_pending_redirect')
+        return candidate
+      }
+    } catch {}
+    return fallbackPath
+  }
+
   useEffect(() => {
     const params = new URLSearchParams(window.location.search)
+    const redirectParam = params.get('redirect')?.trim()
+    if (redirectParam && redirectParam.startsWith('/form/')) {
+      try { sessionStorage.setItem('ebm_pending_redirect', redirectParam) } catch {}
+    }
     const uParam = params.get('u')?.trim()
     const pParam = params.get('p')?.trim()
     const rParam = params.get('r')?.trim()?.toLowerCase()
@@ -525,9 +542,9 @@ function Login() {
     if (params.get('add_account') === 'true' || params.get('switch') === 'true') {
       return
     }
-    if (localStorage.getItem('siswa_session')) navigate('/dashboard')
-    if (localStorage.getItem('guru_session')) navigate('/dashboard-guru')
-    if (localStorage.getItem('orangtua_session')) navigate('/dashboard-orang-tua')
+    if (localStorage.getItem('siswa_session')) navigate(consumePendingRedirect('/dashboard'))
+    if (localStorage.getItem('guru_session')) navigate(consumePendingRedirect('/dashboard-guru'))
+    if (localStorage.getItem('orangtua_session')) navigate(consumePendingRedirect('/dashboard-orang-tua'))
   }, [navigate])
 
   // Preload chunk halaman tujuan saat pengguna berada di layar Login agar transisi setelah klik "Masuk" instan (0ms)
@@ -660,7 +677,7 @@ function Login() {
         localStorage.setItem('siswa_session', JSON.stringify(sessionData))
         initNativePushNotifications({ nisn: result.siswa?.nisn || result.siswa?.id, role: 'Siswa' })
         logActivity({ userRole: 'Siswa', action: 'Siswa Login', details: `Siswa ${result.siswa?.nama_lengkap} login via eBudiMulia.` })
-        navigate('/dashboard')
+        navigate(consumePendingRedirect('/dashboard'))
 
       } else if (loginRole === 'Orang Tua') {
         const sessionData = {
@@ -689,7 +706,7 @@ function Login() {
         localStorage.setItem('orangtua_session', JSON.stringify(sessionData))
         initNativePushNotifications({ nisn: result.siswa?.nisn || result.siswa?.id, role: 'Orang Tua' })
         logActivity({ userRole: 'Orang Tua', action: 'Orang Tua Login', details: `Orang Tua dari ${result.siswa?.nama_lengkap} (NISN: ${result.siswa?.nisn || result.siswa?.id}) login via portal.` })
-        navigate('/dashboard-orang-tua')
+        navigate(consumePendingRedirect('/dashboard-orang-tua'))
 
       } else {
         // Guru / Staff
@@ -748,7 +765,7 @@ function Login() {
         localStorage.setItem('guru_session', JSON.stringify(sessionData))
         initNativePushNotifications({ nisn: String(g.id), role: 'Guru' })
         logActivity({ userId: g.id, userRole: result.role, action: 'Pegawai Login', details: `${g.nama_guru} login via eBudiMulia.` })
-        navigate('/dashboard-guru')
+        navigate(consumePendingRedirect('/dashboard-guru'))
       }
     } catch (err) {
       setLoading(false)

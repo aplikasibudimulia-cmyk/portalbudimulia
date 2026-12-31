@@ -281,6 +281,12 @@ export default function CirrusGuruSidebar({
   ].filter(Boolean)
 
   const informasiItems = [
+    {
+      id: 'ebm_form',
+      label: 'eBudiMulia Form',
+      tag: 'Baru',
+      icon: 'clipboard',
+    },
     fitur.has('kelola_berita_sekolah') && {
       id: 'berita_sekolah',
       label: 'Berita Sekolah',

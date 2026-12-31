@@ -38,6 +38,7 @@ const SiswaJadwalSection = lazySection(() => import('../components/SiswaJadwalSe
 const TabunganSiswaSection = lazySection(() => import('../components/TabunganSiswaSection'))
 const OrangTuaTagihanSection = lazySection(() => import('../components/OrangTuaTagihanSection'))
 const BeritaPengumumanSiswaSection = lazySection(() => import('../components/BeritaPengumumanSiswaSection'))
+const EbmFormDashboardCard = lazySection(() => import('../components/forms/EbmFormDashboardCard'))
 
 function DashboardOrangTua() {
   const navigate = useNavigate()
@@ -1589,6 +1590,15 @@ function DashboardOrangTua() {
             {!selectedType && (
               <>
                 {studentInfoCard}
+
+                {/* Kartu Pengingat eBudiMulia Form Aktif */}
+                {studentData?.nisn && (
+                  <EbmFormDashboardCard
+                    role="Orang Tua"
+                    respondentKey={studentData.nisn}
+                    kelas={studentData.kelas || ''}
+                  />
+                )}
 
                 {/* Widget Kehadiran, Nilai & Tabungan/Tagihan Siswa */}
                 <SiswaDashboardWidgets 
