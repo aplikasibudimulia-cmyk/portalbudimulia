@@ -140,12 +140,14 @@ div.fixed.inset-0.cbt-fullpage-backdrop {
   margin: 0.5rem 0;
   font-size: 0.8125rem;
   background-color: #ffffff;
+  color: #0f172a;
 }
 .ebm-rich-content th,
 .ebm-rich-content td {
   border: 1px solid #cbd5e1;
   padding: 0.4rem 0.6rem;
   vertical-align: top;
+  color: #0f172a;
 }
 .ebm-rich-content th {
   background-color: #f1f5f9;

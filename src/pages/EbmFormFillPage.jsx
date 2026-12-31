@@ -1219,7 +1219,7 @@ export default function EbmFormFillPage() {
     : 100
 
   return (
-    <div className="min-h-screen bg-[#F9F7F7] py-5 sm:py-8 px-3 sm:px-4">
+    <div className="min-h-screen bg-[#F9F7F7] pt-[calc(env(safe-area-inset-top,0px)+1.25rem)] pb-[calc(env(safe-area-inset-bottom,0px)+2.5rem)] sm:py-8 px-3.5 sm:px-4">
       <div className="max-w-2xl mx-auto space-y-4">
         {/* Top Navigation */}
         <div className="flex items-center justify-between gap-2">
@@ -1266,13 +1266,16 @@ export default function EbmFormFillPage() {
               )}
             </div>
             <h1 className="text-xl sm:text-2xl font-bold leading-snug">{form.judul}</h1>
-            {form.deskripsi && (
+          </div>
+
+          {form.deskripsi && (
+            <div className="px-5 py-4 bg-white border-t border-slate-200">
               <EbmRichTextViewer
                 html={form.deskripsi}
-                className="text-sm text-white/95 mt-2 leading-relaxed"
+                className="text-sm text-slate-800 leading-relaxed"
               />
-            )}
-          </div>
+            </div>
+          )}
 
           {/* Identity / Anonymity Pill */}
           <div className="px-5 py-3.5 bg-white border-t border-slate-200 flex flex-wrap items-center justify-between gap-2">
