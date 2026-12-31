@@ -39,6 +39,7 @@ const TabunganSiswaSection = lazySection(() => import('../components/TabunganSis
 const OrangTuaTagihanSection = lazySection(() => import('../components/OrangTuaTagihanSection'))
 const BeritaPengumumanSiswaSection = lazySection(() => import('../components/BeritaPengumumanSiswaSection'))
 const EbmFormDashboardCard = lazySection(() => import('../components/forms/EbmFormDashboardCard'))
+const EbmFormRespondentSection = lazySection(() => import('../components/forms/EbmFormRespondentSection'))
 
 function DashboardOrangTua() {
   const navigate = useNavigate()
@@ -1089,7 +1090,8 @@ function DashboardOrangTua() {
     selectedType === 'NILAI' ? 'Laporan Nilai Anak' : 
     selectedType === 'PRESENSI' ? 'Riwayat Presensi' : 
     selectedType === 'POIN' ? 'Poin & Kedisiplinan' : 
-    selectedType === 'JADWAL' ? 'Jadwal Pelajaran' : 
+    selectedType === 'JADWAL' ? 'Jadwal Pelajaran' :
+    selectedType === 'FORM' ? 'eBudiMulia Form' :
     selectedType === 'KALENDER' ? 'Kalender Akademik' : 
     selectedType === 'PENGATURAN' ? 'Pengaturan Portal' : 
     selectedType === 'PROFIL' ? 'Profil Siswa' :
@@ -1330,6 +1332,16 @@ function DashboardOrangTua() {
                   {!sidebarCollapsed && <span className="animate-fade-in truncate">Tagihan & SPP</span>}
                 </button>
               )}
+
+              {/* eBudiMulia Form */}
+              <button
+                onClick={() => { setSelectedType('FORM'); setSidebarOpen(false) }}
+                title="eBudiMulia Form"
+                className={`w-full flex items-center px-4 py-3.5 rounded-xl text-sm font-bold transition-all duration-300 ${selectedType === 'FORM' ? 'bg-indigo-50 text-indigo-700 shadow-sm scale-100' : 'text-slate-500 hover:bg-slate-50 hover:text-slate-700 hover:scale-[1.02]'} ${sidebarCollapsed ? 'justify-center aspect-square px-0' : 'gap-4'}`}
+              >
+                <svg className={`w-6 h-6 shrink-0 ${selectedType === 'FORM' ? 'text-indigo-600' : 'text-slate-500'}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2" /><rect x="9" y="3" width="6" height="4" rx="1" /><path d="M9 12h6M9 16h4" /></svg>
+                {!sidebarCollapsed && <span className="animate-fade-in truncate">eBudiMulia Form</span>}
+              </button>
 
               {/* Jadwal Pelajaran */}
               {showFeatureConfig.jadwal && (
@@ -1748,6 +1760,8 @@ function DashboardOrangTua() {
                 showTabKatalog={showFeatureConfig.poinKatalog}
                 showPointRecords={showFeatureConfig.detailPoin}
               />
+            ) : selectedType === 'FORM' ? (
+              <EbmFormRespondentSection role="Orang Tua" respondentKey={studentData?.nisn} kelas={studentData?.kelas || ''} />
             ) : selectedType === 'JADWAL' ? (
               <SiswaJadwalSection 
                 kelas={studentData?.kelas}
@@ -2375,6 +2389,13 @@ function DashboardOrangTua() {
                 icon: 'credit-card',
                 isActive: selectedType === 'TAGIHAN',
                 onClick: () => setSelectedType('TAGIHAN'),
+              },
+              {
+                id: 'FORM',
+                label: 'eBudiMulia Form',
+                icon: 'clipboard',
+                isActive: selectedType === 'FORM',
+                onClick: () => setSelectedType('FORM'),
               },
               showFeatureConfig.jadwal && {
                 id: 'JADWAL',

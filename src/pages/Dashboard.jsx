@@ -44,6 +44,7 @@ const KasKelasSection = lazySection(() => import('../components/KasKelasSection'
 const BendaharaInputTabunganSection = lazySection(() => import('../components/BendaharaInputTabunganSection'))
 const SiswaKartuPelajarSection = lazySection(() => import('../components/SiswaKartuPelajarSection'))
 const EbmFormDashboardCard = lazySection(() => import('../components/forms/EbmFormDashboardCard'))
+const EbmFormRespondentSection = lazySection(() => import('../components/forms/EbmFormRespondentSection'))
 const BeritaPengumumanSiswaSection = lazySection(() => import('../components/BeritaPengumumanSiswaSection'))
 
 function Dashboard() {
@@ -1750,6 +1751,7 @@ function Dashboard() {
     selectedType === 'TABUNGAN' ? 'Tabungan Siswa' :
     selectedType === 'KAS_KELAS' ? (isBendaharaKas ? `Kas Kelas ${bendaharaKasKelas || studentData?.kelas || ''} (Bendahara)` : 'Kas Kelas') :
     selectedType === 'CBT' ? 'Penilaian Digital (CBT)' :
+    selectedType === 'FORM' ? 'eBudiMulia Form' :
     selectedType === 'NILAI' ? 'Laporan Nilai Saya' : 
     selectedType === 'PRESENSI' ? 'Presensi Hari Ini' : 
     selectedType === 'POIN' ? 'Poin & Disiplin' : 
@@ -1909,6 +1911,15 @@ function Dashboard() {
                   {!sidebarCollapsed && <span className="animate-fade-in truncate">Nilai Saya</span>}
                 </button>
               )}
+
+              <button
+                onClick={() => { setSelectedType('FORM'); setSidebarOpen(false) }}
+                title="eBudiMulia Form"
+                className={`w-full flex items-center px-4 py-3.5 rounded-xl text-sm font-bold transition-all duration-300 ${selectedType === 'FORM' ? 'bg-indigo-50 text-indigo-700 shadow-sm scale-100' : 'text-slate-500 hover:bg-slate-50 hover:text-slate-700 hover:scale-[1.02]'} ${sidebarCollapsed ? 'justify-center aspect-square px-0' : 'gap-4'}`}
+              >
+                <svg className={`w-6 h-6 shrink-0 ${selectedType === 'FORM' ? 'text-indigo-600' : 'text-slate-500'}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2" /><rect x="9" y="3" width="6" height="4" rx="1" /><path d="M9 12h6M9 16h4" /></svg>
+                {!sidebarCollapsed && <span className="animate-fade-in truncate">eBudiMulia Form</span>}
+              </button>
 
               {canAccessCbt && (
                 <button 
@@ -2493,6 +2504,8 @@ function Dashboard() {
               <BeritaPengumumanSiswaSection studentData={studentData} isOrangTua={false} />
             ) : selectedType === 'CBT' ? (
               <SiswaCbtPortalSection key={`cbt-${refreshKey}`} student={studentData} />
+            ) : selectedType === 'FORM' ? (
+              <EbmFormRespondentSection role="Siswa" respondentKey={studentData?.nisn} kelas={studentData?.kelas || ''} />
             ) : selectedType === 'NILAI' ? (
               <SiswaNilaiSection key={`nilai-${refreshKey}`} studentData={studentData} />
             ) : selectedType === 'PRESENSI' ? (
@@ -3221,6 +3234,13 @@ function Dashboard() {
                 icon: 'news',
                 isActive: selectedType === 'BERITA_PENGUMUMAN',
                 onClick: () => setSelectedType('BERITA_PENGUMUMAN'),
+              },
+              {
+                id: 'FORM',
+                label: 'eBudiMulia Form',
+                icon: 'clipboard',
+                isActive: selectedType === 'FORM',
+                onClick: () => setSelectedType('FORM'),
               },
               canAccessCbt && {
                 id: 'CBT',

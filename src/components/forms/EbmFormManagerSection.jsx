@@ -24,6 +24,7 @@ import { stripRichHtml } from './EbmRichTextEditor'
 import EbmFormBuilderModal from './EbmFormBuilderModal'
 import EbmFormAnalyticsModal from './EbmFormAnalyticsModal'
 import EbmFormPreviewModal from './EbmFormPreviewModal'
+import EbmFormRespondentSection from './EbmFormRespondentSection'
 
 const FORM_PUBLIC_BASE_URL = 'https://edu.smpbudimuliajakarta.sch.id/form/'
 
@@ -64,6 +65,7 @@ export default function EbmFormManagerSection({ session, isAdmin = false }) {
   const [analyticsForm, setAnalyticsForm] = useState(null)
   const [previewForm, setPreviewForm] = useState(null)
   const [busyFormId, setBusyFormId] = useState('')
+  const [guruViewMode, setGuruViewMode] = useState('creator') // 'creator' | 'respondent'
 
   const loadFormsAndCounts = useCallback(async () => {
     setLoading(true)
@@ -287,6 +289,42 @@ export default function EbmFormManagerSection({ session, isAdmin = false }) {
 
   return (
     <div className="min-h-full bg-[#F9F7F7] p-4 sm:p-6 space-y-5">
+      {/* Mode Switcher khusus Guru: Pembuat vs Responden */}
+      {!isAdmin && (
+        <div className="flex items-center gap-2 flex-wrap">
+          <button
+            type="button"
+            onClick={() => setGuruViewMode('creator')}
+            className={`px-4 py-2 rounded-xl text-xs font-extrabold transition-colors cursor-pointer ${
+              guruViewMode === 'creator'
+                ? 'bg-[#1A1A2E] text-white'
+                : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-100'
+            }`}
+          >
+            Formulir Saya (Pembuat)
+          </button>
+          <button
+            type="button"
+            onClick={() => setGuruViewMode('respondent')}
+            className={`px-4 py-2 rounded-xl text-xs font-extrabold transition-colors cursor-pointer ${
+              guruViewMode === 'respondent'
+                ? 'bg-[#0F3460] text-white'
+                : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-100'
+            }`}
+          >
+            Formulir untuk Saya (Responden)
+          </button>
+        </div>
+      )}
+
+      {!isAdmin && guruViewMode === 'respondent' ? (
+        <EbmFormRespondentSection
+          role="Guru"
+          respondentKey={String(session?.id || '')}
+          kelas=""
+        />
+      ) : (
+        <>
       {/* Header Panel */}
       <div className="bg-white border border-slate-200 rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4">
         <div className="space-y-1">
@@ -575,6 +613,8 @@ export default function EbmFormManagerSection({ session, isAdmin = false }) {
 
       {ConfirmModalComponent}
       {ToastComponent}
+        </>
+      )}
     </div>
   )
 }

@@ -10,6 +10,7 @@ import { processPresensiQueue } from './utils/presensiQueue'
 import AppUpdateModal from './components/AppUpdateModal'
 import SecurityInterventionModal from './components/SecurityInterventionModal'
 import DevToolsWatcher from './components/DevToolsWatcher'
+import PullToRefreshWatcher from './components/PullToRefreshWatcher'
 import BrandLoadingScreen from './components/BrandLoadingScreen'
 import { AdminRoute, GuruRoute, StudentRoute, ParentRoute } from './components/ProtectedRoute'
 
@@ -627,6 +628,7 @@ function App() {
       <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
         <CbtLockSafetyWatcher />
         <OfflineAndBackWatcher />
+        <PullToRefreshWatcher />
         <AppUpdateModal />
         <SecurityInterventionModal />
         <DevToolsWatcher />
