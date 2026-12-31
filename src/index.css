@@ -94,6 +94,41 @@ div.fixed.inset-0.cbt-fullpage-backdrop {
   margin: 0.15rem 0;
   padding-left: 0.2rem;
 }
+/* Override eksplisit untuk penomoran tanda kurung: 1) 2) 3) dan a) b) c) di level mana pun */
+.ebm-rich-content ol[data-list-style="decimal-paren"] {
+  list-style-type: none !important;
+  counter-reset: ebm-dp;
+  padding-left: 1.6rem;
+}
+.ebm-rich-content ol[data-list-style="decimal-paren"] > li {
+  counter-increment: ebm-dp;
+  position: relative;
+}
+.ebm-rich-content ol[data-list-style="decimal-paren"] > li::before {
+  content: counter(ebm-dp) ") ";
+  position: absolute;
+  left: -1.45rem;
+  font-weight: 600;
+}
+.ebm-rich-content ol[data-list-style="lower-alpha-paren"] {
+  list-style-type: none !important;
+  counter-reset: ebm-lap;
+  padding-left: 1.6rem;
+}
+.ebm-rich-content ol[data-list-style="lower-alpha-paren"] > li {
+  counter-increment: ebm-lap;
+  position: relative;
+}
+.ebm-rich-content ol[data-list-style="lower-alpha-paren"] > li::before {
+  content: counter(ebm-lap, lower-alpha) ") ";
+  position: absolute;
+  left: -1.45rem;
+  font-weight: 600;
+}
+/* Jika parent memakai style eksplisit via dropdown, anak ol tetap tidak mewarisi ::before parent */
+.ebm-rich-content ol[style*="list-style-type"] > li::before {
+  content: none !important;
+}
 
 @media (max-width: 767px) {
   .mobile-nama-col {

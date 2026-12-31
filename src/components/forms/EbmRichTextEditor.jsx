@@ -87,8 +87,12 @@ export function sanitizeRichHtml(raw) {
           }
         } else if (tag === 'FONT' && (name === 'face' || name === 'size' || name === 'color')) {
           if (/javascript:|url\(/i.test(attr.value)) node.removeAttribute(name)
-        } else if (tag === 'OL' && (name === 'type' || name === 'start')) {
-          if (!/^[1AaIi0-9]+$/.test(attr.value)) node.removeAttribute(name)
+        } else if (tag === 'OL' && (name === 'type' || name === 'start' || name === 'data-list-style')) {
+          if (name === 'data-list-style') {
+            if (!/^(decimal-paren|lower-alpha-paren|upper-alpha-paren)$/.test(attr.value)) node.removeAttribute(name)
+          } else if (!/^[1AaIi0-9]+$/.test(attr.value)) {
+            node.removeAttribute(name)
+          }
         } else if (name === 'align' && /^(left|center|right|justify)$/i.test(attr.value)) {
           // keep align
         } else {
@@ -211,10 +215,112 @@ export default function EbmRichTextEditor({
     emitChange()
   }
 
+  const findClosestTag = (startNode, tagName) => {
+    let node = startNode
+    while (node && node !== editorRef.current) {
+      if (node.nodeType === 1 && node.tagName === tagName) return node
+      node = node.parentNode
+    }
+    return null
+  }
+
+  const setOlStyle = (ol, styleKey) => {
+    if (!ol) return
+    if (styleKey === 'auto') {
+      ol.style.removeProperty('list-style-type')
+      ol.removeAttribute('data-list-style')
+    } else if (styleKey === 'decimal-paren' || styleKey === 'lower-alpha-paren' || styleKey === 'upper-alpha-paren') {
+      ol.style.removeProperty('list-style-type')
+      ol.setAttribute('data-list-style', styleKey)
+    } else {
+      ol.removeAttribute('data-list-style')
+      ol.style.listStyleType = styleKey
+    }
+  }
+
+  const detectAutoListPrefix = (rawPrefix) => {
+    const p = rawPrefix.trim()
+    if (p === '1.') return { kind: 'ol', style: 'decimal' }
+    if (p === '1)') return { kind: 'ol', style: 'decimal-paren' }
+    if (p === 'A.') return { kind: 'ol', style: 'upper-alpha' }
+    if (p === 'a.') return { kind: 'ol', style: 'lower-alpha' }
+    if (p === 'a)') return { kind: 'ol', style: 'lower-alpha-paren' }
+    if (p === 'I.') return { kind: 'ol', style: 'upper-roman' }
+    if (p === '-' || p === '*') return { kind: 'ul', style: 'disc' }
+    return null
+  }
+
   const handleKeyDown = (e) => {
     if (e.key === 'Tab') {
       e.preventDefault()
       exec(e.shiftKey ? 'outdent' : 'indent')
+      // Jika baru masuk sub-list baru, bersihkan style warisan agar otomatis ikut hierarki 1. -> A. -> 1) -> a)
+      if (!e.shiftKey) {
+        const sel = window.getSelection()
+        const ol = findClosestTag(sel?.anchorNode, 'OL')
+        if (ol && findClosestTag(ol.parentNode, 'OL')) {
+          setOlStyle(ol, 'auto')
+          emitChange()
+        }
+      }
+      return
+    }
+
+    // Auto-numbering saat mengetik "1. ", "A. ", "a. ", "1) ", "a) ", "I. ", "- " lalu Spasi
+    if (e.key === ' ' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      const sel = window.getSelection()
+      if (!sel || !sel.isCollapsed || !sel.anchorNode) return
+      const anchorNode = sel.anchorNode
+      if (anchorNode.nodeType !== 3) return
+
+      const textBefore = anchorNode.textContent.slice(0, sel.anchorOffset)
+      // Hanya picu jika berada tepat di awal baris/blok (belum ada teks lain sebelum prefix)
+      const currentLi = findClosestTag(anchorNode, 'LI')
+      const blockEl = currentLi || findClosestTag(anchorNode, 'DIV') || findClosestTag(anchorNode, 'P') || editorRef.current
+      const rangeToStart = document.createRange()
+      rangeToStart.setStart(blockEl, 0)
+      rangeToStart.setEnd(anchorNode, sel.anchorOffset)
+      const fullBefore = rangeToStart.toString()
+
+      const matched = detectAutoListPrefix(fullBefore)
+      if (!matched) return
+
+      e.preventDefault()
+
+      // Hapus teks prefix yang baru diketik (misal "A." atau "1)")
+      const delRange = document.createRange()
+      delRange.setStart(anchorNode, Math.max(0, sel.anchorOffset - textBefore.length))
+      delRange.setEnd(anchorNode, sel.anchorOffset)
+      delRange.deleteContents()
+
+      if (currentLi) {
+        // Sudah berada di dalam list: jika ada item di atasnya, otomatis jadikan sub-level baru!
+        const hasPrevItem = Boolean(currentLi.previousElementSibling)
+        if (hasPrevItem) {
+          document.execCommand('indent', false, null)
+        }
+        const selAfter = window.getSelection()
+        if (matched.kind === 'ul') {
+          const parentUl = findClosestTag(selAfter?.anchorNode, 'UL')
+          if (!parentUl) document.execCommand('insertUnorderedList', false, null)
+        } else {
+          let targetOl = findClosestTag(selAfter?.anchorNode, 'OL')
+          if (!targetOl) {
+            document.execCommand('insertOrderedList', false, null)
+            targetOl = findClosestTag(window.getSelection()?.anchorNode, 'OL')
+          }
+          setOlStyle(targetOl, matched.style)
+        }
+      } else {
+        // Di luar list: langsung ubah baris ini menjadi list dengan format yang diketik
+        document.execCommand(matched.kind === 'ul' ? 'insertUnorderedList' : 'insertOrderedList', false, null)
+        if (matched.kind === 'ol') {
+          const targetOl = findClosestTag(window.getSelection()?.anchorNode, 'OL')
+          setOlStyle(targetOl, matched.style)
+        }
+      }
+
+      emitChange()
     }
   }
 
@@ -223,34 +329,20 @@ export default function EbmRichTextEditor({
     editorRef.current.focus()
     try {
       const sel = window.getSelection()
-      let node = sel?.anchorNode
-      let ol = null
-      while (node && node !== editorRef.current) {
-        if (node.nodeType === 1 && node.tagName === 'OL') {
-          ol = node
-          break
-        }
-        node = node.parentNode
-      }
+      const currentLi = findClosestTag(sel?.anchorNode, 'LI')
+      let ol = findClosestTag(sel?.anchorNode, 'OL')
+
       if (!ol) {
         document.execCommand('insertOrderedList', false, null)
-        const sel2 = window.getSelection()
-        let n2 = sel2?.anchorNode
-        while (n2 && n2 !== editorRef.current) {
-          if (n2.nodeType === 1 && n2.tagName === 'OL') {
-            ol = n2
-            break
-          }
-          n2 = n2.parentNode
-        }
+        ol = findClosestTag(window.getSelection()?.anchorNode, 'OL')
+      } else if (currentLi && currentLi.previousElementSibling && listStyleType !== 'auto') {
+        // Jika berada di baris ke-2+ dan memilih gaya berbeda, otomatis indent jadi sub-level baru
+        // supaya nomor induk (1., 2.) di atasnya TIDAK ikut berubah!
+        document.execCommand('indent', false, null)
+        ol = findClosestTag(window.getSelection()?.anchorNode, 'OL')
       }
-      if (ol) {
-        if (listStyleType === 'auto') {
-          ol.style.removeProperty('list-style-type')
-        } else {
-          ol.style.listStyleType = listStyleType
-        }
-      }
+
+      setOlStyle(ol, listStyleType)
     } catch {}
     emitChange()
   }
@@ -438,6 +530,8 @@ export default function EbmRichTextEditor({
           <option value="decimal">1. 2. 3.</option>
           <option value="upper-alpha">A. B. C.</option>
           <option value="lower-alpha">a. b. c.</option>
+          <option value="decimal-paren">1) 2) 3)</option>
+          <option value="lower-alpha-paren">a) b) c)</option>
           <option value="upper-roman">I. II. III.</option>
         </select>
 
