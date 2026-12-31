@@ -12,10 +12,16 @@ import {
   IconCheck,
   IconLink,
   IconAlertCircle,
-  IconSection
+  IconSection,
+  IconEye,
+  IconPhoto,
+  IconLoader2
 } from '@tabler/icons-react'
 import { supabase } from '../../supabaseClient'
 import { DEFAULT_KELAS_LIST } from '../../utils/cbt/cbtKelasHelper'
+import { uploadSchoolImageWithFallback } from '../../utils/schoolAssetUploader'
+import EbmRichTextEditor, { stripRichHtml } from './EbmRichTextEditor'
+import EbmFormPreviewModal from './EbmFormPreviewModal'
 
 const HEADER_SWATCHES = [
   { hex: '#1A1A2E', label: 'Midnight Navy' },
@@ -82,7 +88,8 @@ function createDefaultSection(index = 1) {
   return {
     id: makeId('sec'),
     title: `Bagian ${index}`,
-    description: ''
+    description: '',
+    imageUrl: ''
   }
 }
 
@@ -93,16 +100,151 @@ function createDefaultQuestion(sectionId) {
     type: 'short_text',
     label: '',
     description: '',
+    imageUrl: '',
     required: true,
     options: [
-      { id: makeId('opt'), label: 'Opsi 1', jumpSectionId: '' },
-      { id: makeId('opt'), label: 'Opsi 2', jumpSectionId: '' }
+      { id: makeId('opt'), label: 'Opsi 1', jumpSectionId: '', imageUrl: '' },
+      { id: makeId('opt'), label: 'Opsi 2', jumpSectionId: '', imageUrl: '' }
     ],
     scaleMin: 1,
     scaleMax: 5,
     scaleMinLabel: 'Sangat Tidak Setuju',
     scaleMaxLabel: 'Sangat Setuju'
   }
+}
+
+function FormImageUploader({ imageUrl, onChange, assetName, label = 'Tambah Gambar', compact = false }) {
+  const [uploading, setUploading] = useState(false)
+  const [uploadErr, setUploadErr] = useState('')
+
+  const handleFileChange = async (e) => {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+    setUploadErr('')
+    setUploading(true)
+    try {
+      const res = await uploadSchoolImageWithFallback(file, assetName || 'form_img')
+      if (res?.url) {
+        onChange(res.url)
+      } else {
+        setUploadErr('Gagal memproses gambar.')
+      }
+    } catch (err) {
+      console.error('[FormImageUploader] Upload error:', err)
+      setUploadErr('Gagal mengunggah gambar.')
+    } finally {
+      setUploading(false)
+    }
+  }
+
+  if (compact) {
+    return (
+      <div className="flex flex-wrap items-center gap-2">
+        {imageUrl ? (
+          <div className="flex items-center gap-2 p-1.5 rounded-lg bg-[#F9F7F7] border border-slate-200">
+            <img
+              src={imageUrl}
+              alt="Preview opsi"
+              className="w-12 h-10 rounded object-cover border border-slate-200 bg-white shrink-0"
+            />
+            <label className="px-2 py-1 rounded-md bg-slate-200 hover:bg-slate-300 text-slate-800 text-[10.5px] font-bold inline-flex items-center gap-1 cursor-pointer">
+              {uploading ? (
+                <IconLoader2 className="w-3 h-3 animate-spin" />
+              ) : (
+                <IconPhoto className="w-3 h-3" />
+              )}
+              Ganti
+              <input
+                type="file"
+                accept="image/*"
+                className="hidden"
+                disabled={uploading}
+                onChange={handleFileChange}
+              />
+            </label>
+            <button
+              type="button"
+              onClick={() => onChange('')}
+              className="px-2 py-1 rounded-md bg-rose-600 hover:bg-rose-700 text-white text-[10.5px] font-bold inline-flex items-center gap-1 cursor-pointer"
+            >
+              <IconTrash className="w-3 h-3" />
+              Hapus Gambar
+            </button>
+          </div>
+        ) : (
+          <label className="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer shrink-0">
+            {uploading ? (
+              <>
+                <IconLoader2 className="w-3.5 h-3.5 animate-spin" />
+                Mengunggah...
+              </>
+            ) : (
+              <>
+                <IconPhoto className="w-3.5 h-3.5" />
+                {label}
+              </>
+            )}
+            <input
+              type="file"
+              accept="image/*"
+              className="hidden"
+              disabled={uploading}
+              onChange={handleFileChange}
+            />
+          </label>
+        )}
+        {uploadErr && <span className="text-[11px] font-bold text-rose-600">{uploadErr}</span>}
+      </div>
+    )
+  }
+
+  return (
+    <div className="space-y-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <label className="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors">
+          {uploading ? (
+            <>
+              <IconLoader2 className="w-3.5 h-3.5 animate-spin" />
+              Mengunggah gambar...
+            </>
+          ) : (
+            <>
+              <IconPhoto className="w-3.5 h-3.5" />
+              {imageUrl ? 'Ganti Gambar' : label}
+            </>
+          )}
+          <input
+            type="file"
+            accept="image/*"
+            className="hidden"
+            disabled={uploading}
+            onChange={handleFileChange}
+          />
+        </label>
+        {imageUrl && (
+          <button
+            type="button"
+            onClick={() => onChange('')}
+            className="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold inline-flex items-center gap-1 cursor-pointer transition-colors"
+          >
+            <IconTrash className="w-3.5 h-3.5" />
+            Hapus Gambar
+          </button>
+        )}
+        {uploadErr && <span className="text-xs font-bold text-rose-600">{uploadErr}</span>}
+      </div>
+      {imageUrl && (
+        <div className="p-2 rounded-xl bg-white border border-slate-200 inline-block max-w-full">
+          <img
+            src={imageUrl}
+            alt="Preview lampiran"
+            className="max-h-44 rounded-lg object-contain"
+          />
+        </div>
+      )}
+    </div>
+  )
 }
 
 function FlatToggle({ checked, onChange, label, description }) {
@@ -143,6 +285,7 @@ export default function EbmFormBuilderModal({
   const [activeTab, setActiveTab] = useState('settings')
   const [saving, setSaving] = useState(false)
   const [errorMsg, setErrorMsg] = useState('')
+  const [previewOpen, setPreviewOpen] = useState(false)
 
   // Form settings state
   const [judul, setJudul] = useState('')
@@ -174,6 +317,20 @@ export default function EbmFormBuilderModal({
     [targetRoles]
   )
 
+  const draftForm = useMemo(
+    () => ({
+      judul,
+      deskripsi,
+      header_color: headerColor || '#1A1A2E',
+      target_roles: targetRoles,
+      target_kelas: needsClassTarget ? targetKelas : ['SEMUA'],
+      is_anonymous: isAnonymous,
+      sections,
+      questions
+    }),
+    [judul, deskripsi, headerColor, targetRoles, needsClassTarget, targetKelas, isAnonymous, sections, questions]
+  )
+
   // Body scroll lock
   useEffect(() => {
     if (!isOpen) return undefined
@@ -189,6 +346,7 @@ export default function EbmFormBuilderModal({
     if (!isOpen) return
     setErrorMsg('')
     setActiveTab('settings')
+    setPreviewOpen(false)
 
     if (initialForm) {
       setJudul(initialForm.judul || '')
@@ -222,7 +380,8 @@ export default function EbmFormBuilderModal({
           ? initialForm.sections.map((s, idx) => ({
               id: s.id || makeId('sec'),
               title: s.title || `Bagian ${idx + 1}`,
-              description: s.description || ''
+              description: s.description || '',
+              imageUrl: s.imageUrl || ''
             }))
           : [createDefaultSection(1)]
 
@@ -235,17 +394,19 @@ export default function EbmFormBuilderModal({
               type: q.type || 'short_text',
               label: q.label || '',
               description: q.description || '',
+              imageUrl: q.imageUrl || '',
               required: q.required !== false,
               options:
                 Array.isArray(q.options) && q.options.length > 0
                   ? q.options.map((opt, idx) => ({
                       id: opt.id || makeId('opt'),
                       label: typeof opt === 'string' ? opt : opt.label || `Opsi ${idx + 1}`,
-                      jumpSectionId: typeof opt === 'object' ? opt.jumpSectionId || '' : ''
+                      jumpSectionId: typeof opt === 'object' ? opt.jumpSectionId || '' : '',
+                      imageUrl: typeof opt === 'object' ? opt.imageUrl || '' : ''
                     }))
                   : [
-                      { id: makeId('opt'), label: 'Opsi 1', jumpSectionId: '' },
-                      { id: makeId('opt'), label: 'Opsi 2', jumpSectionId: '' }
+                      { id: makeId('opt'), label: 'Opsi 1', jumpSectionId: '', imageUrl: '' },
+                      { id: makeId('opt'), label: 'Opsi 2', jumpSectionId: '', imageUrl: '' }
                     ],
               scaleMin: q.scaleMin === 0 ? 0 : 1,
               scaleMax: Number(q.scaleMax) >= 3 && Number(q.scaleMax) <= 10 ? Number(q.scaleMax) : 5,
@@ -390,7 +551,10 @@ export default function EbmFormBuilderModal({
         const nextIdx = (q.options?.length || 0) + 1
         return {
           ...q,
-          options: [...(q.options || []), { id: makeId('opt'), label: `Opsi ${nextIdx}`, jumpSectionId: '' }]
+          options: [
+            ...(q.options || []),
+            { id: makeId('opt'), label: `Opsi ${nextIdx}`, jumpSectionId: '', imageUrl: '' }
+          ]
         }
       })
     )
@@ -444,7 +608,8 @@ export default function EbmFormBuilderModal({
 
     for (let i = 0; i < questions.length; i++) {
       const q = questions[i]
-      if (!String(q.label || '').trim()) {
+      const plainLabel = stripRichHtml(q.label)
+      if (!plainLabel) {
         setActiveTab('questions')
         setErrorMsg(`Pertanyaan #${i + 1} belum memiliki teks pertanyaan.`)
         return
@@ -453,7 +618,7 @@ export default function EbmFormBuilderModal({
         const validOpts = (q.options || []).filter(o => String(o.label || '').trim())
         if (validOpts.length === 0) {
           setActiveTab('questions')
-          setErrorMsg(`Pertanyaan "${q.label}" membutuhkan minimal satu opsi jawaban.`)
+          setErrorMsg(`Pertanyaan "${plainLabel}" membutuhkan minimal satu opsi jawaban.`)
           return
         }
       }
@@ -473,7 +638,8 @@ export default function EbmFormBuilderModal({
     const cleanSections = sections.map((s, idx) => ({
       id: s.id,
       title: String(s.title || '').trim() || `Bagian ${idx + 1}`,
-      description: String(s.description || '').trim()
+      description: String(s.description || '').trim(),
+      imageUrl: String(s.imageUrl || '').trim()
     }))
 
     const cleanQuestions = questions.map(q => {
@@ -483,6 +649,7 @@ export default function EbmFormBuilderModal({
         type: q.type,
         label: String(q.label || '').trim(),
         description: String(q.description || '').trim(),
+        imageUrl: String(q.imageUrl || '').trim(),
         required: Boolean(q.required)
       }
       if (CHOICE_TYPES.has(q.type)) {
@@ -491,7 +658,11 @@ export default function EbmFormBuilderModal({
           .map(o => ({
             id: o.id,
             label: String(o.label || '').trim(),
-            jumpSectionId: BRANCH_TYPES.has(q.type) && cleanSections.length >= 2 ? o.jumpSectionId || '' : ''
+            jumpSectionId: BRANCH_TYPES.has(q.type) && cleanSections.length >= 2 ? o.jumpSectionId || '' : '',
+            imageUrl:
+              q.type === 'multiple_choice' || q.type === 'checkbox'
+                ? String(o.imageUrl || '').trim()
+                : ''
           }))
       } else {
         base.options = []
@@ -593,6 +764,15 @@ export default function EbmFormBuilderModal({
           <div className="flex items-center gap-2">
             <button
               type="button"
+              onClick={() => setPreviewOpen(true)}
+              disabled={saving}
+              className="px-3.5 py-2 rounded-xl bg-[#0F3460] hover:bg-[#1A1A2E] text-white text-xs font-bold transition-colors cursor-pointer flex items-center gap-1.5 disabled:opacity-50"
+            >
+              <IconEye className="w-4 h-4" />
+              Pratinjau
+            </button>
+            <button
+              type="button"
               onClick={onClose}
               disabled={saving}
               className="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition-colors cursor-pointer"
@@ -689,12 +869,11 @@ export default function EbmFormBuilderModal({
                   <label className="block text-xs font-bold text-slate-700 mb-1.5">
                     Deskripsi / Pengantar
                   </label>
-                  <textarea
-                    rows={3}
+                  <EbmRichTextEditor
                     value={deskripsi}
-                    onChange={e => setDeskripsi(e.target.value)}
-                    placeholder="Tuliskan petunjuk pengisian atau tujuan formulir ini..."
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#F9F7F7] border border-slate-200 text-sm text-slate-800 focus:outline-none focus:border-[#0F3460]"
+                    onChange={setDeskripsi}
+                    placeholder="Deskripsi / petunjuk pengisian formulir..."
+                    minHeight="84px"
                   />
                 </div>
 
@@ -931,8 +1110,8 @@ export default function EbmFormBuilderModal({
                     </div>
 
                     <div className="p-5 space-y-4">
-                      {/* Section title & description */}
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pb-4 border-b border-slate-200">
+                      {/* Section title, description & image */}
+                      <div className="space-y-3 pb-4 border-b border-slate-200">
                         <div>
                           <label className="block text-[11px] font-bold text-slate-600 mb-1">
                             Judul Bagian
@@ -949,14 +1128,20 @@ export default function EbmFormBuilderModal({
                           <label className="block text-[11px] font-bold text-slate-600 mb-1">
                             Deskripsi Bagian (Opsional)
                           </label>
-                          <input
-                            type="text"
+                          <EbmRichTextEditor
                             value={section.description}
-                            onChange={e => handleUpdateSection(section.id, { description: e.target.value })}
-                            placeholder="Petunjuk khusus bagian ini..."
-                            className="w-full px-3 py-2 rounded-xl bg-[#F9F7F7] border border-slate-200 text-sm text-slate-800 focus:outline-none focus:border-[#0F3460]"
+                            onChange={val => handleUpdateSection(section.id, { description: val })}
+                            placeholder="Deskripsi bagian (opsional)..."
+                            minHeight="64px"
+                            compact
                           />
                         </div>
+                        <FormImageUploader
+                          imageUrl={section.imageUrl}
+                          onChange={url => handleUpdateSection(section.id, { imageUrl: url })}
+                          assetName={`form_sec_${section.id}`}
+                          label="Tambah Gambar Bagian (Opsional)"
+                        />
                       </div>
 
                       {/* Questions inside section */}
@@ -975,17 +1160,17 @@ export default function EbmFormBuilderModal({
                                 className="p-4 rounded-2xl bg-[#F9F7F7] border border-slate-200 space-y-3"
                               >
                                 {/* Row 1: Label & Type */}
-                                <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
+                                <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-start">
                                   <div className="md:col-span-8">
                                     <label className="block text-[11px] font-bold text-slate-600 mb-1">
                                       Pertanyaan #{localIdx + 1} <span className="text-rose-600">*</span>
                                     </label>
-                                    <input
-                                      type="text"
+                                    <EbmRichTextEditor
                                       value={q.label}
-                                      onChange={e => handleUpdateQuestion(q.id, { label: e.target.value })}
-                                      placeholder="Tulis teks pertanyaan..."
-                                      className="w-full px-3 py-2 rounded-xl bg-white border border-slate-200 text-sm font-semibold text-slate-900 focus:outline-none focus:border-[#0F3460]"
+                                      onChange={val => handleUpdateQuestion(q.id, { label: val })}
+                                      placeholder="Tulis pertanyaan di sini..."
+                                      minHeight="56px"
+                                      compact
                                     />
                                   </div>
                                   <div className="md:col-span-4">
@@ -1008,14 +1193,25 @@ export default function EbmFormBuilderModal({
 
                                 {/* Description */}
                                 <div>
-                                  <input
-                                    type="text"
+                                  <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                                    Petunjuk Tambahan (Opsional)
+                                  </label>
+                                  <EbmRichTextEditor
                                     value={q.description}
-                                    onChange={e => handleUpdateQuestion(q.id, { description: e.target.value })}
-                                    placeholder="Deskripsi / petunjuk pertanyaan (opsional)"
-                                    className="w-full px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-xs text-slate-700 focus:outline-none focus:border-[#0F3460]"
+                                    onChange={val => handleUpdateQuestion(q.id, { description: val })}
+                                    placeholder="Petunjuk tambahan (opsional)..."
+                                    minHeight="52px"
+                                    compact
                                   />
                                 </div>
+
+                                {/* Question Image */}
+                                <FormImageUploader
+                                  imageUrl={q.imageUrl}
+                                  onChange={url => handleUpdateQuestion(q.id, { imageUrl: url })}
+                                  assetName={`form_q_${q.id}`}
+                                  label="Tambah Gambar Pertanyaan (Opsional)"
+                                />
 
                                 {/* Choice options */}
                                 {showChoices && (
@@ -1028,50 +1224,69 @@ export default function EbmFormBuilderModal({
                                         </span>
                                       )}
                                     </div>
-                                    {(q.options || []).map((opt, optIdx) => (
-                                      <div key={opt.id} className="flex flex-wrap sm:flex-nowrap items-center gap-2">
-                                        <span className="w-6 h-6 rounded-lg bg-slate-100 text-slate-600 text-[11px] font-bold flex items-center justify-center shrink-0">
-                                          {optIdx + 1}
-                                        </span>
-                                        <input
-                                          type="text"
-                                          value={opt.label}
-                                          onChange={e =>
-                                            handleUpdateOption(q.id, opt.id, { label: e.target.value })
-                                          }
-                                          placeholder={`Opsi ${optIdx + 1}`}
-                                          className="flex-1 min-w-[160px] px-3 py-1.5 rounded-lg bg-[#F9F7F7] border border-slate-200 text-xs font-semibold text-slate-900 focus:outline-none focus:border-[#0F3460]"
-                                        />
-                                        {showBranching && (
-                                          <select
-                                            value={opt.jumpSectionId || ''}
-                                            onChange={e =>
-                                              handleUpdateOption(q.id, opt.id, {
-                                                jumpSectionId: e.target.value
-                                              })
-                                            }
-                                            className="px-2.5 py-1.5 rounded-lg bg-slate-100 border border-slate-200 text-[11px] font-bold text-slate-700 focus:outline-none focus:border-[#0F3460]"
-                                          >
-                                            <option value="">Lanjut biasa</option>
-                                            {sections.map((targetSec, tIdx) => (
-                                              <option key={targetSec.id} value={targetSec.id}>
-                                                Ke Bagian {tIdx + 1}: {targetSec.title || `Bagian ${tIdx + 1}`}
-                                              </option>
-                                            ))}
-                                            <option value="__SUBMIT__">Langsung Kirim</option>
-                                          </select>
-                                        )}
-                                        <button
-                                          type="button"
-                                          onClick={() => handleDeleteOption(q.id, opt.id)}
-                                          disabled={(q.options || []).length <= 1}
-                                          className="p-1.5 rounded-lg bg-slate-100 hover:bg-rose-600 hover:text-white text-slate-500 transition-colors cursor-pointer disabled:opacity-40"
-                                          title="Hapus opsi"
-                                        >
-                                          <IconTrash className="w-3.5 h-3.5" />
-                                        </button>
-                                      </div>
-                                    ))}
+                                    {(q.options || []).map((opt, optIdx) => {
+                                      const allowOptImage =
+                                        q.type === 'multiple_choice' || q.type === 'checkbox'
+                                      return (
+                                        <div key={opt.id} className="space-y-1.5">
+                                          <div className="flex flex-wrap sm:flex-nowrap items-center gap-2">
+                                            <span className="w-6 h-6 rounded-lg bg-slate-100 text-slate-600 text-[11px] font-bold flex items-center justify-center shrink-0">
+                                              {optIdx + 1}
+                                            </span>
+                                            <input
+                                              type="text"
+                                              value={opt.label}
+                                              onChange={e =>
+                                                handleUpdateOption(q.id, opt.id, { label: e.target.value })
+                                              }
+                                              placeholder={`Opsi ${optIdx + 1}`}
+                                              className="flex-1 min-w-[160px] px-3 py-1.5 rounded-lg bg-[#F9F7F7] border border-slate-200 text-xs font-semibold text-slate-900 focus:outline-none focus:border-[#0F3460]"
+                                            />
+                                            {showBranching && (
+                                              <select
+                                                value={opt.jumpSectionId || ''}
+                                                onChange={e =>
+                                                  handleUpdateOption(q.id, opt.id, {
+                                                    jumpSectionId: e.target.value
+                                                  })
+                                                }
+                                                className="px-2.5 py-1.5 rounded-lg bg-slate-100 border border-slate-200 text-[11px] font-bold text-slate-700 focus:outline-none focus:border-[#0F3460]"
+                                              >
+                                                <option value="">Lanjut biasa</option>
+                                                {sections.map((targetSec, tIdx) => (
+                                                  <option key={targetSec.id} value={targetSec.id}>
+                                                    Ke Bagian {tIdx + 1}: {targetSec.title || `Bagian ${tIdx + 1}`}
+                                                  </option>
+                                                ))}
+                                                <option value="__SUBMIT__">Langsung Kirim</option>
+                                              </select>
+                                            )}
+                                            <button
+                                              type="button"
+                                              onClick={() => handleDeleteOption(q.id, opt.id)}
+                                              disabled={(q.options || []).length <= 1}
+                                              className="p-1.5 rounded-lg bg-slate-100 hover:bg-rose-600 hover:text-white text-slate-500 transition-colors cursor-pointer disabled:opacity-40"
+                                              title="Hapus opsi"
+                                            >
+                                              <IconTrash className="w-3.5 h-3.5" />
+                                            </button>
+                                          </div>
+                                          {allowOptImage && (
+                                            <div className="pl-8">
+                                              <FormImageUploader
+                                                compact
+                                                imageUrl={opt.imageUrl}
+                                                onChange={url =>
+                                                  handleUpdateOption(q.id, opt.id, { imageUrl: url })
+                                                }
+                                                assetName={`form_opt_${opt.id}`}
+                                                label="Gambar Opsi"
+                                              />
+                                            </div>
+                                          )}
+                                        </div>
+                                      )
+                                    })}
                                     <button
                                       type="button"
                                       onClick={() => handleAddOption(q.id)}
@@ -1257,6 +1472,12 @@ export default function EbmFormBuilderModal({
           )}
         </div>
       </div>
+      {previewOpen && (
+        <EbmFormPreviewModal
+          form={draftForm}
+          onClose={() => setPreviewOpen(false)}
+        />
+      )}
     </div>,
     document.body
   )

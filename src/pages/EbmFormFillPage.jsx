@@ -13,6 +13,7 @@ import {
 } from '@tabler/icons-react'
 import { supabase } from '../supabaseClient'
 import { uploadSchoolImageWithFallback } from '../utils/schoolAssetUploader'
+import { EbmRichTextViewer, stripRichHtml } from '../components/forms/EbmRichTextEditor'
 
 const HOME_ROUTES = {
   Siswa: '/dashboard',
@@ -113,12 +114,13 @@ function normalizeOptions(options) {
   if (!Array.isArray(options)) return []
   return options.map((opt, idx) => {
     if (typeof opt === 'string') {
-      return { id: String(idx), label: opt, jumpSectionId: '' }
+      return { id: String(idx), label: opt, jumpSectionId: '', imageUrl: '' }
     }
     return {
       id: String(opt?.id ?? idx),
       label: String(opt?.label ?? ''),
-      jumpSectionId: String(opt?.jumpSectionId || '')
+      jumpSectionId: String(opt?.jumpSectionId || ''),
+      imageUrl: String(opt?.imageUrl || '')
     }
   })
 }
@@ -749,14 +751,23 @@ export default function EbmFormFillPage() {
   const validateCurrentSection = () => {
     const errs = {}
     let firstInvalidId = null
+    let firstInvalidLabel = ''
     for (const q of currentQuestions) {
       if (q.required && isAnswerEmpty(q, answers[q.id])) {
+        const plainLabel = stripRichHtml(q.label) || 'Pertanyaan'
         errs[q.id] = 'Pertanyaan ini wajib diisi.'
-        if (!firstInvalidId) firstInvalidId = q.id
+        if (!firstInvalidId) {
+          firstInvalidId = q.id
+          firstInvalidLabel = plainLabel
+        }
       }
     }
     setValidationErrors(errs)
     if (firstInvalidId) {
+      const shortLabel = firstInvalidLabel.length > 90
+        ? `${firstInvalidLabel.slice(0, 87)}...`
+        : firstInvalidLabel
+      setSubmitError(`Mohon lengkapi pertanyaan wajib: "${shortLabel}"`)
       const el = document.getElementById(`ebm-q-${firstInvalidId}`)
       if (el && el.scrollIntoView) {
         el.scrollIntoView({ behavior: 'smooth', block: 'center' })
@@ -1155,9 +1166,10 @@ export default function EbmFormFillPage() {
             </div>
             <h1 className="text-xl sm:text-2xl font-bold leading-snug">{form.judul}</h1>
             {form.deskripsi && (
-              <p className="text-sm text-white/90 mt-2 whitespace-pre-line leading-relaxed">
-                {form.deskripsi}
-              </p>
+              <EbmRichTextViewer
+                html={form.deskripsi}
+                className="text-sm text-white/95 mt-2 leading-relaxed"
+              />
             )}
           </div>
 
@@ -1202,15 +1214,33 @@ export default function EbmFormFillPage() {
         )}
 
         {/* Section Title Card */}
-        {currentSection && (sections.length > 1 || currentSection.description) && (
+        {currentSection && (sections.length > 1 || currentSection.description || currentSection.imageUrl) && (
           <div className="bg-white border border-slate-200 rounded-2xl p-5">
             <h2 className="text-base sm:text-lg font-bold text-[#1A1A2E]">
               {currentSection.title || `Bagian ${currentSectionIdx + 1}`}
             </h2>
             {currentSection.description && (
-              <p className="text-sm text-slate-600 mt-1 whitespace-pre-line">
-                {currentSection.description}
-              </p>
+              <EbmRichTextViewer
+                html={currentSection.description}
+                className="text-sm text-slate-600 mt-1.5 leading-relaxed"
+              />
+            )}
+            {currentSection.imageUrl && (
+              <div className="mt-3">
+                <a
+                  href={currentSection.imageUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  title="Klik untuk melihat gambar ukuran penuh"
+                  className="block rounded-xl border border-slate-200 bg-[#F9F7F7] overflow-hidden hover:border-[#0F3460] transition-colors"
+                >
+                  <img
+                    src={currentSection.imageUrl}
+                    alt={currentSection.title || `Gambar Bagian ${currentSectionIdx + 1}`}
+                    className="w-full max-h-80 object-contain mx-auto"
+                  />
+                </a>
+              </div>
             )}
           </div>
         )}
@@ -1241,18 +1271,42 @@ export default function EbmFormFillPage() {
                         {qIndex + 1}
                       </span>
                       <div className="min-w-0 flex-1">
-                        <label className="block text-sm sm:text-[15px] font-bold text-[#1A1A2E] leading-snug">
-                          {q.label || 'Pertanyaan'}
-                          {q.required && <span className="text-rose-600 ml-1">*</span>}
-                        </label>
+                        <div className="flex items-start gap-1 text-sm sm:text-[15px] font-bold text-[#1A1A2E] leading-snug">
+                          <EbmRichTextViewer
+                            html={q.label || 'Pertanyaan'}
+                            className="min-w-0 flex-1"
+                          />
+                          {q.required && (
+                            <span className="text-rose-600 font-bold shrink-0" aria-label="Wajib diisi">*</span>
+                          )}
+                        </div>
                         {q.description && (
-                          <p className="text-xs text-slate-500 mt-1 whitespace-pre-line">
-                            {q.description}
-                          </p>
+                          <EbmRichTextViewer
+                            html={q.description}
+                            className="text-xs text-slate-500 mt-1 leading-relaxed"
+                          />
                         )}
                       </div>
                     </div>
                   </div>
+
+                  {q.imageUrl && (
+                    <div>
+                      <a
+                        href={q.imageUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        title="Klik untuk membuka gambar ukuran penuh"
+                        className="block rounded-xl border border-slate-200 bg-[#F9F7F7] overflow-hidden hover:border-[#0F3460] transition-colors"
+                      >
+                        <img
+                          src={q.imageUrl}
+                          alt={stripRichHtml(q.label) || 'Gambar pertanyaan'}
+                          className="w-full max-h-80 object-contain mx-auto"
+                        />
+                      </a>
+                    </div>
+                  )}
 
                   {/* 1. short_text */}
                   {q.type === 'short_text' && (
@@ -1277,67 +1331,99 @@ export default function EbmFormFillPage() {
                   )}
 
                   {/* 3. multiple_choice */}
-                  {q.type === 'multiple_choice' && (
-                    <div className="space-y-2">
-                      {opts.map((opt) => {
-                        const selected = val === opt.label
-                        return (
-                          <button
-                            key={opt.id}
-                            type="button"
-                            onClick={() => setAnswer(q.id, opt.label)}
-                            className={`w-full text-left px-3.5 py-2.5 rounded-xl border flex items-center gap-3 transition-colors ${
-                              selected
-                                ? 'bg-[#1A1A2E] text-white border-[#1A1A2E]'
-                                : 'bg-white text-slate-800 border-slate-300 hover:bg-[#F9F7F7]'
-                            }`}
-                          >
-                            <span
-                              className={`w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0 ${
-                                selected ? 'border-[#7AE582] bg-[#7AE582]' : 'border-slate-400 bg-white'
+                  {q.type === 'multiple_choice' && (() => {
+                    const hasOptImages = opts.some((o) => Boolean(o.imageUrl))
+                    return (
+                      <div className={hasOptImages ? 'grid grid-cols-1 sm:grid-cols-2 gap-2.5' : 'space-y-2'}>
+                        {opts.map((opt) => {
+                          const selected = val === opt.label
+                          return (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              onClick={() => setAnswer(q.id, opt.label)}
+                              className={`w-full text-left rounded-xl border overflow-hidden transition-colors ${
+                                hasOptImages ? 'flex flex-col items-stretch' : 'px-3.5 py-2.5 flex items-center gap-3'
+                              } ${
+                                selected
+                                  ? 'bg-[#1A1A2E] text-white border-[#1A1A2E]'
+                                  : 'bg-white text-slate-800 border-slate-300 hover:bg-[#F9F7F7]'
                               }`}
                             >
-                              {selected && <span className="w-1.5 h-1.5 rounded-full bg-[#0f172a]" />}
-                            </span>
-                            <span className="text-sm font-medium">{opt.label}</span>
-                          </button>
-                        )
-                      })}
-                    </div>
-                  )}
+                              {opt.imageUrl && (
+                                <div className="w-full h-36 bg-white border-b border-slate-200 p-2 flex items-center justify-center">
+                                  <img
+                                    src={opt.imageUrl}
+                                    alt={opt.label || 'Gambar pilihan'}
+                                    className="max-h-full max-w-full object-contain rounded-lg"
+                                  />
+                                </div>
+                              )}
+                              <div className={hasOptImages ? 'px-3.5 py-2.5 flex items-center gap-3' : 'contents'}>
+                                <span
+                                  className={`w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0 ${
+                                    selected ? 'border-[#7AE582] bg-[#7AE582]' : 'border-slate-400 bg-white'
+                                  }`}
+                                >
+                                  {selected && <span className="w-1.5 h-1.5 rounded-full bg-[#0f172a]" />}
+                                </span>
+                                <span className="text-sm font-medium">{opt.label}</span>
+                              </div>
+                            </button>
+                          )
+                        })}
+                      </div>
+                    )
+                  })()}
 
                   {/* 4. checkbox */}
-                  {q.type === 'checkbox' && (
-                    <div className="space-y-2">
-                      {opts.map((opt) => {
-                        const selectedList = Array.isArray(val) ? val : []
-                        const checked = selectedList.includes(opt.label)
-                        return (
-                          <button
-                            key={opt.id}
-                            type="button"
-                            onClick={() => toggleCheckbox(q.id, opt.label)}
-                            className={`w-full text-left px-3.5 py-2.5 rounded-xl border flex items-center gap-3 transition-colors ${
-                              checked
-                                ? 'bg-[#0F3460] text-white border-[#0F3460]'
-                                : 'bg-white text-slate-800 border-slate-300 hover:bg-[#F9F7F7]'
-                            }`}
-                          >
-                            <span
-                              className={`w-4 h-4 rounded border flex items-center justify-center shrink-0 ${
+                  {q.type === 'checkbox' && (() => {
+                    const hasOptImages = opts.some((o) => Boolean(o.imageUrl))
+                    return (
+                      <div className={hasOptImages ? 'grid grid-cols-1 sm:grid-cols-2 gap-2.5' : 'space-y-2'}>
+                        {opts.map((opt) => {
+                          const selectedList = Array.isArray(val) ? val : []
+                          const checked = selectedList.includes(opt.label)
+                          return (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              onClick={() => toggleCheckbox(q.id, opt.label)}
+                              className={`w-full text-left rounded-xl border overflow-hidden transition-colors ${
+                                hasOptImages ? 'flex flex-col items-stretch' : 'px-3.5 py-2.5 flex items-center gap-3'
+                              } ${
                                 checked
-                                  ? 'border-[#7AE582] bg-[#7AE582] text-[#0f172a]'
-                                  : 'border-slate-400 bg-white'
+                                  ? 'bg-[#0F3460] text-white border-[#0F3460]'
+                                  : 'bg-white text-slate-800 border-slate-300 hover:bg-[#F9F7F7]'
                               }`}
                             >
-                              {checked && <IconCheck size={12} stroke={3} />}
-                            </span>
-                            <span className="text-sm font-medium">{opt.label}</span>
-                          </button>
-                        )
-                      })}
-                    </div>
-                  )}
+                              {opt.imageUrl && (
+                                <div className="w-full h-36 bg-white border-b border-slate-200 p-2 flex items-center justify-center">
+                                  <img
+                                    src={opt.imageUrl}
+                                    alt={opt.label || 'Gambar pilihan'}
+                                    className="max-h-full max-w-full object-contain rounded-lg"
+                                  />
+                                </div>
+                              )}
+                              <div className={hasOptImages ? 'px-3.5 py-2.5 flex items-center gap-3' : 'contents'}>
+                                <span
+                                  className={`w-4 h-4 rounded border flex items-center justify-center shrink-0 ${
+                                    checked
+                                      ? 'border-[#7AE582] bg-[#7AE582] text-[#0f172a]'
+                                      : 'border-slate-400 bg-white'
+                                  }`}
+                                >
+                                  {checked && <IconCheck size={12} stroke={3} />}
+                                </span>
+                                <span className="text-sm font-medium">{opt.label}</span>
+                              </div>
+                            </button>
+                          )
+                        })}
+                      </div>
+                    )
+                  })()}
 
                   {/* 5. dropdown */}
                   {q.type === 'dropdown' && (

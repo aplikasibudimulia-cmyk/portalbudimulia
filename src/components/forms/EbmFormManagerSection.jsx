@@ -13,14 +13,17 @@ import {
   IconUsers,
   IconCalendarTime,
   IconShieldLock,
-  IconForms
+  IconForms,
+  IconEye
 } from '@tabler/icons-react'
 import { supabase } from '../../supabaseClient'
 import { useConfirm } from '../../utils/useConfirm'
 import { useToast } from '../../utils/useToast'
 import { fetchActiveTahunAjaranClasses } from '../../utils/cbt/cbtKelasHelper'
+import { stripRichHtml } from './EbmRichTextEditor'
 import EbmFormBuilderModal from './EbmFormBuilderModal'
 import EbmFormAnalyticsModal from './EbmFormAnalyticsModal'
+import EbmFormPreviewModal from './EbmFormPreviewModal'
 
 const FORM_PUBLIC_BASE_URL = 'https://edu.smpbudimuliajakarta.sch.id/form/'
 
@@ -59,6 +62,7 @@ export default function EbmFormManagerSection({ session, isAdmin = false }) {
   const [builderOpen, setBuilderOpen] = useState(false)
   const [editingForm, setEditingForm] = useState(null)
   const [analyticsForm, setAnalyticsForm] = useState(null)
+  const [previewForm, setPreviewForm] = useState(null)
   const [busyFormId, setBusyFormId] = useState('')
 
   const loadFormsAndCounts = useCallback(async () => {
@@ -137,7 +141,7 @@ export default function EbmFormManagerSection({ session, isAdmin = false }) {
       if (!q) return true
       return (
         String(f.judul || '').toLowerCase().includes(q) ||
-        String(f.deskripsi || '').toLowerCase().includes(q) ||
+        stripRichHtml(f.deskripsi).toLowerCase().includes(q) ||
         String(f.slug || '').toLowerCase().includes(q) ||
         String(f.creator_nama || '').toLowerCase().includes(q)
       )
@@ -416,9 +420,9 @@ export default function EbmFormManagerSection({ session, isAdmin = false }) {
                     <h3 className="text-sm font-extrabold text-slate-900 leading-snug line-clamp-2">
                       {form.judul}
                     </h3>
-                    {form.deskripsi && (
+                    {stripRichHtml(form.deskripsi) && (
                       <p className="text-xs text-slate-500 mt-1 line-clamp-2 leading-relaxed">
-                        {form.deskripsi}
+                        {stripRichHtml(form.deskripsi)}
                       </p>
                     )}
                   </div>
@@ -473,6 +477,14 @@ export default function EbmFormManagerSection({ session, isAdmin = false }) {
 
                   {/* Action Buttons */}
                   <div className="mt-auto pt-3 border-t border-slate-200 flex flex-wrap gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setPreviewForm(form)}
+                      className="px-2.5 py-2 rounded-xl bg-[#7AE582] hover:bg-emerald-400 text-[#0f172a] text-[11px] font-extrabold inline-flex items-center justify-center gap-1 cursor-pointer"
+                    >
+                      <IconEye className="w-3.5 h-3.5" />
+                      Pratinjau
+                    </button>
                     <button
                       type="button"
                       onClick={() => handleCopyLink(form)}
@@ -562,6 +574,13 @@ export default function EbmFormManagerSection({ session, isAdmin = false }) {
         <EbmFormAnalyticsModal
           form={analyticsForm}
           onClose={() => setAnalyticsForm(null)}
+        />
+      )}
+
+      {previewForm && (
+        <EbmFormPreviewModal
+          form={previewForm}
+          onClose={() => setPreviewForm(null)}
         />
       )}
 

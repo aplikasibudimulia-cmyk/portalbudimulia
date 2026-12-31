@@ -18,6 +18,7 @@ import {
 } from '@tabler/icons-react'
 import { supabase } from '../../supabaseClient'
 import { useToast } from '../../utils/useToast'
+import { stripRichHtml } from './EbmRichTextEditor'
 
 const FORM_PUBLIC_BASE_URL = 'https://edu.smpbudimuliajakarta.sch.id/form/'
 
@@ -324,7 +325,7 @@ export default function EbmFormAnalyticsModal({ form, onClose }) {
         }
         const answersObj = r.answers && typeof r.answers === 'object' ? r.answers : {}
         questions.forEach((q, qIdx) => {
-          const colTitle = `${qIdx + 1}. ${q.label || 'Pertanyaan'}`
+          const colTitle = `${qIdx + 1}. ${stripRichHtml(q.label) || 'Pertanyaan'}`
           row[colTitle] = formatAnswerText(answersObj[q.id])
         })
         return row
@@ -788,7 +789,7 @@ export default function EbmFormAnalyticsModal({ form, onClose }) {
                               </div>
                             )}
                             <h4 className="text-sm font-extrabold text-slate-900">
-                              {qIdx + 1}. {q.label}
+                              {qIdx + 1}. {stripRichHtml(q.label) || 'Pertanyaan'}
                             </h4>
                           </div>
                           <span className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 text-[11px] font-bold">
@@ -899,7 +900,7 @@ export default function EbmFormAnalyticsModal({ form, onClose }) {
                           <th className="px-3.5 py-3 font-bold whitespace-nowrap">Kelas</th>
                           {questions.map((q, idx) => (
                             <th key={q.id} className="px-3.5 py-3 font-bold min-w-[180px]">
-                              {idx + 1}. {q.label}
+                              {idx + 1}. {stripRichHtml(q.label) || 'Pertanyaan'}
                             </th>
                           ))}
                         </tr>
