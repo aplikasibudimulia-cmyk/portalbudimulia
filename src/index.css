@@ -129,6 +129,36 @@ div.fixed.inset-0.cbt-fullpage-backdrop {
 .ebm-rich-content ol[style*="list-style-type"] > li::before {
   content: none !important;
 }
+/* Tabel & Gambar dari copas MS Word / Excel agar tampil rapi di Editor, Pratinjau, & Pengisian */
+.ebm-rich-content {
+  overflow-x: auto;
+}
+.ebm-rich-content table {
+  width: 100%;
+  max-width: 100%;
+  border-collapse: collapse;
+  margin: 0.5rem 0;
+  font-size: 0.8125rem;
+  background-color: #ffffff;
+}
+.ebm-rich-content th,
+.ebm-rich-content td {
+  border: 1px solid #cbd5e1;
+  padding: 0.4rem 0.6rem;
+  vertical-align: top;
+}
+.ebm-rich-content th {
+  background-color: #f1f5f9;
+  font-weight: 700;
+  text-align: left;
+}
+.ebm-rich-content img {
+  max-width: 100%;
+  height: auto;
+  border-radius: 0.75rem;
+  margin: 0.5rem 0;
+  border: 1px solid #e2e8f0;
+}
 
 @media (max-width: 767px) {
   .mobile-nama-col {

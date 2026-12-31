@@ -1,14 +1,19 @@
 import React, { useRef, useEffect, useState } from 'react'
 
 const ALLOWED_TAGS = new Set([
-  'B', 'STRONG', 'I', 'EM', 'U', 'S', 'STRIKE',
+  'B', 'STRONG', 'I', 'EM', 'U', 'S', 'STRIKE', 'SUB', 'SUP',
   'UL', 'OL', 'LI', 'P', 'BR', 'DIV', 'SPAN',
-  'FONT', 'H1', 'H2', 'H3', 'BLOCKQUOTE'
+  'FONT', 'H1', 'H2', 'H3', 'BLOCKQUOTE', 'HR',
+  'TABLE', 'THEAD', 'TBODY', 'TFOOT', 'TR', 'TH', 'TD', 'COLGROUP', 'COL',
+  'IMG'
 ])
 
 const ALLOWED_STYLE_PROPS = new Set([
-  'text-align', 'font-family', 'font-size', 'color', 'font-weight', 'font-style', 'text-decoration',
-  'list-style-type', 'margin-left', 'padding-left'
+  'text-align', 'font-family', 'font-size', 'color', 'background-color',
+  'font-weight', 'font-style', 'text-decoration',
+  'list-style-type', 'margin-left', 'padding-left',
+  'border', 'border-top', 'border-right', 'border-bottom', 'border-left', 'border-collapse',
+  'padding', 'width', 'max-width', 'vertical-align'
 ])
 
 /**
@@ -92,6 +97,15 @@ export function sanitizeRichHtml(raw) {
             if (!/^(decimal-paren|lower-alpha-paren|upper-alpha-paren)$/.test(attr.value)) node.removeAttribute(name)
           } else if (!/^[1AaIi0-9]+$/.test(attr.value)) {
             node.removeAttribute(name)
+          }
+        } else if ((tag === 'TD' || tag === 'TH') && (name === 'colspan' || name === 'rowspan' || name === 'valign')) {
+          if (!/^[0-9a-zA-Z]+$/.test(attr.value)) node.removeAttribute(name)
+        } else if (tag === 'IMG' && (name === 'src' || name === 'alt' || name === 'width' || name === 'height')) {
+          if (name === 'src') {
+            const v = attr.value.trim()
+            if (!/^(https?:\/\/|data:image\/(png|jpeg|jpg|webp|gif);base64,)/i.test(v)) {
+              node.remove()
+            }
           }
         } else if (name === 'align' && /^(left|center|right|justify)$/i.test(attr.value)) {
           // keep align
@@ -250,17 +264,104 @@ export default function EbmRichTextEditor({
     return null
   }
 
+  const placeCaretIn = (el) => {
+    try {
+      const sel = window.getSelection()
+      const range = document.createRange()
+      range.selectNodeContents(el)
+      range.collapse(false)
+      sel.removeAllRanges()
+      sel.addRange(range)
+    } catch {}
+  }
+
+  /**
+   * Membuat sub-list DOM asli (<ol>/<ul> di dalam <li> sebelumnya) — jauh lebih andal
+   * daripada execCommand('indent') yang di Chrome sering menghasilkan <blockquote> bukan sub-list!
+   */
+  const indentCurrentLiToSubList = (listTag = 'OL', styleKey = 'auto') => {
+    const sel = window.getSelection()
+    const currentLi = findClosestTag(sel?.anchorNode, 'LI')
+    if (!currentLi || !currentLi.previousElementSibling) return false
+
+    const prevLi = currentLi.previousElementSibling
+    const tagUpper = listTag.toUpperCase()
+
+    // Cari sub-list terakhir di dalam prevLi jika tipenya sama, atau buat sub-list baru
+    let subList = null
+    const lastChild = prevLi.lastElementChild
+    if (lastChild && lastChild.tagName === tagUpper) {
+      subList = lastChild
+    } else {
+      subList = document.createElement(tagUpper.toLowerCase())
+      if (tagUpper === 'OL') setOlStyle(subList, styleKey)
+      prevLi.appendChild(subList)
+    }
+
+    if (tagUpper === 'OL' && styleKey !== 'auto') {
+      setOlStyle(subList, styleKey)
+    }
+
+    subList.appendChild(currentLi)
+    if (!currentLi.firstChild) {
+      currentLi.appendChild(document.createElement('br'))
+    }
+    placeCaretIn(currentLi)
+    emitChange()
+    return true
+  }
+
+  const outdentCurrentLi = () => {
+    const sel = window.getSelection()
+    const currentLi = findClosestTag(sel?.anchorNode, 'LI')
+    if (!currentLi) return false
+    const parentList = currentLi.parentElement
+    if (!parentList || (parentList.tagName !== 'OL' && parentList.tagName !== 'UL')) return false
+    const grandParentLi = findClosestTag(parentList.parentElement, 'LI')
+    if (!grandParentLi || !grandParentLi.parentElement) {
+      // Sudah di level teratas -> keluarkan dari list
+      exec('outdent')
+      return true
+    }
+
+    // Pindahkan sibling setelah currentLi ke dalam sub-list di bawah currentLi agar urutan tetap rapi
+    const trailingSiblings = []
+    let next = currentLi.nextElementSibling
+    while (next) {
+      trailingSiblings.push(next)
+      next = next.nextElementSibling
+    }
+    if (trailingSiblings.length > 0) {
+      const movedSub = document.createElement(parentList.tagName.toLowerCase())
+      if (parentList.getAttribute('data-list-style')) {
+        movedSub.setAttribute('data-list-style', parentList.getAttribute('data-list-style'))
+      }
+      if (parentList.style.listStyleType) {
+        movedSub.style.listStyleType = parentList.style.listStyleType
+      }
+      trailingSiblings.forEach(s => movedSub.appendChild(s))
+      currentLi.appendChild(movedSub)
+    }
+
+    // Sisipkan currentLi tepat setelah grandParentLi
+    grandParentLi.parentElement.insertBefore(currentLi, grandParentLi.nextSibling)
+    if (parentList.children.length === 0) parentList.remove()
+    placeCaretIn(currentLi)
+    emitChange()
+    return true
+  }
+
   const handleKeyDown = (e) => {
     if (e.key === 'Tab') {
       e.preventDefault()
-      exec(e.shiftKey ? 'outdent' : 'indent')
-      // Jika baru masuk sub-list baru, bersihkan style warisan agar otomatis ikut hierarki 1. -> A. -> 1) -> a)
-      if (!e.shiftKey) {
+      if (e.shiftKey) {
+        if (!outdentCurrentLi()) exec('outdent')
+      } else {
         const sel = window.getSelection()
-        const ol = findClosestTag(sel?.anchorNode, 'OL')
-        if (ol && findClosestTag(ol.parentNode, 'OL')) {
-          setOlStyle(ol, 'auto')
-          emitChange()
+        const parentList = findClosestTag(sel?.anchorNode, 'LI')?.parentElement
+        const tag = parentList?.tagName === 'UL' ? 'UL' : 'OL'
+        if (!indentCurrentLiToSubList(tag, 'auto')) {
+          exec('indent')
         }
       }
       return
@@ -274,7 +375,6 @@ export default function EbmRichTextEditor({
       if (anchorNode.nodeType !== 3) return
 
       const textBefore = anchorNode.textContent.slice(0, sel.anchorOffset)
-      // Hanya picu jika berada tepat di awal baris/blok (belum ada teks lain sebelum prefix)
       const currentLi = findClosestTag(anchorNode, 'LI')
       const blockEl = currentLi || findClosestTag(anchorNode, 'DIV') || findClosestTag(anchorNode, 'P') || editorRef.current
       const rangeToStart = document.createRange()
@@ -294,21 +394,15 @@ export default function EbmRichTextEditor({
       delRange.deleteContents()
 
       if (currentLi) {
-        // Sudah berada di dalam list: jika ada item di atasnya, otomatis jadikan sub-level baru!
+        // Sudah berada di dalam list: buat sub-list DOM asli di bawah item sebelumnya!
         const hasPrevItem = Boolean(currentLi.previousElementSibling)
         if (hasPrevItem) {
-          document.execCommand('indent', false, null)
+          indentCurrentLiToSubList(matched.kind === 'ul' ? 'UL' : 'OL', matched.style)
+          return
         }
-        const selAfter = window.getSelection()
-        if (matched.kind === 'ul') {
-          const parentUl = findClosestTag(selAfter?.anchorNode, 'UL')
-          if (!parentUl) document.execCommand('insertUnorderedList', false, null)
-        } else {
-          let targetOl = findClosestTag(selAfter?.anchorNode, 'OL')
-          if (!targetOl) {
-            document.execCommand('insertOrderedList', false, null)
-            targetOl = findClosestTag(window.getSelection()?.anchorNode, 'OL')
-          }
+        // Item pertama: ubah gaya list ini saja
+        if (matched.kind === 'ol') {
+          const targetOl = findClosestTag(currentLi, 'OL')
           setOlStyle(targetOl, matched.style)
         }
       } else {
@@ -335,14 +429,14 @@ export default function EbmRichTextEditor({
       if (!ol) {
         document.execCommand('insertOrderedList', false, null)
         ol = findClosestTag(window.getSelection()?.anchorNode, 'OL')
+        setOlStyle(ol, listStyleType)
       } else if (currentLi && currentLi.previousElementSibling && listStyleType !== 'auto') {
-        // Jika berada di baris ke-2+ dan memilih gaya berbeda, otomatis indent jadi sub-level baru
-        // supaya nomor induk (1., 2.) di atasnya TIDAK ikut berubah!
-        document.execCommand('indent', false, null)
-        ol = findClosestTag(window.getSelection()?.anchorNode, 'OL')
+        // Buat sub-list DOM asli agar nomor induk (1., 2.) di atasnya TIDAK ikut berubah!
+        indentCurrentLiToSubList('OL', listStyleType)
+        return
+      } else {
+        setOlStyle(ol, listStyleType)
       }
-
-      setOlStyle(ol, listStyleType)
     } catch {}
     emitChange()
   }
@@ -498,7 +592,13 @@ export default function EbmRichTextEditor({
         </button>
         <button
           type="button"
-          onMouseDown={(e) => { e.preventDefault(); exec('indent') }}
+          onMouseDown={(e) => {
+            e.preventDefault()
+            const sel = window.getSelection()
+            const parentList = findClosestTag(sel?.anchorNode, 'LI')?.parentElement
+            const tag = parentList?.tagName === 'UL' ? 'UL' : 'OL'
+            if (!indentCurrentLiToSubList(tag, 'auto')) exec('indent')
+          }}
           title="Tambah Sub-Level / Indent (Tab)"
           className="w-7 h-7 rounded-lg hover:bg-slate-200 text-slate-700 flex items-center justify-center cursor-pointer"
         >
@@ -508,7 +608,10 @@ export default function EbmRichTextEditor({
         </button>
         <button
           type="button"
-          onMouseDown={(e) => { e.preventDefault(); exec('outdent') }}
+          onMouseDown={(e) => {
+            e.preventDefault()
+            if (!outdentCurrentLi()) exec('outdent')
+          }}
           title="Kurangi Level / Outdent (Shift+Tab)"
           className="w-7 h-7 rounded-lg hover:bg-slate-200 text-slate-700 flex items-center justify-center cursor-pointer"
         >
