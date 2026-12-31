@@ -7,7 +7,8 @@ const ALLOWED_TAGS = new Set([
 ])
 
 const ALLOWED_STYLE_PROPS = new Set([
-  'text-align', 'font-family', 'font-size', 'color', 'font-weight', 'font-style', 'text-decoration'
+  'text-align', 'font-family', 'font-size', 'color', 'font-weight', 'font-style', 'text-decoration',
+  'list-style-type', 'margin-left', 'padding-left'
 ])
 
 /**
@@ -86,6 +87,8 @@ export function sanitizeRichHtml(raw) {
           }
         } else if (tag === 'FONT' && (name === 'face' || name === 'size' || name === 'color')) {
           if (/javascript:|url\(/i.test(attr.value)) node.removeAttribute(name)
+        } else if (tag === 'OL' && (name === 'type' || name === 'start')) {
+          if (!/^[1AaIi0-9]+$/.test(attr.value)) node.removeAttribute(name)
         } else if (name === 'align' && /^(left|center|right|justify)$/i.test(attr.value)) {
           // keep align
         } else {
@@ -124,7 +127,7 @@ export function EbmRichTextViewer({ html, className = '' }) {
   if (!safe) return null
   return (
     <div
-      className={`ebm-rich-content break-words [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5 [&_li]:my-0.5 [&_blockquote]:border-l-4 [&_blockquote]:border-slate-300 [&_blockquote]:pl-3 [&_blockquote]:italic [&_p]:my-1 ${className}`}
+      className={`ebm-rich-content break-words ${className}`}
       dangerouslySetInnerHTML={{ __html: safe }}
     />
   )
@@ -204,6 +207,50 @@ export default function EbmRichTextEditor({
     editorRef.current.focus()
     try {
       document.execCommand(cmd, false, arg)
+    } catch {}
+    emitChange()
+  }
+
+  const handleKeyDown = (e) => {
+    if (e.key === 'Tab') {
+      e.preventDefault()
+      exec(e.shiftKey ? 'outdent' : 'indent')
+    }
+  }
+
+  const applyListStyle = (listStyleType) => {
+    if (!editorRef.current) return
+    editorRef.current.focus()
+    try {
+      const sel = window.getSelection()
+      let node = sel?.anchorNode
+      let ol = null
+      while (node && node !== editorRef.current) {
+        if (node.nodeType === 1 && node.tagName === 'OL') {
+          ol = node
+          break
+        }
+        node = node.parentNode
+      }
+      if (!ol) {
+        document.execCommand('insertOrderedList', false, null)
+        const sel2 = window.getSelection()
+        let n2 = sel2?.anchorNode
+        while (n2 && n2 !== editorRef.current) {
+          if (n2.nodeType === 1 && n2.tagName === 'OL') {
+            ol = n2
+            break
+          }
+          n2 = n2.parentNode
+        }
+      }
+      if (ol) {
+        if (listStyleType === 'auto') {
+          ol.style.removeProperty('list-style-type')
+        } else {
+          ol.style.listStyleType = listStyleType
+        }
+      }
     } catch {}
     emitChange()
   }
@@ -335,7 +382,7 @@ export default function EbmRichTextEditor({
 
         <span className="w-px h-4 bg-slate-200 mx-0.5" />
 
-        {/* Bullet & Numbering */}
+        {/* Bullet & Numbering + Multilevel Indent/Outdent */}
         <button
           type="button"
           onMouseDown={(e) => { e.preventDefault(); exec('insertUnorderedList') }}
@@ -352,11 +399,47 @@ export default function EbmRichTextEditor({
         <button
           type="button"
           onMouseDown={(e) => { e.preventDefault(); exec('insertOrderedList') }}
-          title="Daftar Bernomor (Numbering 1. 2. 3.)"
+          title="Daftar Bernomor Bertingkat (1. → A. → 1))"
           className="w-7 h-7 rounded-lg hover:bg-slate-200 text-slate-700 font-bold text-[11px] flex items-center justify-center cursor-pointer"
         >
           1.
         </button>
+        <button
+          type="button"
+          onMouseDown={(e) => { e.preventDefault(); exec('indent') }}
+          title="Tambah Sub-Level / Indent (Tab)"
+          className="w-7 h-7 rounded-lg hover:bg-slate-200 text-slate-700 flex items-center justify-center cursor-pointer"
+        >
+          <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="2.2" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M11 12h9M11 18h9M4 10l4 4-4 4" />
+          </svg>
+        </button>
+        <button
+          type="button"
+          onMouseDown={(e) => { e.preventDefault(); exec('outdent') }}
+          title="Kurangi Level / Outdent (Shift+Tab)"
+          className="w-7 h-7 rounded-lg hover:bg-slate-200 text-slate-700 flex items-center justify-center cursor-pointer"
+        >
+          <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="2.2" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M11 12h9M11 18h9M8 10l-4 4 4 4" />
+          </svg>
+        </button>
+        <select
+          title="Gaya Penomoran"
+          defaultValue=""
+          onChange={(e) => {
+            if (e.target.value) applyListStyle(e.target.value)
+            e.target.value = ''
+          }}
+          className="h-7 px-1.5 rounded-lg border border-slate-200 bg-white text-[11px] font-bold text-slate-700 cursor-pointer focus:outline-none"
+        >
+          <option value="" disabled>1./A.</option>
+          <option value="auto">Otomatis (1. → A. → 1))</option>
+          <option value="decimal">1. 2. 3.</option>
+          <option value="upper-alpha">A. B. C.</option>
+          <option value="lower-alpha">a. b. c.</option>
+          <option value="upper-roman">I. II. III.</option>
+        </select>
 
         <span className="w-px h-4 bg-slate-200 mx-0.5" />
 
@@ -398,9 +481,10 @@ export default function EbmRichTextEditor({
           suppressContentEditableWarning
           onFocus={() => setFocused(true)}
           onBlur={() => { setFocused(false); emitChange() }}
+          onKeyDown={handleKeyDown}
           onInput={emitChange}
           style={{ minHeight }}
-          className="w-full px-3.5 py-2.5 text-sm text-slate-800 focus:outline-none break-words [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5 [&_li]:my-0.5"
+          className="ebm-rich-content w-full px-3.5 py-2.5 text-sm text-slate-800 focus:outline-none break-words"
         />
       </div>
     </div>

@@ -28,6 +28,73 @@ div.fixed.inset-0.cbt-fullpage-backdrop {
   -webkit-backdrop-filter: blur(6px) !important;
 }
 
+/* eBudiMulia Form Rich Text — Multilevel Numbering ala MS Word (1. -> A. -> 1) -> a)) */
+.ebm-rich-content p {
+  margin: 0.2rem 0;
+}
+.ebm-rich-content blockquote {
+  border-left: 4px solid #cbd5e1;
+  padding-left: 0.75rem;
+  font-style: italic;
+  margin: 0.35rem 0;
+}
+.ebm-rich-content ul {
+  list-style-type: disc;
+  padding-left: 1.5rem;
+  margin: 0.25rem 0;
+}
+.ebm-rich-content ul ul {
+  list-style-type: circle;
+  padding-left: 1.5rem;
+}
+.ebm-rich-content ul ul ul {
+  list-style-type: square;
+  padding-left: 1.5rem;
+}
+.ebm-rich-content ol {
+  list-style-type: decimal;
+  padding-left: 1.5rem;
+  margin: 0.25rem 0;
+}
+.ebm-rich-content ol ol {
+  list-style-type: upper-alpha;
+  padding-left: 1.6rem;
+}
+.ebm-rich-content ol ol ol {
+  list-style-type: none;
+  counter-reset: ebm-lvl3;
+  padding-left: 1.6rem;
+}
+.ebm-rich-content ol ol ol > li {
+  counter-increment: ebm-lvl3;
+  position: relative;
+}
+.ebm-rich-content ol ol ol > li::before {
+  content: counter(ebm-lvl3) ") ";
+  position: absolute;
+  left: -1.45rem;
+  font-weight: 600;
+}
+.ebm-rich-content ol ol ol ol {
+  list-style-type: none;
+  counter-reset: ebm-lvl4;
+  padding-left: 1.6rem;
+}
+.ebm-rich-content ol ol ol ol > li {
+  counter-increment: ebm-lvl4;
+  position: relative;
+}
+.ebm-rich-content ol ol ol ol > li::before {
+  content: counter(ebm-lvl4, lower-alpha) ") ";
+  position: absolute;
+  left: -1.45rem;
+  font-weight: 600;
+}
+.ebm-rich-content li {
+  margin: 0.15rem 0;
+  padding-left: 0.2rem;
+}
+
 @media (max-width: 767px) {
   .mobile-nama-col {
     min-width: 140px !important;
