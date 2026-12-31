@@ -1203,8 +1203,8 @@ export default function DashboardGuru() {
       'pengaturan_poin', 'pengajuan_poin', 'dashboard_eksekutif', 'program_sekolah', 
       'denah_kehadiran', 'rekap_poin', 'pengumuman_resmi_kepsek',
       'dokumen_guru', 'konsultasi_bk', 'pengacak_duduk', 'jadwal_pelajaran', 'jurnal_mengajar', 'laporan_keterlambatan', 'prestasi_siswa', 'pendamping_lomba',
-      // CBT Menus
-      'cbt_bank_soal', 'cbt_sesi', 'cbt_pengawas',
+      // CBT & Form Menus
+      'cbt_bank_soal', 'cbt_sesi', 'cbt_pengawas', 'ebm_form',
       // Delegated Admin Menus
       'manajemen_role', 'log_aktivitas', 'berita_sekolah', 'notifikasi', 
       'presensi_qr', 'konfigurasi',
