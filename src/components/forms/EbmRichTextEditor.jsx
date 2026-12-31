@@ -382,19 +382,40 @@ export default function EbmRichTextEditor({
       rangeToStart.setEnd(anchorNode, sel.anchorOffset)
       const fullBefore = rangeToStart.toString()
 
-      const matched = detectAutoListPrefix(fullBefore)
+      // Cek apakah cocok di awal blok ATAU tepat di awal baris baru setelah <br> (Shift+Enter)
+      const prevSib = anchorNode.previousSibling
+      const isRightAfterBr = Boolean(prevSib && prevSib.nodeType === 1 && prevSib.tagName === 'BR')
+      const candidateText = isRightAfterBr ? textBefore : fullBefore
+
+      const matched = detectAutoListPrefix(candidateText)
       if (!matched) return
 
       e.preventDefault()
 
-      // Hapus teks prefix yang baru diketik (misal "A." atau "1)")
+      // Hapus teks prefix yang baru diketik (misal "A.", "a.", "1)")
       const delRange = document.createRange()
-      delRange.setStart(anchorNode, Math.max(0, sel.anchorOffset - textBefore.length))
+      delRange.setStart(anchorNode, 0)
       delRange.setEnd(anchorNode, sel.anchorOffset)
       delRange.deleteContents()
 
       if (currentLi) {
-        // Sudah berada di dalam list: buat sub-list DOM asli di bawah item sebelumnya!
+        if (isRightAfterBr) {
+          // User menekan Shift+Enter di dalam <li> lalu mengetik "a. " / "A. " / "1) "
+          // Hapus <br> di depan lalu buat sub-list DOM asli langsung di dalam currentLi!
+          if (prevSib && prevSib.parentNode) prevSib.remove()
+          const tagName = matched.kind === 'ul' ? 'ul' : 'ol'
+          const subList = document.createElement(tagName)
+          if (tagName === 'ol') setOlStyle(subList, matched.style)
+          const newLi = document.createElement('li')
+          newLi.appendChild(document.createElement('br'))
+          subList.appendChild(newLi)
+          currentLi.appendChild(subList)
+          placeCaretIn(newLi)
+          emitChange()
+          return
+        }
+
+        // User menekan Enter normal -> <li> baru: jika ada item di atasnya, jadikan sub-list DOM asli!
         const hasPrevItem = Boolean(currentLi.previousElementSibling)
         if (hasPrevItem) {
           indentCurrentLiToSubList(matched.kind === 'ul' ? 'UL' : 'OL', matched.style)
@@ -406,7 +427,10 @@ export default function EbmRichTextEditor({
           setOlStyle(targetOl, matched.style)
         }
       } else {
-        // Di luar list: langsung ubah baris ini menjadi list dengan format yang diketik
+        // Di luar list: jika tepat setelah <br>, hapus <br> & buat list baru setelahnya
+        if (isRightAfterBr && prevSib?.parentNode) {
+          prevSib.remove()
+        }
         document.execCommand(matched.kind === 'ul' ? 'insertUnorderedList' : 'insertOrderedList', false, null)
         if (matched.kind === 'ol') {
           const targetOl = findClosestTag(window.getSelection()?.anchorNode, 'OL')
@@ -452,23 +476,20 @@ export default function EbmRichTextEditor({
       {/* MS Word-style Flat Toolbar */}
       <div className="flex flex-wrap items-center gap-1 px-2 py-1.5 bg-slate-50 border-b border-slate-200 text-xs">
         {/* Font Family */}
-        {!compact && (
-          <select
-            type="button"
-            title="Jenis Huruf (Font)"
-            defaultValue=""
-            onChange={(e) => {
-              if (e.target.value) exec('fontName', e.target.value)
-              e.target.value = ''
-            }}
-            className="h-7 px-1.5 rounded-lg border border-slate-200 bg-white text-[11px] font-bold text-slate-700 cursor-pointer focus:outline-none"
-          >
-            <option value="" disabled>Font</option>
-            {FONT_OPTIONS.map(f => (
-              <option key={f.value} value={f.value}>{f.label}</option>
-            ))}
-          </select>
-        )}
+        <select
+          title="Jenis Huruf (Font)"
+          defaultValue=""
+          onChange={(e) => {
+            if (e.target.value) exec('fontName', e.target.value)
+            e.target.value = ''
+          }}
+          className="h-7 px-1.5 rounded-lg border border-slate-200 bg-white text-[11px] font-bold text-slate-700 cursor-pointer focus:outline-none"
+        >
+          <option value="" disabled>Font</option>
+          {FONT_OPTIONS.map(f => (
+            <option key={f.value} value={f.value}>{f.label}</option>
+          ))}
+        </select>
 
         {/* Font Size */}
         <select
