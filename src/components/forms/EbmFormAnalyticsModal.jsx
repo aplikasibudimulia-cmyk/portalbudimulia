@@ -18,6 +18,7 @@ import {
 } from '@tabler/icons-react'
 import { supabase } from '../../supabaseClient'
 import { useToast } from '../../utils/useToast'
+import { useConfirm } from '../../utils/useConfirm'
 import { stripRichHtml } from './EbmRichTextEditor'
 
 const QUESTION_TYPE_LABELS = {
@@ -80,6 +81,7 @@ function isImageUrl(url) {
 
 export default function EbmFormAnalyticsModal({ form, onClose }) {
   const { showToast, ToastComponent } = useToast()
+  const { requestConfirm, ConfirmModalComponent } = useConfirm()
 
   const [activeTab, setActiveTab] = useState('progress')
   const [loading, setLoading] = useState(true)
@@ -412,21 +414,41 @@ export default function EbmFormAnalyticsModal({ form, onClose }) {
     }
   }
 
-  const handleRemindGroup = group => {
+  const handleRemindGroup = async group => {
     if (group.unsubmitted.length === 0) return
+    const ok = await requestConfirm({
+      title: `Kirim Pengingat ke ${group.label}?`,
+      message: `Notifikasi push akan langsung dikirim ke HP ${group.unsubmitted.length} akun ${group.role} di ${group.label} yang belum mengisi formulir "${form.judul}". Lanjutkan?`,
+      confirmLabel: 'Ya, Kirim Notifikasi',
+      confirmColor: 'amber',
+      icon: 'warning'
+    })
+    if (!ok) return
     sendPushReminderForTargets(group.id, {
       [group.role]: group.unsubmitted.map(u => u.key)
     })
   }
 
-  const handleRemindAll = () => {
+  const handleRemindAll = async () => {
     const byRole = {}
+    let totalCount = 0
     progressGroups.forEach(g => {
       if (g.unsubmitted.length === 0) return
       if (!byRole[g.role]) byRole[g.role] = []
-      g.unsubmitted.forEach(u => byRole[g.role].push(u.key))
+      g.unsubmitted.forEach(u => {
+        byRole[g.role].push(u.key)
+        totalCount++
+      })
     })
-    if (Object.keys(byRole).length === 0) return
+    if (totalCount === 0) return
+    const ok = await requestConfirm({
+      title: `Kirim Pengingat ke Semua (${totalCount} Akun)?`,
+      message: `Notifikasi push akan langsung dikirim ke HP seluruh ${totalCount} akun yang belum mengisi formulir "${form.judul}". Pastikan waktunya tepat sebelum mengirim.`,
+      confirmLabel: 'Ya, Kirim ke Semua',
+      confirmColor: 'amber',
+      icon: 'warning'
+    })
+    if (!ok) return
     sendPushReminderForTargets('__ALL__', byRole)
   }
 
@@ -999,6 +1021,7 @@ export default function EbmFormAnalyticsModal({ form, onClose }) {
         </div>
       </div>
       {ToastComponent}
+      {ConfirmModalComponent}
     </>,
     document.body
   )

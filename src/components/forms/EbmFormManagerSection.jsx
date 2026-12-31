@@ -179,6 +179,29 @@ export default function EbmFormManagerSection({ session, isAdmin = false }) {
     }
   }
 
+  const handleToggleShowOnDashboard = async form => {
+    setBusyFormId(form.id)
+    try {
+      const nextShow = !form.show_on_dashboard
+      const { error } = await supabase
+        .from('ebm_forms')
+        .update({ show_on_dashboard: nextShow })
+        .eq('id', form.id)
+      if (error) throw error
+      setForms(prev => prev.map(f => (f.id === form.id ? { ...f, show_on_dashboard: nextShow } : f)))
+      showToast(
+        nextShow
+          ? `Formulir "${form.judul}" ditampilkan di Beranda responden.`
+          : `Formulir "${form.judul}" disembunyikan dari Beranda (tetap bisa via link).`,
+        'success'
+      )
+    } catch (err) {
+      showToast('Gagal mengubah visibilitas beranda: ' + (err?.message || 'Error'), 'error')
+    } finally {
+      setBusyFormId('')
+    }
+  }
+
   const handleDuplicate = async form => {
     setBusyFormId(form.id)
     try {
@@ -372,10 +395,10 @@ export default function EbmFormManagerSection({ session, isAdmin = false }) {
           )}
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+        <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden divide-y divide-slate-100">
           {filteredForms.map(form => {
             const respCount = responseCounts[form.id] || 0
-            const isExpired = form.deadline_at ? new Date(form.deadline_at).getTime() < Date.now() : false
+            const qCount = Array.isArray(form.questions) ? form.questions.length : 0
             const isBusy = busyFormId === form.id
             const targetRoles = Array.isArray(form.target_roles) ? form.target_roles : []
             const targetKelas = Array.isArray(form.target_kelas) ? form.target_kelas : ['SEMUA']
@@ -389,166 +412,132 @@ export default function EbmFormManagerSection({ session, isAdmin = false }) {
             return (
               <div
                 key={form.id}
-                className="bg-white border border-slate-200 rounded-2xl overflow-hidden flex flex-col"
+                className="p-4 sm:px-5 sm:py-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3.5 hover:bg-slate-50/70 transition-colors border-l-4"
+                style={{ borderLeftColor: form.header_color || '#1A1A2E' }}
               >
-                {/* Color accent strip */}
-                <div
-                  className="h-2 w-full shrink-0"
-                  style={{ backgroundColor: form.header_color || '#1A1A2E' }}
-                />
-
-                <div className="p-4 flex-1 flex flex-col gap-3">
-                  {/* Top status & response count */}
-                  <div className="flex items-center justify-between gap-2">
-                    <span
-                      className={`px-2.5 py-1 rounded-full text-[11px] font-extrabold ${
-                        form.is_active
-                          ? 'bg-[#7AE582] text-[#0f172a]'
-                          : 'bg-slate-200 text-slate-700'
-                      }`}
-                    >
-                      {form.is_active ? 'Aktif' : 'Ditutup'}
-                    </span>
-
-                    <span className="px-2.5 py-1 rounded-full bg-[#1A1A2E] text-white text-[11px] font-extrabold">
-                      {respCount} Respons
-                    </span>
-                  </div>
-
-                  {/* Title & description */}
-                  <div>
-                    <h3 className="text-sm font-extrabold text-slate-900 leading-snug line-clamp-2">
+                {/* Kiri: Judul, Pembuat, Info Ringkas */}
+                <div className="min-w-0 flex-1 space-y-1.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="text-sm font-extrabold text-slate-900 leading-snug">
                       {form.judul}
                     </h3>
-                    {stripRichHtml(form.deskripsi) && (
-                      <p className="text-xs text-slate-500 mt-1 line-clamp-2 leading-relaxed">
-                        {stripRichHtml(form.deskripsi)}
-                      </p>
-                    )}
-                  </div>
-
-                  {/* Creator Badge */}
-                  <div className="px-3 py-2 rounded-xl bg-[#F9F7F7] border border-slate-200 flex items-center gap-2 text-[11px] font-bold text-slate-700">
-                    <IconUser className="w-3.5 h-3.5 text-[#0F3460] shrink-0" />
-                    <span className="truncate">
-                      Dibuat oleh: <strong className="text-slate-900">{form.creator_nama || '-'}</strong> ({form.creator_role || 'Guru'})
+                    <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 text-[11px] font-bold">
+                      {qCount} Pertanyaan
                     </span>
-                  </div>
-
-                  {/* Target & Mode Badges */}
-                  <div className="flex flex-wrap gap-1.5">
-                    {targetRoles.map(role => (
-                      <span
-                        key={role}
-                        className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 text-[11px] font-bold inline-flex items-center gap-1"
-                      >
-                        <IconUsers className="w-3 h-3" />
-                        {role}
-                      </span>
-                    ))}
-                    {(targetRoles.includes('Siswa') || targetRoles.includes('Orang Tua')) && (
-                      <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 text-[11px] font-bold">
-                        {kelasLabel}
-                      </span>
-                    )}
+                    <span className="px-2 py-0.5 rounded-md bg-[#1A1A2E] text-white text-[11px] font-extrabold">
+                      {respCount} Respons
+                    </span>
                     {form.is_anonymous && (
-                      <span className="px-2 py-0.5 rounded-md bg-[#1A1A2E] text-white text-[11px] font-bold inline-flex items-center gap-1">
-                        <IconShieldLock className="w-3 h-3" />
+                      <span className="px-2 py-0.5 rounded-md bg-slate-800 text-white text-[10.5px] font-bold">
                         Anonim
                       </span>
                     )}
-                    {form.max_responses && (
-                      <span className="px-2 py-0.5 rounded-md bg-amber-500 text-white text-[11px] font-bold">
-                        Kuota {respCount}/{form.max_responses}
-                      </span>
-                    )}
-                    {form.deadline_at && (
-                      <span
-                        className={`px-2 py-0.5 rounded-md text-[11px] font-bold inline-flex items-center gap-1 ${
-                          isExpired ? 'bg-rose-600 text-white' : 'bg-slate-200 text-slate-800'
-                        }`}
-                      >
-                        <IconCalendarTime className="w-3 h-3" />
-                        {isExpired ? 'Lewat: ' : 'Deadline: '}
-                        {formatShortDate(form.deadline_at)}
-                      </span>
-                    )}
                   </div>
 
-                  {/* Action Buttons */}
-                  <div className="mt-auto pt-3 border-t border-slate-200 flex flex-wrap gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => setPreviewForm(form)}
-                      className="px-2.5 py-2 rounded-xl bg-[#7AE582] hover:bg-emerald-400 text-[#0f172a] text-[11px] font-extrabold inline-flex items-center justify-center gap-1 cursor-pointer"
-                    >
-                      <IconEye className="w-3.5 h-3.5" />
-                      Pratinjau
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleCopyLink(form)}
-                      className="flex-1 min-w-[110px] px-2.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-[11px] font-bold inline-flex items-center justify-center gap-1 cursor-pointer"
-                    >
-                      <IconLink className="w-3.5 h-3.5" />
-                      Bagikan Link
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setAnalyticsForm(form)}
-                      className="flex-1 min-w-[125px] px-2.5 py-2 rounded-xl bg-[#0F3460] hover:bg-[#1A1A2E] text-white text-[11px] font-bold inline-flex items-center justify-center gap-1 cursor-pointer"
-                    >
-                      <IconChartBar className="w-3.5 h-3.5" />
-                      Analitik & Progres
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleOpenEdit(form)}
-                      disabled={isBusy}
-                      className="px-2.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-[11px] font-bold inline-flex items-center justify-center gap-1 cursor-pointer disabled:opacity-50"
-                    >
-                      <IconEdit className="w-3.5 h-3.5" />
-                      Edit
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleToggleActive(form)}
-                      disabled={isBusy}
-                      className="px-2.5 py-2 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-800 text-[11px] font-bold inline-flex items-center justify-center gap-1 cursor-pointer disabled:opacity-50"
-                    >
-                      {form.is_active ? (
-                        <>
-                          <IconLock className="w-3.5 h-3.5" />
-                          Tutup
-                        </>
-                      ) : (
-                        <>
-                          <IconLockOpen className="w-3.5 h-3.5" />
-                          Buka
-                        </>
-                      )}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleDuplicate(form)}
-                      disabled={isBusy}
-                      className="px-2.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold inline-flex items-center justify-center gap-1 cursor-pointer disabled:opacity-50"
-                      title="Duplikat formulir"
-                    >
-                      <IconCopy className="w-3.5 h-3.5" />
-                      Duplikat
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleDelete(form)}
-                      disabled={isBusy}
-                      className="px-2.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold inline-flex items-center justify-center gap-1 cursor-pointer disabled:opacity-50"
-                      title="Hapus formulir"
-                    >
-                      <IconTrash className="w-3.5 h-3.5" />
-                      Hapus
-                    </button>
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500 font-medium">
+                    <span className="inline-flex items-center gap-1 text-slate-700 font-bold">
+                      <IconUser className="w-3.5 h-3.5 text-[#0F3460]" />
+                      {form.creator_nama || '-'} ({form.creator_role || 'Guru'})
+                    </span>
+                    <span>•</span>
+                    <span>Target: <strong className="text-slate-700">{targetRoles.join(', ') || 'Siswa'}</strong> ({kelasLabel})</span>
+                    {form.deadline_at && (
+                      <>
+                        <span>•</span>
+                        <span>Deadline: <strong className="text-slate-700">{formatShortDate(form.deadline_at)}</strong></span>
+                      </>
+                    )}
                   </div>
+                </div>
+
+                {/* Tengah: Toggle Aktif/Nonaktif & Tampilkan/Hide di Beranda */}
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => handleToggleActive(form)}
+                    disabled={isBusy}
+                    className={`px-3 py-1.5 rounded-xl text-[11px] font-extrabold inline-flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50 ${
+                      form.is_active
+                        ? 'bg-[#7AE582] text-[#0f172a] hover:bg-emerald-400'
+                        : 'bg-slate-200 text-slate-700 hover:bg-slate-300'
+                    }`}
+                    title="Klik untuk mengaktifkan / menonaktifkan penerimaan jawaban"
+                  >
+                    <span className={`w-2 h-2 rounded-full ${form.is_active ? 'bg-emerald-800' : 'bg-slate-500'}`} />
+                    {form.is_active ? 'Aktif' : 'Nonaktif'}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => handleToggleShowOnDashboard(form)}
+                    disabled={isBusy}
+                    className={`px-3 py-1.5 rounded-xl text-[11px] font-extrabold inline-flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50 border ${
+                      form.show_on_dashboard
+                        ? 'bg-[#0F3460] text-white border-[#0F3460] hover:bg-[#1A1A2E]'
+                        : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
+                    }`}
+                    title="Klik untuk menampilkan / menyembunyikan kartu di Beranda Siswa/Ortu/Guru"
+                  >
+                    <IconEye className="w-3.5 h-3.5" />
+                    {form.show_on_dashboard ? 'Tampil di Beranda' : 'Hide Beranda'}
+                  </button>
+                </div>
+
+                {/* Kanan: Aksi Ringkas */}
+                <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setAnalyticsForm(form)}
+                    className="px-3 py-1.5 rounded-xl bg-[#1A1A2E] hover:bg-[#0F3460] text-white text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <IconChartBar className="w-3.5 h-3.5" />
+                    Analitik
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPreviewForm(form)}
+                    className="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                    title="Pratinjau formulir"
+                  >
+                    <IconEye className="w-3.5 h-3.5" />
+                    Pratinjau
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleCopyLink(form)}
+                    className="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                    title="Salin link formulir"
+                  >
+                    <IconLink className="w-3.5 h-3.5" />
+                    Link
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleOpenEdit(form)}
+                    disabled={isBusy}
+                    className="px-2.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                  >
+                    <IconEdit className="w-3.5 h-3.5" />
+                    Edit
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleDuplicate(form)}
+                    disabled={isBusy}
+                    className="p-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer disabled:opacity-50"
+                    title="Duplikat formulir"
+                  >
+                    <IconCopy className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleDelete(form)}
+                    disabled={isBusy}
+                    className="p-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white cursor-pointer disabled:opacity-50"
+                    title="Hapus formulir"
+                  >
+                    <IconTrash className="w-3.5 h-3.5" />
+                  </button>
                 </div>
               </div>
             )
