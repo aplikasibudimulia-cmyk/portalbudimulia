@@ -43,7 +43,8 @@ const QUESTION_TYPES = [
   { value: 'date', label: 'Tanggal' },
   { value: 'time', label: 'Waktu' },
   { value: 'file_upload', label: 'Unggah Foto/File' },
-  { value: 'signature', label: 'Tanda Tangan Digital' }
+  { value: 'signature', label: 'Tanda Tangan Digital' },
+  { value: 'wa_confirm', label: 'Konfirmasi Nomor WhatsApp (Auto Database)' }
 ]
 
 const CHOICE_TYPES = new Set(['multiple_choice', 'checkbox', 'dropdown'])
@@ -352,9 +353,9 @@ export default function EbmFormBuilderModal({
       {
         id: 'q_demo_1',
         sectionId: s1,
-        type: 'short_text',
-        label: '<p><b>Nomor WhatsApp Aktif Orang Tua / Wali</b></p>',
-        description: '<p>Contoh: 0812-xxxx-xxxx</p>',
+        type: 'wa_confirm',
+        label: '<p><b>Konfirmasi Nomor WhatsApp Aktif Orang Tua / Wali</b></p>',
+        description: '<p>Pastikan nomor WhatsApp Anda yang terdaftar sudah benar atau perbarui jika ada perubahan.</p>',
         required: true,
         options: [],
         scaleMin: 1,
@@ -505,7 +506,7 @@ export default function EbmFormBuilderModal({
     ])
 
     setErrorMsg('')
-    setActiveTab('builder')
+    setActiveTab('questions')
   }
 
   const classOptions = useMemo(() => {
@@ -1570,7 +1571,12 @@ export default function EbmFormBuilderModal({
                                 )}
 
                                 {/* Simple type preview hint */}
-                                {!showChoices && q.type !== 'linear_scale' && (
+                                {q.type === 'wa_confirm' && (
+                                  <div className="px-3.5 py-2.5 rounded-xl bg-emerald-50 border border-emerald-300 text-[11.5px] font-semibold text-emerald-950 leading-relaxed">
+                                    Otomatis menampilkan nomor WhatsApp terdaftar dari database. Responden tinggal centang &apos;Sudah Benar&apos; atau perbarui nomor; jika kosong di database, wajib diisi.
+                                  </div>
+                                )}
+                                {!showChoices && q.type !== 'linear_scale' && q.type !== 'wa_confirm' && (
                                   <div className="px-3 py-2 rounded-xl bg-white border border-slate-200 text-[11px] font-semibold text-slate-500">
                                     {q.type === 'short_text' && 'Responden mengisi teks singkat (1 baris).'}
                                     {q.type === 'paragraph' && 'Responden mengisi jawaban uraian panjang (multi-baris).'}

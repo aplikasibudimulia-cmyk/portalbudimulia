@@ -9,14 +9,20 @@ import {
   IconRefresh,
   IconCheck,
   IconCircleCheck,
-  IconAlertCircle,
   IconUpload,
   IconTrash,
   IconEraser,
   IconFile,
-  IconShieldLock
+  IconShieldLock,
+  IconEdit
 } from '@tabler/icons-react'
 import { EbmRichTextViewer, stripRichHtml } from './EbmRichTextEditor'
+
+const SAMPLE_REGISTERED_WA = '0812-3456-7890'
+
+function countDigits(val) {
+  return String(val || '').replace(/\D/g, '').length
+}
 
 function PreviewSignaturePad({ value, onChange }) {
   const canvasRef = useRef(null)
@@ -140,7 +146,9 @@ export default function EbmFormPreviewModal({ form, onClose }) {
   const [currentSectionId, setCurrentSectionId] = useState(() => sections[0]?.id || 'sec_default')
   const [sectionHistory, setSectionHistory] = useState([])
   const [answers, setAnswers] = useState({})
-  const [errorMsg, setErrorMsg] = useState('')
+  const [waModes, setWaModes] = useState({})
+  const [simulateWaHasData, setSimulateWaHasData] = useState(true)
+  const [missingErrors, setMissingErrors] = useState({})
   const [submitted, setSubmitted] = useState(false)
   const scrollContainerRef = useRef(null)
 
@@ -158,11 +166,15 @@ export default function EbmFormPreviewModal({ form, onClose }) {
     setCurrentSectionId(sections[0]?.id || 'sec_default')
     setSectionHistory([])
     setAnswers({})
-    setErrorMsg('')
+    setWaModes({})
+    setSimulateWaHasData(true)
+    setMissingErrors({})
     setSubmitted(false)
   }, [form, sections])
 
   if (!form) return null
+
+  const previewRegisteredWa = simulateWaHasData ? SAMPLE_REGISTERED_WA : ''
 
   const headerColor = form.header_color || '#1A1A2E'
   const currentSectionIdx = Math.max(
@@ -176,9 +188,18 @@ export default function EbmFormPreviewModal({ form, onClose }) {
       : q.sectionId === currentSection.id || (!q.sectionId && currentSectionIdx === 0)
   )
 
+  const clearFieldError = (qId) => {
+    setMissingErrors((prev) => {
+      if (!prev[qId]) return prev
+      const next = { ...prev }
+      delete next[qId]
+      return next
+    })
+  }
+
   const setAnswer = (qId, val) => {
     setAnswers((prev) => ({ ...prev, [qId]: val }))
-    if (errorMsg) setErrorMsg('')
+    clearFieldError(qId)
   }
 
   const toggleCheckbox = (qId, optLabel) => {
@@ -189,7 +210,29 @@ export default function EbmFormPreviewModal({ form, onClose }) {
         : [...curr, optLabel]
       return { ...prev, [qId]: next }
     })
-    if (errorMsg) setErrorMsg('')
+    clearFieldError(qId)
+  }
+
+  const handleToggleSimulateWa = () => {
+    setSimulateWaHasData((prev) => {
+      const nextHasData = !prev
+      setWaModes({})
+      setAnswers((ansPrev) => {
+        const nextAns = { ...ansPrev }
+        questions.forEach((q) => {
+          if (q.type === 'wa_confirm') delete nextAns[q.id]
+        })
+        return nextAns
+      })
+      setMissingErrors((errPrev) => {
+        const nextErr = { ...errPrev }
+        questions.forEach((q) => {
+          if (q.type === 'wa_confirm') delete nextErr[q.id]
+        })
+        return nextErr
+      })
+      return nextHasData
+    })
   }
 
   const isAnswered = (q, val) => {
@@ -197,19 +240,46 @@ export default function EbmFormPreviewModal({ form, onClose }) {
     if (q.type === 'checkbox') return Array.isArray(val) && val.length > 0
     if (q.type === 'file_upload') return Boolean(val && val.name)
     if (q.type === 'linear_scale') return val !== '' && val !== null && val !== undefined
+    if (q.type === 'wa_confirm') return countDigits(val) >= 9
     return String(val).trim() !== ''
   }
 
+  const getQuestionError = (q, val) => {
+    if (q.type === 'wa_confirm') {
+      const raw = String(val || '').trim()
+      if (!raw) {
+        return q.required ? 'Wajib diisi' : ''
+      }
+      if (countDigits(raw) < 9) {
+        return 'Nomor WA minimal 9 digit'
+      }
+      return ''
+    }
+    if (q.required && !isAnswered(q, val)) {
+      return 'Wajib diisi'
+    }
+    return ''
+  }
+
   const validateCurrentSection = () => {
+    const errs = {}
+    let firstMissingId = null
     for (let i = 0; i < currentQuestions.length; i++) {
       const q = currentQuestions[i]
-      if (q.required && !isAnswered(q, answers[q.id])) {
-        const plainLabel = stripRichHtml(q.label) || `Pertanyaan #${i + 1}`
-        setErrorMsg(`Pertanyaan wajib belum diisi: "${plainLabel}"`)
-        return false
+      const errMsg = getQuestionError(q, answers[q.id])
+      if (errMsg) {
+        errs[q.id] = errMsg
+        if (!firstMissingId) firstMissingId = q.id
       }
     }
-    setErrorMsg('')
+    setMissingErrors(errs)
+    if (firstMissingId) {
+      document.getElementById('ebm-q-' + firstMissingId)?.scrollIntoView({
+        behavior: 'smooth',
+        block: 'center'
+      })
+      return false
+    }
     return true
   }
 
@@ -238,7 +308,6 @@ export default function EbmFormPreviewModal({ form, onClose }) {
 
   const handleNextOrSubmit = () => {
     if (!validateCurrentSection()) {
-      scrollContainerRef.current?.scrollTo({ top: 0, behavior: 'smooth' })
       return
     }
     const target = resolveNextTarget()
@@ -251,6 +320,7 @@ export default function EbmFormPreviewModal({ form, onClose }) {
     if (exists) {
       setSectionHistory((prev) => [...prev, currentSection.id])
       setCurrentSectionId(target)
+      setMissingErrors({})
       scrollContainerRef.current?.scrollTo({ top: 0, behavior: 'smooth' })
     } else {
       setSubmitted(true)
@@ -262,15 +332,16 @@ export default function EbmFormPreviewModal({ form, onClose }) {
     const prevId = sectionHistory[sectionHistory.length - 1]
     setSectionHistory((prev) => prev.slice(0, -1))
     setCurrentSectionId(prevId)
-    setErrorMsg('')
+    setMissingErrors({})
     scrollContainerRef.current?.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
   const handleResetPreview = () => {
     setAnswers({})
+    setWaModes({})
     setSectionHistory([])
     setCurrentSectionId(sections[0]?.id || 'sec_default')
-    setErrorMsg('')
+    setMissingErrors({})
     setSubmitted(false)
     scrollContainerRef.current?.scrollTo({ top: 0, behavior: 'smooth' })
   }
@@ -366,23 +437,6 @@ export default function EbmFormPreviewModal({ form, onClose }) {
               </div>
             ) : (
               <>
-                {/* Validation Error */}
-                {errorMsg && (
-                  <div className="px-4 py-3 rounded-xl bg-rose-600 text-white text-xs font-bold flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <IconAlertCircle className="w-4 h-4 shrink-0" />
-                      <span>{errorMsg}</span>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setErrorMsg('')}
-                      className="text-white/80 hover:text-white font-bold cursor-pointer"
-                    >
-                      ✕
-                    </button>
-                  </div>
-                )}
-
                 {/* Section Banner Card (if multi-section or has description/image) */}
                 {(sections.length > 1 ||
                   stripRichHtml(currentSection.description) ||
@@ -424,6 +478,8 @@ export default function EbmFormPreviewModal({ form, onClose }) {
                 ) : (
                   currentQuestions.map((q, idx) => {
                     const val = answers[q.id]
+                    const fieldErr = missingErrors[q.id] || ''
+                    const hasErr = Boolean(fieldErr)
                     const options = Array.isArray(q.options) ? q.options : []
                     const scaleMin = q.scaleMin === 0 ? 0 : 1
                     const scaleMax = Math.min(10, Math.max(3, Number(q.scaleMax) || 5))
@@ -433,7 +489,12 @@ export default function EbmFormPreviewModal({ form, onClose }) {
                     return (
                       <div
                         key={q.id}
-                        className="bg-white border border-slate-200 rounded-2xl p-5 space-y-3.5"
+                        id={`ebm-q-${q.id}`}
+                        className={`rounded-2xl p-5 space-y-3.5 transition-colors ${
+                          hasErr
+                            ? 'border-2 border-rose-500 bg-rose-50'
+                            : 'border border-slate-200 bg-white'
+                        }`}
                       >
                         {/* Question Label & Description */}
                         <div className="space-y-1.5">
@@ -450,6 +511,11 @@ export default function EbmFormPreviewModal({ form, onClose }) {
                                 </span>
                               )}
                             </div>
+                            {hasErr && (
+                              <span className="bg-rose-600 text-white text-[11px] font-extrabold px-2.5 py-0.5 rounded-lg shrink-0">
+                                {fieldErr}
+                              </span>
+                            )}
                             {q.required && (
                               <span
                                 className="text-rose-600 font-black text-sm shrink-0"
@@ -485,7 +551,9 @@ export default function EbmFormPreviewModal({ form, onClose }) {
                             value={val || ''}
                             onChange={(e) => setAnswer(q.id, e.target.value)}
                             placeholder="Ketik jawaban singkat Anda..."
-                            className="w-full px-3.5 py-2.5 rounded-xl bg-[#F9F7F7] border border-slate-200 text-sm text-slate-900 focus:outline-none focus:border-[#0F3460]"
+                            className={`w-full px-3.5 py-2.5 rounded-xl border text-sm text-slate-900 focus:outline-none focus:border-[#0F3460] ${
+                              hasErr ? 'border-rose-500 bg-white' : 'border-slate-200 bg-[#F9F7F7]'
+                            }`}
                           />
                         )}
 
@@ -495,7 +563,9 @@ export default function EbmFormPreviewModal({ form, onClose }) {
                             value={val || ''}
                             onChange={(e) => setAnswer(q.id, e.target.value)}
                             placeholder="Ketik jawaban uraian Anda..."
-                            className="w-full px-3.5 py-2.5 rounded-xl bg-[#F9F7F7] border border-slate-200 text-sm text-slate-900 focus:outline-none focus:border-[#0F3460]"
+                            className={`w-full px-3.5 py-2.5 rounded-xl border text-sm text-slate-900 focus:outline-none focus:border-[#0F3460] ${
+                              hasErr ? 'border-rose-500 bg-white' : 'border-slate-200 bg-[#F9F7F7]'
+                            }`}
                           />
                         )}
 
@@ -585,7 +655,9 @@ export default function EbmFormPreviewModal({ form, onClose }) {
                           <select
                             value={val || ''}
                             onChange={(e) => setAnswer(q.id, e.target.value)}
-                            className="w-full px-3.5 py-2.5 rounded-xl bg-[#F9F7F7] border border-slate-200 text-sm font-semibold text-slate-900 focus:outline-none focus:border-[#0F3460]"
+                            className={`w-full px-3.5 py-2.5 rounded-xl border text-sm font-semibold text-slate-900 focus:outline-none focus:border-[#0F3460] ${
+                              hasErr ? 'border-rose-500 bg-white' : 'border-slate-200 bg-[#F9F7F7]'
+                            }`}
                           >
                             <option value="">-- Pilih jawaban --</option>
                             {options.map((opt, oIdx) => {
@@ -638,7 +710,9 @@ export default function EbmFormPreviewModal({ form, onClose }) {
                             type="date"
                             value={val || ''}
                             onChange={(e) => setAnswer(q.id, e.target.value)}
-                            className="w-full sm:w-64 px-3.5 py-2.5 rounded-xl bg-[#F9F7F7] border border-slate-200 text-sm font-semibold text-slate-900 focus:outline-none focus:border-[#0F3460]"
+                            className={`w-full sm:w-64 px-3.5 py-2.5 rounded-xl border text-sm font-semibold text-slate-900 focus:outline-none focus:border-[#0F3460] ${
+                              hasErr ? 'border-rose-500 bg-white' : 'border-slate-200 bg-[#F9F7F7]'
+                            }`}
                           />
                         )}
 
@@ -647,7 +721,9 @@ export default function EbmFormPreviewModal({ form, onClose }) {
                             type="time"
                             value={val || ''}
                             onChange={(e) => setAnswer(q.id, e.target.value)}
-                            className="w-full sm:w-52 px-3.5 py-2.5 rounded-xl bg-[#F9F7F7] border border-slate-200 text-sm font-semibold text-slate-900 focus:outline-none focus:border-[#0F3460]"
+                            className={`w-full sm:w-52 px-3.5 py-2.5 rounded-xl border text-sm font-semibold text-slate-900 focus:outline-none focus:border-[#0F3460] ${
+                              hasErr ? 'border-rose-500 bg-white' : 'border-slate-200 bg-[#F9F7F7]'
+                            }`}
                           />
                         )}
 
@@ -722,6 +798,118 @@ export default function EbmFormPreviewModal({ form, onClose }) {
                             onChange={(dataUrl) => setAnswer(q.id, dataUrl)}
                           />
                         )}
+
+                        {q.type === 'wa_confirm' && (() => {
+                          const mode = waModes[q.id] || ''
+                          const isConfirmed = mode === 'confirm' && val === previewRegisteredWa && Boolean(previewRegisteredWa)
+                          const isCustom = mode === 'custom'
+                          return (
+                            <div className="space-y-3">
+                              <div className="flex justify-end">
+                                <button
+                                  type="button"
+                                  onClick={handleToggleSimulateWa}
+                                  className="px-2.5 py-1 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-800 text-[11px] font-bold cursor-pointer transition-colors"
+                                >
+                                  Simulasi: {simulateWaHasData ? 'Data Ada' : 'Kosong'} (Ubah)
+                                </button>
+                              </div>
+
+                              {previewRegisteredWa ? (
+                                <>
+                                  <div className="p-3.5 rounded-xl bg-[#F9F7F7] border border-slate-200">
+                                    <div className="text-[11px] font-bold text-slate-500">
+                                      Nomor WhatsApp terdaftar di database
+                                    </div>
+                                    <div className="mt-1 font-mono font-extrabold text-base text-[#1A1A2E] tracking-wide">
+                                      {previewRegisteredWa}
+                                    </div>
+                                  </div>
+
+                                  <div className="space-y-2">
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setWaModes((prev) => ({ ...prev, [q.id]: 'confirm' }))
+                                        setAnswer(q.id, previewRegisteredWa)
+                                      }}
+                                      className={`w-full text-left px-3.5 py-2.5 rounded-xl border text-xs sm:text-sm font-bold flex items-center gap-2.5 transition-colors cursor-pointer ${
+                                        isConfirmed
+                                          ? 'bg-emerald-600 text-white border-emerald-600'
+                                          : 'bg-white text-slate-800 border-slate-300 hover:bg-[#F9F7F7]'
+                                      }`}
+                                    >
+                                      <span
+                                        className={`w-4 h-4 rounded border-2 flex items-center justify-center shrink-0 ${
+                                          isConfirmed
+                                            ? 'border-white bg-white text-emerald-700'
+                                            : 'border-slate-400 bg-white'
+                                        }`}
+                                      >
+                                        {isConfirmed && <IconCheck className="w-3 h-3 stroke-[3]" />}
+                                      </span>
+                                      <span>Nomor WhatsApp di atas sudah benar</span>
+                                    </button>
+
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setWaModes((prev) => ({ ...prev, [q.id]: 'custom' }))
+                                        if (val === previewRegisteredWa) {
+                                          setAnswer(q.id, '')
+                                        } else {
+                                          clearFieldError(q.id)
+                                        }
+                                      }}
+                                      className={`w-full text-left px-3.5 py-2.5 rounded-xl border text-xs sm:text-sm font-bold flex items-center gap-2.5 transition-colors cursor-pointer ${
+                                        isCustom
+                                          ? 'bg-[#0F3460] text-white border-[#0F3460]'
+                                          : 'bg-white text-slate-800 border-slate-300 hover:bg-[#F9F7F7]'
+                                      }`}
+                                    >
+                                      <IconEdit className="w-4 h-4 shrink-0" />
+                                      <span>Ganti / Perbarui Nomor WhatsApp</span>
+                                    </button>
+                                  </div>
+
+                                  {isCustom && (
+                                    <div className="space-y-1">
+                                      <input
+                                        type="tel"
+                                        inputMode="tel"
+                                        value={val || ''}
+                                        onChange={(e) => setAnswer(q.id, e.target.value)}
+                                        placeholder="Contoh: 0812-3456-7890"
+                                        className={`w-full px-3.5 py-2.5 rounded-xl border text-sm font-mono font-semibold text-slate-900 focus:outline-none focus:border-[#0F3460] ${
+                                          hasErr ? 'border-rose-500 bg-white' : 'border-slate-300 bg-white'
+                                        }`}
+                                      />
+                                      <p className="text-[11px] text-slate-500">
+                                        Masukkan nomor WhatsApp aktif minimal 9 digit.
+                                      </p>
+                                    </div>
+                                  )}
+                                </>
+                              ) : (
+                                <div className="space-y-2.5">
+                                  <div className="px-3.5 py-2.5 rounded-xl bg-amber-50 border border-amber-300 text-xs font-bold text-amber-950">
+                                    Nomor WhatsApp belum tercatat di database — mohon isi nomor aktif Anda
+                                  </div>
+                                  <input
+                                    type="tel"
+                                    inputMode="tel"
+                                    value={val || ''}
+                                    onChange={(e) => setAnswer(q.id, e.target.value)}
+                                    placeholder="Contoh: 0812-3456-7890"
+                                    className={`w-full px-3.5 py-2.5 rounded-xl border text-sm font-mono font-semibold text-slate-900 focus:outline-none focus:border-[#0F3460] ${
+                                      hasErr ? 'border-rose-500 bg-white' : 'border-slate-300 bg-white'
+                                    }`}
+                                  />
+                                </div>
+                              )}
+                            </div>
+                          )
+                        })()}
                       </div>
                     )
                   })

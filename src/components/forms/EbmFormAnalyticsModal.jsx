@@ -20,6 +20,20 @@ import { supabase } from '../../supabaseClient'
 import { useToast } from '../../utils/useToast'
 import { stripRichHtml } from './EbmRichTextEditor'
 
+const QUESTION_TYPE_LABELS = {
+  short_text: 'Jawaban Singkat',
+  paragraph: 'Paragraf',
+  multiple_choice: 'Pilihan Ganda',
+  checkbox: 'Kotak Centang',
+  dropdown: 'Dropdown',
+  linear_scale: 'Skala Linear',
+  date: 'Tanggal',
+  time: 'Waktu',
+  file_upload: 'Unggah Foto/File',
+  signature: 'Tanda Tangan Digital',
+  wa_confirm: 'Konfirmasi WhatsApp'
+}
+
 const FORM_PUBLIC_BASE_URL = 'https://edu.smpbudimuliajakarta.sch.id/form/'
 
 function formatDateTime(iso) {
@@ -792,9 +806,16 @@ export default function EbmFormAnalyticsModal({ form, onClose }) {
                               {qIdx + 1}. {stripRichHtml(q.label) || 'Pertanyaan'}
                             </h4>
                           </div>
-                          <span className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 text-[11px] font-bold">
-                            {rawAnswers.length} jawaban
-                          </span>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            {QUESTION_TYPE_LABELS[q.type] && (
+                              <span className="px-2.5 py-1 rounded-lg bg-[#F9F7F7] border border-slate-200 text-slate-600 text-[11px] font-bold">
+                                {QUESTION_TYPE_LABELS[q.type]}
+                              </span>
+                            )}
+                            <span className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 text-[11px] font-bold">
+                              {rawAnswers.length} jawaban
+                            </span>
+                          </div>
                         </div>
 
                         {rawAnswers.length === 0 ? (

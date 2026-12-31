@@ -136,6 +136,36 @@ function isAnswerEmpty(q, val) {
   return String(val).trim() === ''
 }
 
+function countDigits(val) {
+  return String(val || '').replace(/\D/g, '').length
+}
+
+function cleanWaNumber(raw) {
+  if (raw === null || raw === undefined) return ''
+  const str = String(raw).trim()
+  if (!str || str === '-' || countDigits(str) === 0) return ''
+  return str
+}
+
+function extractWaFromKontakOrtu(kontakOrtu) {
+  if (!kontakOrtu) return ''
+  if (typeof kontakOrtu === 'string') return cleanWaNumber(kontakOrtu)
+  if (!Array.isArray(kontakOrtu)) return ''
+  for (const item of kontakOrtu) {
+    if (!item) continue
+    if (typeof item === 'string') {
+      const cleaned = cleanWaNumber(item)
+      if (cleaned) return cleaned
+    } else if (typeof item === 'object') {
+      const cleaned = cleanWaNumber(
+        item.nomor || item.no_hp || item.no_wa || item.no_whatsapp || item.telepon || item.hp
+      )
+      if (cleaned) return cleaned
+    }
+  }
+  return ''
+}
+
 function SignaturePadField({ value, onChange, assetPrefix, disabled, onUploadingChange }) {
   const canvasRef = useRef(null)
   const drawingRef = useRef(false)
@@ -431,8 +461,11 @@ export default function EbmFormFillPage() {
   const [responseCount, setResponseCount] = useState(0)
 
   const [answers, setAnswers] = useState({})
+  const [waModes, setWaModes] = useState({})
+  const [registeredWa, setRegisteredWa] = useState('')
+  const [loadingWa, setLoadingWa] = useState(false)
   const [sectionHistory, setSectionHistory] = useState([0])
-  const [validationErrors, setValidationErrors] = useState({})
+  const [missingErrors, setMissingErrors] = useState({})
   const [uploadingCount, setUploadingCount] = useState(0)
   const [submitting, setSubmitting] = useState(false)
   const [submitError, setSubmitError] = useState('')
@@ -572,7 +605,8 @@ export default function EbmFormFillPage() {
       setExistingResponse(null)
       setQuotaReached(false)
       setSubmittedInfo(null)
-      setValidationErrors({})
+      setMissingErrors({})
+      setWaModes({})
       setSubmitError('')
       setSectionHistory([0])
 
@@ -618,6 +652,72 @@ export default function EbmFormFillPage() {
       mounted = false
     }
   }, [form, activeSession])
+
+  const hasWaConfirmQuestion = useMemo(() => {
+    const allQ = Array.isArray(form?.questions) ? form.questions : []
+    return allQ.some((q) => q?.type === 'wa_confirm')
+  }, [form])
+
+  // 3b. Ambil nomor WhatsApp terdaftar dari database jika form memiliki pertanyaan wa_confirm
+  useEffect(() => {
+    if (!hasWaConfirmQuestion || !activeSession) {
+      setRegisteredWa('')
+      setLoadingWa(false)
+      return
+    }
+    let mounted = true
+
+    const fetchRegisteredWa = async () => {
+      setLoadingWa(true)
+      try {
+        let foundWa = ''
+        if (activeSession.role === 'Siswa' || activeSession.role === 'Orang Tua') {
+          const { data } = await supabase
+            .from('siswa_permanent')
+            .select('no_whatsapp, no_hp, kontak_ortu')
+            .eq('nisn', activeSession.key)
+            .maybeSingle()
+
+          if (data) {
+            if (activeSession.role === 'Orang Tua') {
+              foundWa =
+                extractWaFromKontakOrtu(data.kontak_ortu) ||
+                cleanWaNumber(data.no_hp) ||
+                cleanWaNumber(data.no_whatsapp)
+            } else {
+              foundWa =
+                cleanWaNumber(data.no_whatsapp) ||
+                cleanWaNumber(data.no_hp) ||
+                extractWaFromKontakOrtu(data.kontak_ortu)
+            }
+          }
+        } else if (activeSession.role === 'Guru') {
+          const { data } = await supabase
+            .from('guru')
+            .select('*')
+            .eq('id', activeSession.key)
+            .maybeSingle()
+
+          if (data) {
+            foundWa = cleanWaNumber(data.no_whatsapp || data.no_hp || data.telepon || '')
+          }
+        }
+
+        if (mounted) {
+          setRegisteredWa(foundWa)
+        }
+      } catch (_) {
+        if (mounted) setRegisteredWa('')
+      } finally {
+        if (mounted) setLoadingWa(false)
+      }
+    }
+
+    fetchRegisteredWa()
+    return () => {
+      mounted = false
+    }
+  }, [hasWaConfirmQuestion, activeSession])
 
   const sections = useMemo(() => {
     if (!form) return []
@@ -719,14 +819,18 @@ export default function EbmFormFillPage() {
     } catch (_) {}
   }
 
-  const setAnswer = (qId, val) => {
-    setAnswers((prev) => ({ ...prev, [qId]: val }))
-    setValidationErrors((prev) => {
+  const clearFieldError = (qId) => {
+    setMissingErrors((prev) => {
       if (!prev[qId]) return prev
       const next = { ...prev }
       delete next[qId]
       return next
     })
+  }
+
+  const setAnswer = (qId, val) => {
+    setAnswers((prev) => ({ ...prev, [qId]: val }))
+    clearFieldError(qId)
   }
 
   const toggleCheckbox = (qId, label) => {
@@ -736,12 +840,7 @@ export default function EbmFormFillPage() {
       const nextList = exists ? current.filter((item) => item !== label) : [...current, label]
       return { ...prev, [qId]: nextList }
     })
-    setValidationErrors((prev) => {
-      if (!prev[qId]) return prev
-      const next = { ...prev }
-      delete next[qId]
-      return next
-    })
+    clearFieldError(qId)
   }
 
   const handleUploadingChange = useCallback((isBusy) => {
@@ -750,28 +849,30 @@ export default function EbmFormFillPage() {
 
   const validateCurrentSection = () => {
     const errs = {}
-    let firstInvalidId = null
-    let firstInvalidLabel = ''
+    let firstMissingId = null
     for (const q of currentQuestions) {
-      if (q.required && isAnswerEmpty(q, answers[q.id])) {
-        const plainLabel = stripRichHtml(q.label) || 'Pertanyaan'
-        errs[q.id] = 'Pertanyaan ini wajib diisi.'
-        if (!firstInvalidId) {
-          firstInvalidId = q.id
-          firstInvalidLabel = plainLabel
+      if (q.type === 'wa_confirm') {
+        const raw = String(answers[q.id] || '').trim()
+        if (!raw) {
+          if (q.required) {
+            errs[q.id] = 'Wajib diisi'
+            if (!firstMissingId) firstMissingId = q.id
+          }
+        } else if (countDigits(raw) < 9) {
+          errs[q.id] = 'Nomor WA minimal 9 digit'
+          if (!firstMissingId) firstMissingId = q.id
         }
+      } else if (q.required && isAnswerEmpty(q, answers[q.id])) {
+        errs[q.id] = 'Wajib diisi'
+        if (!firstMissingId) firstMissingId = q.id
       }
     }
-    setValidationErrors(errs)
-    if (firstInvalidId) {
-      const shortLabel = firstInvalidLabel.length > 90
-        ? `${firstInvalidLabel.slice(0, 87)}...`
-        : firstInvalidLabel
-      setSubmitError(`Mohon lengkapi pertanyaan wajib: "${shortLabel}"`)
-      const el = document.getElementById(`ebm-q-${firstInvalidId}`)
-      if (el && el.scrollIntoView) {
-        el.scrollIntoView({ behavior: 'smooth', block: 'center' })
-      }
+    setMissingErrors(errs)
+    if (firstMissingId) {
+      document.getElementById('ebm-q-' + firstMissingId)?.scrollIntoView({
+        behavior: 'smooth',
+        block: 'center'
+      })
       return false
     }
     return true
@@ -843,7 +944,7 @@ export default function EbmFormFillPage() {
 
   const handlePrevSection = () => {
     if (sectionHistory.length <= 1) return
-    setValidationErrors({})
+    setMissingErrors({})
     setSubmitError('')
     setSectionHistory((prev) => prev.slice(0, -1))
     window.scrollTo({ top: 0, behavior: 'smooth' })
@@ -1254,15 +1355,18 @@ export default function EbmFormFillPage() {
           ) : (
             currentQuestions.map((q, qIndex) => {
               const val = answers[q.id]
-              const hasErr = Boolean(validationErrors[q.id])
+              const fieldErr = missingErrors[q.id] || ''
+              const hasErr = Boolean(fieldErr)
               const opts = normalizeOptions(q.options)
 
               return (
                 <div
                   key={q.id}
                   id={`ebm-q-${q.id}`}
-                  className={`bg-white border rounded-2xl p-5 space-y-3 ${
-                    hasErr ? 'border-rose-600' : 'border-slate-200'
+                  className={`rounded-2xl p-5 space-y-3 transition-colors ${
+                    hasErr
+                      ? 'border-2 border-rose-500 bg-rose-50'
+                      : 'border border-slate-200 bg-white'
                   }`}
                 >
                   <div>
@@ -1271,11 +1375,16 @@ export default function EbmFormFillPage() {
                         {qIndex + 1}
                       </span>
                       <div className="min-w-0 flex-1">
-                        <div className="flex items-start gap-1 text-sm sm:text-[15px] font-bold text-[#1A1A2E] leading-snug">
+                        <div className="flex items-start gap-2 text-sm sm:text-[15px] font-bold text-[#1A1A2E] leading-snug">
                           <EbmRichTextViewer
                             html={q.label || 'Pertanyaan'}
                             className="min-w-0 flex-1"
                           />
+                          {hasErr && (
+                            <span className="bg-rose-600 text-white text-[11px] font-extrabold px-2.5 py-0.5 rounded-lg shrink-0">
+                              {fieldErr}
+                            </span>
+                          )}
                           {q.required && (
                             <span className="text-rose-600 font-bold shrink-0" aria-label="Wajib diisi">*</span>
                           )}
@@ -1315,7 +1424,9 @@ export default function EbmFormFillPage() {
                       value={val ?? ''}
                       onChange={(e) => setAnswer(q.id, e.target.value)}
                       placeholder="Ketik jawaban singkat Anda..."
-                      className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-slate-300 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#1A1A2E] focus:outline-none"
+                      className={`w-full px-3.5 py-2.5 rounded-xl bg-white border text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#1A1A2E] focus:outline-none ${
+                        hasErr ? 'border-rose-500' : 'border-slate-300'
+                      }`}
                     />
                   )}
 
@@ -1326,7 +1437,9 @@ export default function EbmFormFillPage() {
                       value={val ?? ''}
                       onChange={(e) => setAnswer(q.id, e.target.value)}
                       placeholder="Tulis jawaban lengkap Anda di sini..."
-                      className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-slate-300 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#1A1A2E] focus:outline-none resize-y"
+                      className={`w-full px-3.5 py-2.5 rounded-xl bg-white border text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#1A1A2E] focus:outline-none resize-y ${
+                        hasErr ? 'border-rose-500' : 'border-slate-300'
+                      }`}
                     />
                   )}
 
@@ -1430,7 +1543,9 @@ export default function EbmFormFillPage() {
                     <select
                       value={val ?? ''}
                       onChange={(e) => setAnswer(q.id, e.target.value)}
-                      className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-slate-300 text-sm text-slate-900 focus:border-[#1A1A2E] focus:outline-none"
+                      className={`w-full px-3.5 py-2.5 rounded-xl bg-white border text-sm text-slate-900 focus:border-[#1A1A2E] focus:outline-none ${
+                        hasErr ? 'border-rose-500' : 'border-slate-300'
+                      }`}
                     >
                       <option value="">-- Pilih salah satu --</option>
                       {opts.map((opt) => (
@@ -1486,7 +1601,9 @@ export default function EbmFormFillPage() {
                       type="date"
                       value={val ?? ''}
                       onChange={(e) => setAnswer(q.id, e.target.value)}
-                      className="w-full sm:w-auto px-3.5 py-2.5 rounded-xl bg-white border border-slate-300 text-sm text-slate-900 focus:border-[#1A1A2E] focus:outline-none"
+                      className={`w-full sm:w-auto px-3.5 py-2.5 rounded-xl bg-white border text-sm text-slate-900 focus:border-[#1A1A2E] focus:outline-none ${
+                        hasErr ? 'border-rose-500' : 'border-slate-300'
+                      }`}
                     />
                   )}
 
@@ -1496,7 +1613,9 @@ export default function EbmFormFillPage() {
                       type="time"
                       value={val ?? ''}
                       onChange={(e) => setAnswer(q.id, e.target.value)}
-                      className="w-full sm:w-auto px-3.5 py-2.5 rounded-xl bg-white border border-slate-300 text-sm text-slate-900 focus:border-[#1A1A2E] focus:outline-none"
+                      className={`w-full sm:w-auto px-3.5 py-2.5 rounded-xl bg-white border text-sm text-slate-900 focus:border-[#1A1A2E] focus:outline-none ${
+                        hasErr ? 'border-rose-500' : 'border-slate-300'
+                      }`}
                     />
                   )}
 
@@ -1522,9 +1641,126 @@ export default function EbmFormFillPage() {
                     />
                   )}
 
-                  {hasErr && (
-                    <p className="text-xs font-bold text-rose-600">{validationErrors[q.id]}</p>
-                  )}
+                  {/* 11. wa_confirm */}
+                  {q.type === 'wa_confirm' && (() => {
+                    if (loadingWa) {
+                      return (
+                        <div className="px-4 py-3 rounded-xl bg-[#F9F7F7] border border-slate-200 text-xs font-semibold text-slate-500">
+                          Memeriksa nomor WhatsApp terdaftar di database...
+                        </div>
+                      )
+                    }
+
+                    const strVal = String(val ?? '').trim()
+                    const explicitMode = waModes[q.id] || ''
+                    const effectiveMode =
+                      explicitMode ||
+                      (registeredWa && strVal
+                        ? strVal === registeredWa
+                          ? 'confirm'
+                          : 'custom'
+                        : '')
+                    const isConfirmed =
+                      Boolean(registeredWa) && effectiveMode === 'confirm' && strVal === registeredWa
+                    const isCustom = effectiveMode === 'custom'
+
+                    if (registeredWa) {
+                      return (
+                        <div className="space-y-3">
+                          <div className="p-3.5 rounded-xl bg-[#F9F7F7] border border-slate-200">
+                            <div className="text-[11px] font-bold text-slate-500">
+                              Nomor WhatsApp terdaftar di database
+                            </div>
+                            <div className="mt-1 font-mono font-extrabold text-base text-[#1A1A2E] tracking-wide">
+                              {registeredWa}
+                            </div>
+                          </div>
+
+                          <div className="space-y-2">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setWaModes((prev) => ({ ...prev, [q.id]: 'confirm' }))
+                                setAnswer(q.id, registeredWa)
+                              }}
+                              className={`w-full text-left px-3.5 py-2.5 rounded-xl border text-sm font-bold flex items-center gap-2.5 transition-colors ${
+                                isConfirmed
+                                  ? 'bg-emerald-600 text-white border-emerald-600'
+                                  : 'bg-white text-slate-800 border-slate-300 hover:bg-[#F9F7F7]'
+                              }`}
+                            >
+                              <span
+                                className={`w-4 h-4 rounded border-2 flex items-center justify-center shrink-0 ${
+                                  isConfirmed
+                                    ? 'border-white bg-white text-emerald-700'
+                                    : 'border-slate-400 bg-white'
+                                }`}
+                              >
+                                {isConfirmed && <IconCheck size={12} stroke={3} />}
+                              </span>
+                              <span>Nomor WhatsApp di atas sudah benar</span>
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setWaModes((prev) => ({ ...prev, [q.id]: 'custom' }))
+                                if (strVal === registeredWa) {
+                                  setAnswer(q.id, '')
+                                } else {
+                                  clearFieldError(q.id)
+                                }
+                              }}
+                              className={`w-full text-left px-3.5 py-2.5 rounded-xl border text-sm font-bold flex items-center gap-2.5 transition-colors ${
+                                isCustom
+                                  ? 'bg-[#0F3460] text-white border-[#0F3460]'
+                                  : 'bg-white text-slate-800 border-slate-300 hover:bg-[#F9F7F7]'
+                              }`}
+                            >
+                              <IconEdit size={16} className="shrink-0" />
+                              <span>Ganti / Perbarui Nomor WhatsApp</span>
+                            </button>
+                          </div>
+
+                          {isCustom && (
+                            <div className="space-y-1">
+                              <input
+                                type="tel"
+                                inputMode="tel"
+                                value={val ?? ''}
+                                onChange={(e) => setAnswer(q.id, e.target.value)}
+                                placeholder="Contoh: 0812-3456-7890"
+                                className={`w-full px-3.5 py-2.5 rounded-xl bg-white border text-sm font-mono font-semibold text-slate-900 placeholder:text-slate-400 focus:border-[#1A1A2E] focus:outline-none ${
+                                  hasErr ? 'border-rose-500' : 'border-slate-300'
+                                }`}
+                              />
+                              <p className="text-[11px] text-slate-500">
+                                Masukkan nomor WhatsApp aktif minimal 9 digit.
+                              </p>
+                            </div>
+                          )}
+                        </div>
+                      )
+                    }
+
+                    return (
+                      <div className="space-y-2.5">
+                        <div className="px-3.5 py-2.5 rounded-xl bg-amber-50 border border-amber-300 text-xs font-bold text-amber-950">
+                          Nomor WhatsApp belum tercatat di database — mohon isi nomor aktif Anda
+                        </div>
+                        <input
+                          type="tel"
+                          inputMode="tel"
+                          value={val ?? ''}
+                          onChange={(e) => setAnswer(q.id, e.target.value)}
+                          placeholder="Contoh: 0812-3456-7890"
+                          className={`w-full px-3.5 py-2.5 rounded-xl bg-white border text-sm font-mono font-semibold text-slate-900 placeholder:text-slate-400 focus:border-[#1A1A2E] focus:outline-none ${
+                            hasErr ? 'border-rose-500' : 'border-slate-300'
+                          }`}
+                        />
+                      </div>
+                    )
+                  })()}
                 </div>
               )
             })
