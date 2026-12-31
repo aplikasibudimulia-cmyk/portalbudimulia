@@ -306,6 +306,208 @@ export default function EbmFormBuilderModal({
   const [sections, setSections] = useState([])
   const [questions, setQuestions] = useState([])
 
+  const handleLoadDummyTemplate = () => {
+    const s1 = 'sec_demo_1'
+    const s2 = 'sec_demo_2'
+    const s3 = 'sec_demo_3'
+    setJudul('Formulir Persetujuan & Survei Study Tour (Contoh 10 Tipe)')
+    setDeskripsi(
+      '<p><b>Yth. Siswa &amp; Orang Tua SMP Budi Mulia Jakarta,</b></p>' +
+      '<p>Mohon lengkapi formulir contoh ini yang menampilkan <u>seluruh 10 tipe pertanyaan</u>, penomoran bertingkat, dan tabel jadwal:</p>' +
+      '<ol><li>Ketentuan Umum<ol><li>Peserta wajib memakai seragam kegiatan.</li><li>Membawa obat pribadi bila diperlukan.<ol><li>Cantumkan catatan alergi di Bagian 2.</li><li>Sertakan nomor darurat orang tua.</li></ol></li></ol></li><li>Batas pengisian sesuai jadwal yang tertera.</li></ol>' +
+      '<table><thead><tr><th>Hari</th><th>Agenda Utama</th><th>Waktu</th></tr></thead><tbody><tr><td>Hari 1</td><td>Keberangkatan &amp; Kunjungan Edukasi</td><td>06.30 - 17.00 WIB</td></tr><tr><td>Hari 2</td><td>Workshop &amp; Perjalanan Pulang</td><td>08.00 - 18.00 WIB</td></tr></tbody></table>'
+    )
+    setHeaderColor('#0F3460')
+    setSlug(`contoh-form-10-tipe-${Math.random().toString(36).slice(2, 6)}`)
+    setSlugTouched(true)
+    setTargetRoles(['Siswa', 'Orang Tua'])
+    setTargetKelas(['SEMUA'])
+    setAllowEditResponse(true)
+    setShowOnDashboard(true)
+    setIsActive(true)
+    setIsAnonymous(false)
+
+    setSections([
+      {
+        id: s1,
+        title: 'Bagian 1: Konfirmasi & Data Singkat',
+        description: '<p>Silakan isi konfirmasi keikutsertaan terlebih dahulu. Jika memilih <b>Tidak Ikut</b>, formulir akan otomatis melompat ke <i>Bagian 3</i>.</p>',
+        imageUrl: ''
+      },
+      {
+        id: s2,
+        title: 'Bagian 2: Preferensi Kegiatan & Jadwal',
+        description: '<p>Pilih ukuran kaos, catatan kesehatan, skala minat, serta preferensi tanggal &amp; waktu.</p>',
+        imageUrl: ''
+      },
+      {
+        id: s3,
+        title: 'Bagian 3: Pesan, Lampiran & Tanda Tangan Digital',
+        description: '<p>Lengkapi saran, unggah dokumen pendukung (opsional), dan bubuhkan <b>Tanda Tangan Digital</b> sebagai bukti sah.</p>',
+        imageUrl: ''
+      }
+    ])
+
+    setQuestions([
+      {
+        id: 'q_demo_1',
+        sectionId: s1,
+        type: 'short_text',
+        label: '<p><b>Nomor WhatsApp Aktif Orang Tua / Wali</b></p>',
+        description: '<p>Contoh: 0812-xxxx-xxxx</p>',
+        required: true,
+        options: [],
+        scaleMin: 1,
+        scaleMax: 5,
+        scaleMinLabel: '',
+        scaleMaxLabel: '',
+        imageUrl: ''
+      },
+      {
+        id: 'q_demo_2',
+        sectionId: s1,
+        type: 'multiple_choice',
+        label: '<p><b>Apakah ananda bersedia mengikuti kegiatan Study Tour?</b></p>',
+        description: '<p>Pilihan ini menggunakan fitur <i>Lompat Bagian</i> otomatis.</p>',
+        required: true,
+        options: [
+          { id: 'opt_d2_1', label: 'Ya, bersedia mengikuti kegiatan', jumpSectionId: '', imageUrl: '' },
+          { id: 'opt_d2_2', label: 'Tidak dapat mengikuti (Lompat ke Bagian 3)', jumpSectionId: s3, imageUrl: '' }
+        ],
+        scaleMin: 1,
+        scaleMax: 5,
+        scaleMinLabel: '',
+        scaleMaxLabel: '',
+        imageUrl: ''
+      },
+      {
+        id: 'q_demo_3',
+        sectionId: s2,
+        type: 'dropdown',
+        label: '<p><b>Pilih Ukuran Kaos Kegiatan</b></p>',
+        description: '',
+        required: true,
+        options: [
+          { id: 'opt_d3_1', label: 'S (Lebar 46 cm)', jumpSectionId: '', imageUrl: '' },
+          { id: 'opt_d3_2', label: 'M (Lebar 49 cm)', jumpSectionId: '', imageUrl: '' },
+          { id: 'opt_d3_3', label: 'L (Lebar 52 cm)', jumpSectionId: '', imageUrl: '' },
+          { id: 'opt_d3_4', label: 'XL (Lebar 55 cm)', jumpSectionId: '', imageUrl: '' }
+        ],
+        scaleMin: 1,
+        scaleMax: 5,
+        scaleMinLabel: '',
+        scaleMaxLabel: '',
+        imageUrl: ''
+      },
+      {
+        id: 'q_demo_4',
+        sectionId: s2,
+        type: 'checkbox',
+        label: '<p><b>Catatan Kondisi Kesehatan / Alergi</b> (boleh pilih lebih dari satu)</p>',
+        description: '',
+        required: false,
+        options: [
+          { id: 'opt_d4_1', label: 'Tidak ada alergi / kondisi khusus', jumpSectionId: '', imageUrl: '' },
+          { id: 'opt_d4_2', label: 'Alergi makanan laut (seafood)', jumpSectionId: '', imageUrl: '' },
+          { id: 'opt_d4_3', label: 'Mabuk perjalanan (butuh obat anti mabuk)', jumpSectionId: '', imageUrl: '' },
+          { id: 'opt_d4_4', label: 'Asma / membawa inhaler pribadi', jumpSectionId: '', imageUrl: '' }
+        ],
+        scaleMin: 1,
+        scaleMax: 5,
+        scaleMinLabel: '',
+        scaleMaxLabel: '',
+        imageUrl: ''
+      },
+      {
+        id: 'q_demo_5',
+        sectionId: s2,
+        type: 'linear_scale',
+        label: '<p><b>Seberapa antusias ananda dengan destinasi kegiatan ini?</b></p>',
+        description: '',
+        required: true,
+        options: [],
+        scaleMin: 1,
+        scaleMax: 5,
+        scaleMinLabel: 'Kurang Tertarik',
+        scaleMaxLabel: 'Sangat Antusias',
+        imageUrl: ''
+      },
+      {
+        id: 'q_demo_6',
+        sectionId: s2,
+        type: 'date',
+        label: '<p><b>Tanggal Preferensi Keberangkatan</b></p>',
+        description: '',
+        required: false,
+        options: [],
+        scaleMin: 1,
+        scaleMax: 5,
+        scaleMinLabel: '',
+        scaleMaxLabel: '',
+        imageUrl: ''
+      },
+      {
+        id: 'q_demo_7',
+        sectionId: s2,
+        type: 'time',
+        label: '<p><b>Perkiraan Jam Penjemputan Saat Pulang</b></p>',
+        description: '',
+        required: false,
+        options: [],
+        scaleMin: 1,
+        scaleMax: 5,
+        scaleMinLabel: '',
+        scaleMaxLabel: '',
+        imageUrl: ''
+      },
+      {
+        id: 'q_demo_8',
+        sectionId: s3,
+        type: 'paragraph',
+        label: '<p><b>Saran, Masukan, atau Alasan Ketidakhadiran</b></p>',
+        description: '<p>Tuliskan pesan Anda untuk panitia sekolah secara bebas.</p>',
+        required: false,
+        options: [],
+        scaleMin: 1,
+        scaleMax: 5,
+        scaleMinLabel: '',
+        scaleMaxLabel: '',
+        imageUrl: ''
+      },
+      {
+        id: 'q_demo_9',
+        sectionId: s3,
+        type: 'file_upload',
+        label: '<p><b>Unggah Foto Kartu Pelajar / Surat Keterangan</b></p>',
+        description: '<p>Format gambar (JPG/PNG), otomatis dikompresi ringan.</p>',
+        required: false,
+        options: [],
+        scaleMin: 1,
+        scaleMax: 5,
+        scaleMinLabel: '',
+        scaleMaxLabel: '',
+        imageUrl: ''
+      },
+      {
+        id: 'q_demo_10',
+        sectionId: s3,
+        type: 'signature',
+        label: '<p><b>Tanda Tangan Digital Orang Tua / Siswa</b></p>',
+        description: '<p>Goreskan tanda tangan langsung di layar HP atau mouse.</p>',
+        required: true,
+        options: [],
+        scaleMin: 1,
+        scaleMax: 5,
+        scaleMinLabel: '',
+        scaleMaxLabel: '',
+        imageUrl: ''
+      }
+    ])
+
+    setErrorMsg('')
+    setActiveTab('builder')
+  }
+
   const classOptions = useMemo(() => {
     return Array.isArray(availableClasses) && availableClasses.length > 0
       ? availableClasses
@@ -761,7 +963,18 @@ export default function EbmFormBuilderModal({
             </p>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
+            {!initialForm && (
+              <button
+                type="button"
+                onClick={handleLoadDummyTemplate}
+                disabled={saving}
+                className="px-3.5 py-2 rounded-xl bg-[#7AE582] hover:bg-emerald-400 text-[#0f172a] text-xs font-extrabold transition-colors cursor-pointer disabled:opacity-50"
+                title="Isi otomatis contoh formulir lengkap berisi seluruh 10 tipe pertanyaan"
+              >
+                Muat Contoh (10 Tipe)
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setPreviewOpen(true)}
@@ -1131,17 +1344,11 @@ export default function EbmFormBuilderModal({
                           <EbmRichTextEditor
                             value={section.description}
                             onChange={val => handleUpdateSection(section.id, { description: val })}
-                            placeholder="Deskripsi bagian (opsional)..."
+                            placeholder="Deskripsi bagian (opsional — bisa copas gambar/tabel langsung)..."
                             minHeight="64px"
                             compact
                           />
                         </div>
-                        <FormImageUploader
-                          imageUrl={section.imageUrl}
-                          onChange={url => handleUpdateSection(section.id, { imageUrl: url })}
-                          assetName={`form_sec_${section.id}`}
-                          label="Tambah Gambar Bagian (Opsional)"
-                        />
                       </div>
 
                       {/* Questions inside section */}
@@ -1199,19 +1406,11 @@ export default function EbmFormBuilderModal({
                                   <EbmRichTextEditor
                                     value={q.description}
                                     onChange={val => handleUpdateQuestion(q.id, { description: val })}
-                                    placeholder="Petunjuk tambahan (opsional)..."
+                                    placeholder="Petunjuk tambahan (opsional — bisa copas gambar/tabel langsung)..."
                                     minHeight="52px"
                                     compact
                                   />
                                 </div>
-
-                                {/* Question Image */}
-                                <FormImageUploader
-                                  imageUrl={q.imageUrl}
-                                  onChange={url => handleUpdateQuestion(q.id, { imageUrl: url })}
-                                  assetName={`form_q_${q.id}`}
-                                  label="Tambah Gambar Pertanyaan (Opsional)"
-                                />
 
                                 {/* Choice options */}
                                 {showChoices && (
