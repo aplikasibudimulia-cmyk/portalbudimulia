@@ -9,6 +9,7 @@ import {
 } from '../utils/zonaSeruUtils'
 import EbudimuliaWrappedModal from './EbudimuliaWrappedModal'
 import TantanganHarianSiswaSection from './quests/TantanganHarianSiswaSection'
+import SpaceInfoModal, { InfoIconButton } from './quests/SpaceInfoModal'
 import { trackBmSpaceEvent } from '../utils/bmSpaceAnalytics'
 
 const HANDLE_POS_STORAGE_KEY = 'ebm_bm_space_handle_pos_v1'
@@ -59,6 +60,7 @@ export default function ZonaSeruDrawer({
 
   const [wrappedOpen, setWrappedOpen] = useState(false)
   const [wishersModalOpen, setWishersModalOpen] = useState(false)
+  const [badgesInfoOpen, setBadgesInfoOpen] = useState(false)
   const [loading, setLoading] = useState(false)
   const [spaceTab, setSpaceTab] = useState('space') // 'space' | 'tantangan'
   const [questSummary, setQuestSummary] = useState({
@@ -340,6 +342,7 @@ export default function ZonaSeruDrawer({
 
   const closePanelWithGenie = useCallback(() => {
     setWishersModalOpen(false)
+    setBadgesInfoOpen(false)
     setGenieVector(computeGenieOrigin())
     setPanelPhase('closing')
     if (closeTimerRef.current) clearTimeout(closeTimerRef.current)
@@ -354,13 +357,14 @@ export default function ZonaSeruDrawer({
     if (panelPhase === 'closed' || wrappedOpen) return
     const onKey = (e) => {
       if (e.key === 'Escape') {
-        if (wishersModalOpen) setWishersModalOpen(false)
+        if (badgesInfoOpen) setBadgesInfoOpen(false)
+        else if (wishersModalOpen) setWishersModalOpen(false)
         else closePanelWithGenie()
       }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [panelPhase, wrappedOpen, wishersModalOpen, closePanelWithGenie])
+  }, [panelPhase, wrappedOpen, wishersModalOpen, badgesInfoOpen, closePanelWithGenie])
 
   // ─── Pointer Drag Handlers untuk Memindahkan Tombol ke 4 Sisi Layar (Kiri / Kanan / Atas / Bawah) ───
   const handlePointerDown = (e) => {
@@ -804,9 +808,7 @@ export default function ZonaSeruDrawer({
         >
           <div
             style={genieCardStyle}
-            className={`bg-white w-[calc(100vw-1.75rem)] ${
-              spaceTab === 'tantangan' ? 'max-w-[500px] max-h-[84dvh]' : 'max-w-[390px] max-h-[80dvh]'
-            } border border-slate-200 shadow-2xl overflow-hidden flex flex-col`}
+            className="bg-white w-[calc(100vw-1.75rem)] max-w-[400px] max-h-[82dvh] border border-slate-200 shadow-2xl overflow-hidden flex flex-col"
           >
             {/* Header Panel */}
             <div className="px-4 sm:px-5 pt-3.5 pb-3 bg-white border-b border-slate-200 space-y-2.5 shrink-0">
@@ -1132,15 +1134,21 @@ export default function ZonaSeruDrawer({
               {cfg.streak && (
               <div className="bg-white border border-slate-200 rounded-2xl p-3.5 sm:p-4 space-y-3">
                 <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
                     <span className="text-base">🔥</span>
-                    <h4 className="text-xs font-extrabold text-slate-900 uppercase tracking-wider">
+                    <h4 className="text-xs font-extrabold text-slate-900 uppercase tracking-wider truncate">
                       Streak &amp; Lencana
                     </h4>
                   </div>
-                  <span className="text-[11px] font-bold text-slate-500 tabular-nums">
-                    {unlockedBadges.length}/{badges.length} terbuka
-                  </span>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <span className="text-[11px] font-bold text-slate-500 tabular-nums">
+                      {unlockedBadges.length}/{badges.length}
+                    </span>
+                    <InfoIconButton
+                      title="Penjelasan lengkap Streak & syarat 6 Lencana"
+                      onClick={() => setBadgesInfoOpen(true)}
+                    />
+                  </div>
                 </div>
 
                 <div className="grid grid-cols-3 gap-2 text-center">
@@ -1167,34 +1175,38 @@ export default function ZonaSeruDrawer({
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 gap-2">
+                <div className="divide-y divide-slate-100 rounded-xl border border-slate-200 overflow-hidden bg-white">
                   {badges.map(b => (
-                    <div
+                    <button
                       key={b.id}
-                      className={`p-2.5 rounded-xl border space-y-1 ${
-                        b.unlocked
-                          ? 'bg-white border-slate-300 border-l-4 border-l-[#7AE582]'
-                          : 'bg-slate-50 border-slate-200 opacity-70'
-                      }`}
+                      type="button"
+                      onClick={() => setBadgesInfoOpen(true)}
+                      className="w-full px-3 py-2.5 flex items-center justify-between gap-2.5 hover:bg-slate-50 transition-colors text-left cursor-pointer"
                     >
-                      <div className="flex items-center justify-between gap-1">
-                        <span className="text-base leading-none">{b.icon}</span>
-                        {b.unlocked ? (
-                          <span
-                            style={{ backgroundColor: '#7AE582', color: '#0F172A' }}
-                            className="px-1.5 py-0.5 rounded text-[9px] font-extrabold"
-                          >
-                            Aktif
-                          </span>
-                        ) : (
-                          <span className="text-[9px] font-bold text-slate-400 tabular-nums">
-                            {b.progress}
-                          </span>
-                        )}
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <span className="text-base leading-none shrink-0">{b.icon}</span>
+                        <span
+                          className={`text-xs font-extrabold truncate ${
+                            b.unlocked ? 'text-slate-900' : 'text-slate-600'
+                          }`}
+                        >
+                          {b.name}
+                        </span>
                       </div>
-                      <p className="text-[11px] font-extrabold text-slate-900 leading-tight">{b.name}</p>
-                      <p className="text-[10px] text-slate-500 leading-snug">{b.desc}</p>
-                    </div>
+
+                      {b.unlocked ? (
+                        <span
+                          style={{ backgroundColor: '#7AE582', color: '#0F172A' }}
+                          className="px-2 py-0.5 rounded-md text-[10px] font-extrabold shrink-0"
+                        >
+                          Aktif ✓
+                        </span>
+                      ) : (
+                        <span className="text-[11px] font-bold text-slate-400 tabular-nums shrink-0">
+                          {b.progress}
+                        </span>
+                      )}
+                    </button>
                   ))}
                 </div>
               </div>
@@ -1210,6 +1222,41 @@ export default function ZonaSeruDrawer({
         </div>,
         document.body
       )}
+
+      {/* MODAL INFORMASI DETAIL STREAK & 6 LENCANA OTOMATIS */}
+      <SpaceInfoModal
+        open={badgesInfoOpen}
+        onClose={() => setBadgesInfoOpen(false)}
+        badge="Streak & Lencana"
+        title="Panduan Streak & Koleksi Lencana"
+        subtitle="Lencana terbuka otomatis dari jejak presensi, prestasi nilai, dan aktivitas positifmu sepanjang tahun ajaran."
+        sections={[
+          {
+            heading: 'Cara Perhitungan Statistik Presensi',
+            items: [
+              {
+                title: 'Streak Aktif',
+                text: 'Jumlah hari presensi tepat waktu (status Hadir) berturut-turut hingga catatan presensi terakhirmu. Izin/Sakit resmi tidak memutus streak.',
+              },
+              {
+                title: 'Rekor Streak',
+                text: 'Catatan hari presensi tepat waktu berturut-turut paling panjang yang pernah kamu capai di tahun ajaran ini.',
+              },
+              {
+                title: 'Presensi Terpagi',
+                text: 'Jam presensi masuk paling awal (WIB) yang tercatat atas namamu pada tahun ajaran berjalan.',
+              },
+            ],
+          },
+          {
+            heading: 'Syarat Membuka 6 Lencana',
+            items: badges.map((b) => ({
+              title: `${b.icon} ${b.name} (${b.unlocked ? 'Sudah Terbuka ✓' : b.progress})`,
+              text: b.desc,
+            })),
+          },
+        ]}
+      />
 
       {/* POP-UP DAFTAR TEMAN YANG MENGUCAPKAN ULANG TAHUN */}
       {wishersModalOpen && createPortal(
