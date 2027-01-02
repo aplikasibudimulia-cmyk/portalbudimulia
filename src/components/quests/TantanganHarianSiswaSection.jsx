@@ -298,7 +298,7 @@ export default function TantanganHarianSiswaSection({
     if (infoTopic === 'streak') {
       return {
         badge: 'Tantangan Presensi',
-        title: 'Streak Presensi & Streak Freeze',
+        title: 'Streak Presensi Berturut-turut',
         subtitle: 'Konsistensi presensi berturut-turut pada hari efektif sekolah.',
         sections: [
           {
@@ -317,8 +317,12 @@ export default function TantanganHarianSiswaSection({
                 text: 'Apabila berhalangan karena Sakit atau Izin resmi yang tercatat di sekolah, hari tersebut tidak menambah streak namun TIDAK memutus streak-mu.',
               },
               {
-                title: 'Pelindung Streak Freeze',
-                text: `Setiap mencapai streak kelipatan ${presensi.freeze_every_n_streak || 15} hari (15, 30, 45, dst.), kamu otomatis mendapat +1 Streak Freeze (maksimal simpan ${presensi.freeze_max_stock || 2}). Freeze otomatis terpakai melindungi streak jika suatu hari kamu lupa/gagal presensi.`,
+                title: 'Alfa Memutus Streak',
+                text: 'Jika tidak melakukan presensi tanpa keterangan (Alfa) pada hari efektif sekolah, hitungan streak langsung kembali ke 0.',
+              },
+              {
+                title: 'Hadiah Bertingkat (Akumulatif)',
+                text: 'Setiap kali melewati target di tabel di bawah, hadiah poinnya dapat kamu klaim satu per satu (bukan hanya hadiah terakhir saja).',
               },
               {
                 title: 'Kendala Teknis Perangkat',
@@ -639,14 +643,9 @@ export default function TantanganHarianSiswaSection({
           {settings.streak_enabled && (
             <div className="space-y-1.5">
               <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-1.5 min-w-0">
-                  <span className="text-xs font-extrabold text-slate-900 truncate">
-                    🔥 Streak Presensi
-                  </span>
-                  <span className="px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200 text-[10px] font-bold text-slate-700 shrink-0">
-                    ❄️ {presensi.freeze_stock || 0}/{presensi.freeze_max_stock || 2}
-                  </span>
-                </div>
+                <span className="text-xs font-extrabold text-slate-900 truncate">
+                  🔥 Streak Presensi
+                </span>
 
                 <div className="flex items-center gap-2 shrink-0">
                   <span className="text-xs font-black text-slate-900 tabular-nums">

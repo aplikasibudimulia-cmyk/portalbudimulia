@@ -736,34 +736,6 @@ BEGIN
       END IF;
       v_milestone_dates := v_milestone_dates || jsonb_build_object(v_streak::text, v_d::text);
 
-      -- Cek perolehan Streak Freeze setiap kelipatan freeze_every_n_streak (default 15)
-      IF COALESCE(v_cfg.freeze_every_n_streak, 15) > 0
-         AND (v_streak % v_cfg.freeze_every_n_streak) = 0 THEN
-        v_freeze_milestone := v_streak;
-        IF NOT EXISTS (
-          SELECT 1 FROM public.quest_freeze_logs fl
-          WHERE btrim(fl.nisn) = v_nisn
-            AND fl.tanggal = v_d
-            AND fl.action = 'earned'
-            AND fl.milestone = v_freeze_milestone
-        ) THEN
-          IF v_freeze_stock < COALESCE(v_cfg.freeze_max_stock, 2) THEN
-            v_freeze_stock := v_freeze_stock + 1;
-          END IF;
-          IF p_persist_freeze THEN
-            INSERT INTO public.quest_freeze_logs (nisn, tanggal, action, milestone, keterangan)
-            VALUES (v_nisn, v_d, 'earned', v_freeze_milestone, 'Bonus otomatis kelipatan streak ' || v_freeze_milestone || ' hari')
-            ON CONFLICT (nisn, tanggal, action, milestone) DO NOTHING;
-
-            INSERT INTO public.quest_student_state (nisn, freeze_stock, updated_at)
-            VALUES (v_nisn, v_freeze_stock, now())
-            ON CONFLICT (nisn) DO UPDATE
-              SET freeze_stock = EXCLUDED.freeze_stock,
-                  updated_at = now();
-          END IF;
-        END IF;
-      END IF;
-
       -- Hitung Pejuang Pagi Kumulatif Bulan Berjalan (<= 06:40 WIB atau pengecualian)
       IF to_char(v_d, 'YYYY-MM') = v_month_key THEN
         IF v_exc_mode = 'count_early_bird'
@@ -781,36 +753,11 @@ BEGIN
       -- Sakit / Izin resmi atau pengecualian Admin: tidak menambah & tidak memutus streak
       NULL;
     ELSE
-      -- Tidak ada presensi sah di hari efektif ini
+      -- Tidak ada presensi sah di hari efektif ini (Alfa / tanpa keterangan)
       IF v_d < v_today THEN
-        -- Cek apakah Streak Freeze sudah terpakai untuk tanggal ini
-        IF EXISTS (
-          SELECT 1 FROM public.quest_freeze_logs fl
-          WHERE btrim(fl.nisn) = v_nisn
-            AND fl.tanggal = v_d
-            AND fl.action = 'used'
-        ) THEN
-          -- Sudah dilindungi Streak Freeze sebelumnya
-          NULL;
-        ELSIF v_streak > 0 AND v_freeze_stock > 0 THEN
-          -- Otomatis konsumsi 1 Streak Freeze agar streak tidak kembali ke 0
-          v_freeze_stock := v_freeze_stock - 1;
-          IF p_persist_freeze THEN
-            INSERT INTO public.quest_freeze_logs (nisn, tanggal, action, milestone, keterangan)
-            VALUES (v_nisn, v_d, 'used', 0, 'Otomatis melindungi streak saat tidak presensi pada ' || v_d::text)
-            ON CONFLICT (nisn, tanggal, action, milestone) DO NOTHING;
-
-            INSERT INTO public.quest_student_state (nisn, freeze_stock, updated_at)
-            VALUES (v_nisn, v_freeze_stock, now())
-            ON CONFLICT (nisn) DO UPDATE
-              SET freeze_stock = EXCLUDED.freeze_stock,
-                  updated_at = now();
-          END IF;
-        ELSE
-          v_streak := 0;
-          v_cycle_start := NULL;
-          v_milestone_dates := '{}'::jsonb;
-        END IF;
+        v_streak := 0;
+        v_cycle_start := NULL;
+        v_milestone_dates := '{}'::jsonb;
       END IF;
     END IF;
   END LOOP;

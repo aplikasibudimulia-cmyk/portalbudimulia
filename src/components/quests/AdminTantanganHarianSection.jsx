@@ -1106,7 +1106,7 @@ export default function AdminTantanganHarianSection({ activeTa, students = [], o
                     {
                       key: 'streak_enabled',
                       title: 'Bar 1: Streak Presensi Berturut-turut',
-                      desc: 'Reward poin bertingkat + Streak Freeze otomatis tiap kelipatan streak.',
+                      desc: 'Reward poin bertingkat; Sakit/Izin resmi tidak memutus streak, Alfa otomatis reset ke 0.',
                     },
                     {
                       key: 'early_bird_enabled',
@@ -1161,18 +1161,18 @@ export default function AdminTantanganHarianSection({ activeTa, students = [], o
                 </div>
               </div>
 
-              {/* Parameter Waktu, Freeze & Batas Poin Anti-Inflasi */}
+              {/* Parameter Waktu & Batas Poin Anti-Inflasi */}
               <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-4">
                 <div>
                   <h3 className="text-sm sm:text-base font-extrabold text-slate-900">
-                    Parameter Jam, Streak Freeze &amp; Batas Poin (Anti-Inflasi)
+                    Parameter Jam &amp; Batas Poin (Anti-Inflasi)
                   </h3>
                   <p className="text-xs text-slate-500">
                     Seluruh angka batas di bawah ini diverifikasi ketat di sisi server saat siswa menekan tombol Klaim.
                   </p>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
                   <div>
                     <label className="block text-[11px] font-extrabold text-slate-700 mb-1">
                       Batas Jam Pejuang Pagi (WIB)
@@ -1249,34 +1249,6 @@ export default function AdminTantanganHarianSection({ activeTa, students = [], o
                       max={500}
                       value={settings.monthly_point_cap}
                       onChange={(e) => setSettings((p) => ({ ...p, monthly_point_cap: e.target.value }))}
-                      className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-300 text-xs font-bold text-slate-900"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-[11px] font-extrabold text-slate-700 mb-1">
-                      +1 Freeze Tiap Kelipatan Streak
-                    </label>
-                    <input
-                      type="number"
-                      min={3}
-                      max={100}
-                      value={settings.freeze_every_n_streak}
-                      onChange={(e) => setSettings((p) => ({ ...p, freeze_every_n_streak: e.target.value }))}
-                      className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-300 text-xs font-bold text-slate-900"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-[11px] font-extrabold text-slate-700 mb-1">
-                      Stok Maksimum Streak Freeze
-                    </label>
-                    <input
-                      type="number"
-                      min={0}
-                      max={10}
-                      value={settings.freeze_max_stock}
-                      onChange={(e) => setSettings((p) => ({ ...p, freeze_max_stock: e.target.value }))}
                       className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-300 text-xs font-bold text-slate-900"
                     />
                   </div>
@@ -1989,12 +1961,6 @@ export default function AdminTantanganHarianSection({ activeTa, students = [], o
                         {studentSnapshot?.presensi?.early_bird_count ?? 0}×
                       </p>
                     </div>
-                    <div>
-                      <p className="text-[10px] uppercase text-slate-400 font-bold">Stok Freeze</p>
-                      <p className="text-lg font-black text-white">
-                        {studentSnapshot?.presensi?.freeze_stock ?? 0}
-                      </p>
-                    </div>
                   </div>
                 </div>
 
@@ -2087,36 +2053,21 @@ export default function AdminTantanganHarianSection({ activeTa, students = [], o
                   )}
                 </div>
 
-                {/* 2. Stok Freeze & Pengecualian Khusus Siswa */}
+                {/* 2. Pengecualian Khusus Siswa */}
                 <form
                   onSubmit={handleSaveStudentState}
                   className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-4"
                 >
                   <div>
                     <h4 className="text-sm font-extrabold text-slate-900">
-                      B. Penyesuaian Stok Freeze &amp; Toleransi Khusus Siswa Ini
+                      B. Penyesuaian &amp; Toleransi Khusus Siswa Ini
                     </h4>
                     <p className="text-xs text-slate-500">
                       Untuk siswa dengan kendala perangkat berulang atau kebijakan khusus sekolah.
                     </p>
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                    <div>
-                      <label className="block text-[11px] font-extrabold text-slate-700 mb-1">
-                        Stok Streak Freeze Siswa
-                      </label>
-                      <input
-                        type="number"
-                        min={0}
-                        max={10}
-                        value={studentStateRow.freeze_stock}
-                        onChange={(e) =>
-                          setStudentStateRow((p) => ({ ...p, freeze_stock: e.target.value }))
-                        }
-                        className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-300 text-xs font-bold text-slate-900"
-                      />
-                    </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
                     <div>
                       <label className="block text-[11px] font-extrabold text-slate-700 mb-1">
                         Bonus Tambahan Hari Streak

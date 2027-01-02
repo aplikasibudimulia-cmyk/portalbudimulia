@@ -120,7 +120,7 @@ export default function TantanganHarianOrtuCard({ studentData }) {
                   {presensi.current_streak || 0} Hari
                 </p>
                 <p className="text-[11px] text-slate-500 mt-1">
-                  ❄️ Pelindung Freeze: <strong>{presensi.freeze_stock || 0}/{presensi.freeze_max_stock || 2}</strong>
+                  Izin/Sakit resmi aman &bull; Alfa memutus streak
                 </p>
               </div>
             )}
