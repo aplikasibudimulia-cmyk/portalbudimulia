@@ -816,12 +816,12 @@ export default function AdminBudiMuliaSpaceSection({ activeTa, students = [] }) 
           ? supabase
               .from('point_records')
               .select('poin_diberikan')
-              .eq('siswa_nisn', sNisn)
+              .eq('nisn', sNisn)
               .eq('tahun_ajaran_id', taId)
           : supabase
               .from('point_records')
               .select('poin_diberikan')
-              .eq('siswa_nisn', sNisn)
+              .eq('nisn', sNisn)
         ).then(r => r).catch(() => ({ data: [] })),
 
         supabase

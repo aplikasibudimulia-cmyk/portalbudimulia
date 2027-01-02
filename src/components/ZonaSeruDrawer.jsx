@@ -128,12 +128,12 @@ export default function ZonaSeruDrawer({
           ? supabase
               .from('point_records')
               .select('poin_diberikan')
-              .eq('siswa_nisn', nisn)
+              .eq('nisn', nisn)
               .eq('tahun_ajaran_id', activeTaId)
           : supabase
               .from('point_records')
               .select('poin_diberikan')
-              .eq('siswa_nisn', nisn)
+              .eq('nisn', nisn)
         ).then(r => r).catch(() => ({ data: [] })),
 
         supabase
