@@ -8,6 +8,7 @@ import {
   computeStudentBadges,
 } from '../utils/zonaSeruUtils'
 import EbudimuliaWrappedModal from './EbudimuliaWrappedModal'
+import TantanganHarianSiswaSection from './quests/TantanganHarianSiswaSection'
 import { trackBmSpaceEvent } from '../utils/bmSpaceAnalytics'
 
 const HANDLE_POS_STORAGE_KEY = 'ebm_bm_space_handle_pos_v1'
@@ -44,7 +45,7 @@ export default function ZonaSeruDrawer({
   activeTa,
   showWrapped = true,
   spaceConfig = null,
-  onOpenTantangan = null,
+  onPointsClaimed = null,
 }) {
   const nisn = studentData?.nisn ? String(studentData.nisn) : ''
   const namaSiswa = studentData?.nama_lengkap || studentData?.nama || 'Siswa'
@@ -59,6 +60,12 @@ export default function ZonaSeruDrawer({
   const [wrappedOpen, setWrappedOpen] = useState(false)
   const [wishersModalOpen, setWishersModalOpen] = useState(false)
   const [loading, setLoading] = useState(false)
+  const [spaceTab, setSpaceTab] = useState('space') // 'space' | 'tantangan'
+  const [questSummary, setQuestSummary] = useState({
+    enabled: false,
+    claimableCount: 0,
+    quizReady: false,
+  })
 
   // Draggable Handle Position (4-edge magnetic snap)
   const [handlePos, setHandlePos] = useState(loadSavedHandlePos)
@@ -250,6 +257,50 @@ export default function ZonaSeruDrawer({
   useEffect(() => {
     fetchZonaData()
   }, [fetchZonaData])
+
+  // Cek ringkasan Tantangan Harian (untuk badge titik merah di tombol BM Space & auto-buka dari push pagi)
+  const fetchQuestSummary = useCallback(async () => {
+    if (!nisn) return
+    try {
+      const { data: qRes, error } = await supabase.rpc('fn_quest_get_student_dashboard', {
+        p_nisn: nisn,
+      })
+      if (!error && qRes) {
+        const claimList = Array.isArray(qRes.claimable) ? qRes.claimable : []
+        const qState = qRes?.quiz?.today?.state
+        const quizReady = Boolean(qRes?.settings?.quiz_enabled && (qState === 'ready' || qState === 'ongoing'))
+        setQuestSummary({
+          enabled: Boolean(qRes.enabled),
+          claimableCount: claimList.length,
+          quizReady,
+        })
+      }
+    } catch {
+      // Abaikan bila migrasi SQL belum aktif
+    }
+  }, [nisn])
+
+  useEffect(() => {
+    fetchQuestSummary()
+  }, [fetchQuestSummary])
+
+  // Bila siswa membuka aplikasi dari push pengingat pagi (?space=tantangan atau ?menu=TANTANGAN),
+  // otomatis buka Budi Mulia Space langsung ke tab Tantangan Harian!
+  useEffect(() => {
+    try {
+      const url = new URL(window.location.href)
+      const sp = url.searchParams.get('space')
+      const mn = url.searchParams.get('menu')
+      if (sp === 'tantangan' || mn === 'TANTANGAN') {
+        setSpaceTab('tantangan')
+        setPanelPhase('open')
+        url.searchParams.delete('space')
+        if (mn === 'TANTANGAN') url.searchParams.delete('menu')
+        const nextSearch = url.searchParams.toString()
+        window.history.replaceState({}, '', nextSearch ? `${url.pathname}?${nextSearch}` : url.pathname)
+      }
+    } catch {}
+  }, [])
 
   useEffect(() => {
     return () => {
@@ -560,7 +611,9 @@ export default function ZonaSeruDrawer({
     (!cfg.wrappedEnd || todayWibStr <= cfg.wrappedEnd)
   )
   const canShowWrapped = cfg.wrapped && isWithinWrappedSchedule
-  const hasAnyActiveModule = canShowWrapped || cfg.birthday || cfg.mood || cfg.streak
+  const questBadgeCount = questSummary.claimableCount + (questSummary.quizReady ? 1 : 0)
+  const hasAnyActiveModule =
+    canShowWrapped || cfg.birthday || cfg.mood || cfg.streak || questSummary.enabled
 
   if (!cfg.enabled || !hasAnyActiveModule) return null
 
@@ -568,7 +621,8 @@ export default function ZonaSeruDrawer({
   const friendsBirthdays = birthdays.filter(b => !b.is_me)
   const hasAttentionDot =
     (cfg.mood && !todayMood && !moodTableMissing) ||
-    (cfg.birthday && birthdays.length > 0)
+    (cfg.birthday && birthdays.length > 0) ||
+    (questSummary.enabled && questBadgeCount > 0)
   const isPanelOpen = panelPhase === 'open'
   const isHorizontalEdge = handlePos.edge === 'top' || handlePos.edge === 'bottom'
 
@@ -750,66 +804,104 @@ export default function ZonaSeruDrawer({
         >
           <div
             style={genieCardStyle}
-            className="bg-white w-[calc(100vw-2rem)] max-w-[380px] max-h-[78dvh] border border-slate-200 shadow-2xl overflow-hidden flex flex-col"
+            className={`bg-white w-[calc(100vw-1.75rem)] ${
+              spaceTab === 'tantangan' ? 'max-w-[500px] max-h-[84dvh]' : 'max-w-[390px] max-h-[80dvh]'
+            } border border-slate-200 shadow-2xl overflow-hidden flex flex-col`}
           >
             {/* Header Panel */}
-            <div className="px-4 sm:px-5 py-3.5 bg-white border-b border-slate-200 flex items-center justify-between gap-3 shrink-0">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <span
-                  style={{ backgroundColor: '#1A1A2E', color: '#7AE582' }}
-                  className="w-9 h-9 rounded-xl flex items-center justify-center text-base font-black shrink-0"
-                >
-                  ✨
-                </span>
-                <div className="min-w-0">
-                  <h3 className="text-sm font-extrabold text-slate-900 leading-tight">Budi Mulia Space</h3>
-                  <p className="text-[11px] text-slate-500 truncate">
-                    Streak, mood pagi, ultah &amp; rekapmu
-                  </p>
+            <div className="px-4 sm:px-5 pt-3.5 pb-3 bg-white border-b border-slate-200 space-y-2.5 shrink-0">
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <span
+                    style={{ backgroundColor: '#1A1A2E', color: '#7AE582' }}
+                    className="w-9 h-9 rounded-xl flex items-center justify-center text-base font-black shrink-0"
+                  >
+                    ✨
+                  </span>
+                  <div className="min-w-0">
+                    <h3 className="text-sm font-extrabold text-slate-900 leading-tight">Budi Mulia Space</h3>
+                    <p className="text-[11px] text-slate-500 truncate">
+                      Tantangan harian, mood pagi, ultah &amp; rekapmu
+                    </p>
+                  </div>
                 </div>
+                <button
+                  type="button"
+                  onClick={closePanelWithGenie}
+                  className="w-8 h-8 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 hover:text-slate-900 font-bold text-sm flex items-center justify-center cursor-pointer shrink-0"
+                  aria-label="Tutup Budi Mulia Space"
+                >
+                  ✕
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={closePanelWithGenie}
-                className="w-8 h-8 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 hover:text-slate-900 font-bold text-sm flex items-center justify-center cursor-pointer shrink-0"
-                aria-label="Tutup Budi Mulia Space"
-              >
-                ✕
-              </button>
+
+              {/* Sub-Tab Switcher di dalam Budi Mulia Space */}
+              <div className="grid grid-cols-2 gap-1 bg-slate-100 p-1 rounded-xl">
+                <button
+                  type="button"
+                  onClick={() => setSpaceTab('space')}
+                  style={spaceTab === 'space' ? { backgroundColor: '#1A1A2E', color: '#F9F7F7' } : undefined}
+                  className={`py-1.5 px-2.5 rounded-lg text-xs font-extrabold transition-colors cursor-pointer ${
+                    spaceTab === 'space' ? '' : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  ✨ Space &amp; Mood
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSpaceTab('tantangan')}
+                  style={spaceTab === 'tantangan' ? { backgroundColor: '#1A1A2E', color: '#F9F7F7' } : undefined}
+                  className={`py-1.5 px-2.5 rounded-lg text-xs font-extrabold transition-colors flex items-center justify-center gap-1.5 cursor-pointer ${
+                    spaceTab === 'tantangan' ? '' : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  <span>🎯 Tantangan</span>
+                  {questSummary.enabled && questBadgeCount > 0 && (
+                    <span
+                      style={{ backgroundColor: '#7AE582', color: '#0F172A' }}
+                      className="px-1.5 py-0.2 rounded-full text-[10px] font-black leading-tight"
+                    >
+                      {questBadgeCount}
+                    </span>
+                  )}
+                </button>
+              </div>
             </div>
 
             {/* Body Panel */}
             <div className="flex-1 overflow-y-auto p-3.5 sm:p-4 space-y-3.5 bg-slate-50">
-              {/* PINTASAN TANTANGAN HARIAN & KUIS KILAT 30 DETIK */}
-              {onOpenTantangan && (
-                <div className="bg-white border border-slate-200 rounded-2xl p-3.5 flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <span
-                      style={{ backgroundColor: '#1A1A2E', color: '#7AE582' }}
-                      className="w-9 h-9 rounded-xl flex items-center justify-center text-base font-black shrink-0"
-                    >
-                      🎯
-                    </span>
-                    <div className="min-w-0">
-                      <h4 className="text-xs font-extrabold text-slate-900">Tantangan Harian</h4>
-                      <p className="text-[11px] text-slate-500 truncate">
-                        Streak Presensi, Pejuang Pagi &amp; Kuis 30d
-                      </p>
+              {spaceTab === 'tantangan' ? (
+                <TantanganHarianSiswaSection
+                  studentData={studentData}
+                  embeddedInSpace={true}
+                  onPointsClaimed={onPointsClaimed}
+                  onSummaryChange={setQuestSummary}
+                />
+              ) : (
+                <>
+                  {/* Banner Pengingat Singkat bila ada Hadiah Klaim / Kuis Kilat Aktif */}
+                  {questSummary.enabled && questBadgeCount > 0 && (
+                    <div className="bg-white border border-slate-200 rounded-2xl p-3.5 flex items-center justify-between gap-2.5">
+                      <div className="min-w-0">
+                        <p className="text-xs font-extrabold text-slate-900">
+                          🎯 {questSummary.claimableCount > 0
+                            ? `${questSummary.claimableCount} Hadiah Poin Siap Diklaim!`
+                            : 'Kuis Kilat 30 Detik Hari Ini Dibuka!'}
+                        </p>
+                        <p className="text-[11px] text-slate-500 truncate">
+                          Selesaikan misi harian &amp; klaim poin positifmu
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setSpaceTab('tantangan')}
+                        style={{ backgroundColor: '#7AE582', color: '#0F172A' }}
+                        className="px-3 py-1.5 rounded-xl text-[11px] font-extrabold hover:opacity-90 cursor-pointer shrink-0"
+                      >
+                        Buka →
+                      </button>
                     </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      closePanelWithGenie()
-                      onOpenTantangan()
-                    }}
-                    style={{ backgroundColor: '#7AE582', color: '#0F172A' }}
-                    className="px-3 py-1.5 rounded-xl text-[11px] font-extrabold hover:opacity-90 cursor-pointer shrink-0"
-                  >
-                    Buka →
-                  </button>
-                </div>
-              )}
+                  )}
 
               {/* 1. eBUDIMULIA WRAPPED (DIKONTROL SAKLAR & JADWAL ADMIN) */}
               {canShowWrapped && (
@@ -1110,6 +1202,8 @@ export default function ZonaSeruDrawer({
 
               {loading && (
                 <p className="text-center text-[11px] text-slate-400">Menyinkronkan data...</p>
+              )}
+                </>
               )}
             </div>
           </div>

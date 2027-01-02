@@ -28,7 +28,7 @@ const DEFAULT_SETTINGS = {
   class_challenge_enabled: true,
   parent_panel_enabled: true,
   morning_push_enabled: true,
-  show_on_student_beranda: true,
+  show_on_student_beranda: false,
   early_bird_cutoff: '06:40',
   quiz_close_time: '18:00',
   quiz_duration_sec: 30,
@@ -1122,11 +1122,6 @@ export default function AdminTantanganHarianSection({ activeTa, students = [], o
                       key: 'class_challenge_enabled',
                       title: 'Kekompakan Presensi Kelas Hari Ini (0 Poin)',
                       desc: 'Tampilkan kelas dengan % presensi paling lengkap hari ini (tanpa poin & tanpa peringkat individu).',
-                    },
-                    {
-                      key: 'show_on_student_beranda',
-                      title: 'Tampilkan Kartu Ringkas di Beranda Siswa',
-                      desc: 'Memudahkan siswa melihat tantangan & klaim langsung dari halaman depan.',
                     },
                     {
                       key: 'parent_panel_enabled',

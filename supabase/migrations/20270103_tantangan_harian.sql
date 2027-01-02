@@ -32,7 +32,7 @@ CREATE TABLE IF NOT EXISTS public.quest_settings (
   class_challenge_enabled boolean NOT NULL DEFAULT true,
   parent_panel_enabled boolean NOT NULL DEFAULT true,
   morning_push_enabled boolean NOT NULL DEFAULT true,
-  show_on_student_beranda boolean NOT NULL DEFAULT true,
+  show_on_student_beranda boolean NOT NULL DEFAULT false,
   early_bird_cutoff time NOT NULL DEFAULT '06:40:00',
   quiz_close_time time NOT NULL DEFAULT '18:00:00',
   quiz_duration_sec integer NOT NULL DEFAULT 30 CHECK (quiz_duration_sec BETWEEN 10 AND 180),

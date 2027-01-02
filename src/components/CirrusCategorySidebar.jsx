@@ -169,7 +169,6 @@ export default function CirrusCategorySidebar({
           icon: 'plus-circle',
           badge: pendingPengajuanCount > 0 ? (pendingPengajuanCount > 99 ? '99+' : pendingPengajuanCount) : null,
         },
-        { id: 'tantangan_harian', label: 'Tantangan Harian', tag: 'Quest', icon: 'trophy' },
         { id: 'katalog_poin', label: 'Katalog Poin', icon: 'award' },
         { id: 'tata_tertib', label: 'Tata Tertib', icon: 'book-law' },
         { id: 'tahap_pembinaan', label: 'Tahap Pembinaan', icon: 'shield' },

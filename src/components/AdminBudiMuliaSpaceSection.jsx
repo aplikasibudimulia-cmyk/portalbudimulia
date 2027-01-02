@@ -10,6 +10,7 @@ import {
   computeStudentBadges,
 } from '../utils/zonaSeruUtils'
 import EbudimuliaWrappedModal from './EbudimuliaWrappedModal'
+import AdminTantanganHarianSection from './quests/AdminTantanganHarianSection'
 
 const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL
 const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY
@@ -28,8 +29,17 @@ const DEFAULT_CONFIG = {
   wrappedSigner: 'SMP Budi Mulia Jakarta',
 }
 
-export default function AdminBudiMuliaSpaceSection({ activeTa, students = [] }) {
-  const [activeTab, setActiveTab] = useState('kontrol') // 'kontrol' | 'school_wrapped' | 'preview'
+export default function AdminBudiMuliaSpaceSection({
+  activeTa,
+  students = [],
+  initialTab = 'kontrol',
+  onNavigateMenu = null,
+}) {
+  const [activeTab, setActiveTab] = useState(initialTab) // 'kontrol' | 'tantangan' | 'progres' | 'school_wrapped' | 'preview'
+
+  useEffect(() => {
+    if (initialTab) setActiveTab(initialTab)
+  }, [initialTab])
   const [config, setConfig] = useState(DEFAULT_CONFIG)
   const [loadingConfig, setLoadingConfig] = useState(true)
   const [saving, setSaving] = useState(false)
@@ -989,6 +999,7 @@ export default function AdminBudiMuliaSpaceSection({ activeTa, students = [] }) 
         <div className="flex flex-wrap gap-1 bg-slate-100 p-1 rounded-xl self-start sm:self-auto">
           {[
             { id: 'kontrol', label: 'Kontrol & Jadwal' },
+            { id: 'tantangan', label: '🎯 Tantangan Harian' },
             { id: 'progres', label: 'Progres Siswa' },
             { id: 'school_wrapped', label: 'School Wrapped' },
             { id: 'preview', label: 'Pratinjau Siswa' },
@@ -1017,6 +1028,15 @@ export default function AdminBudiMuliaSpaceSection({ activeTa, students = [] }) 
         >
           {feedback.text}
         </div>
+      )}
+
+      {/* ═══════════════ TAB TANTANGAN HARIAN (TERINTEGRASI BUDI MULIA SPACE) ═══════════════ */}
+      {activeTab === 'tantangan' && (
+        <AdminTantanganHarianSection
+          activeTa={activeTa}
+          students={students}
+          onNavigateMenu={onNavigateMenu}
+        />
       )}
 
       {/* ═══════════════ TAB 1: KONTROL & JADWAL ═══════════════ */}

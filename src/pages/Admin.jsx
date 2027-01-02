@@ -47,7 +47,6 @@ const AdminKartuUjianSection = lazySection(() => import('../components/AdminKart
 const AdminBeritaSection = lazySection(() => import('../components/AdminBeritaSection'))
 const AdminMotivasiHarianSection = lazySection(() => import('../components/AdminMotivasiHarianSection'))
 const AdminBudiMuliaSpaceSection = lazySection(() => import('../components/AdminBudiMuliaSpaceSection'))
-const AdminTantanganHarianSection = lazySection(() => import('../components/quests/AdminTantanganHarianSection'))
 const EbmFormManagerSection = lazySection(() => import('../components/forms/EbmFormManagerSection'))
 const AdminNotifikasiSection = lazySection(() => import('../components/AdminNotifikasiSection'))
 const AdminSuratSebaranSection = lazySection(() => import('../components/AdminSuratSebaranSection'))
@@ -2932,8 +2931,13 @@ function Admin() {
             <AdminMotivasiHarianSection onPendingCountChange={setPendingMotivasiCount} activeTa={activeTa} students={students} />
           )}
 
-          {activeMenu === 'budi_mulia_space' && (
-            <AdminBudiMuliaSpaceSection activeTa={activeTa} students={students} />
+          {(activeMenu === 'budi_mulia_space' || activeMenu === 'tantangan_harian') && (
+            <AdminBudiMuliaSpaceSection
+              activeTa={activeTa}
+              students={students}
+              initialTab={activeMenu === 'tantangan_harian' ? 'tantangan' : 'kontrol'}
+              onNavigateMenu={setActiveMenu}
+            />
           )}
 
           {activeMenu === 'ebm_form' && (
@@ -3090,14 +3094,6 @@ function Admin() {
 
           {activeMenu === 'pengajuan_poin' && (
             <AdminPengajuanPoinSection session={session} activeTa={activeTa} readOnly={false} />
-          )}
-
-          {activeMenu === 'tantangan_harian' && (
-            <AdminTantanganHarianSection
-              activeTa={activeTa}
-              students={students}
-              onNavigateMenu={setActiveMenu}
-            />
           )}
 
           {/* Modul CBT Penilaian Digital Admin */}

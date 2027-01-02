@@ -224,10 +224,10 @@ serve(async (req) => {
                 role: "Siswa",
                 title: notifTitle,
                 body: notifBody,
-                targetMenu: "TANTANGAN",
+                targetMenu: "BM_SPACE_TANTANGAN",
                 data: {
-                  url: "/dashboard?menu=TANTANGAN",
-                  targetMenu: "TANTANGAN",
+                  url: "/dashboard?space=tantangan",
+                  targetMenu: "BM_SPACE_TANTANGAN",
                   tag: `quest-morning-${todayWib}-${nisn}`,
                   role: "Siswa",
                   nisn,
