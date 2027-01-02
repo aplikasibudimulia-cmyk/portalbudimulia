@@ -47,6 +47,7 @@ const AdminKartuUjianSection = lazySection(() => import('../components/AdminKart
 const AdminBeritaSection = lazySection(() => import('../components/AdminBeritaSection'))
 const AdminMotivasiHarianSection = lazySection(() => import('../components/AdminMotivasiHarianSection'))
 const AdminBudiMuliaSpaceSection = lazySection(() => import('../components/AdminBudiMuliaSpaceSection'))
+const AdminTantanganHarianSection = lazySection(() => import('../components/quests/AdminTantanganHarianSection'))
 const EbmFormManagerSection = lazySection(() => import('../components/forms/EbmFormManagerSection'))
 const AdminNotifikasiSection = lazySection(() => import('../components/AdminNotifikasiSection'))
 const AdminSuratSebaranSection = lazySection(() => import('../components/AdminSuratSebaranSection'))
@@ -3089,6 +3090,14 @@ function Admin() {
 
           {activeMenu === 'pengajuan_poin' && (
             <AdminPengajuanPoinSection session={session} activeTa={activeTa} readOnly={false} />
+          )}
+
+          {activeMenu === 'tantangan_harian' && (
+            <AdminTantanganHarianSection
+              activeTa={activeTa}
+              students={students}
+              onNavigateMenu={setActiveMenu}
+            />
           )}
 
           {/* Modul CBT Penilaian Digital Admin */}

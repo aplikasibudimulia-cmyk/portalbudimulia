@@ -267,6 +267,12 @@ export default function CirrusGuruSidebar({
       label: 'Pengajuan Poin',
       icon: 'plus-circle',
     },
+    (fitur.has('kelola_tantangan_harian') || isAdminRole) && {
+      id: 'tantangan_harian',
+      label: 'Tantangan Harian',
+      tag: 'Quest',
+      icon: 'trophy',
+    },
     isBKRole && { id: 'konsultasi_bk', label: 'Konsultasi BK', icon: 'chat' },
     (fitur.has('kelola_prestasi_lomba') || isAdminRole) && {
       id: 'prestasi_siswa',

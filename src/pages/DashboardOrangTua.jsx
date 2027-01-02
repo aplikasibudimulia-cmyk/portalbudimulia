@@ -40,6 +40,7 @@ const OrangTuaTagihanSection = lazySection(() => import('../components/OrangTuaT
 const BeritaPengumumanSiswaSection = lazySection(() => import('../components/BeritaPengumumanSiswaSection'))
 const EbmFormDashboardCard = lazySection(() => import('../components/forms/EbmFormDashboardCard'))
 const EbmFormRespondentSection = lazySection(() => import('../components/forms/EbmFormRespondentSection'))
+const TantanganHarianOrtuCard = lazySection(() => import('../components/quests/TantanganHarianOrtuCard'))
 
 function DashboardOrangTua() {
   const navigate = useNavigate()
@@ -1610,6 +1611,11 @@ function DashboardOrangTua() {
                     respondentKey={studentData.nisn}
                     kelas={studentData.kelas || ''}
                   />
+                )}
+
+                {/* Panel Lihat / Tutup Progres Tantangan Harian Ananda */}
+                {studentData?.nisn && (
+                  <TantanganHarianOrtuCard studentData={studentData} />
                 )}
 
                 {/* Widget Kehadiran, Nilai & Tabungan/Tagihan Siswa */}

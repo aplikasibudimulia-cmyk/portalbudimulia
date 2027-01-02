@@ -44,6 +44,7 @@ export default function ZonaSeruDrawer({
   activeTa,
   showWrapped = true,
   spaceConfig = null,
+  onOpenTantangan = null,
 }) {
   const nisn = studentData?.nisn ? String(studentData.nisn) : ''
   const namaSiswa = studentData?.nama_lengkap || studentData?.nama || 'Siswa'
@@ -779,6 +780,37 @@ export default function ZonaSeruDrawer({
 
             {/* Body Panel */}
             <div className="flex-1 overflow-y-auto p-3.5 sm:p-4 space-y-3.5 bg-slate-50">
+              {/* PINTASAN TANTANGAN HARIAN & KUIS KILAT 30 DETIK */}
+              {onOpenTantangan && (
+                <div className="bg-white border border-slate-200 rounded-2xl p-3.5 flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <span
+                      style={{ backgroundColor: '#1A1A2E', color: '#7AE582' }}
+                      className="w-9 h-9 rounded-xl flex items-center justify-center text-base font-black shrink-0"
+                    >
+                      🎯
+                    </span>
+                    <div className="min-w-0">
+                      <h4 className="text-xs font-extrabold text-slate-900">Tantangan Harian</h4>
+                      <p className="text-[11px] text-slate-500 truncate">
+                        Streak Presensi, Pejuang Pagi &amp; Kuis 30d
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      closePanelWithGenie()
+                      onOpenTantangan()
+                    }}
+                    style={{ backgroundColor: '#7AE582', color: '#0F172A' }}
+                    className="px-3 py-1.5 rounded-xl text-[11px] font-extrabold hover:opacity-90 cursor-pointer shrink-0"
+                  >
+                    Buka →
+                  </button>
+                </div>
+              )}
+
               {/* 1. eBUDIMULIA WRAPPED (DIKONTROL SAKLAR & JADWAL ADMIN) */}
               {canShowWrapped && (
                 <div

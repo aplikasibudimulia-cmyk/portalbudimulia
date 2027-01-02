@@ -46,6 +46,7 @@ const SiswaKartuPelajarSection = lazySection(() => import('../components/SiswaKa
 const EbmFormDashboardCard = lazySection(() => import('../components/forms/EbmFormDashboardCard'))
 const EbmFormRespondentSection = lazySection(() => import('../components/forms/EbmFormRespondentSection'))
 const BeritaPengumumanSiswaSection = lazySection(() => import('../components/BeritaPengumumanSiswaSection'))
+const TantanganHarianSiswaSection = lazySection(() => import('../components/quests/TantanganHarianSiswaSection'))
 
 function Dashboard() {
   const navigate = useNavigate()
@@ -1752,6 +1753,7 @@ function Dashboard() {
     selectedType === 'KAS_KELAS' ? (isBendaharaKas ? `Kas Kelas ${bendaharaKasKelas || studentData?.kelas || ''} (Bendahara)` : 'Kas Kelas') :
     selectedType === 'CBT' ? 'Penilaian Digital (CBT)' :
     selectedType === 'FORM' ? 'eBudiMulia Form' :
+    selectedType === 'TANTANGAN' ? 'Tantangan Harian' :
     selectedType === 'NILAI' ? 'Laporan Nilai Saya' : 
     selectedType === 'PRESENSI' ? 'Presensi Hari Ini' : 
     selectedType === 'POIN' ? 'Poin & Disiplin' : 
@@ -1941,6 +1943,20 @@ function Dashboard() {
                   {!sidebarCollapsed && <span className="animate-fade-in truncate">Poin Siswa</span>}
                 </button>
               )}
+
+              {/* Tantangan Harian (Daily Quest) */}
+              <button
+                onClick={() => { setSelectedType('TANTANGAN'); setSidebarOpen(false) }}
+                title="Tantangan Harian"
+                className={`w-full flex items-center px-4 py-3.5 rounded-xl text-sm font-bold transition-all duration-300 ${selectedType === 'TANTANGAN' ? 'bg-emerald-50 text-emerald-800 shadow-sm scale-100' : 'text-slate-500 hover:bg-slate-50 hover:text-slate-700 hover:scale-[1.02]'} ${sidebarCollapsed ? 'justify-center aspect-square px-0' : 'gap-4'}`}
+              >
+                <svg className={`w-6 h-6 shrink-0 ${selectedType === 'TANTANGAN' ? 'text-emerald-600' : 'text-slate-500'}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round">
+                  <circle cx="12" cy="12" r="9" />
+                  <circle cx="12" cy="12" r="5" />
+                  <circle cx="12" cy="12" r="1.5" fill="currentColor" />
+                </svg>
+                {!sidebarCollapsed && <span className="animate-fade-in truncate">Tantangan Harian</span>}
+              </button>
 
               {/* Tabungan Siswa */}
               {showFeatureConfig.tabunganOrtuSiswa !== false && (
@@ -2352,6 +2368,16 @@ function Dashboard() {
                   />
                 )}
 
+                {/* Kartu Ringkas Tantangan Harian & Kuis Kilat 30 Detik */}
+                {studentData?.nisn && (
+                  <TantanganHarianSiswaSection
+                    mode="beranda"
+                    studentData={studentData}
+                    onOpenFullMenu={() => setSelectedType('TANTANGAN')}
+                    onPointsClaimed={fetchBerandaPoints}
+                  />
+                )}
+
                 {/* Widget Kehadiran & Dashboard Siswa (Paling Atas) */}
                 <SiswaDashboardWidgets 
                   studentData={studentData} 
@@ -2506,6 +2532,12 @@ function Dashboard() {
               <SiswaCbtPortalSection key={`cbt-${refreshKey}`} student={studentData} />
             ) : selectedType === 'FORM' ? (
               <EbmFormRespondentSection role="Siswa" respondentKey={studentData?.nisn} kelas={studentData?.kelas || ''} />
+            ) : selectedType === 'TANTANGAN' ? (
+              <TantanganHarianSiswaSection
+                mode="full"
+                studentData={studentData}
+                onPointsClaimed={fetchBerandaPoints}
+              />
             ) : selectedType === 'NILAI' ? (
               <SiswaNilaiSection key={`nilai-${refreshKey}`} studentData={studentData} />
             ) : selectedType === 'PRESENSI' ? (
@@ -3257,6 +3289,13 @@ function Dashboard() {
                 isActive: selectedType === 'POIN' || selectedType === 'AJUKAN_POIN',
                 onClick: () => setSelectedType('POIN'),
               },
+              {
+                id: 'TANTANGAN',
+                label: 'Tantangan Harian',
+                icon: 'trophy',
+                isActive: selectedType === 'TANTANGAN',
+                onClick: () => setSelectedType('TANTANGAN'),
+              },
               showFeatureConfig.tabunganOrtuSiswa !== false && {
                 id: 'TABUNGAN',
                 label: 'Tabungan Siswa',
@@ -3320,6 +3359,7 @@ function Dashboard() {
           studentData={studentData}
           activeTa={activeTaObj}
           showWrapped={showFeatureConfig.wrapped !== false}
+          onOpenTantangan={() => setSelectedType('TANTANGAN')}
           spaceConfig={{
             enabled: showFeatureConfig.bmSpaceEnabled !== false,
             wrapped: showFeatureConfig.wrapped !== false,

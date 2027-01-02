@@ -63,6 +63,7 @@ const AdminSemesterSection = lazySection(() => import('../components/AdminSemest
 const AdminBerandaConfigSection = lazySection(() => import('../components/AdminBerandaConfigSection'))
 const AdminPersonalisasiSection = lazySection(() => import('../components/AdminPersonalisasiSection'))
 const GuruDokumenSection = lazySection(() => import('../components/GuruDokumenSection'))
+const AdminTantanganHarianSection = lazySection(() => import('../components/quests/AdminTantanganHarianSection'))
 const GuruBKKonsultasiSection = lazySection(() => import('../components/GuruBKKonsultasiSection'))
 const BKDashboardSection = lazySection(() => import('../components/BKDashboardSection'))
 const SiswaJadwalSection = lazySection(() => import('../components/SiswaJadwalSection'))
@@ -1200,7 +1201,7 @@ export default function DashboardGuru() {
       'dashboard', 'profil', 'manajemen_akun', 'siswa_wali', 'presensi_kelas', 'siswa_mapel', 
       'input_nilai', 'piket_dashboard', 'data_presensi_siswa', 'tabungan_siswa', 'kas_kelas', 'password', 
       'tata_tertib', 'katalog_poin', 'tahap_pembinaan', 'catat_poin', 
-      'pengaturan_poin', 'pengajuan_poin', 'dashboard_eksekutif', 'program_sekolah', 
+      'pengaturan_poin', 'pengajuan_poin', 'tantangan_harian', 'dashboard_eksekutif', 'program_sekolah', 
       'denah_kehadiran', 'rekap_poin', 'pengumuman_resmi_kepsek',
       'dokumen_guru', 'konsultasi_bk', 'pengacak_duduk', 'jadwal_pelajaran', 'jurnal_mengajar', 'laporan_keterlambatan', 'prestasi_siswa', 'pendamping_lomba',
       // CBT & Form Menus
@@ -3648,6 +3649,14 @@ export default function DashboardGuru() {
                 session={session}
                 activeTa={activeTa}
                 readOnly={fiturAkses['kelola_pengajuan_poin'] === 'read' || (!fitur.has('kelola_pengajuan_poin') && fitur.has('lihat_pengajuan_poin'))}
+              />
+            )}
+
+            {activeMenu === 'tantangan_harian' && (fitur.has('kelola_tantangan_harian') || isAdminUser || session.roles?.some(r => r.nama?.toLowerCase().includes('admin'))) && (
+              <AdminTantanganHarianSection
+                activeTa={activeTa}
+                students={students}
+                onNavigateMenu={setActiveMenu}
               />
             )}
 

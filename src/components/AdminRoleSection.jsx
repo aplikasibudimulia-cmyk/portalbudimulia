@@ -54,7 +54,8 @@ const FITUR_CATEGORIES = [
       { id: 'kelola_poin_siswa', label: 'Kelola Pengaturan Poin', desc: 'Set poin default, reset poin, lihat semua poin siswa' },
       { id: 'akses_rekap_poin', label: 'Lihat Rekap Poin Sekolah', desc: 'Memantau peringkat poin dan rekap pelanggaran sekolah' },
       { id: 'kelola_pengajuan_poin', label: 'Kelola Pengajuan Poin Positif', desc: 'Review, setujui, tolak, atau tandai spam pengajuan poin positif dari siswa' },
-      { id: 'lihat_pengajuan_poin', label: 'Lihat Pengajuan Poin (Read Only)', desc: 'Melihat daftar pengajuan poin positif siswa tanpa bisa approve/reject' }
+      { id: 'lihat_pengajuan_poin', label: 'Lihat Pengajuan Poin (Read Only)', desc: 'Melihat daftar pengajuan poin positif siswa tanpa bisa approve/reject' },
+      { id: 'kelola_tantangan_harian', label: 'Kelola Tantangan Harian (Daily Quest)', desc: 'Mengatur tantangan presensi, kuis kilat 30 detik, hari efektif, bank soal, dan pemulihan siswa' }
     ]
   },
   {
