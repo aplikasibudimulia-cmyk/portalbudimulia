@@ -6,6 +6,7 @@ import { downloadFile } from '../utils/fileDownloader'
 import { trackBmSpaceEvent } from '../utils/bmSpaceAnalytics'
 import {
   PAL,
+  TIMELAPSE_BASE_MS,
   computePersona,
   drawCover,
   drawWrappedPoster,
@@ -17,7 +18,6 @@ import {
 
 const SLIDE_DURATION_MS = 5800
 const TOTAL_SLIDES = 6
-const TIMELAPSE_BASE_MS = 260
 const TIMELAPSE_SPEED_OPTIONS = [
   { mult: 0.5, label: '0,5×' },
   { mult: 0.75, label: '0,75×' },
@@ -1412,7 +1412,7 @@ export default function EbudimuliaWrappedModal({
                       style={{ backgroundColor: PAL.lime, color: PAL.ink }}
                       className="w-full py-3 px-4 rounded-2xl text-xs sm:text-sm font-black hover:opacity-90 active:scale-[0.99] transition-all cursor-pointer"
                     >
-                      🎬 Buat Video Wrapped Reel {selfies.length > 0 ? `(${selfies.length} Foto)` : '(Animasi)'}
+                      🎬 Buat Video Wrapped Reel {selfies.length > 0 ? `(${selfies.length} Foto • ${speedMult}×)` : '(Animasi)'}
                     </button>
                   )
                 )}

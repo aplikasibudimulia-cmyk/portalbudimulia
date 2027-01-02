@@ -902,6 +902,9 @@ function sceneOutro(ctx, lt, d, logo) {
  * Merekam reel beranimasi (±20–30 detik) ke Blob video.
  * frames: hasil loadSelfieFrames. Mengembalikan { blob, ext } atau null jika dibatalkan.
  */
+// Basis durasi 1 foto timelapse (ms) — dipakai sama persis oleh pratinjau & export video agar 1:1
+export const TIMELAPSE_BASE_MS = 260
+
 export async function renderWrappedReel({
   data,
   frames,
@@ -918,8 +921,8 @@ export async function renderWrappedReel({
   const ctx = canvas.getContext('2d')
 
   const speedMult = clamp(Number(timelapseSpeed) || 1, 0.5, 2)
-  const basePer = clamp(7200 / Math.max(1, frames.length), 100, 260)
-  const per = clamp(basePer / speedMult, 60, 520)
+  // Samakan persis kecepatan video dengan pratinjau live (tidak dipercepat paksa oleh 7200/frames.length)
+  const per = clamp(TIMELAPSE_BASE_MS / speedMult, 120, 560)
   const defs = [
     { dur: 2800, draw: (c, lt) => sceneIntro(c, lt, data, logo) },
     { dur: 3200, draw: (c, lt) => sceneHadir(c, lt, data) },
